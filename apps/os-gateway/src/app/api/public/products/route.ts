@@ -1,0 +1,73 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { apiSuccess, apiError } from '@/lib/api-utils';
+
+export const revalidate = 300; // Cache for 5 minutes (Fallback TTL if webhook fails)
+
+export async function GET(req: NextRequest) {
+  try {
+    const supabase = getSupabaseServerAdmin();
+    const searchParams = req.nextUrl.searchParams;
+    const query = searchParams.get('q');
+    
+    // Fetch active products with farmer names and linked arbiter decision data for trust signals
+    let dbQuery = supabase
+      .from('products')
+      .select(`
+        id, name, price_per_unit, unit_type, image, purity_score, last_scan_at, 
+        arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
+        farmers(id, name),
+        arbiter_decisions!last_decision_id(location_lat, location_lng, metadata)
+      `)
+      .eq('is_active', true);
+      
+    if (query) {
+      dbQuery = dbQuery.ilike('name', `%${query}%`);
+    }
+
+    const { data, error } = await dbQuery
+      .order('last_scan_at', { ascending: false })
+      .limit(50);
+    
+    if (error) {
+      console.error('[Public Products API] DB Error:', error);
+      return apiError('Unable to fetch products.');
+    }
+    
+    const products = (data || []).map((p: any) => {
+      const decision = p.arbiter_decisions;
+      return {
+        id: p.id,
+        name: p.name,
+        source: (p.farmers as any)?.name || 'Sovereign Farm',
+        price: `₹${p.price_per_unit}`,
+        unit: p.unit_type || 'kg',
+        status: p.arbiter_status === 'SAFE'
+          ? 'Verified Clean'
+          : p.arbiter_status === 'MONITOR'
+          ? 'Under Monitoring'
+          : p.purity_score
+          ? 'AI Assessed'
+          : 'Awaiting Scan',
+        verifyScore: p.purity_score ?? null,
+        lastScanAt: p.last_scan_at,
+        acousticNote: p.acoustic_note,
+        lastDecisionId: p.last_decision_id,
+        isOutOfStock: Number(p.available_quantity ?? 0) <= 0,
+        // Evidence data for MiniMosaicMap
+        location: decision ? { lat: decision.location_lat, lng: decision.location_lng } : null,
+        ndmi: decision?.metadata?.ndmi ?? null,
+        nitrogenStatus: decision?.metadata?.nitrogen_status ?? null,
+        imageAlt: p.name,
+        image: p.image || 'https://images.unsplash.com/photo-1610348725531-843dff563e2c?auto=format&fit=crop&q=80&w=800'
+      };
+    });
+    
+    return apiSuccess({ products });
+
+  } catch (err) {
+    console.error('[Public Products API] Unexpected Error:', err);
+    return apiError('An unexpected error occurred.');
+  }
+}
+

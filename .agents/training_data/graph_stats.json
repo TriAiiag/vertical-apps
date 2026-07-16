@@ -1,0 +1,38 @@
+{
+  "total_triples": 13036,
+  "unique_entities": 7838,
+  "relation_distribution": {
+    "IMPORTS": 12966,
+    "GUARD_REQUIRED_BY": 47,
+    "MISSING_GUARD": 4,
+    "VIOLATES": 5,
+    "CAUGHT_BY": 7,
+    "RESOLVES": 6,
+    "REQUIRED_REASONING_FOR": 1
+  },
+  "tag_distribution": {
+    "security": 55,
+    "auth": 47,
+    "FINDING": 4,
+    "PENDING": 4,
+    "domain:1": 2,
+    "eval": 7,
+    "architecture": 1,
+    "ux": 2,
+    "domain:10": 1,
+    "resilience": 1,
+    "domain:3": 1,
+    "domain:2": 1,
+    "finding": 11,
+    "resolved": 3,
+    "pending": 3,
+    "tier:L3": 1
+  },
+  "security_findings_found": 4,
+  "cot_traces_captured": 1,
+  "files_mapped": {
+    "with_guards": 47,
+    "missing_guards": 4,
+    "with_api_calls": 0
+  }
+}

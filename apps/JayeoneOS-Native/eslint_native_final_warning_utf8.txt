@@ -1,0 +1,13 @@
+﻿
+C:\Users\srami\TriAiiag_Jayeon_oS\apps\JayeoneOS-Native\src\LiveCameraFeed.tsx
+  128:8  warning  React Hook useCallback has a missing dependency: 'handleAnalysis'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+Γ£û 1 problem (0 errors, 1 warning)
+
+node.exe : ESLint found too many warnings (maximum: 0).
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ESLint found to...s (maximum: 0).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

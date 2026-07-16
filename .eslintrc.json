@@ -1,0 +1,27 @@
+{
+  "parser": "@typescript-eslint/parser",
+  "plugins": ["@typescript-eslint"],
+  "rules": {
+    "no-restricted-syntax": [
+      "error",
+      {
+        "selector": "CallExpression[callee.object.name='Math'][callee.property.name='random']",
+        "message": "Do not use Math.random() as core logic or to mock functionality."
+      },
+      {
+        "selector": "CallExpression[callee.name='setTimeout']",
+        "message": "Do not use setTimeout to simulate asynchronous work."
+      },
+      {
+        "selector": "ReturnStatement[argument.value=true]",
+        "message": "Avoid hardcoded `return true;` for logic branching if it simulates success."
+      }
+    ]
+  },
+  "ignorePatterns": [
+    "node_modules",
+    "apps",
+    "packages",
+    "dist"
+  ]
+}

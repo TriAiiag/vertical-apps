@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "contract_version": "2.0.0",
+  "last_hardening_sync": "2026-05-11T16:53:00Z",
+  "workspaces": {
+    "shared-logic": { "version": "2.0.0", "status": "HARDENED" },
+    "os-gateway": { "version": "2.0.0", "status": "STABLE" },
+    "JayeoneOS-Native": { "version": "2.0.0", "status": "STABLE" },
+    "JayeoneOS-Customer": { "version": "2.0.0", "status": "STABLE" },
+    "simu": { "version": "2.0.0", "status": "INTERNAL_TOOLING", "note": "Non-release simulation daemon" }
+  },
+  "trust_envelope_enabled": true,
+  "listing_safety_rules_version": "35.0"
+}

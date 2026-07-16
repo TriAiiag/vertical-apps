@@ -1,0 +1,53 @@
+import Razorpay from "razorpay";
+
+export interface PaymentOrder {
+    id: string;
+    amount: number;
+    currency: string;
+    key: string;
+}
+
+export class PaymentProvider {
+    static async createOrder(amount: number, receiptPrefix: string = 'order_rcpt'): Promise<PaymentOrder> {
+        const RAZORPAY_KEY = process.env.RAZORPAY_KEY_ID;
+        const RAZORPAY_SECRET = process.env.RAZORPAY_KEY_SECRET;
+        
+        if ((!RAZORPAY_KEY || !RAZORPAY_SECRET) && process.env.NODE_ENV === 'production') {
+            console.warn(`[PaymentProvider] Production environment detected but no RAZORPAY keys found.`);
+            throw new Error("Payment gateway is currently down. Please try again later.");
+        }
+
+        // Test mode fallback for dev
+        if (!RAZORPAY_KEY || !RAZORPAY_SECRET) {
+            return {
+                id: `rzp_test_${Math.random().toString(36).substring(7)}`,
+                amount: amount,
+                currency: "INR",
+                key: ""
+            };
+        }
+
+        try {
+            const instance = new Razorpay({
+                key_id: RAZORPAY_KEY,
+                key_secret: RAZORPAY_SECRET,
+            });
+
+            const rzpOrder = await instance.orders.create({
+                amount: Math.round(amount * 100), // in paise
+                currency: "INR",
+                receipt: `${receiptPrefix}_${Date.now()}`,
+            });
+
+            return {
+                id: rzpOrder.id,
+                amount: amount,
+                currency: "INR",
+                key: RAZORPAY_KEY
+            };
+        } catch (rzpErr: any) {
+            console.error("[PaymentProvider] Razorpay Order Creation Failed:", rzpErr);
+            throw new Error("Payment initialization failed.");
+        }
+    }
+}

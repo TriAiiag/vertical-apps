@@ -1,0 +1,42 @@
+// Jayeone OS Feature Flags
+// Toggle features on/off from one place. Build now, activate later.
+// Set to `true` to show the feature to users, `false` to hide it.
+
+export const FEATURE_FLAGS = {
+    // --- Active from Day 1 ---
+    login: true,   // Phone OTP + Google Sign-In
+    orderHistory: true,   // Past orders in /account
+    wishlist: true,   // ♥ heart button on product cards
+    cartPersistence: true,   // Cart survives page refresh
+    soldOutState: true,   // "Sold Out" badge when stock = 0
+    minimumOrder: true,   // Minimum ₹100 order enforced
+    deliveryAddress: true,   // Collect address at checkout
+    orderConfirmation: true,   // Show "Order Placed!" screen
+
+    // --- Hidden until 50+ customers ---
+    productReviews: false,  // ⭐ star ratings + review text
+    recentlyViewed: false,  // "You recently looked at..." section
+    neighbourhoodKitchen: false,  // Customer recipe community
+    referralSystem: false,  // Experiential referral milestones
+    loyaltyPoints: false,  // Points per purchase/review/recipe
+    customerBounties: false,  // NLP demand prediction form
+
+    // --- Admin Features ---
+    adminAuth: true,   // Password-protect /admin
+    incomingOrders: true,   // Show orders list in admin dashboard
+    editProducts: true,   // Edit/delete/sold-out products
+    farmerOrderAlerts: true,   // WhatsApp alert to farmer on new order
+
+    // --- Phase 2: Family Nutrition Advisor ---
+    familyNutritionAdvisor: false,  // 🏠 "Your family needs..." cart recommendations
+    nutritionGapAlerts: false,  // ⚠️ "Add Spinach to fix Iron gap" in cart
+    weeklyHealthScore: false,  // 📊 Track family nutrition over weeks
+    smartCropPlanning: false,  // 🌱 Tell farmers what to plant based on demand
+    familyOnboarding: false,  // 👨‍👩‍👧‍👦 "How many people in your home?" setup
+} as const;
+
+// Minimum order value in INR
+export const MIN_ORDER_AMOUNT = 100;
+
+// Farmer contact for WhatsApp
+export const FARMER_WHATSAPP = process.env.NEXT_PUBLIC_FARMER_WHATSAPP || '919999999999';

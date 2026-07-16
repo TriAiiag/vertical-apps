@@ -1,0 +1,70 @@
+import React from 'react';
+import { Clock, ShoppingBag, ChevronRight } from 'lucide-react';
+
+import { OrderStatus, ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from '@jayeone/shared-logic';
+
+interface Order {
+  id: string;
+  total_amount: number;
+  status: OrderStatus;
+  created_at: string;
+}
+
+interface OrdersTabProps {
+  orderHistory: Order[];
+  isLoading: boolean;
+  onTrack: (id: string) => void;
+  onBrowse: () => void;
+}
+
+export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, onTrack, onBrowse }) => {
+  return (
+    <section className="space-y-4 animate-fade-in">
+      <h2 className="text-lg font-bold flex items-center gap-2">
+        <Clock size={20} className="text-emerald-600" /> My Orders
+      </h2>
+      {isLoading ? (
+        [1,2,3].map(i => (
+          <div key={i} className="premium-card space-y-3">
+            <div className="h-5 w-1/2 skeleton rounded-md" />
+            <div className="h-4 w-1/3 skeleton rounded-md opacity-60" />
+          </div>
+        ))
+      ) : orderHistory.length === 0 ? (
+        <div className="py-20 text-center space-y-4 bg-stone-50 rounded-[2rem] border border-stone-100">
+          <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm">
+            <ShoppingBag size={32} className="text-stone-300" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-bold">No orders yet</p>
+            <p className="text-xs text-stone-400">Shop from the Market tab to see your orders here.</p>
+          </div>
+          <button onClick={onBrowse} className="text-[10px] font-black uppercase tracking-widest text-emerald-600 flex items-center gap-2 mx-auto">
+            Browse Market <ChevronRight size={14} />
+          </button>
+        </div>
+      ) : (
+        orderHistory.map(order => {
+          return (
+            <div key={order.id} className="premium-card flex justify-between items-center">
+              <div>
+                <p className="text-sm font-bold">₹{Number(order.total_amount).toFixed(2)}</p>
+                <p className="text-[10px] text-stone-400 font-medium mt-1">
+                  {new Date(order.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full ${ORDER_STATUS_COLORS[order.status] || 'bg-stone-100 text-stone-600'}`}>
+                  {ORDER_STATUS_LABELS[order.status] || order.status}
+                </span>
+                <button onClick={() => onTrack(order.id)} className="text-[9px] font-black uppercase tracking-widest text-emerald-600 flex items-center gap-1">
+                    Track <ChevronRight size={10} />
+                </button>
+              </div>
+            </div>
+          );
+        })
+      )}
+    </section>
+  );
+};

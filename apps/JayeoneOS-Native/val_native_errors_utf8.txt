@@ -1,0 +1,33 @@
+﻿
+> jayeoneos-native@0.0.0 validate
+> tsc -b && eslint . --max-warnings=0
+
+../os-gateway/src/lib/ai/conflict-detector.ts(20,10): error TS1484: 'BiocontrolContext' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/conflict-detector.ts(122,46): error TS6133: 'crop_name' is declared but its value is never read.
+../os-gateway/src/lib/ai/conflict-detector.ts(249,5): error TS6133: 'threshold' is declared but its value is never read.
+../os-gateway/src/lib/ai/conflict-detector.ts(410,5): error TS6133: 'env' is declared but its value is never read.
+../os-gateway/src/lib/ai/disease-detection.ts(1,30): error TS6133: 'saveToGeoCache' is declared but its value is never read.
+../os-gateway/src/lib/ai/disease-detection.ts(1,46): error TS1484: 'BiocontrolContext' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/disease-detection.ts(3,24): error TS1484: 'PlotBoundary' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/disease-detection.ts(5,5): error TS6133: 'runConflictDetector' is declared but its value is never read.
+../os-gateway/src/lib/ai/disease-detection.ts(6,5): error TS1484: 'VisionExpertOutput' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/disease-detection.ts(7,5): error TS1484: 'EarthEngineContext' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/disease-detection.ts(8,5): error TS1484: 'ConflictDetectorOutput' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/disease-detection.ts(9,5): error TS1484: 'SecondaryQuestion' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/offline-model.ts(1,10): error TS1484: 'DiseaseAnalysis' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+../os-gateway/src/lib/ai/offline-model.ts(2,1): error TS6133: 'getLocalHealingAdvice' is declared but its value is never read.
+../os-gateway/src/lib/ai/offline-model.ts(17,43): error TS6133: 'images' is declared but its value is never read.
+../os-gateway/src/lib/ai/offline-model.ts(17,61): error TS6133: 'voiceNoteText' is declared but its value is never read.
+node.exe : npm error Lifecycle script `validate` failed with error:
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm error Lifec...led with error::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm error code 2
+npm error path C:\Users\srami\TriAiiag_Jayeon_oS\apps\JayeoneOS-Native
+npm error workspace jayeoneos-native@0.0.0
+npm error location C:\Users\srami\TriAiiag_Jayeon_oS\apps\JayeoneOS-Native
+npm error command failed
+npm error command C:\WINDOWS\system32\cmd.exe /d /s /c tsc -b && eslint . --max-warnings=0

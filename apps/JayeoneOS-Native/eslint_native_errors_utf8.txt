@@ -1,0 +1,12 @@
+﻿
+C:\Users\srami\TriAiiag_Jayeon_oS\apps\JayeoneOS-Native\android\app\build\intermediates\assets\debug\mergeDebugAssets\native-bridge.js
+    36:5   warning  Unused eslint-disable directive (no problems were reported)
+   208:29  warning  Unused eslint-disable directive (no problems were reported from 'no-prototype-builtins')
+  1009:13  error    Definition for rule '@typescript-eslint/no-unused-vars' was not found                     @typescript-eslint/no-unused-vars
+
+C:\Users\srami\TriAiiag_Jayeon_oS\apps\JayeoneOS-Native\src\LiveCameraFeed.tsx
+  128:8  warning  React Hook useCallback has a missing dependency: 'handleAnalysis'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+Γ£û 4 problems (1 error, 3 warnings)
+  0 errors and 2 warnings potentially fixable with the `--fix` option.
+

@@ -1,0 +1,402 @@
+[
+  {
+    "id": "KRN-1000",
+    "chemical_target": "UREA",
+    "localized_text": "Substitute UREA with: Gliricidia Sepium / Green Manure. N-fixing legumes provide slow-release Nitrogen without nitrogen-burn risk. Applied for Bitter Gourd. (BioAvail: 0.05)",
+    "region": "Anantapur, AP",
+    "crop": "Bitter Gourd",
+    "confidence": 0.9886082573028163
+  },
+  {
+    "id": "KRN-1001",
+    "chemical_target": "SUPERPHOSPHATE",
+    "localized_text": "Substitute SUPERPHOSPHATE with: Bone Meal + Vinegar Ferment. Vinegar makes phosphorus soluble; Bone meal provides calcium-phosphate structure. Applied for Brinjal. (BioAvail: 0.12)",
+    "region": "Anantapur, AP",
+    "crop": "Brinjal",
+    "confidence": 0.9105859891071016
+  },
+  {
+    "id": "KRN-1002",
+    "chemical_target": "POTASH",
+    "localized_text": "Substitute POTASH with: Banana Peel Ash / Wood Ash. Ash provides high-concentration Potassium (K) required for fruit expansion. Applied for Ridge Gourd. (BioAvail: 0.08)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.9070416031769231
+  },
+  {
+    "id": "KRN-1003",
+    "chemical_target": "IMIDACLOPRID",
+    "localized_text": "Substitute IMIDACLOPRID with: Dashaparani Ark (10-Leaf Extract). Multiplex of alkaloids disrupts pest nervous system without killing pollinators. Applied for Cucumber. (BioAvail: 0.9)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.916019421853739
+  },
+  {
+    "id": "KRN-1004",
+    "chemical_target": "CARBOFURAN",
+    "localized_text": "Substitute CARBOFURAN with: Marigold Root Extract + Neem Cake. Alpha-terthienyl from marigold effectively suppresses root-knot nematodes. Applied for Cucumber. (BioAvail: 0.75)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9385201602285702
+  },
+  {
+    "id": "KRN-1005",
+    "chemical_target": "CHLORPYRIFOS",
+    "localized_text": "Substitute CHLORPYRIFOS with: Agnio Astra (Chilli & Garlic Extract). Capsaicin and allicin create an uninhabitable environment for soil-borne pests. Applied for Gongura. (BioAvail: 0.82)",
+    "region": "Anantapur, AP",
+    "crop": "Gongura",
+    "confidence": 0.9208203931497596
+  },
+  {
+    "id": "KRN-1006",
+    "chemical_target": "COPPER OXYCHLORIDE",
+    "localized_text": "Substitute COPPER OXYCHLORIDE with: Sour Buttermilk Spray. Lactic acid bacteria competitively exclude fungal pathogens on leaf surfaces. Applied for Gongura. (BioAvail: 0.65)",
+    "region": "Anantapur, AP",
+    "crop": "Gongura",
+    "confidence": 0.9694016203773653
+  },
+  {
+    "id": "KRN-1007",
+    "chemical_target": "GLYPHOSATE",
+    "localized_text": "Substitute GLYPHOSATE with: High-Density Cover Cropping. Outcompetes weeds for light and nutrients while building soil carbon. Applied for Ridge Gourd. (BioAvail: 0.4)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.9676860805267282
+  },
+  {
+    "id": "KRN-1008",
+    "chemical_target": "MANCOZEB",
+    "localized_text": "Substitute MANCOZEB with: Trichoderma Viride Drench. Beneficial fungus parasitizes disease-causing fungi in the root zone. Applied for Spinach. (BioAvail: 0.88)",
+    "region": "Anantapur, AP",
+    "crop": "Spinach",
+    "confidence": 0.926941306753597
+  },
+  {
+    "id": "KRN-1009",
+    "chemical_target": "ENDOSULFAN",
+    "localized_text": "Substitute ENDOSULFAN with: Neem Seed Kernel Extract (NSKE 5%). Azadirachtin acts as a powerful antifeedant and growth disruptor. Applied for Spinach. (BioAvail: 0.85)",
+    "region": "Anantapur, AP",
+    "crop": "Spinach",
+    "confidence": 0.9072017749498964
+  },
+  {
+    "id": "KRN-1010",
+    "chemical_target": "UREA",
+    "localized_text": "Substitute UREA with: Gliricidia Sepium / Green Manure. N-fixing legumes provide slow-release Nitrogen without nitrogen-burn risk. Applied for Okra. (BioAvail: 0.05)",
+    "region": "Anantapur, AP",
+    "crop": "Okra",
+    "confidence": 0.9058587664146015
+  },
+  {
+    "id": "KRN-1011",
+    "chemical_target": "SUPERPHOSPHATE",
+    "localized_text": "Substitute SUPERPHOSPHATE with: Bone Meal + Vinegar Ferment. Vinegar makes phosphorus soluble; Bone meal provides calcium-phosphate structure. Applied for Cucumber. (BioAvail: 0.12)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9553769515513797
+  },
+  {
+    "id": "KRN-1012",
+    "chemical_target": "POTASH",
+    "localized_text": "Substitute POTASH with: Banana Peel Ash / Wood Ash. Ash provides high-concentration Potassium (K) required for fruit expansion. Applied for Bottle Gourd. (BioAvail: 0.08)",
+    "region": "Anantapur, AP",
+    "crop": "Bottle Gourd",
+    "confidence": 0.982666235148806
+  },
+  {
+    "id": "KRN-1013",
+    "chemical_target": "IMIDACLOPRID",
+    "localized_text": "Substitute IMIDACLOPRID with: Dashaparani Ark (10-Leaf Extract). Multiplex of alkaloids disrupts pest nervous system without killing pollinators. Applied for Brinjal. (BioAvail: 0.9)",
+    "region": "Anantapur, AP",
+    "crop": "Brinjal",
+    "confidence": 0.9088740320784637
+  },
+  {
+    "id": "KRN-1014",
+    "chemical_target": "CARBOFURAN",
+    "localized_text": "Substitute CARBOFURAN with: Marigold Root Extract + Neem Cake. Alpha-terthienyl from marigold effectively suppresses root-knot nematodes. Applied for Bottle Gourd. (BioAvail: 0.75)",
+    "region": "Anantapur, AP",
+    "crop": "Bottle Gourd",
+    "confidence": 0.9139596521888849
+  },
+  {
+    "id": "KRN-1015",
+    "chemical_target": "CHLORPYRIFOS",
+    "localized_text": "Substitute CHLORPYRIFOS with: Agnio Astra (Chilli & Garlic Extract). Capsaicin and allicin create an uninhabitable environment for soil-borne pests. Applied for Spinach. (BioAvail: 0.82)",
+    "region": "Anantapur, AP",
+    "crop": "Spinach",
+    "confidence": 0.9339223052418282
+  },
+  {
+    "id": "KRN-1016",
+    "chemical_target": "COPPER OXYCHLORIDE",
+    "localized_text": "Substitute COPPER OXYCHLORIDE with: Sour Buttermilk Spray. Lactic acid bacteria competitively exclude fungal pathogens on leaf surfaces. Applied for Okra. (BioAvail: 0.65)",
+    "region": "Anantapur, AP",
+    "crop": "Okra",
+    "confidence": 0.9123803143584671
+  },
+  {
+    "id": "KRN-1017",
+    "chemical_target": "GLYPHOSATE",
+    "localized_text": "Substitute GLYPHOSATE with: High-Density Cover Cropping. Outcompetes weeds for light and nutrients while building soil carbon. Applied for Cucumber. (BioAvail: 0.4)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.922942039214132
+  },
+  {
+    "id": "KRN-1018",
+    "chemical_target": "MANCOZEB",
+    "localized_text": "Substitute MANCOZEB with: Trichoderma Viride Drench. Beneficial fungus parasitizes disease-causing fungi in the root zone. Applied for Bitter Gourd. (BioAvail: 0.88)",
+    "region": "Anantapur, AP",
+    "crop": "Bitter Gourd",
+    "confidence": 0.9642631122305694
+  },
+  {
+    "id": "KRN-1019",
+    "chemical_target": "ENDOSULFAN",
+    "localized_text": "Substitute ENDOSULFAN with: Neem Seed Kernel Extract (NSKE 5%). Azadirachtin acts as a powerful antifeedant and growth disruptor. Applied for Cucumber. (BioAvail: 0.85)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9806505506262547
+  },
+  {
+    "id": "KRN-1020",
+    "chemical_target": "UREA",
+    "localized_text": "Substitute UREA with: Gliricidia Sepium / Green Manure. N-fixing legumes provide slow-release Nitrogen without nitrogen-burn risk. Applied for Brinjal. (BioAvail: 0.05)",
+    "region": "Anantapur, AP",
+    "crop": "Brinjal",
+    "confidence": 0.9445497089444364
+  },
+  {
+    "id": "KRN-1021",
+    "chemical_target": "SUPERPHOSPHATE",
+    "localized_text": "Substitute SUPERPHOSPHATE with: Bone Meal + Vinegar Ferment. Vinegar makes phosphorus soluble; Bone meal provides calcium-phosphate structure. Applied for Okra. (BioAvail: 0.12)",
+    "region": "Anantapur, AP",
+    "crop": "Okra",
+    "confidence": 0.9236200320523847
+  },
+  {
+    "id": "KRN-1022",
+    "chemical_target": "POTASH",
+    "localized_text": "Substitute POTASH with: Banana Peel Ash / Wood Ash. Ash provides high-concentration Potassium (K) required for fruit expansion. Applied for Cucumber. (BioAvail: 0.08)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9155797089533176
+  },
+  {
+    "id": "KRN-1023",
+    "chemical_target": "IMIDACLOPRID",
+    "localized_text": "Substitute IMIDACLOPRID with: Dashaparani Ark (10-Leaf Extract). Multiplex of alkaloids disrupts pest nervous system without killing pollinators. Applied for Tomato. (BioAvail: 0.9)",
+    "region": "Anantapur, AP",
+    "crop": "Tomato",
+    "confidence": 0.9174551090223948
+  },
+  {
+    "id": "KRN-1024",
+    "chemical_target": "CARBOFURAN",
+    "localized_text": "Substitute CARBOFURAN with: Marigold Root Extract + Neem Cake. Alpha-terthienyl from marigold effectively suppresses root-knot nematodes. Applied for Okra. (BioAvail: 0.75)",
+    "region": "Anantapur, AP",
+    "crop": "Okra",
+    "confidence": 0.9095104537508463
+  },
+  {
+    "id": "KRN-1025",
+    "chemical_target": "CHLORPYRIFOS",
+    "localized_text": "Substitute CHLORPYRIFOS with: Agnio Astra (Chilli & Garlic Extract). Capsaicin and allicin create an uninhabitable environment for soil-borne pests. Applied for Chilli. (BioAvail: 0.82)",
+    "region": "Anantapur, AP",
+    "crop": "Chilli",
+    "confidence": 0.9530893926861782
+  },
+  {
+    "id": "KRN-1026",
+    "chemical_target": "COPPER OXYCHLORIDE",
+    "localized_text": "Substitute COPPER OXYCHLORIDE with: Sour Buttermilk Spray. Lactic acid bacteria competitively exclude fungal pathogens on leaf surfaces. Applied for Bottle Gourd. (BioAvail: 0.65)",
+    "region": "Anantapur, AP",
+    "crop": "Bottle Gourd",
+    "confidence": 0.9684713516423407
+  },
+  {
+    "id": "KRN-1027",
+    "chemical_target": "GLYPHOSATE",
+    "localized_text": "Substitute GLYPHOSATE with: High-Density Cover Cropping. Outcompetes weeds for light and nutrients while building soil carbon. Applied for Cucumber. (BioAvail: 0.4)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9144293998993507
+  },
+  {
+    "id": "KRN-1028",
+    "chemical_target": "MANCOZEB",
+    "localized_text": "Substitute MANCOZEB with: Trichoderma Viride Drench. Beneficial fungus parasitizes disease-causing fungi in the root zone. Applied for Chilli. (BioAvail: 0.88)",
+    "region": "Anantapur, AP",
+    "crop": "Chilli",
+    "confidence": 0.9431727057678797
+  },
+  {
+    "id": "KRN-1029",
+    "chemical_target": "ENDOSULFAN",
+    "localized_text": "Substitute ENDOSULFAN with: Neem Seed Kernel Extract (NSKE 5%). Azadirachtin acts as a powerful antifeedant and growth disruptor. Applied for Ridge Gourd. (BioAvail: 0.85)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.9857731007987903
+  },
+  {
+    "id": "KRN-1030",
+    "chemical_target": "UREA",
+    "localized_text": "Substitute UREA with: Gliricidia Sepium / Green Manure. N-fixing legumes provide slow-release Nitrogen without nitrogen-burn risk. Applied for Spinach. (BioAvail: 0.05)",
+    "region": "Anantapur, AP",
+    "crop": "Spinach",
+    "confidence": 0.9168718090252673
+  },
+  {
+    "id": "KRN-1031",
+    "chemical_target": "SUPERPHOSPHATE",
+    "localized_text": "Substitute SUPERPHOSPHATE with: Bone Meal + Vinegar Ferment. Vinegar makes phosphorus soluble; Bone meal provides calcium-phosphate structure. Applied for Gongura. (BioAvail: 0.12)",
+    "region": "Anantapur, AP",
+    "crop": "Gongura",
+    "confidence": 0.9788564568626715
+  },
+  {
+    "id": "KRN-1032",
+    "chemical_target": "POTASH",
+    "localized_text": "Substitute POTASH with: Banana Peel Ash / Wood Ash. Ash provides high-concentration Potassium (K) required for fruit expansion. Applied for Cucumber. (BioAvail: 0.08)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9128943301628815
+  },
+  {
+    "id": "KRN-1033",
+    "chemical_target": "IMIDACLOPRID",
+    "localized_text": "Substitute IMIDACLOPRID with: Dashaparani Ark (10-Leaf Extract). Multiplex of alkaloids disrupts pest nervous system without killing pollinators. Applied for Chilli. (BioAvail: 0.9)",
+    "region": "Anantapur, AP",
+    "crop": "Chilli",
+    "confidence": 0.9869087793721442
+  },
+  {
+    "id": "KRN-1034",
+    "chemical_target": "CARBOFURAN",
+    "localized_text": "Substitute CARBOFURAN with: Marigold Root Extract + Neem Cake. Alpha-terthienyl from marigold effectively suppresses root-knot nematodes. Applied for Spinach. (BioAvail: 0.75)",
+    "region": "Anantapur, AP",
+    "crop": "Spinach",
+    "confidence": 0.9694145979880058
+  },
+  {
+    "id": "KRN-1035",
+    "chemical_target": "CHLORPYRIFOS",
+    "localized_text": "Substitute CHLORPYRIFOS with: Agnio Astra (Chilli & Garlic Extract). Capsaicin and allicin create an uninhabitable environment for soil-borne pests. Applied for Bottle Gourd. (BioAvail: 0.82)",
+    "region": "Anantapur, AP",
+    "crop": "Bottle Gourd",
+    "confidence": 0.9040487623535527
+  },
+  {
+    "id": "KRN-1036",
+    "chemical_target": "COPPER OXYCHLORIDE",
+    "localized_text": "Substitute COPPER OXYCHLORIDE with: Sour Buttermilk Spray. Lactic acid bacteria competitively exclude fungal pathogens on leaf surfaces. Applied for Cucumber. (BioAvail: 0.65)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9013068741168269
+  },
+  {
+    "id": "KRN-1037",
+    "chemical_target": "GLYPHOSATE",
+    "localized_text": "Substitute GLYPHOSATE with: High-Density Cover Cropping. Outcompetes weeds for light and nutrients while building soil carbon. Applied for Ridge Gourd. (BioAvail: 0.4)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.944075834300139
+  },
+  {
+    "id": "KRN-1038",
+    "chemical_target": "MANCOZEB",
+    "localized_text": "Substitute MANCOZEB with: Trichoderma Viride Drench. Beneficial fungus parasitizes disease-causing fungi in the root zone. Applied for Ridge Gourd. (BioAvail: 0.88)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.9009471050801928
+  },
+  {
+    "id": "KRN-1039",
+    "chemical_target": "ENDOSULFAN",
+    "localized_text": "Substitute ENDOSULFAN with: Neem Seed Kernel Extract (NSKE 5%). Azadirachtin acts as a powerful antifeedant and growth disruptor. Applied for Ridge Gourd. (BioAvail: 0.85)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.9317744417626854
+  },
+  {
+    "id": "KRN-1040",
+    "chemical_target": "UREA",
+    "localized_text": "Substitute UREA with: Gliricidia Sepium / Green Manure. N-fixing legumes provide slow-release Nitrogen without nitrogen-burn risk. Applied for Brinjal. (BioAvail: 0.05)",
+    "region": "Anantapur, AP",
+    "crop": "Brinjal",
+    "confidence": 0.9473044202421695
+  },
+  {
+    "id": "KRN-1041",
+    "chemical_target": "SUPERPHOSPHATE",
+    "localized_text": "Substitute SUPERPHOSPHATE with: Bone Meal + Vinegar Ferment. Vinegar makes phosphorus soluble; Bone meal provides calcium-phosphate structure. Applied for Cucumber. (BioAvail: 0.12)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9845060002372843
+  },
+  {
+    "id": "KRN-1042",
+    "chemical_target": "POTASH",
+    "localized_text": "Substitute POTASH with: Banana Peel Ash / Wood Ash. Ash provides high-concentration Potassium (K) required for fruit expansion. Applied for Brinjal. (BioAvail: 0.08)",
+    "region": "Anantapur, AP",
+    "crop": "Brinjal",
+    "confidence": 0.9350090268448717
+  },
+  {
+    "id": "KRN-1043",
+    "chemical_target": "IMIDACLOPRID",
+    "localized_text": "Substitute IMIDACLOPRID with: Dashaparani Ark (10-Leaf Extract). Multiplex of alkaloids disrupts pest nervous system without killing pollinators. Applied for Ridge Gourd. (BioAvail: 0.9)",
+    "region": "Anantapur, AP",
+    "crop": "Ridge Gourd",
+    "confidence": 0.9404832983698919
+  },
+  {
+    "id": "KRN-1044",
+    "chemical_target": "CARBOFURAN",
+    "localized_text": "Substitute CARBOFURAN with: Marigold Root Extract + Neem Cake. Alpha-terthienyl from marigold effectively suppresses root-knot nematodes. Applied for Spinach. (BioAvail: 0.75)",
+    "region": "Anantapur, AP",
+    "crop": "Spinach",
+    "confidence": 0.9332757865069987
+  },
+  {
+    "id": "KRN-1045",
+    "chemical_target": "CHLORPYRIFOS",
+    "localized_text": "Substitute CHLORPYRIFOS with: Agnio Astra (Chilli & Garlic Extract). Capsaicin and allicin create an uninhabitable environment for soil-borne pests. Applied for Cucumber. (BioAvail: 0.82)",
+    "region": "Anantapur, AP",
+    "crop": "Cucumber",
+    "confidence": 0.9843529720768247
+  },
+  {
+    "id": "KRN-1046",
+    "chemical_target": "COPPER OXYCHLORIDE",
+    "localized_text": "Substitute COPPER OXYCHLORIDE with: Sour Buttermilk Spray. Lactic acid bacteria competitively exclude fungal pathogens on leaf surfaces. Applied for Gongura. (BioAvail: 0.65)",
+    "region": "Anantapur, AP",
+    "crop": "Gongura",
+    "confidence": 0.962854202143605
+  },
+  {
+    "id": "KRN-1047",
+    "chemical_target": "GLYPHOSATE",
+    "localized_text": "Substitute GLYPHOSATE with: High-Density Cover Cropping. Outcompetes weeds for light and nutrients while building soil carbon. Applied for Tomato. (BioAvail: 0.4)",
+    "region": "Anantapur, AP",
+    "crop": "Tomato",
+    "confidence": 0.9749604722652199
+  },
+  {
+    "id": "KRN-1048",
+    "chemical_target": "MANCOZEB",
+    "localized_text": "Substitute MANCOZEB with: Trichoderma Viride Drench. Beneficial fungus parasitizes disease-causing fungi in the root zone. Applied for Bottle Gourd. (BioAvail: 0.88)",
+    "region": "Anantapur, AP",
+    "crop": "Bottle Gourd",
+    "confidence": 0.9015311564270557
+  },
+  {
+    "id": "KRN-1049",
+    "chemical_target": "ENDOSULFAN",
+    "localized_text": "Substitute ENDOSULFAN with: Neem Seed Kernel Extract (NSKE 5%). Azadirachtin acts as a powerful antifeedant and growth disruptor. Applied for Chilli. (BioAvail: 0.85)",
+    "region": "Anantapur, AP",
+    "crop": "Chilli",
+    "confidence": 0.9077735732549062
+  }
+]

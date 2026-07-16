@@ -1,0 +1,23 @@
+{
+  "total_examples": 1419,
+  "quality_4plus": 7,
+  "quality_pct": 0.5,
+  "score_distribution": {
+    "2": 1073,
+    "3": 267,
+    "1": 72,
+    "4": 6,
+    "5": 1
+  },
+  "domain_coverage": {
+    "security": 236,
+    "protocol": 364,
+    "compilation": 171,
+    "ux": 194,
+    "architecture": 24,
+    "resilience": 249
+  },
+  "missing_domains": [],
+  "distillation_ready": false,
+  "recommendation": "Need 43 more quality examples before fine-tuning"
+}

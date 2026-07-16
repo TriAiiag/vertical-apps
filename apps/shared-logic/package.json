@@ -1,0 +1,26 @@
+{
+  "name": "@jayeone/shared-logic",
+  "version": "2.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
+    "dev": "tsup src/index.ts --format cjs,esm --watch --dts",
+    "lint": "echo 'No linting required for shared-logic'",
+    "typecheck": "tsc --noEmit",
+    "validate": "npm run build && npm run typecheck",
+    "parity-check": "node scripts/check-dist-parity.mjs"
+  },
+  "dependencies": {
+    "idb-keyval": "^6.2.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "tsup": "^8.0.0"
+  }
+}

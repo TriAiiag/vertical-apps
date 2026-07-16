@@ -1,0 +1,50 @@
+node_modules/
+apps/*/node_modules/
+dist/
+.next/
+out/
+build/
+# Environment files — NEVER commit these
+.env
+.env.local
+.env.production
+api-gateway/.env
+**/.env
+!*.env.example
+lint_output.txt
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.bin
+*.zip
+.DS_Store
+.vscode/
+.idea/
+coverage/
+.turbo/
+.clasprc.json
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+crash.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.mypy_cache/
+.ruff_cache/
+
+# Generated API docs (re-export via scripts/export_openapi.py)
+services/python-orchestrator/openapi.json
+
+**/venv/
+.env
+__pycache__/
+**/node_modules/
+.venv/
+*.pyc

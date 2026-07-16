@@ -1,0 +1,1799 @@
+{
+  "meta": {
+    "farmers": [
+      {
+        "id": "9200623f-b31f-4ddc-85ce-43d5ed6141dc",
+        "name": "Arjun Patil",
+        "region": "Nashik, MH",
+        "crops": [
+          "Grapes",
+          "Onion",
+          "Tomato",
+          "Pomegranate",
+          "Corn"
+        ]
+      },
+      {
+        "id": "b4b01908-4c98-43fb-92de-abf7d12c4030",
+        "name": "Kranthi Reddy",
+        "region": "Guntur, AP",
+        "crops": [
+          "Chili",
+          "Turmeric",
+          "Paddy",
+          "Tobacco",
+          "Cotton"
+        ]
+      }
+    ],
+    "customers": 20,
+    "simulation_days": 90,
+    "generated_at": "2026-04-22T07:59:52.259Z"
+  },
+  "ticks": [
+    {
+      "day": 1,
+      "date": "2026-01-01",
+      "phase": "ONBOARDING",
+      "events": [
+        "✅ Onboarded: Arjun Patil (Nashik, MH) — ID=9200623f-b31f-4ddc-85ce-43d5ed6141dc",
+        "✅ Onboarded: Kranthi Reddy (Guntur, AP) — ID=b4b01908-4c98-43fb-92de-abf7d12c4030",
+        "✅ Seeded 20 customers across 6 Indian cities"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 2,
+      "date": "2026-01-02",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 60/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 60
+        },
+        {
+          "crop": "Onion",
+          "score": 57
+        },
+        {
+          "crop": "Tomato",
+          "score": 62
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 63
+        },
+        {
+          "crop": "Corn",
+          "score": 60
+        },
+        {
+          "crop": "Chili",
+          "score": 60
+        },
+        {
+          "crop": "Turmeric",
+          "score": 61
+        },
+        {
+          "crop": "Paddy",
+          "score": 60
+        },
+        {
+          "crop": "Tobacco",
+          "score": 62
+        },
+        {
+          "crop": "Cotton",
+          "score": 57
+        }
+      ]
+    },
+    {
+      "day": 3,
+      "date": "2026-01-03",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 62/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 66
+        },
+        {
+          "crop": "Onion",
+          "score": 58
+        },
+        {
+          "crop": "Tomato",
+          "score": 60
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 62
+        },
+        {
+          "crop": "Corn",
+          "score": 63
+        },
+        {
+          "crop": "Chili",
+          "score": 58
+        },
+        {
+          "crop": "Turmeric",
+          "score": 66
+        },
+        {
+          "crop": "Paddy",
+          "score": 63
+        },
+        {
+          "crop": "Tobacco",
+          "score": 62
+        },
+        {
+          "crop": "Cotton",
+          "score": 63
+        }
+      ]
+    },
+    {
+      "day": 4,
+      "date": "2026-01-04",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 62/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 66
+        },
+        {
+          "crop": "Onion",
+          "score": 59
+        },
+        {
+          "crop": "Tomato",
+          "score": 63
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 62
+        },
+        {
+          "crop": "Corn",
+          "score": 66
+        },
+        {
+          "crop": "Chili",
+          "score": 62
+        },
+        {
+          "crop": "Turmeric",
+          "score": 63
+        },
+        {
+          "crop": "Paddy",
+          "score": 58
+        },
+        {
+          "crop": "Tobacco",
+          "score": 63
+        },
+        {
+          "crop": "Cotton",
+          "score": 57
+        }
+      ]
+    },
+    {
+      "day": 5,
+      "date": "2026-01-05",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 62/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 64
+        },
+        {
+          "crop": "Onion",
+          "score": 63
+        },
+        {
+          "crop": "Tomato",
+          "score": 63
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 58
+        },
+        {
+          "crop": "Corn",
+          "score": 63
+        },
+        {
+          "crop": "Chili",
+          "score": 62
+        },
+        {
+          "crop": "Turmeric",
+          "score": 63
+        },
+        {
+          "crop": "Paddy",
+          "score": 61
+        },
+        {
+          "crop": "Tobacco",
+          "score": 64
+        },
+        {
+          "crop": "Cotton",
+          "score": 60
+        }
+      ]
+    },
+    {
+      "day": 6,
+      "date": "2026-01-06",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 62/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 60
+        },
+        {
+          "crop": "Onion",
+          "score": 65
+        },
+        {
+          "crop": "Tomato",
+          "score": 62
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 63
+        },
+        {
+          "crop": "Corn",
+          "score": 61
+        },
+        {
+          "crop": "Chili",
+          "score": 58
+        },
+        {
+          "crop": "Turmeric",
+          "score": 66
+        },
+        {
+          "crop": "Paddy",
+          "score": 63
+        },
+        {
+          "crop": "Tobacco",
+          "score": 61
+        },
+        {
+          "crop": "Cotton",
+          "score": 62
+        }
+      ]
+    },
+    {
+      "day": 7,
+      "date": "2026-01-07",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 62/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 60
+        },
+        {
+          "crop": "Onion",
+          "score": 64
+        },
+        {
+          "crop": "Tomato",
+          "score": 67
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 62
+        },
+        {
+          "crop": "Corn",
+          "score": 60
+        },
+        {
+          "crop": "Chili",
+          "score": 62
+        },
+        {
+          "crop": "Turmeric",
+          "score": 66
+        },
+        {
+          "crop": "Paddy",
+          "score": 60
+        },
+        {
+          "crop": "Tobacco",
+          "score": 62
+        },
+        {
+          "crop": "Cotton",
+          "score": 59
+        }
+      ]
+    },
+    {
+      "day": 8,
+      "date": "2026-01-08",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 64/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 66
+        },
+        {
+          "crop": "Onion",
+          "score": 59
+        },
+        {
+          "crop": "Tomato",
+          "score": 67
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 65
+        },
+        {
+          "crop": "Corn",
+          "score": 66
+        },
+        {
+          "crop": "Chili",
+          "score": 58
+        },
+        {
+          "crop": "Turmeric",
+          "score": 67
+        },
+        {
+          "crop": "Paddy",
+          "score": 62
+        },
+        {
+          "crop": "Tobacco",
+          "score": 63
+        },
+        {
+          "crop": "Cotton",
+          "score": 65
+        }
+      ]
+    },
+    {
+      "day": 9,
+      "date": "2026-01-09",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 63/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 64
+        },
+        {
+          "crop": "Onion",
+          "score": 63
+        },
+        {
+          "crop": "Tomato",
+          "score": 68
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 61
+        },
+        {
+          "crop": "Corn",
+          "score": 61
+        },
+        {
+          "crop": "Chili",
+          "score": 60
+        },
+        {
+          "crop": "Turmeric",
+          "score": 61
+        },
+        {
+          "crop": "Paddy",
+          "score": 61
+        },
+        {
+          "crop": "Tobacco",
+          "score": 65
+        },
+        {
+          "crop": "Cotton",
+          "score": 63
+        }
+      ]
+    },
+    {
+      "day": 10,
+      "date": "2026-01-10",
+      "phase": "ONBOARDING",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 64/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 62
+        },
+        {
+          "crop": "Onion",
+          "score": 63
+        },
+        {
+          "crop": "Tomato",
+          "score": 65
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 62
+        },
+        {
+          "crop": "Corn",
+          "score": 68
+        },
+        {
+          "crop": "Chili",
+          "score": 62
+        },
+        {
+          "crop": "Turmeric",
+          "score": 68
+        },
+        {
+          "crop": "Paddy",
+          "score": 64
+        },
+        {
+          "crop": "Tobacco",
+          "score": 68
+        },
+        {
+          "crop": "Cotton",
+          "score": 60
+        }
+      ]
+    },
+    {
+      "day": 11,
+      "date": "2026-01-11",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 12,
+      "date": "2026-01-12",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 13,
+      "date": "2026-01-13",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 14,
+      "date": "2026-01-14",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 15,
+      "date": "2026-01-15",
+      "phase": "GROWTH",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 65/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 65
+        },
+        {
+          "crop": "Onion",
+          "score": 61
+        },
+        {
+          "crop": "Tomato",
+          "score": 63
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 64
+        },
+        {
+          "crop": "Corn",
+          "score": 67
+        },
+        {
+          "crop": "Chili",
+          "score": 67
+        },
+        {
+          "crop": "Turmeric",
+          "score": 63
+        },
+        {
+          "crop": "Paddy",
+          "score": 67
+        },
+        {
+          "crop": "Tobacco",
+          "score": 63
+        },
+        {
+          "crop": "Cotton",
+          "score": 65
+        }
+      ]
+    },
+    {
+      "day": 16,
+      "date": "2026-01-16",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 17,
+      "date": "2026-01-17",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 18,
+      "date": "2026-01-18",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 19,
+      "date": "2026-01-19",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 20,
+      "date": "2026-01-20",
+      "phase": "GROWTH",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 66/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 70
+        },
+        {
+          "crop": "Onion",
+          "score": 68
+        },
+        {
+          "crop": "Tomato",
+          "score": 71
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 62
+        },
+        {
+          "crop": "Corn",
+          "score": 68
+        },
+        {
+          "crop": "Chili",
+          "score": 64
+        },
+        {
+          "crop": "Turmeric",
+          "score": 65
+        },
+        {
+          "crop": "Paddy",
+          "score": 65
+        },
+        {
+          "crop": "Tobacco",
+          "score": 68
+        },
+        {
+          "crop": "Cotton",
+          "score": 63
+        }
+      ]
+    },
+    {
+      "day": 21,
+      "date": "2026-01-21",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 22,
+      "date": "2026-01-22",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 23,
+      "date": "2026-01-23",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 24,
+      "date": "2026-01-24",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 25,
+      "date": "2026-01-25",
+      "phase": "GROWTH",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 68/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 67
+        },
+        {
+          "crop": "Onion",
+          "score": 70
+        },
+        {
+          "crop": "Tomato",
+          "score": 73
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 71
+        },
+        {
+          "crop": "Corn",
+          "score": 67
+        },
+        {
+          "crop": "Chili",
+          "score": 67
+        },
+        {
+          "crop": "Turmeric",
+          "score": 70
+        },
+        {
+          "crop": "Paddy",
+          "score": 69
+        },
+        {
+          "crop": "Tobacco",
+          "score": 66
+        },
+        {
+          "crop": "Cotton",
+          "score": 64
+        }
+      ]
+    },
+    {
+      "day": 26,
+      "date": "2026-01-26",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 27,
+      "date": "2026-01-27",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 28,
+      "date": "2026-01-28",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 29,
+      "date": "2026-01-29",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 30,
+      "date": "2026-01-30",
+      "phase": "GROWTH",
+      "events": [
+        "🦠 CHAOS EVENT: Chili crop showing disease markers. Arbiter score dropped to 45."
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 68
+        },
+        {
+          "crop": "Onion",
+          "score": 68
+        },
+        {
+          "crop": "Tomato",
+          "score": 69
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 70
+        },
+        {
+          "crop": "Corn",
+          "score": 75
+        },
+        {
+          "crop": "Chili",
+          "score": 45
+        },
+        {
+          "crop": "Turmeric",
+          "score": 73
+        },
+        {
+          "crop": "Paddy",
+          "score": 66
+        },
+        {
+          "crop": "Tobacco",
+          "score": 69
+        },
+        {
+          "crop": "Cotton",
+          "score": 68
+        }
+      ]
+    },
+    {
+      "day": 31,
+      "date": "2026-01-31",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 32,
+      "date": "2026-02-01",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 33,
+      "date": "2026-02-02",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 34,
+      "date": "2026-02-03",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 35,
+      "date": "2026-02-04",
+      "phase": "GROWTH",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 70/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 71
+        },
+        {
+          "crop": "Onion",
+          "score": 68
+        },
+        {
+          "crop": "Tomato",
+          "score": 69
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 67
+        },
+        {
+          "crop": "Corn",
+          "score": 74
+        },
+        {
+          "crop": "Chili",
+          "score": 68
+        },
+        {
+          "crop": "Turmeric",
+          "score": 69
+        },
+        {
+          "crop": "Paddy",
+          "score": 67
+        },
+        {
+          "crop": "Tobacco",
+          "score": 73
+        },
+        {
+          "crop": "Cotton",
+          "score": 71
+        }
+      ]
+    },
+    {
+      "day": 36,
+      "date": "2026-02-05",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 37,
+      "date": "2026-02-06",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 38,
+      "date": "2026-02-07",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 39,
+      "date": "2026-02-08",
+      "phase": "GROWTH",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 40,
+      "date": "2026-02-09",
+      "phase": "GROWTH",
+      "events": [
+        "🔬 Arbiter scanned 10 crops — Avg Confidence: 73/100"
+      ],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": [
+        {
+          "crop": "Grapes",
+          "score": 71
+        },
+        {
+          "crop": "Onion",
+          "score": 73
+        },
+        {
+          "crop": "Tomato",
+          "score": 74
+        },
+        {
+          "crop": "Pomegranate",
+          "score": 69
+        },
+        {
+          "crop": "Corn",
+          "score": 78
+        },
+        {
+          "crop": "Chili",
+          "score": 73
+        },
+        {
+          "crop": "Turmeric",
+          "score": 75
+        },
+        {
+          "crop": "Paddy",
+          "score": 72
+        },
+        {
+          "crop": "Tobacco",
+          "score": 78
+        },
+        {
+          "crop": "Cotton",
+          "score": 71
+        }
+      ]
+    },
+    {
+      "day": 41,
+      "date": "2026-02-10",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 42,
+      "date": "2026-02-11",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Corn → ₹23/bunch (4d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 3 orders placed — Revenue today: ₹518"
+      ],
+      "revenue_inr": 518,
+      "active_products": 10,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 43,
+      "date": "2026-02-12",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹618"
+      ],
+      "revenue_inr": 618,
+      "active_products": 10,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 44,
+      "date": "2026-02-13",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 5 orders placed — Revenue today: ₹1,422"
+      ],
+      "revenue_inr": 1422,
+      "active_products": 10,
+      "orders_placed": 5,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 45,
+      "date": "2026-02-14",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹1,823",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 1823,
+      "active_products": 4,
+      "orders_placed": 4,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 46,
+      "date": "2026-02-15",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹555"
+      ],
+      "revenue_inr": 555,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 47,
+      "date": "2026-02-16",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹1,348"
+      ],
+      "revenue_inr": 1348,
+      "active_products": 4,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 48,
+      "date": "2026-02-17",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹239"
+      ],
+      "revenue_inr": 239,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 49,
+      "date": "2026-02-18",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Grapes → ₹110/kg (6d to expiry)",
+        "📉 Price drop: Tomato → ₹30/kg (2d to expiry)",
+        "📉 Price drop: Corn → ₹19/bunch (2d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 7 orders placed — Revenue today: ₹3,075"
+      ],
+      "revenue_inr": 3075,
+      "active_products": 10,
+      "orders_placed": 7,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 50,
+      "date": "2026-02-19",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 6 orders placed — Revenue today: ₹2,217",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 2217,
+      "active_products": 4,
+      "orders_placed": 6,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 51,
+      "date": "2026-02-20",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹577"
+      ],
+      "revenue_inr": 577,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 52,
+      "date": "2026-02-21",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹628"
+      ],
+      "revenue_inr": 628,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 53,
+      "date": "2026-02-22",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹672"
+      ],
+      "revenue_inr": 672,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 54,
+      "date": "2026-02-23",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹672"
+      ],
+      "revenue_inr": 672,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 55,
+      "date": "2026-02-24",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹965"
+      ],
+      "revenue_inr": 965,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 56,
+      "date": "2026-02-25",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Tomato → ₹37/kg (5d to expiry)",
+        "📉 Price drop: Pomegranate → ₹184/kg (6d to expiry)",
+        "📉 Price drop: Corn → ₹23/bunch (5d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 3 orders placed — Revenue today: ₹645"
+      ],
+      "revenue_inr": 645,
+      "active_products": 10,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 57,
+      "date": "2026-02-26",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹943"
+      ],
+      "revenue_inr": 943,
+      "active_products": 10,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 58,
+      "date": "2026-02-27",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹1,872"
+      ],
+      "revenue_inr": 1872,
+      "active_products": 10,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 59,
+      "date": "2026-02-28",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹753"
+      ],
+      "revenue_inr": 753,
+      "active_products": 10,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 60,
+      "date": "2026-03-01",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹691",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 691,
+      "active_products": 4,
+      "orders_placed": 4,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 61,
+      "date": "2026-03-02",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 4,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 62,
+      "date": "2026-03-03",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 1 orders placed — Revenue today: ₹180"
+      ],
+      "revenue_inr": 180,
+      "active_products": 4,
+      "orders_placed": 1,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 63,
+      "date": "2026-03-04",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Grapes → ₹110/kg (6d to expiry)",
+        "📉 Price drop: Corn → ₹19/bunch (3d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 6 orders placed — Revenue today: ₹1,322"
+      ],
+      "revenue_inr": 1322,
+      "active_products": 10,
+      "orders_placed": 6,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 64,
+      "date": "2026-03-05",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 5 orders placed — Revenue today: ₹1,666"
+      ],
+      "revenue_inr": 1666,
+      "active_products": 10,
+      "orders_placed": 5,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 65,
+      "date": "2026-03-06",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹916",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 916,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 66,
+      "date": "2026-03-07",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹441"
+      ],
+      "revenue_inr": 441,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 67,
+      "date": "2026-03-08",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹1,124"
+      ],
+      "revenue_inr": 1124,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 68,
+      "date": "2026-03-09",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹195"
+      ],
+      "revenue_inr": 195,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 69,
+      "date": "2026-03-10",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹823"
+      ],
+      "revenue_inr": 823,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 70,
+      "date": "2026-03-11",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Onion → ₹26/kg (1d to expiry)",
+        "📉 Price drop: Tomato → ₹30/kg (1d to expiry)",
+        "📉 Price drop: Corn → ₹19/bunch (1d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 3 orders placed — Revenue today: ₹1,916",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 1916,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 71,
+      "date": "2026-03-12",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 4,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 72,
+      "date": "2026-03-13",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹360"
+      ],
+      "revenue_inr": 360,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 73,
+      "date": "2026-03-14",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹736"
+      ],
+      "revenue_inr": 736,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 74,
+      "date": "2026-03-15",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 4,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 75,
+      "date": "2026-03-16",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹876"
+      ],
+      "revenue_inr": 876,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 76,
+      "date": "2026-03-17",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 4,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 77,
+      "date": "2026-03-18",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Grapes → ₹110/kg (6d to expiry)",
+        "📉 Price drop: Tomato → ₹37/kg (4d to expiry)",
+        "📉 Price drop: Pomegranate → ₹184/kg (6d to expiry)",
+        "📉 Price drop: Corn → ₹23/bunch (4d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 7 orders placed — Revenue today: ₹3,323"
+      ],
+      "revenue_inr": 3323,
+      "active_products": 10,
+      "orders_placed": 7,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 78,
+      "date": "2026-03-19",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 5 orders placed — Revenue today: ₹1,920"
+      ],
+      "revenue_inr": 1920,
+      "active_products": 10,
+      "orders_placed": 5,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 79,
+      "date": "2026-03-20",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 5 orders placed — Revenue today: ₹1,225"
+      ],
+      "revenue_inr": 1225,
+      "active_products": 10,
+      "orders_placed": 5,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 80,
+      "date": "2026-03-21",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹1,440",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 1440,
+      "active_products": 4,
+      "orders_placed": 4,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 81,
+      "date": "2026-03-22",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 4,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 82,
+      "date": "2026-03-23",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 1 orders placed — Revenue today: ₹44"
+      ],
+      "revenue_inr": 44,
+      "active_products": 4,
+      "orders_placed": 1,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 83,
+      "date": "2026-03-24",
+      "phase": "HARVEST",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 4,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 84,
+      "date": "2026-03-25",
+      "phase": "HARVEST",
+      "events": [
+        "📉 Price drop: Tomato → ₹37/kg (7d to expiry)",
+        "📉 Price drop: Corn → ₹19/bunch (2d to expiry)",
+        "📉 Price drop: Chili → ₹138/kg (6d to expiry)",
+        "🌾 Weekly harvest — 10 crops activated in market",
+        "🛒 4 orders placed — Revenue today: ₹1,517"
+      ],
+      "revenue_inr": 1517,
+      "active_products": 10,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 85,
+      "date": "2026-03-26",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 7 orders placed — Revenue today: ₹2,680",
+        "⚠️ Cron enforcer delisted 6 stale products"
+      ],
+      "revenue_inr": 2680,
+      "active_products": 4,
+      "orders_placed": 7,
+      "stale_delisted": 6,
+      "arbiter_scores": []
+    },
+    {
+      "day": 86,
+      "date": "2026-03-27",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹696"
+      ],
+      "revenue_inr": 696,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 87,
+      "date": "2026-03-28",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 3 orders placed — Revenue today: ₹620"
+      ],
+      "revenue_inr": 620,
+      "active_products": 4,
+      "orders_placed": 3,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 88,
+      "date": "2026-03-29",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 2 orders placed — Revenue today: ₹310"
+      ],
+      "revenue_inr": 310,
+      "active_products": 4,
+      "orders_placed": 2,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 89,
+      "date": "2026-03-30",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹938"
+      ],
+      "revenue_inr": 938,
+      "active_products": 4,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    },
+    {
+      "day": 90,
+      "date": "2026-03-31",
+      "phase": "HARVEST",
+      "events": [
+        "🛒 4 orders placed — Revenue today: ₹711"
+      ],
+      "revenue_inr": 711,
+      "active_products": 4,
+      "orders_placed": 4,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    }
+  ]
+}

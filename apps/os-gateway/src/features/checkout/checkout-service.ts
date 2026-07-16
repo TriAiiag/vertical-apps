@@ -1,0 +1,97 @@
+import { PriceResolver } from "./price-resolver";
+import { PaymentProvider } from "./payment-provider";
+import { OrderPersister, CheckoutItem } from "./order-persister";
+import { ClusterService } from "./cluster-service";
+
+export interface RawCheckoutItem {
+    id?: string | null;
+    name: string;
+    quantity: number;
+    teamPrice?: number;
+    individualPrice?: number;
+}
+
+export class CheckoutService {
+    static async processCheckout(params: {
+        items: RawCheckoutItem[];
+        farmerTip: number;
+        customerName: string;
+        customerPhone: string;
+        customerAddress: string;
+        matchedCluster?: { id: string } | null;
+        isApplyingTeamPrice: boolean;
+        clientTotal: number;
+        ip: string;
+        idempotencyKey?: string | null;
+    }) {
+        const {
+            items,
+            farmerTip,
+            customerName,
+            customerPhone,
+            customerAddress,
+            matchedCluster,
+            isApplyingTeamPrice,
+            clientTotal,
+            ip,
+            idempotencyKey
+        } = params;
+
+        const cleanPhone = customerPhone.replace(/\s+/g, '');
+
+        // 🛡️ WAVE 6: Idempotency Check
+        if (idempotencyKey) {
+            const cached = await OrderPersister.getCachedResponse(idempotencyKey);
+            if (cached) return cached;
+        }
+
+        // 🛡️ Step 0: Cluster Verification
+        if (matchedCluster?.id) {
+            const isMember = await ClusterService.verifyMembership(matchedCluster.id, customerPhone);
+            if (!isMember) {
+                throw new Error("Cluster membership verification failed.");
+            }
+        }
+
+        // ── Step 1: Resolve Prices
+        const { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices(items, isApplyingTeamPrice);
+
+        // ── Step 2: Sanity check (Log discrepancies)
+        const parsedClientTotal = typeof clientTotal === "number" ? clientTotal : Number(clientTotal || 0);
+        if (Math.abs(serverComputedTotal - parsedClientTotal) > 10) {
+            console.warn(`[CheckoutService] Price discrepancy: Client ₹${parsedClientTotal}, Server ₹${serverComputedTotal}. IP: ${ip}`);
+        }
+
+        // ── Step 3: Payment Initialization
+        const paymentOrder = await PaymentProvider.createOrder(serverComputedTotal + farmerTip);
+
+        // ── Step 4: Persist Order (Atomic RPC)
+        const orderId = await OrderPersister.persistOrder({
+            customerName,
+            customerPhone: cleanPhone,
+            customerAddress,
+            totalAmount: Math.round((serverComputedTotal + farmerTip) * 100) / 100,
+            farmerTip,
+            razorpayOrderId: paymentOrder.id,
+            requestIp: ip,
+            items: orderItemsValidated,
+            clusterId: matchedCluster?.id || null
+        });
+
+        const finalResponse = {
+            success: true,
+            orderId: orderId,
+            razorpayOrderId: paymentOrder.id,
+            razorpayKeyId: paymentOrder.key,
+            verifiedTotal: Math.round(serverComputedTotal * 100) / 100,
+            farmerTip: farmerTip,
+        };
+
+        // ── Step 5: Cache for Idempotency
+        if (idempotencyKey) {
+            await OrderPersister.cacheResponse(idempotencyKey, finalResponse, 200);
+        }
+
+        return { response: finalResponse, status: 200 };
+    }
+}

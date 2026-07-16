@@ -1,0 +1,464 @@
+"use client"
+
+import { X, Minus, Plus, ShoppingBag, Loader2, CheckCircle2, MapPin, Phone, User, Users, Sparkles, QrCode } from "lucide-react";
+import { useCartStore, CartItem } from "../../lib/store";
+import { useState } from "react";
+import { getSupabaseBrowserClient, getSupabaseServerAdmin } from "@/lib/supabase";
+import { MIN_ORDER_AMOUNT } from "../../lib/feature-flags";
+import Link from "next/link";
+
+const getSupabase = () => getSupabaseBrowserClient();
+
+type CheckoutStep = "cart" | "details" | "done";
+
+export function CartDrawer() {
+    const { isOpen, items, toggleCart, updateQuantity, removeItem, getTotal, clearCart } = useCartStore();
+    const [isCheckingOut, setIsCheckingOut] = useState(false);
+    const [step, setStep] = useState<CheckoutStep>("cart");
+    const [orderNumber, setOrderNumber] = useState("");
+
+    // Customer details form
+    const [customerName, setCustomerName] = useState("");
+    const [customerPhone, setCustomerPhone] = useState("");
+    const [customerAddress, setCustomerAddress] = useState("");
+    const [formError, setFormError] = useState("");
+    const [farmerTip, setFarmerTip] = useState(0); // 🛡️ WAVE 4: Farmer Tipping
+
+    // Neighborhood Clustering State (CEO Request)
+    const [matchedCluster, setMatchedCluster] = useState<{ id: string; name: string, members?: number } | null>(null);
+    const [isApplyingTeamPrice, setIsApplyingTeamPrice] = useState(false);
+
+    const checkNeighborhoodCluster = async (address: string) => {
+        if (address.length < 5) return;
+
+        try {
+            const { data: clusters } = await getSupabase()
+                .from('neighborhood_clusters')
+                .select('*');
+
+            if (clusters) {
+                // Fuzzy matching: check if any cluster keywords exist in the address
+                const match = clusters.find(cluster =>
+                    cluster.fuzzy_name_match?.some((keyword: string) =>
+                        address.toLowerCase().includes(keyword.toLowerCase())
+                    )
+                );
+
+                if (match) {
+                    // Check if pod has the required threshold of 3+ members
+                    const { count } = await getSupabase()
+                       .from('customers')
+                       .select('*', { count: 'exact', head: true })
+                       .eq('status', 'active')
+                       .ilike('area', `%${match.name}%`);
+                    
+                    const podMembers = count || 0;
+                    
+                    if (podMembers >= 3) {
+                        setMatchedCluster({ id: match.id, name: match.name, members: podMembers });
+                        setIsApplyingTeamPrice(true);
+                    } else {
+                        setMatchedCluster({ id: match.id, name: match.name, members: podMembers });
+                        setIsApplyingTeamPrice(false);
+                    }
+                } else {
+                    setMatchedCluster(null);
+                    setIsApplyingTeamPrice(false);
+                }
+            }
+        } catch (e) {
+            console.error("Clustering check failed:", e);
+        }
+    };
+
+    const handleProceedToDetails = () => {
+        if (getTotal() < MIN_ORDER_AMOUNT) {
+            return;
+        }
+        setStep("details");
+    };
+
+    const handlePlaceOrder = async () => {
+        // Validate form
+        setFormError("");
+        if (!customerName.trim()) { setFormError("Please enter your name"); return; }
+        if (customerPhone.replace(/\D/g, '').length < 10) { setFormError("Please enter a valid phone number"); return; }
+        if (!customerAddress.trim()) { setFormError("Please enter your delivery address"); return; }
+
+        setIsCheckingOut(true);
+
+        try {
+            const response = await fetch("/api/orders/checkout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    customerName: customerName.trim(),
+                    customerPhone: customerPhone.trim(),
+                    customerAddress: customerAddress.trim(),
+                    items,
+                    totalAmount: getTotal(),
+                    matchedCluster,
+                    isApplyingTeamPrice,
+                    farmerTip // 🛡️ WAVE 4
+                })
+            });
+
+            const result = await response.json();
+
+            if (!result.success) {
+                console.error("Order save failed:", result.error);
+                setFormError(result.error || "Unable to place order. Please try again.");
+                setIsCheckingOut(false);
+                return;
+            }
+
+            setIsCheckingOut(false);
+            setOrderNumber(result.orderId || `JF-${String(Date.now()).slice(-5)}`);
+            setStep("done");
+            clearCart();
+
+        } catch (e) {
+            console.error("Network error placing order:", e);
+            setFormError("Connection error. Please check your internet and try again.");
+            setIsCheckingOut(false);
+        }
+    };
+
+    const handleClose = () => {
+        setStep("cart");
+        setOrderNumber("");
+        setCustomerName("");
+        setCustomerPhone("");
+        setCustomerAddress("");
+        setFormError("");
+        toggleCart();
+    };
+
+    return (
+        <>
+            {isOpen && (
+                <div
+                    className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 transition-opacity"
+                    onClick={handleClose}
+                />
+            )}
+
+            {/* Sliding Drawer Panel */}
+            <div className={`fixed top-0 right-0 h-full w-full sm:w-[500px] bg-neutral-950/95 backdrop-blur-3xl shadow-2xl z-50 transform transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] flex flex-col border-l border-white/10 ${isOpen ? "translate-x-0" : "translate-x-full"}`}>
+
+                <div className="flex justify-between items-center p-6 border-b border-white/10">
+                    <h2 className="text-xl font-semibold tracking-tight flex items-center gap-3 text-white">
+                        <ShoppingBag className="text-emerald-500" size={20} />
+                        {step === "cart" && "Shopping Cart"}
+                        {step === "details" && "Delivery Details"}
+                        {step === "done" && "Order Confirmed"}
+                    </h2>
+                    <button
+                        onClick={handleClose}
+                        className="p-2 rounded-full hover:bg-white/10 transition-colors group"
+                    >
+                        <X size={20} className="text-neutral-400 group-hover:text-white transition-colors" />
+                    </button>
+                </div>
+
+                {/* ===== STEP 1: CART ITEMS ===== */}
+                {step === "cart" && (
+                    <>
+                        <div className="flex-grow overflow-y-auto p-6 flex flex-col gap-4">
+                            {items.length === 0 ? (
+                                <div className="h-full flex flex-col items-center justify-center text-neutral-500 gap-3">
+                                    <ShoppingBag size={40} opacity={0.3} />
+                                    <p className="text-base font-light">Your cart is empty</p>
+                                    <p className="text-sm text-neutral-600">Browse products in our store</p>
+                                </div>
+                            ) : (
+                                items.map((item: CartItem) => (
+                                    <div key={item.id} className="flex flex-col gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/10">
+                                        <div className="flex justify-between items-start">
+                                            <div>
+                                                <h3 className="font-semibold text-white text-base">{item.name}</h3>
+                                                <p className="text-neutral-400 text-xs mt-0.5">
+                                                    ₹{isApplyingTeamPrice ? item.teamPrice : item.individualPrice} per {item.unit}
+                                                    {isApplyingTeamPrice && <span className="ml-2 text-emerald-500 font-bold">(Team Price)</span>}
+                                                </p>
+                                            </div>
+                                            <button
+                                                onClick={() => removeItem(item.id)}
+                                                className="text-neutral-500 hover:text-red-400 text-xs font-medium transition-colors"
+                                            >
+                                                Remove
+                                            </button>
+                                        </div>
+                                        <div className="flex justify-between items-center">
+                                            <div className="flex items-center gap-2 bg-black/40 rounded-full border border-white/10 px-1 py-1">
+                                                <button
+                                                    onClick={() => updateQuantity(item.id, item.quantity - (item.unit.toLowerCase() === 'kg' ? 0.25 : 1))}
+                                                    className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-neutral-300"
+                                                >
+                                                    <Minus size={12} />
+                                                </button>
+                                                <span className="w-5 text-center font-medium text-white text-sm">{item.quantity}</span>
+                                                <button
+                                                    onClick={() => updateQuantity(item.id, item.quantity + (item.unit.toLowerCase() === 'kg' ? 0.25 : 1))}
+                                                    className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-neutral-300"
+                                                >
+                                                    <Plus size={12} />
+                                                </button>
+                                            </div>
+                                            <span className="font-bold text-white text-lg">
+                                                ₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity).toFixed(2)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        <div className="p-6 border-t border-white/10 bg-black/40">
+                            {matchedCluster && isApplyingTeamPrice && (
+                                <div className="mb-4 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center gap-3">
+                                    <Sparkles className="text-emerald-500 animate-pulse" size={18} />
+                                    <div className="flex-1">
+                                        <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Neighborhood Discount Unlocked!</p>
+                                        <p className="text-[9px] text-emerald-500/70">{matchedCluster.members} members active in {matchedCluster.name}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {matchedCluster && !isApplyingTeamPrice && (
+                                <div className="mb-4 p-3 bg-white/5 border border-white/10 rounded-2xl flex items-center gap-3">
+                                    <Users className="text-neutral-500" size={18} />
+                                    <div className="flex-1">
+                                        <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Neighborhood Pod Start</p>
+                                        <p className="text-[9px] text-neutral-500">Need {3 - (matchedCluster.members || 0)} more orders in {matchedCluster.name} to unlock 5% discount.</p>
+                                    </div>
+                                </div>
+                            )}
+                            <div className="flex justify-between items-end mb-1">
+                                <span className="text-neutral-400 font-medium text-sm uppercase">Subtotal</span>
+                                <span className="text-xl font-bold text-white">₹{getTotal(isApplyingTeamPrice).toFixed(2)}</span>
+                            </div>
+
+                            {/* Phase 3: Logistics Fee Logic */}
+                            <div className="flex justify-between items-center mb-4 text-xs">
+                                <span className="text-neutral-500 uppercase tracking-widest font-bold">
+                                    {isApplyingTeamPrice ? "Shared Logistics (Disc.)" : "Direct Convenience Fee"}
+                                </span>
+                                <span className={isApplyingTeamPrice ? "text-emerald-500 font-bold" : "text-amber-500 font-bold"}>
+                                    {isApplyingTeamPrice ? "- ₹20.00" : "+ ₹50.00"}
+                                </span>
+                            </div>
+
+                            <div className="flex justify-between items-end mb-1 pt-2 border-t border-white/5">
+                                <span className="text-neutral-400 font-black text-sm uppercase">Grand Total</span>
+                                <div className="text-right">
+                                    {isApplyingTeamPrice && (
+                                        <p className="text-[10px] text-emerald-500 font-black uppercase mb-1">
+                                            Saved ₹{(getTotal(false) + 50 - (getTotal(true) - 20)).toFixed(2)}
+                                        </p>
+                                    )}
+                                    <span className="text-3xl font-black text-white">
+                                        ₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50)).toFixed(2)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT && (
+                                <p className="text-xs text-amber-400 text-center mb-3 font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
+                                    ⚠️ Minimum order ₹{MIN_ORDER_AMOUNT}. Add ₹{(MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)).toFixed(0)} more.
+                                </p>
+                            )}
+
+                            <button
+                                onClick={handleProceedToDetails}
+                                disabled={getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT}
+                                className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50"
+                            >
+                                Proceed to Checkout →
+                            </button>
+                        </div>
+                    </>
+                )}
+
+                {/* ===== STEP 2: DELIVERY DETAILS FORM ===== */}
+                {step === "details" && (
+                    <>
+                        <div className="flex-grow overflow-y-auto p-6 flex flex-col gap-5">
+                            <p className="text-neutral-400 text-sm">Please fill in your details for delivery</p>
+
+                            {/* Name */}
+                            <div>
+                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">Your Name *</label>
+                                <div className="relative">
+                                    <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
+                                    <input
+                                        type="text"
+                                        placeholder="Enter your full name"
+                                        value={customerName}
+                                        onChange={(e) => setCustomerName(e.target.value)}
+                                        className="w-full bg-white/[0.05] border border-white/10 text-white rounded-xl py-3 pl-11 pr-4 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm placeholder:text-neutral-600"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Phone */}
+                            <div>
+                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">Phone Number *</label>
+                                <div className="relative">
+                                    <Phone size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
+                                    <input
+                                        type="tel"
+                                        placeholder="9876543210"
+                                        value={customerPhone}
+                                        onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                        className="w-full bg-white/[0.05] border border-white/10 text-white rounded-xl py-3 pl-11 pr-4 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm tracking-wider placeholder:text-neutral-600"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Address */}
+                            <div>
+                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">Delivery Address *</label>
+                                <div className="relative">
+                                    <MapPin size={16} className="absolute left-4 top-4 text-neutral-500" />
+                                    <textarea
+                                        placeholder="Flat/House No, Street, Area, City, PIN"
+                                        value={customerAddress}
+                                        onChange={(e) => {
+                                            setCustomerAddress(e.target.value);
+                                            checkNeighborhoodCluster(e.target.value);
+                                        }}
+                                        rows={3}
+                                        className="w-full bg-white/[0.05] border border-white/10 text-white rounded-xl py-3 pl-11 pr-4 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm placeholder:text-neutral-600 resize-none"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Farmer Tipping (Expert Upgrade) */}
+                            <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-4">
+                                <div className="flex items-center gap-2 mb-3">
+                                    <Sparkles size={14} className="text-emerald-500" />
+                                    <span className="text-[10px] font-black text-white uppercase tracking-[0.2em]">Support Your Organic Farmer</span>
+                                </div>
+                                <p className="text-[10px] text-neutral-500 mb-3 leading-relaxed">
+                                    100% of this tip goes directly to the farmer to support their transition to natural farming.
+                                </p>
+                                <div className="flex gap-2">
+                                    {[10, 20, 50].map((amount) => (
+                                        <button
+                                            key={amount}
+                                            onClick={() => setFarmerTip(farmerTip === amount ? 0 : amount)}
+                                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border ${farmerTip === amount 
+                                                ? 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20' 
+                                                : 'bg-white/5 border-white/10 text-neutral-400 hover:border-white/20'}`}
+                                        >
+                                            ₹{amount}
+                                        </button>
+                                    ))}
+                                    <button
+                                        onClick={() => setFarmerTip(0)}
+                                        className={`px-3 py-2 rounded-xl text-[10px] font-bold border ${farmerTip === 0 ? 'bg-white/10 border-white/20 text-white' : 'bg-transparent border-white/5 text-neutral-600'}`}
+                                    >
+                                        None
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Payment Method Details */}
+                            <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-4 flex items-center justify-between">
+                                <div>
+                                    <span className="text-[10px] font-black text-white uppercase tracking-[0.2em] block mb-1">Payment Method</span>
+                                    <span className="text-xs font-semibold text-emerald-400">Pay on Harvest</span>
+                                    <span className="text-[10px] text-neutral-500 block mt-0.5">UPI or Cash on Delivery at your doorstep</span>
+                                </div>
+                                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-full px-3 py-1 text-[9px] font-black text-emerald-400 uppercase tracking-widest shrink-0">
+                                    Doorstep
+                                </div>
+                            </div>
+
+                            {/* Order Summary */}
+                            <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-4">
+                                <p className="text-xs text-neutral-400 uppercase tracking-widest mb-3 font-semibold">Order Summary</p>
+                                {items.map(item => (
+                                    <div key={item.id} className="flex justify-between text-sm py-1">
+                                        <span className="text-neutral-300">{item.name} × {item.quantity}</span>
+                                        <span className="text-white font-medium">₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity).toFixed(2)}</span>
+                                    </div>
+                                ))}
+                                <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">
+                                    <span className="text-white font-bold text-sm uppercase">Items Total</span>
+                                    <span className="text-white font-bold">₹{getTotal(isApplyingTeamPrice).toFixed(2)}</span>
+                                </div>
+                                {farmerTip > 0 && (
+                                    <div className="flex justify-between text-emerald-500 text-xs mt-1">
+                                        <span>Farmer Support Tip</span>
+                                        <span>+ ₹{farmerTip.toFixed(2)}</span>
+                                    </div>
+                                )}
+                                <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">
+                                    <span className="text-white font-bold">Grand Total</span>
+                                    <span className="text-emerald-500 font-bold text-xl">₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50) + farmerTip).toFixed(2)}</span>
+                                </div>
+                            </div>
+
+                            {formError && (
+                                <p className="text-red-400 text-sm text-center bg-red-500/10 border border-red-500/20 rounded-xl py-2 px-3">
+                                    {formError}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="p-6 border-t border-white/10 bg-black/40 flex flex-col gap-3">
+                            <button
+                                onClick={handlePlaceOrder}
+                                disabled={isCheckingOut}
+                                className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                            >
+                                {isCheckingOut ? (
+                                    <><Loader2 size={18} className="animate-spin" /> Placing Order...</>
+                                ) : (
+                                    "Place Order"
+                                )}
+                            </button>
+                            <button
+                                onClick={() => setStep("cart")}
+                                className="w-full py-3 rounded-full bg-white/[0.05] border border-white/10 text-neutral-300 font-medium text-sm hover:bg-white/[0.08] transition-all"
+                            >
+                                ← Back to Cart
+                            </button>
+                        </div>
+                    </>
+                )}
+
+                {/* ===== STEP 3: ORDER CONFIRMED ===== */}
+                {step === "done" && (
+                    <div className="flex-grow flex flex-col items-center justify-center p-8 text-center">
+                        <CheckCircle2 size={56} className="text-emerald-500 mb-6" />
+                        <h2 className="text-2xl font-bold text-white mb-2">Order Placed!</h2>
+                        <p className="text-neutral-400 mb-6 text-sm">Your order has been sent. Check WhatsApp for confirmation.</p>
+
+                        <div className="bg-black/50 rounded-2xl p-4 mb-6 border border-white/10 w-full max-w-xs">
+                            <p className="text-xs text-neutral-500 uppercase tracking-widest mb-1">Order Number</p>
+                            <p className="text-xl font-bold text-emerald-400 tracking-widest">{orderNumber}</p>
+                        </div>
+
+                        <div className="flex flex-col gap-3 w-full max-w-xs">
+                            <Link
+                                href={`/store/receipt/${orderNumber}`}
+                                className="w-full py-4 rounded-2xl bg-white/[0.05] border border-white/10 text-white font-black text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all flex items-center justify-center gap-2"
+                            >
+                                <QrCode size={14} className="text-emerald-500" />
+                                View Trust Receipt
+                            </Link>
+                            <button
+                                onClick={handleClose}
+                                className="w-full py-4 rounded-2xl bg-emerald-500 text-black font-black text-[10px] uppercase tracking-widest hover:bg-emerald-400 transition-all shadow-lg shadow-emerald-500/20"
+                            >
+                                Continue Shopping
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </>
+    );
+}

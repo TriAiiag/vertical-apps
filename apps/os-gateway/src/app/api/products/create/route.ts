@@ -1,0 +1,141 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { parseAndValidateJson, z } from '@/lib/security/validation';
+import { apiSuccess, apiError } from '@/lib/api-utils';
+
+const createProductSchema = z.object({
+    farmer_id: z.string().min(3),
+    name: z.string().min(2).max(120),
+    price_per_unit: z.number().positive().max(50000),
+    unit_type: z.string().max(20).optional(),
+    stock_available: z.number().positive().max(100000),
+    image: z.string().nullable().optional(),
+    category: z.string().max(60).optional(),
+    description: z.string().max(500).optional(),
+    last_scan_id: z.string().optional(),
+}).strict();
+
+import { getClientIP } from "@/lib/security/ip-utils";
+import { requireAdminSession } from "@/lib/security/route-guards";
+
+export async function POST(req: NextRequest) {
+    const authResult = await requireAdminSession(req as unknown as NextRequest);
+    if (authResult) return authResult;
+
+    try {
+        // Farmer identity is verified by farmer_id in the payload + DB lookup below.
+        // Admin-only operations are guarded separately. Native app farmers do not carry admin sessions.
+
+        const ip = getClientIP(req);
+        
+        // 🛡️ Persistent Rate Limit: 10 manual listings per hour
+        const isLimited = await checkRateLimit(ip, 'product_create', 10, 3600 * 1000);
+        if (isLimited) {
+            return apiError('Rate limit exceeded. Try again in an hour.', 429);
+        }
+
+        const validation = await parseAndValidateJson(req, createProductSchema);
+        if ('response' in validation) return validation.response;
+        const {
+            farmer_id,
+            name,
+            price_per_unit,
+            unit_type,
+            stock_available,
+            image,
+            category,
+            description,
+            last_scan_id
+        } = validation.data;
+
+        const supabase = getSupabaseServerAdmin();
+
+        // Verify farmer exists
+        const { data: farmer, error: farmerError } = await supabase
+            .from('farmers')
+            .select('id')
+            .eq('id', farmer_id)
+            .single();
+
+        if (farmerError || !farmer) {
+            return apiError('Invalid farmer identity', 403);
+        }
+
+        // 🛡️ TRUST ENVELOPE VERIFICATION & MEDIA PROMOTION
+        let arbiter_status = 'UNVERIFIED';
+        let is_active = false;
+        let generatedDescription = description || "";
+        let verification_images: string[] = [];
+        let market_grade: string | null = null;
+
+        if (last_scan_id) {
+            const { data: scan } = await supabase
+                .from('arbiter_decisions')
+                .select('final_status, confidence, affected_area_pct, scouting_images, disease')
+                .eq('id', last_scan_id)
+                .single();
+
+            if (scan) {
+                const isSafe = (scan.final_status === 'SAFE' || scan.final_status === 'MONITOR') && (scan.confidence || 0) >= 82;
+                const areaLow = (scan.affected_area_pct || 0) < 10;
+                
+                if (isSafe && areaLow) {
+                    arbiter_status = 'VERIFIED';
+                    is_active = true;
+                    verification_images = scan.scouting_images || [];
+                    
+                    // Phase 7: Storytelling Engine
+                    if (!generatedDescription) {
+                        const quality = (scan.confidence || 0) > 92 ? "Pristine" : "Resilient";
+                        const health = scan.disease ? `monitored for ${scan.disease}` : "verified peak health";
+                        generatedDescription = `${quality} ${name} from our verified plots. AI-scanned with ${(scan.confidence || 0).toFixed(0)}% confidence and ${health}. Hand-harvested for the Jayeone Trust Envelope.`;
+                    }
+                    
+                    if ((scan.confidence || 0) >= 90 && (scan.affected_area_pct || 0) < 5) market_grade = 'A';
+                    else if ((scan.confidence || 0) >= 80 && (scan.affected_area_pct || 0) < 15) market_grade = 'B';
+                    else market_grade = 'C';
+                } else {
+                    arbiter_status = 'REJECTED_BY_SAFETY';
+                }
+            }
+        }
+
+        // Insert product
+        const { data: product, error: insertError } = await supabase
+            .from('products')
+            .insert([{
+                farmer_id: farmer_id.trim(),
+                name: name.trim(),
+                price_per_unit,
+                original_price: price_per_unit,
+                unit_type: unit_type || 'kg',
+                stock_available: stock_available,
+                available_quantity: stock_available,
+                image,
+                category: category || 'Uncategorized',
+                description: generatedDescription,
+                verification_images,
+                market_grade,
+                source: 'manual',
+                arbiter_status,
+                is_active,
+                last_scan_id,
+                created_at: new Date().toISOString(),
+                last_scan_at: new Date().toISOString()
+            }])
+            .select()
+            .single();
+
+        if (insertError) {
+            console.error('[Product Create API] DB Error:', insertError);
+            return apiError('Failed to create product listing');
+        }
+
+        return apiSuccess({ product });
+
+    } catch (err) {
+        console.error('[Product Create API] Unexpected Error:', err);
+        return apiError('An unexpected error occurred.');
+    }
+}

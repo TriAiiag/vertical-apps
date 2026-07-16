@@ -1,0 +1,300 @@
+import { useState, useEffect, useCallback } from 'react';
+import { supabase } from '../lib/supabase';
+import type { ProduceItem } from '../components/ProductCard';
+import type { OrderHistoryItem } from '@jayeone/shared-logic';
+import { fetchWithRetry } from '../lib/fetchWithRetry';
+
+export interface OrderStatus {
+  stage: 'harvest' | 'verification' | 'dispatch' | 'delivery';
+  label: string;
+  timestamp: string;
+  id?: string;
+}
+
+interface RazorpayWindow extends Window {
+  Razorpay: unknown;
+}
+
+export function useCustomerApp() {
+  const [activeTab, setActiveTab] = useState<'market' | 'orders' | 'vitality'>('market');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [newHarvest, setNewHarvest] = useState<ProduceItem[]>([]);
+  const [activeOrder, setActiveOrder] = useState<OrderStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [cart, setCart] = useState<{item: ProduceItem, qty: number}[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem('jayeone_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('jayeone_cart', JSON.stringify(cart));
+  }, [cart]);
+  const [disputeOrder, setDisputeOrder] = useState<{ id: string; farmerId?: string } | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [showCheckout, setShowCheckout] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [checkoutData, setCheckoutData] = useState({ name: '', phone: '', address: '' });
+  const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
+
+  const GATEWAY = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:5173';
+
+  const fetchOrderHistory = useCallback((phone: string) => {
+    setOrdersLoading(true);
+    fetchWithRetry(`${GATEWAY}/api/orders/status`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+      },
+      body: JSON.stringify({ phone }),
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (d.orders) setOrderHistory(d.orders);
+        else if (d.order) setOrderHistory([d.order]);
+      })
+      .catch(console.error)
+      .finally(() => setOrdersLoading(false));
+  }, [GATEWAY, authToken]);
+
+  const fetchProducts = useCallback((query?: string) => {
+    setLoading(true);
+    setError(null);
+    const qs = query ? `?q=${encodeURIComponent(query)}` : '';
+    fetchWithRetry(`${GATEWAY}/api/public/products${qs}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Products request failed: ${r.status}`);
+        return r.json();
+      })
+      .then(d => { 
+        if (d.success && d.products) {
+          setNewHarvest(d.products);
+        } else {
+          setError(d.error || "Failed to load products");
+        }
+      })
+      .catch((e) => {
+        console.error(e);
+        setError("Can't load products. Check your internet and try again.");
+      })
+      .finally(() => setLoading(false));
+  }, [GATEWAY]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setAuthToken(data.session?.access_token ?? null);
+    });
+  }, []);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      fetchProducts(searchQuery);
+    }, 300);
+    return () => clearTimeout(handler);
+  }, [searchQuery, fetchProducts]);
+
+  useEffect(() => {
+    const phone = localStorage.getItem('jayeone_customer_phone');
+    if (!phone) return;
+
+    // We wait for the session if it's not yet loaded, but authToken being null 
+    // might mean no session. We'll attempt the fetch with whatever token we have.
+    fetchWithRetry(`${GATEWAY}/api/orders/status`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+      },
+      body: JSON.stringify({ phone }),
+    })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Order status request failed: ${r.status}`);
+        return r.json();
+      })
+      .then(d => {
+        if (d.order) {
+          const stageMap: Record<string, OrderStatus['stage']> = {
+            'PENDING_HARVEST': 'harvest',
+            'IN_VERIFICATION': 'verification',
+            'OUT_FOR_DELIVERY': 'dispatch',
+            'COMPLETED': 'delivery'
+          };
+          const stage = stageMap[d.order.status];
+          setActiveOrder({
+            stage: stage || 'verification',
+            label: d.order.status.replace(/_/g, ' '),
+            timestamp: new Date(d.order.created_at).toLocaleTimeString(),
+            id: d.order.id
+          });
+        }
+        if (d.orders) setOrderHistory(d.orders);
+        else if (d.order) setOrderHistory([d.order]);
+      })
+      .catch(console.error);
+  }, [GATEWAY, authToken]);
+
+  const addToCart = (item: ProduceItem) => {
+    setCart(prev => {
+      const existing = prev.find(i => i.item.id === item.id);
+      if (existing) return prev.map(i => i.item.id === item.id ? { ...i, qty: i.qty + 1 } : i);
+      return [...prev, { item, qty: 1 }];
+    });
+  };
+
+  const calculateTotal = useCallback(() => {
+    return cart.reduce((acc, curr) => acc + (curr.item.price * curr.qty), 0);
+  }, [cart]);
+
+  const loadRazorpayScript = (): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if ((window as unknown as RazorpayWindow).Razorpay) { resolve(true); return; }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const handleCheckout = async () => {
+    if (!checkoutData.name || !checkoutData.phone || !checkoutData.address) {
+      alert("Please fill in all details");
+      return;
+    }
+    
+    setIsCheckingOut(true);
+    try {
+      const response = await fetchWithRetry(`${GATEWAY}/api/orders/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: checkoutData.name,
+          customerPhone: checkoutData.phone,
+          customerAddress: checkoutData.address,
+          items: cart.map(c => ({
+            id: c.item.id,
+            name: c.item.name,
+            quantity: c.qty,
+            individualPrice: c.item.price
+          })),
+          totalAmount: calculateTotal(),
+          farmerTip: 10
+        })
+      });
+
+      const data = await response.json();
+
+      if (!data.success) {
+        console.warn(data.error || "Checkout failed");
+        setIsCheckingOut(false);
+        return;
+      }
+
+      if (data.razorpayOrderId && !data.razorpayOrderId.startsWith('rzp_test_')) {
+        const scriptLoaded = await loadRazorpayScript();
+        if (!scriptLoaded) {
+          console.error('Payment gateway could not load.');
+          setIsCheckingOut(false);
+          return;
+        }
+
+        const rzpKey = data.razorpayKeyId || import.meta.env.VITE_RAZORPAY_KEY_ID || '';
+        const totalPaise = Math.round((data.verifiedTotal + (data.farmerTip ?? 10)) * 100);
+
+        interface RazorpayResponse {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }
+
+        const rzp = new ((window as unknown as RazorpayWindow).Razorpay as { new (config: unknown): { open: () => void } })( {
+          key: rzpKey,
+          amount: totalPaise,
+          currency: 'INR',
+          name: 'Jayeone Farms',
+          description: 'Fresh Natural Vegetables — AI-scanned',
+          order_id: data.razorpayOrderId,
+          prefill: {
+            name: checkoutData.name,
+            contact: checkoutData.phone,
+          },
+          theme: { color: '#059669' },
+          handler: async (response: RazorpayResponse) => {
+            try {
+              const verifyRes = await fetchWithRetry(`${GATEWAY}/api/orders/payment-verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature
+                })
+              });
+              const verifyData = await verifyRes.json();
+              if (verifyData.success) {
+                setOrderSuccess(data.orderId);
+                setCart([]);
+                setShowCheckout(false);
+                localStorage.setItem('jayeone_customer_phone', checkoutData.phone);
+                fetchOrderHistory(checkoutData.phone);
+              } else {
+                alert("Payment verification failed. Please contact support if money was deducted.");
+              }
+            } catch (err) {
+              console.error("Verification error:", err);
+              alert("Critical error during payment verification.");
+            } finally {
+              setIsCheckingOut(false);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              console.warn('Payment was cancelled.');
+              setIsCheckingOut(false);
+            }
+          }
+        });
+        rzp.open();
+      } else {
+        setOrderSuccess(data.orderId);
+        setCart([]);
+        setShowCheckout(false);
+        localStorage.setItem('jayeone_customer_phone', checkoutData.phone);
+        fetchOrderHistory(checkoutData.phone);
+        setIsCheckingOut(false);
+      }
+    } catch (err) {
+      console.error(err);
+      setIsCheckingOut(false);
+    }
+  };
+
+  return {
+    activeTab, setActiveTab,
+    searchQuery, setSearchQuery,
+    newHarvest,
+    activeOrder,
+    loading,
+    error,
+    cart,
+    disputeOrder, setDisputeOrder,
+    authToken,
+    orderHistory,
+    ordersLoading,
+    showCheckout, setShowCheckout,
+    isCheckingOut,
+    checkoutData, setCheckoutData,
+    orderSuccess, setOrderSuccess,
+    GATEWAY,
+    fetchProducts,
+    addToCart,
+    calculateTotal,
+    handleCheckout
+  };
+}

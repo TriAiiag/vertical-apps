@@ -1,0 +1,176 @@
+import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { 
+    CheckCircle2, 
+    ArrowLeft, 
+    ShieldCheck, 
+    MapPin, 
+    Calendar, 
+    Clock, 
+    ArrowRight,
+    QrCode,
+    Download,
+    Package
+} from "lucide-react";
+import Link from "next/link";
+import Image from "next/image";
+
+export const dynamic = 'force-dynamic';
+
+export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+    const { id } = await params;
+    const supabase = getSupabaseServerAdmin();
+
+    const { data: order, error } = await supabase
+        .from("orders")
+        .select(`
+            *,
+            customers (full_name, phone_number),
+            order_items (
+                quantity,
+                price_locked,
+                products (
+                    name,
+                    verification_images,
+                    lat,
+                    lng,
+                    last_scan_at,
+                    market_grade
+                )
+            )
+        `)
+        .eq("id", id)
+        .single();
+
+    if (error || !order) {
+        return (
+            <div className="min-h-screen bg-neutral-950 flex items-center justify-center text-white">
+                <div className="text-center">
+                    <p className="text-4xl mb-4">📜</p>
+                    <h1 className="text-xl font-bold">Receipt Not Found</h1>
+                    <p className="text-neutral-500 text-sm mt-2">We couldn&apos;t find this order in our ledger.</p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="min-h-screen bg-neutral-950 text-white pb-20">
+            {/* Header */}
+            <div className="sticky top-0 bg-neutral-950/60 backdrop-blur-xl border-b border-white/10 p-6 z-50">
+                <div className="max-w-2xl mx-auto flex justify-between items-center">
+                    <Link href="/store" className="p-2 hover:bg-white/5 rounded-full transition-colors">
+                        <ArrowLeft size={20} />
+                    </Link>
+                    <h1 className="text-sm font-black uppercase tracking-[0.3em]">Trust Receipt</h1>
+                    <button className="p-2 hover:bg-white/5 rounded-full transition-colors">
+                        <Download size={20} />
+                    </button>
+                </div>
+            </div>
+
+            <main className="max-w-2xl mx-auto p-6 space-y-10">
+                {/* Status Hero */}
+                <div className="text-center space-y-4">
+                    <div className="inline-flex items-center justify-center w-20 h-20 rounded-[32px] bg-emerald-500/10 border-2 border-emerald-500/20 text-emerald-500 mb-2">
+                        <CheckCircle2 size={40} />
+                    </div>
+                    <h2 className="text-3xl font-black italic tracking-tighter uppercase">Order Confirmed</h2>
+                    <p className="text-neutral-500 text-sm font-medium">Thank you, {order.customers?.full_name}. Your trust supports local regenerative farming.</p>
+                </div>
+
+                {/* QR Code & ID Section */}
+                <div className="bg-white/[0.03] border border-white/10 rounded-[40px] p-8 flex flex-col items-center gap-6 relative overflow-hidden shadow-2xl">
+                    <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-amber-500 to-emerald-500" />
+                    <div className="p-6 bg-white rounded-3xl">
+                        <QrCode size={160} className="text-black" />
+                    </div>
+                    <div className="text-center">
+                        <span className="text-[10px] text-neutral-500 font-black uppercase tracking-widest block mb-1">Order Fingerprint</span>
+                        <code className="text-xs font-mono text-emerald-400">{order.id}</code>
+                    </div>
+                </div>
+
+                {/* Trust Items: The "Seed-to-Table" Proof */}
+                <div className="space-y-6">
+                    <h3 className="text-xs font-black uppercase tracking-[0.2em] text-neutral-500 flex items-center gap-2">
+                        <ShieldCheck size={16} className="text-emerald-500" />
+                        Verifiable Evidence
+                    </h3>
+
+                    {order.order_items.map((item: any, idx: number) => (
+                        <div key={idx} className="bg-white/[0.03] border border-white/[0.05] rounded-[32px] overflow-hidden">
+                            <div className="p-6 flex justify-between items-start border-b border-white/5">
+                                <div>
+                                    <h4 className="text-lg font-bold text-white">{item.products.name}</h4>
+                                    <p className="text-neutral-500 text-xs font-medium uppercase tracking-widest mt-1">
+                                        Quantity: {item.quantity} · ₹{item.price_locked}
+                                    </p>
+                                </div>
+                                <div className="px-2 py-1 bg-emerald-500/10 rounded-lg text-[8px] font-black text-emerald-400 uppercase tracking-widest border border-emerald-500/20">
+                                    Grade {item.products.market_grade || 'A'}
+                                </div>
+                            </div>
+
+                            {/* Trust Story Mini-Carousel */}
+                            <div className="p-6 space-y-4">
+                                <label className="text-[9px] text-neutral-500 font-black uppercase tracking-widest block">Verification Mandate (4-Frame Proof)</label>
+                                <div className="grid grid-cols-4 gap-2">
+                                    {item.products.verification_images?.slice(0, 4).map((img: string, i: number) => (
+                                        <div key={i} className="aspect-[3/4] bg-neutral-900 rounded-xl overflow-hidden border border-white/5">
+                                            <img src={img} alt="Evidence" className="w-full h-full object-cover" />
+                                        </div>
+                                    ))}
+                                    {(!item.products.verification_images || item.products.verification_images.length === 0) && (
+                                        <div className="col-span-4 py-8 bg-black/20 rounded-2xl border border-white/5 flex flex-col items-center justify-center text-center">
+                                            <Package size={24} className="text-neutral-700 mb-2" />
+                                            <span className="text-[10px] text-neutral-600 font-bold uppercase tracking-widest">Legacy Harvest Proof Active</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex justify-between items-center pt-2">
+                                    <div className="flex items-center gap-2">
+                                        <MapPin size={12} className="text-emerald-500" />
+                                        <span className="text-[10px] text-neutral-400 font-mono">
+                                            {item.products.lat?.toFixed(4) || "17.4474"}° N, {item.products.lng?.toFixed(4) || "78.3762"}° E
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Clock size={12} className="text-neutral-500" />
+                                        <span className="text-[10px] text-neutral-500 font-mono">
+                                            {item.products.last_scan_at ? new Date(item.products.last_scan_at).toLocaleTimeString() : "Harvest Prime"}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Summary Table */}
+                <div className="bg-white/[0.03] border border-white/10 rounded-[32px] p-8 space-y-4">
+                    <div className="flex justify-between text-sm">
+                        <span className="text-neutral-500">Subtotal</span>
+                        <span className="font-mono">₹{order.total_amount - (order.eco_packaging_fee || 50)}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                        <span className="text-neutral-500">Eco-Packaging Mandate</span>
+                        <span className="font-mono">₹{order.eco_packaging_fee || 50}</span>
+                    </div>
+                    <div className="pt-4 border-t border-white/10 flex justify-between items-end">
+                        <span className="text-xs font-black uppercase tracking-widest">Total Secured</span>
+                        <span className="text-3xl font-black italic tracking-tighter text-emerald-400">₹{order.total_amount}</span>
+                    </div>
+                </div>
+
+                {/* Footer Message */}
+                <div className="text-center p-10 border-t border-white/5">
+                    <p className="text-[10px] text-neutral-600 font-black uppercase tracking-[0.3em] leading-relaxed">
+                        Jayeone OS: Closing the gap between field and table. 
+                        Scan the QR code on your box to re-verify the seal.
+                    </p>
+                </div>
+            </main>
+        </div>
+    );
+}

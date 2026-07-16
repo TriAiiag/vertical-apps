@@ -1,0 +1,265 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseServerAdmin } from "@/lib/supabase";
+import crypto from "crypto";
+import * as Sentry from "@sentry/nextjs";
+
+
+/**
+ * Jayeone OS: Razorpay Webhook Handler
+ * This endpoint receives server-to-server notifications from Razorpay
+ * about payment status changes (captured, failed, etc.)
+ */
+export async function POST(req: NextRequest) {
+    try {
+        const body = await req.text();
+        const signature = req.headers.get("x-razorpay-signature");
+        const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+        if (!signature || !webhookSecret) {
+            console.error("[Webhook] Missing signature or webhook secret.");
+            Sentry.captureMessage("[Webhook] Missing signature or webhook secret. Probe detected?", "warning");
+            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        // 🛡️ VERIFY SIGNATURE
+        const expectedSignature = crypto
+            .createHmac("sha256", webhookSecret)
+            .update(body)
+            .digest("hex");
+
+        const sigBuf = Buffer.from(signature, 'hex');
+        const expectedBuf = Buffer.from(expectedSignature, 'hex');
+        if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+            console.error("[Webhook] Signature verification failed.");
+            Sentry.captureMessage("[Webhook] Signature verification failed. Potential replay or key mismatch.", "error");
+            return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
+        }
+
+        const event = JSON.parse(body);
+        const { event: eventName, payload, id: eventId } = event;
+
+        if (!eventId) {
+            console.error("[Webhook] Event ID missing from payload.");
+            return NextResponse.json({ error: "Bad Request: Missing event ID" }, { status: 400 });
+        }
+
+        console.warn(`[Webhook] Received event: ${eventName} (ID: ${eventId})`);
+
+        const supabase = getSupabaseServerAdmin();
+
+        // 🛡️ EVENT-LEVEL IDEMPOTENCY check using webhook_events table
+        const { data: existingEvent, error: checkError } = await supabase
+            .from("webhook_events")
+            .select("event_id")
+            .eq("event_id", eventId)
+            .maybeSingle();
+
+        if (checkError) {
+            console.error("[Webhook] Failed to query webhook_events for idempotency:", checkError);
+        }
+
+        if (existingEvent) {
+            console.warn(`[Webhook] Duplicate event ID detected: ${eventId}. Skipping processing.`);
+            return NextResponse.json({ success: true, duplicated: true });
+        }
+
+        // Insert into webhook_events to claim this event
+        const { error: insertError } = await supabase
+            .from("webhook_events")
+            .insert({
+                event_id: eventId,
+                event_type: eventName,
+                payload: event
+            });
+
+        if (insertError) {
+            // If we failed to insert due to unique constraint, it's a duplicate concurrent request
+            if (insertError.code === "23505") {
+                console.warn(`[Webhook] Concurrent duplicate event ID detected: ${eventId}. Skipping.`);
+                return NextResponse.json({ success: true, duplicated: true });
+            }
+            console.error("[Webhook] Failed to insert event ID into webhook_events:", insertError);
+        }
+
+        if (eventName === "payment.captured") {
+            const payment = payload.payment.entity;
+            const razorpayOrderId = payment.order_id;
+            const razorpayPaymentId = payment.id;
+
+            console.warn(`[Webhook] Payment Captured for Order: ${razorpayOrderId}`);
+
+            // 🛡️ IDEMPOTENCY: Check if order is already paid or exists
+            const { data: order, error: fetchError } = await supabase
+                .from("orders")
+                .select("payment_status, razorpay_payment_id")
+                .eq("razorpay_order_id", razorpayOrderId)
+                .single();
+
+            if (fetchError || !order) {
+                console.warn(`[Webhook] Order not found: ${razorpayOrderId}`);
+                return NextResponse.json({ success: true }); // Acknowledge to stop retries
+            }
+
+            if (order.payment_status === "PAID" || order.razorpay_payment_id === razorpayPaymentId) {
+                console.warn(`[Webhook] Order ${razorpayOrderId} already processed. Skipping.`);
+                return NextResponse.json({ success: true });
+            }
+
+            // 1. Update order status to PAID
+            const { error: updateError } = await supabase
+                .from("orders")
+                .update({
+                    payment_status: "PAID",
+                    razorpay_payment_id: razorpayPaymentId,
+                })
+                .eq("razorpay_order_id", razorpayOrderId);
+
+            if (updateError) {
+                console.error("[Webhook] Database update failed:", updateError);
+                return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+            }
+
+            // 🛡️ FINANCIAL HARDENING: Insert into wallet_ledgers explicitly if the DB trigger hasn't already
+            const { data: orderDetails } = await supabase
+                .from("orders")
+                .select(`
+                    id,
+                    farmer_tip,
+                    order_items (
+                        quantity,
+                        price_locked,
+                        product_id,
+                        products (
+                            farmer_id
+                        )
+                    )
+                `)
+                .eq("razorpay_order_id", razorpayOrderId)
+                .single();
+
+            if (orderDetails) {
+                const { count } = await supabase
+                    .from("wallet_ledgers")
+                    .select("*", { count: "exact", head: true })
+                    .eq("order_id", orderDetails.id)
+                    .eq("transaction_type", "ESCROW_HOLD");
+
+                if (!count || count === 0) {
+                    const scheduledRelease = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+                    let tipAllocated = false;
+
+                    for (const item of (orderDetails.order_items as any[]) || []) {
+                        const farmerId = item.products?.farmer_id;
+                        const itemTotal = Number(item.quantity) * Number(item.price_locked);
+
+                        if (farmerId) {
+                            await supabase.from("wallet_ledgers").insert({
+                                farmer_id: farmerId,
+                                order_id: orderDetails.id,
+                                amount: itemTotal,
+                                transaction_type: "ESCROW_HOLD",
+                                scheduled_release_at: scheduledRelease
+                            });
+
+                            if (orderDetails.farmer_tip > 0 && !tipAllocated) {
+                                await supabase.from("wallet_ledgers").insert({
+                                    farmer_id: farmerId,
+                                    order_id: orderDetails.id,
+                                    amount: orderDetails.farmer_tip,
+                                    transaction_type: "FARMER_TIP_CREDIT",
+                                    scheduled_release_at: scheduledRelease
+                                });
+                                tipAllocated = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Deduct stock for each item in the order
+            const { data: paidOrder } = await supabase
+                .from('orders')
+                .select('order_items(product_id, quantity)')
+                .eq('razorpay_order_id', razorpayOrderId)
+                .single();
+
+            if (paidOrder?.order_items) {
+                for (const item of (paidOrder.order_items as any[]) || []) {
+                    await supabase.rpc('decrement_stock', {
+                        p_product_id: item.product_id,
+                        p_quantity: item.quantity
+                    });
+                }
+            }
+        }
+
+        if (eventName === "payment.failed") {
+            const payment = payload.payment.entity;
+            const razorpayOrderId = payment.order_id;
+
+            console.warn(`[Webhook] Payment Failed for Order: ${razorpayOrderId}`);
+
+            // Fetch order items to release inventory
+            const { data: order, error: fetchError } = await supabase
+                .from("orders")
+                .select(`
+                    id,
+                    order_items (
+                        product_id,
+                        quantity
+                    )
+                `)
+                .eq("razorpay_order_id", razorpayOrderId)
+                .single();
+
+            if (!fetchError && order) {
+                // Release inventory for each item
+                for (const item of (order.order_items as any[]) || []) {
+                    await supabase.rpc('release_inventory', {
+                        p_product_id: item.product_id,
+                        p_quantity: item.quantity
+                    });
+                }
+
+                await supabase
+                    .from("orders")
+                    .update({
+                        payment_status: "FAILED",
+                        status: "CANCELLED",
+                    })
+                    .eq("id", order.id);
+                // Payment FAILED
+            }
+        }
+
+        return NextResponse.json({ success: true });
+
+    } catch (err: any) {
+        console.error("[Webhook] Processing error:", err);
+        Sentry.captureException(err);
+
+        // Fallback to Dead Letter Queue (DLQ) to prevent data loss
+        try {
+            const rawBody = await req.text().catch(() => "");
+            let parsedEvent: any = null;
+            try {
+                parsedEvent = JSON.parse(rawBody || "{}");
+            } catch {}
+
+            const supabase = getSupabaseServerAdmin();
+            await supabase.from("webhook_dead_letter").insert({
+                event_id: parsedEvent?.id || `failed_${Date.now()}`,
+                event_type: parsedEvent?.event || "unknown_failure",
+                payload: parsedEvent || { raw_body: rawBody },
+                error_message: err?.message || String(err)
+            });
+            console.warn("[Webhook] Successfully backup payload in Dead Letter Queue (DLQ).");
+        } catch (dlqErr) {
+            console.error("[Webhook] CRITICAL: Failed to write to Dead Letter Queue:", dlqErr);
+            Sentry.captureException(dlqErr);
+        }
+
+        // Return 200 even on errors so Razorpay doesn't retry indefinitely
+        return NextResponse.json({ received: true, warning: 'Internal error logged' }, { status: 200 });
+    }
+}

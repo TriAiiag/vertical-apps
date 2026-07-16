@@ -1,0 +1,34 @@
+#!/usr/bin/env sh
+# Pre-commit hook: Enforce strangler pattern and v2/v3 parity
+# Runs the audit script on staged changes only (fast mode).
+
+echo "🛡️ [Jayeone Gate] Running pre-commit checks..."
+
+# Only run if changes affect orchestrator files
+if git diff --cached --name-only | grep -q -E "scripts/meta-orchestrator/(v2|v3)-orchestrator\.ts|scripts/audit-orchestrator\.js"; then
+    echo "🔍 Running orchestrator audit pre-commit..."
+    # Run audit in "quick" mode
+    npm run audit -- --quick
+    AUDIT_EXIT=$?
+
+    if [ $AUDIT_EXIT -ne 0 ]; then
+        echo ""
+        echo "❌ Orchestrator audit failed!"
+        echo "   - Did you modify v2-orchestrator.ts? (strangler violation)"
+        echo "   - Does v3 output match v2? (parity regression)"
+        echo ""
+        echo "To bypass this check (not recommended), use: git commit --no-verify"
+        exit 1
+    fi
+    echo "✅ Orchestrator audit passed."
+else
+    echo "✓ No orchestrator changes staged. Skipping orchestrator audit."
+fi
+
+# Run lint-staged for os-gateway
+cd apps/os-gateway && npx lint-staged && cd ../..
+
+# Run lint-staged for JayeoneOS-Native
+cd apps/JayeoneOS-Native && npx lint-staged && cd ../..
+
+echo "✅ [Jayeone Gate] All checks passed. Commit allowed."

@@ -1,0 +1,49 @@
+{
+    "project_name": "Jayeone OS",
+    "founder": "TriAiiag",
+    "architecture": "Agent-Oriented Operations (AOO)",
+    "knowledge_chunks": [
+        {
+            "id": "sec-001",
+            "category": "Security",
+            "title": "Triple-Gate Sieve",
+            "content": "Jayeone OS utilizes a Triple-Gate Sieve: (1) Lexical Whitelist, (2) Molecular Signature Scan for chemicals like Urea, (3) Hardware-level safe-lists to block poison words."
+        },
+        {
+            "id": "agr-001",
+            "category": "Agronomy",
+            "title": "Actor-Critic RLA Simulation",
+            "content": "We use a Dual-Model RLA. Qwen 3.5 (Actor) brute-forces 1 million weather iterations, and Gemini 1.5 Flash (Critic) judges the safest organic prescriptions."
+        },
+        {
+            "id": "eco-001",
+            "category": "Economics",
+            "title": "Market Stress Engine",
+            "content": "The system monitors disease cases. If cases spike, it triggers a 30% price markup to support farmers through outbreaks, backed by Sales-Cap Audits to prevent fraud."
+        },
+        {
+            "id": "com-001",
+            "category": "Community",
+            "title": "Sovereign Voice Protocol",
+            "content": "Separates 'The Legend' (Global Multi-Lingual Marketing) from 'The Ledger' (Raw Farmer Truth). Uses Qwen3-TTS for voice cloning with biometric verification."
+        },
+        {
+            "id": "mob-001",
+            "category": "Mobile",
+            "title": "Steel Body Architecture",
+            "content": "The Android app is an offline-first shell. It syncs a 100MB SQLite database containing the distilled truth of 1 million global agri-simulations."
+        },
+        {
+            "id": "pha-602",
+            "category": "Roadmap",
+            "title": "Phase 6.2",
+            "content": "Phase 6.2 focuses on the Sovereign Voice Verified Protocol, ensuring customers can toggle between translated marketing and the raw, verified vocal grain of the farmer."
+        },
+        {
+            "id": "pha-500",
+            "category": "Roadmap",
+            "title": "Phase 5 Restructure",
+            "content": "The monorepo transition to apps/, packages/, and agents/ was executed with zero-downtime to enable Staff-level AI scalability."
+        }
+    ]
+}

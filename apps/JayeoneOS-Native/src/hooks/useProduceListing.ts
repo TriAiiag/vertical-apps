@@ -1,0 +1,102 @@
+import { useState, useCallback } from 'react';
+import { ResultState } from './useFieldFeedback';
+import { getCropCategory, runOfflineTriage } from '@jayeone/shared-logic';
+import { fetchWithRetry } from '../lib/fetchWithRetry';
+
+export function useProduceListing() {
+    const [showListingPortal, setShowListingPortal] = useState(false);
+    const [listingPrice, setListingPrice] = useState('');
+    const [listingQuantity, setListingQuantity] = useState('');
+    const [listingNotes, setListingNotes] = useState('');
+
+    const handleListProduct = useCallback(async (
+        farmerId: string | null,
+        listingPrice: string,
+        listingQuantity: string,
+        listingNotes: string,
+        currentCrop: string,
+        capturedImages: string[],
+        lastScanId: string | null,
+        currentLanguage: string,
+        setResultPanel: (state: ResultState) => void,
+        speakText: (text: string, lang: string) => void
+    ) => {
+        const parsedPrice = parseFloat(listingPrice);
+        const parsedQuantity = parseFloat(listingQuantity);
+
+        if (!listingPrice || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
+            setResultPanel({ isVisible: true, type: 'error', title: 'Invalid Price', message: 'Enter a valid price greater than zero.' });
+            return;
+        }
+        if (!listingQuantity || Number.isNaN(parsedQuantity) || parsedQuantity <= 0) {
+            setResultPanel({ isVisible: true, type: 'error', title: 'Invalid Quantity', message: 'Enter a valid quantity in kg.' });
+            return;
+        }
+        if (!farmerId) {
+            setResultPanel({ isVisible: true, type: 'error', title: 'Farmer Identity Missing', message: 'Login required.' });
+            return;
+        }
+
+        // If farmer typed field notes and we're offline, surface triage advice first
+        if (listingNotes.trim() && !navigator.onLine) {
+            const triageResult = runOfflineTriage(listingNotes);
+            if (triageResult.signal !== 'unknown') {
+                setResultPanel({
+                    isVisible: true,
+                    type: 'local',
+                    title: triageResult.urgency === 'high' ? '⚠️ Field Alert' : 'ℹ️ Field Observation',
+                    message: triageResult.advice,
+                });
+                await new Promise(resolve => setTimeout(resolve, 2800));
+            }
+        }
+
+        setResultPanel({ isVisible: true, type: 'loading', title: 'Sovereign Listing', message: 'Publishing...' });
+
+        try {
+            const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/create`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    farmer_id: farmerId,
+                    name: currentCrop,
+                    price_per_unit: parsedPrice,
+                    unit_type: 'kg',
+                    stock_available: parsedQuantity,
+                    category: getCropCategory(currentCrop),
+                    description: listingNotes || null,
+                    image: capturedImages[0] || null,
+                    last_scan_id: lastScanId
+                })
+            });
+
+            if (response.ok) {
+                const productData = await response.json();
+                const productId = productData.product?.id;
+                if (productId && lastScanId) {
+                    await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/activate`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ product_id: productId, scan_id: lastScanId })
+                    });
+                }
+                setShowListingPortal(false);
+                setResultPanel({ isVisible: true, type: 'success', title: 'Produce Live!', message: `Successfully listed ${currentCrop}.` });
+                speakText("Successfully listed", currentLanguage);
+            } else {
+                const err = await response.json();
+                setResultPanel({ isVisible: true, type: 'error', title: 'Listing Failed', message: err.error });
+            }
+        } catch (e) {
+            setResultPanel({ isVisible: true, type: 'error', title: 'Connection Error', message: 'Unable to reach market gateway.' });
+        }
+    }, []);
+
+    return {
+        showListingPortal, setShowListingPortal,
+        listingPrice, setListingPrice,
+        listingQuantity, setListingQuantity,
+        listingNotes, setListingNotes,
+        handleListProduct
+    };
+}

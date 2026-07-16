@@ -1,0 +1,35 @@
+{
+  "version": "1.4.0",
+  "updated": "2026-07-06",
+  "changelog": {
+    "1.0.0": "Initial AGENTS.md, catch-patterns.md (domains 1-9), basic TCL L1/L2/L3",
+    "1.1.0": "Added tiered-cognitive-loop SKILL.md with subagent prompts (Skeptic, Profiler, Alignment, Integration)",
+    "1.2.0": "Added .architecture-tenets.md trust boundaries. catch-patterns domains 10-11 (UX, Auth State)",
+    "1.3.0": "Added jayeon_evals.py (12 behavioral evals), eval_writer_guide.py, NEW_FINDINGS.md",
+    "1.4.0": "Added ux-state-matrix.md, golden-examples.md, extract_training_data.py, gemini-system-prompt.md, git-protocol.md, agents-version.json, knowledge-graph system"
+  },
+  "files": {
+    "AGENTS.md": { "version": "1.4.0", "hash_check": "read first line and confirm starts with '# Jayeon OS'" },
+    "catch-patterns.md": { "version": "1.4.0", "domains": 11 },
+    ".architecture-tenets.md": { "version": "1.2.0", "sections": ["trust-hierarchy", "route-guard-contract", "thin-client-rule"] },
+    "NEW_FINDINGS.md": { "version": "1.3.0", "format": "append-only" },
+    "ux-state-matrix.md": { "version": "1.4.0", "templates": ["auth-gated", "network-request", "navigation-visibility", "form-submission"] },
+    "git-protocol.md": { "version": "1.4.0", "branch_format": "tcl-YYYY-MM-DD-{slug}" },
+    "gemini-system-prompt.md": { "version": "1.4.0", "paste_at_session_start": true },
+    "skills/tiered-cognitive-loop/SKILL.md": { "version": "1.4.0", "l3_auto_triggers": 7 },
+    "evals/jayeon_evals.py": { "version": "1.4.0", "eval_count": 12, "categories": ["Security", "Resilience", "Compilation", "Protocol"] },
+    "evals/eval_writer_guide.py": { "version": "1.3.0" },
+    "examples/golden-examples.md": { "version": "1.4.0", "examples": 4, "includes_negative_example": true },
+    "tools/extract_training_data.py": { "version": "1.4.0", "output_format": "sharegpt" },
+    "tools/build_knowledge_graph.py": { "version": "1.4.0", "entity_types": ["File", "Pattern", "Domain", "Eval", "Task", "Fix", "FindingEntry"] }
+  },
+  "distillation_config": {
+    "min_quality_score_for_training": 4,
+    "min_examples_before_finetuning": 50,
+    "required_domains": ["security", "resilience", "compilation", "ux", "architecture", "protocol"],
+    "recommended_base_models": ["Phi-3.5-mini", "Llama-3.1-8B", "Mistral-7B"],
+    "fine_tuning_format": "sharegpt",
+    "system_prompt_file": "gemini-system-prompt.md"
+  },
+  "compatibility_note": "If agents-version.json shows a version older than what AGENTS.md describes, re-read all protocol files before starting work. Old training data from version <1.3.0 should be re-scored before use."
+}

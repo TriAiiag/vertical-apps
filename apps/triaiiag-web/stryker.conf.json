@@ -1,0 +1,14 @@
+{
+  "mutate": [
+    "src/**/route-guards.ts",
+    "src/**/middleware.ts",
+    "src/**/schema.ts",
+    "src/**/arbiter-contract.ts",
+    "src/**/business-rules.ts"
+  ],
+  "testRunner": "jest",
+  "coverageAnalysis": "perTest",
+  "jest": {
+    "projectType": "next"
+  }
+}

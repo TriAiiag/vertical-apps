@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "farmers": [
+      {
+        "id": null,
+        "name": "Arjun Patil",
+        "region": "Nashik, MH",
+        "crops": [
+          "Grapes",
+          "Onion",
+          "Tomato",
+          "Pomegranate",
+          "Corn"
+        ]
+      },
+      {
+        "id": null,
+        "name": "Kranthi Reddy",
+        "region": "Guntur, AP",
+        "crops": [
+          "Chili",
+          "Turmeric",
+          "Paddy",
+          "Tobacco",
+          "Cotton"
+        ]
+      }
+    ],
+    "customers": 20,
+    "simulation_days": 90,
+    "generated_at": "2026-05-28T09:30:12.451Z"
+  },
+  "ticks": [
+    {
+      "day": 1,
+      "date": "2026-01-01",
+      "phase": "ONBOARDING",
+      "events": [],
+      "revenue_inr": 0,
+      "active_products": 0,
+      "orders_placed": 0,
+      "stale_delisted": 0,
+      "arbiter_scores": []
+    }
+  ]
+}
