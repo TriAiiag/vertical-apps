@@ -24,13 +24,15 @@ export async function POST(req: NextRequest) {
     const { getClusterContext } = await import('@/lib/security/cluster-context');
     const { getSupabaseServerClient } = await import('@/lib/security/route-guards');
 
-    const cluster = await getClusterContext(req);
-    const finalClusterId = cluster.id;
-
-    // 🔐 AUTH LINKAGE: Attempt to resolve user from session
+    // 🔐 AUTH LINKAGE: Resolve user from session BEFORE cluster context
+    // (Patch 7: cluster must be derived from user, not from request header)
     const sessionClient = await getSupabaseServerClient();
     const { data: { user } } = await sessionClient.auth.getUser();
     const userId = user?.id || null;
+
+    // 🔒 PATCH 7: Pass userId so cluster is derived from farmers.cluster_id, not X-Cluster-ID header
+    const cluster = await getClusterContext(req, userId);
+    const finalClusterId = cluster.id;
 
     if (!phone) return NextResponse.json({ error: "Phone number required" }, { status: 400 });
 

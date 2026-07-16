@@ -2,6 +2,10 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { withRetry } from "./ai-utils";
 import { MODEL_CONFIG } from "./model-config";
 import { getFormattedPrompt } from "./prompt-registry";
+import { timingSafeCompare } from "../security/timing-safe-compare";
+
+// Patch 9 v3: fixed dummy secret to avoid CSPRNG timing leak
+const DUMMY_SECRET = "0".repeat(36);
 
 // PHASE 4.7: DUAL-LLM COMMAND SECURITY
 // A security gate that requires consensus between Cloud and Local models.
@@ -26,11 +30,25 @@ export async function validateSovereignCommand(command: SecurityCommand, overrid
     // Hardware-key or Master-password bypass for critical deadlocks.
     const MASTER_OVERRIDE_KEY = process.env.MASTER_OVERRIDE_KEY;
 
-    if (overrideKey) {
-        if (!MASTER_OVERRIDE_KEY) {
-            console.error("🚨 [Security-Gate] OVERRIDE REJECTED: MASTER_OVERRIDE_KEY is not configured in process.env.");
-        } else if (overrideKey !== MASTER_OVERRIDE_KEY) {
-            console.error("🚨 [Security-Gate] OVERRIDE REJECTED: Invalid override key provided.");
+    // Patch 9 v3: W5 — explicit null/undefined check (empty string flows into compare)
+    if (overrideKey !== undefined && overrideKey !== null) {
+        // W3: Trim whitespace — reject whitespace-only env var
+        const effectiveSecret = MASTER_OVERRIDE_KEY?.trim();
+        // W1: Always run timingSafeCompare to avoid timing leak.
+        // Use DUMMY_SECRET (fixed string) when env is unset so comparison still runs.
+        const secretForCompare = effectiveSecret || DUMMY_SECRET;
+
+        let isMatch = false;
+        try {
+            // Fail closed on crypto.subtle errors
+            isMatch = await timingSafeCompare(secretForCompare, overrideKey);
+        } catch {
+            isMatch = false;
+        }
+
+        // W2: Single generic error message (no state leak via distinct messages)
+        if (!effectiveSecret || !isMatch) {
+            console.error("🚨 [Security-Gate] OVERRIDE REJECTED.");
         } else {
             console.warn("🗝️ [Security-Gate] OWNER OVERRIDE DETECTED. Bypassing AI Consensus.");
             return {
