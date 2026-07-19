@@ -438,3 +438,41 @@ describe('L0-Gate-10: Admin Dashboard Customer Join', () => {
         expect(violations).toEqual([]);
     });
 });
+
+describe('L0-Gate-17: Platform Expense Mutation Safety', () => {
+    test('Every route that mutates platform_expenses must verify admin auth and validate amount > 0 if inserting/updating', () => {
+        const violations: string[] = [];
+        const apiDir = path.join(APPS_DIR, 'os-gateway', 'src', 'app', 'api');
+
+        function scan(d: string) {
+            if (!fs.existsSync(d)) return;
+            const entries = fs.readdirSync(d, { withFileTypes: true });
+            for (const entry of entries) {
+                const fullPath = path.join(d, entry.name);
+                if (entry.isDirectory()) {
+                    scan(fullPath);
+                } else if (entry.name === 'route.ts') {
+                    const content = fs.readFileSync(fullPath, 'utf-8');
+                    if (/\.from\(['"`]platform_expenses['"`]\)/.test(content)) {
+                        const hasMutate = /\.(insert|update|delete|upsert)\(/.test(content);
+                        if (hasMutate) {
+                            const hasAdminGuard = /verifyAdminSession|requireAdminSession|signAdminSession/.test(content);
+                            if (!hasAdminGuard) {
+                                violations.push(`${path.relative(REPO_ROOT, fullPath)} mutates platform_expenses without admin verification`);
+                            }
+                            const hasInsertOrUpdate = /\.(insert|update|upsert)\(/.test(content);
+                            if (hasInsertOrUpdate) {
+                                const hasAmountCheck = /amount\s*[><=]|\bisNaN\(|\bnumAmount\s*[><=]|\bNumber\(amount\)/.test(content);
+                                if (!hasAmountCheck) {
+                                    violations.push(`${path.relative(REPO_ROOT, fullPath)} inserts/updates platform_expenses without amount validation`);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        scan(apiDir);
+        expect(violations).toEqual([]);
+    });
+});

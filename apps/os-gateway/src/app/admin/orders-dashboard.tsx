@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState, useMemo } from "react";
-import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle, MapPin, Calendar } from "lucide-react";
+import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle, MapPin, Calendar, DollarSign } from "lucide-react";
+import Link from "next/link";
 import { getSupabase } from "../../lib/supabase";
 import { DeliveryListBuilder } from "./delivery-list-builder";
 
@@ -231,6 +232,10 @@ export function OrdersDashboard() {
                     <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
                     <span className="text-xs font-medium">Refresh</span>
                 </button>
+                <Link href="/admin/pnl" className="flex-shrink-0 bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 flex items-center gap-2 text-amber-400 hover:bg-amber-500/20 transition-all">
+                    <DollarSign size={16} />
+                    <span className="text-xs font-medium">Daily P&amp;L Ledger</span>
+                </Link>
                 <button
                     onClick={async () => {
                         const supabase = getSupabase();

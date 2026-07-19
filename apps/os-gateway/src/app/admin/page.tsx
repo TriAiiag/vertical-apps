@@ -47,6 +47,9 @@ export default function FarmerDashboard() {
                         <Link href="/admin/arbiter-dashboard" className="px-4 py-1.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-emerald-500/20 transition-all flex items-center gap-2">
                             <Brain size={12} /> Arbiter Hub
                         </Link>
+                        <Link href="/admin/pnl" className="px-4 py-1.5 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-amber-500/20 transition-all flex items-center gap-2">
+                            Daily P&L Ledger
+                        </Link>
                         <Link href="/admin/executive" className="px-4 py-1.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-indigo-500/20 transition-all flex items-center gap-2">
                             <Zap size={12} /> Executive View
                         </Link>
