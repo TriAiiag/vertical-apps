@@ -69,7 +69,8 @@ jest.mock('@/lib/security/csrf', () => ({
 }));
 
 jest.mock('@/lib/security/route-guards', () => ({
-    verifyAdminSession: jest.fn().mockReturnValue(false)
+    verifyAdminSession: jest.fn().mockReturnValue(false),
+    requireFarmerSession: jest.fn().mockResolvedValue(null)
 }));
 
 describe('Arbiter API Route Characterization', () => {

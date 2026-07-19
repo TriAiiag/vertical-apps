@@ -218,11 +218,9 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             farmer_id: "farmer_1",
         }));
 
-        // Verify RPC stock decrement called
-        expect(mockSupabase.rpc).toHaveBeenCalledWith("decrement_stock", {
-            p_product_id: "prod_1",
-            p_quantity: 2,
-        });
+        // Verify RPC stock decrement was NOT called (Feature #3/#10 removed it;
+        // stock is reserved at checkout, not on payment capture).
+        expect(mockSupabase.rpc).not.toHaveBeenCalledWith("decrement_stock", expect.anything());
     });
 
     it("should release inventory and cancel order for payment.failed event", async () => {

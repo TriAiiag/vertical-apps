@@ -4,7 +4,15 @@
  * This binds physical reality (GPS, Global Time, Hardware UID) into an unhackable HMAC-SHA256 signature.
  */
 
-async function generateHMAC(secret: string, payload: string): Promise<string> {
+/**
+ * Generates an HMAC-SHA256 signature for a payload using the given secret.
+ *
+ * 🔧 L1-GRAD FIX (R2 graduation): Exported for property-based testing.
+ * The R2 incident (HMAC sign/verify key asymmetry) was caught manually;
+ * without a property test, the same asymmetry could reappear if someone
+ * "improves" verify to use a different secret.
+ */
+export async function generateHMAC(secret: string, payload: string): Promise<string> {
     const encoder = new TextEncoder();
     const keyData = encoder.encode(secret);
 

@@ -6,24 +6,13 @@
     "packages/*"
   ],
   "overrides": {
-    "jest": "29.7.0",
-    "ts-jest": {
-      "jest": "29.7.0"
-    },
-    "@types/jest": "29.5.14",
-    "jest-mock": "29.7.0",
-    "@jest/globals": "29.7.0",
-    "@jest/core": "29.7.0",
-    "jest-runtime": "29.7.0",
-    "jest-config": "29.7.0",
-    "jest-circus": "29.7.0",
-    "jest-runner": "29.7.0",
-    "jest-environment-node": "29.7.0",
-    "jest-snapshot": "29.7.0",
-    "@jest/environment": "29.7.0",
-    "@jest/fake-timers": "29.7.0",
-    "@jest/expect": "29.7.0",
-    "expect": "29.7.0"
+    "protobufjs": "^7.3.0",
+    "picomatch": "^4.0.4",
+    "uuid": "^11.1.1",
+    "postcss": "^8.5.10",
+    "esbuild": "0.27.7",
+    "tar": "^7.5.16",
+    "cookie": "^0.7.0"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
@@ -50,10 +39,11 @@
     "husky": "^9.1.7",
     "jest": "^29.7.0",
     "lint-staged": "^16.4.0",
+    "shimmer": "^1.2.1",
     "supabase": "^2.104.0",
     "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
-    "typescript": "^6.0.3"
+    "typescript": "^5.9.3"
   },
   "scripts": {
     "prepare": "husky",
@@ -82,14 +72,5 @@
     "orchestrator:v2": "ts-node scripts/meta-orchestrator/v2-orchestrator.ts",
     "orchestrator:v3": "ts-node scripts/meta-orchestrator/v3-orchestrator.ts",
     "audit": "node scripts/audit-orchestrator.js"
-  },
-  "overrides": {
-    "protobufjs": "^7.3.0",
-    "picomatch": "^4.0.4",
-    "uuid": "^11.1.1",
-    "postcss": "^8.5.10",
-    "esbuild": "0.27.7",
-    "tar": "^7.5.16",
-    "cookie": "^0.7.0"
   }
 }

@@ -18,9 +18,12 @@ export class OrderPersister {
         requestIp: string;
         items: CheckoutItem[];
         clusterId: string | null;
+        // 🔧 v9 #3: payment_method — 'RAZORPAY' (default) or 'COD'.
+        paymentMethod?: 'RAZORPAY' | 'COD';
     }): Promise<string> {
         const supabase = getSupabaseServerAdmin();
-        
+        const paymentMethod = params.paymentMethod || 'RAZORPAY';
+
         const { data: orderId, error: rpcError } = await supabase.rpc('process_checkout', {
             p_customer_name: params.customerName.trim(),
             p_customer_phone: params.customerPhone,
@@ -46,6 +49,21 @@ export class OrderPersister {
             (err as any).details = (rpcError as any).details;
             (err as any).hint = (rpcError as any).hint;
             throw err;
+        }
+
+        // 🔧 v9 #3: For COD orders, override the default payment_status ('PENDING')
+        // with 'COD_PENDING' and set payment_method='COD'. The RPC hardcodes
+        // 'PENDING' because it predates COD support. This post-RPC UPDATE is
+        // migration-light — no RPC signature change needed.
+        if (paymentMethod === 'COD') {
+            const { error: codUpdateError } = await supabase
+                .from('orders')
+                .update({ payment_method: 'COD', payment_status: 'COD_PENDING' })
+                .eq('id', orderId);
+            if (codUpdateError) {
+                console.error("[OrderPersister] COD status override failed:", codUpdateError);
+                // Don't fail checkout — order exists with RAZORPAY:PENDING (wrong but recoverable).
+            }
         }
 
         return orderId;

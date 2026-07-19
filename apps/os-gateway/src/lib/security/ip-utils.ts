@@ -16,6 +16,18 @@ export function getClientIP(req: NextRequest): string {
         return vercelIp;
     }
 
+    // 2. Cloudflare trusted header
+    const cfIp = req.headers?.get?.("cf-connecting-ip");
+    if (cfIp) {
+        return cfIp;
+    }
+
+    // 3. Nginx trusted header
+    const nginxIp = req.headers?.get?.("x-real-ip");
+    if (nginxIp) {
+        return nginxIp;
+    }
+
     // Default fallback - DO NOT blindly parse x-forwarded-for without socket validation!
     return "127.0.0.1";
 }
