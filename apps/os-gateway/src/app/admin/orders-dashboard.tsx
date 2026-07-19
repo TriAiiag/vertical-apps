@@ -1,8 +1,20 @@
 "use client"
 
-import { useEffect, useState } from "react";
-import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle } from "lucide-react";
+import { useEffect, useState, useMemo } from "react";
+import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle, MapPin, Calendar } from "lucide-react";
 import { getSupabase } from "../../lib/supabase";
+import { DeliveryListBuilder } from "./delivery-list-builder";
+
+// 🔧 FEATURE v9 #1 FIX: Extended Order interface to include the customers join.
+// Previously the query was `select('*')` from `orders` only — no join to
+// `customers`. So customer_phone, customer_name, customer_address were ALL
+// null in the response. The brother's "Notify Customer on WhatsApp" buttons
+// were copying to clipboard with no phone number to send to.
+interface CustomerJoin {
+    full_name?: string | null;
+    phone_number?: string | null;
+    neighborhood_pod?: string | null;
+}
 
 interface Order {
     id: string;
@@ -11,9 +23,13 @@ interface Order {
     delivery_type: string;
     eco_packaging_fee: number;
     created_at: string;
-    customer_phone?: string;
-    customer_name?: string;
-    customer_address?: string;
+    // 🔧 v9 #1: these fields now come from the joined `customers` relation
+    // (not flat columns on `orders`). Backwards-compat: kept as optional
+    // flat strings for code that reads them directly.
+    customer_phone?: string | null;
+    customer_name?: string | null;
+    customer_address?: string | null;
+    customers?: CustomerJoin | CustomerJoin[] | null;
 }
 
 const ORDER_STAGES = [
@@ -34,25 +50,101 @@ export function OrdersDashboard() {
     const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(true);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
+    // 🔧 v9 #1: Today vs 7-day toggle. Default = "today" so the brother opens
+    // the dashboard and sees only today's work. 7-day for scrolling back.
+    const [dateRange, setDateRange] = useState<'today' | '7day'>('today');
 
     const fetchOrders = async () => {
         setLoading(true);
         const supabase = getSupabase();
+        // 🔧 v9 #1 FIX: Join customers to get full_name, phone_number,
+        // neighborhood_pod. Without this join, the brother sees orders with
+        // no customer info — can't call, can't WhatsApp, can't route-plan.
+        // Also filter by date range: today = since 12am IST (Asia/Kolkata),
+        // 7day = last 7 days.
+        const tzOffsetMs = 5.5 * 60 * 60 * 1000; // IST = UTC+5:30
+        const now = new Date();
+        let since: Date;
+        if (dateRange === 'today') {
+            // 12:00 AM IST today, expressed as UTC
+            const istMidnight = new Date(now.getTime() + tzOffsetMs);
+            istMidnight.setHours(0, 0, 0, 0);
+            since = new Date(istMidnight.getTime() - tzOffsetMs);
+        } else {
+            since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        }
+
         const { data, error } = await supabase
             .from('orders')
-            .select('*')
+            .select(`
+                *,
+                customers (
+                    full_name,
+                    phone_number,
+                    neighborhood_pod
+                )
+            `)
+            .gte('created_at', since.toISOString())
             .order('created_at', { ascending: false })
-            .limit(50);
+            .limit(200);
 
         if (!error && data) {
-            setOrders(data);
+            // Normalize: flatten the customers join into the flat fields
+            // the rest of the component expects (customer_phone, etc).
+            const normalized: Order[] = data.map((o: any) => {
+                const c = Array.isArray(o.customers) ? o.customers[0] : o.customers;
+                return {
+                    ...o,
+                    customer_phone: c?.phone_number ?? null,
+                    customer_name: c?.full_name ?? null,
+                    // neighborhood_pod is the delivery-area grouping key.
+                    // Keep it on the join object for the area-grouping logic.
+                    customers: c ?? null,
+                };
+            });
+            setOrders(normalized);
+        } else if (error) {
+            // 🔧 v9 #1: surface RLS / join errors to the brother instead of
+            // silently showing an empty list. Without this, he'd think "no
+            // orders today" when actually the query failed.
+            console.error('[OrdersDashboard] fetch failed:', error);
         }
         setLoading(false);
     };
 
+    // 🔧 v9 #1: refetch when dateRange changes (today ↔ 7day toggle)
     useEffect(() => {
         fetchOrders();
-    }, []);
+    }, [dateRange]);
+
+    // 🔧 v9 #1: Group orders by delivery area (customers.neighborhood_pod).
+    // This is the brother's #1 daily pain — he was route-planning from a
+    // flat list. Now orders are grouped by area, with active (non-COMPLETED)
+    // orders first within each group. NULL neighborhood_pod → "Uncategorized".
+    const ordersByArea = useMemo(() => {
+        const groups = new Map<string, Order[]>();
+        for (const o of orders) {
+            const c = Array.isArray(o.customers) ? o.customers[0] : o.customers;
+            const area = c?.neighborhood_pod || 'Uncategorized';
+            if (!groups.has(area)) groups.set(area, []);
+            groups.get(area)!.push(o);
+        }
+        // Sort each group: active orders first (by created_at desc), then COMPLETED
+        for (const arr of groups.values()) {
+            arr.sort((a, b) => {
+                const aActive = a.status !== 'COMPLETED' ? 0 : 1;
+                const bActive = b.status !== 'COMPLETED' ? 0 : 1;
+                if (aActive !== bActive) return aActive - bActive;
+                return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+            });
+        }
+        // Sort groups: "Uncategorized" last, otherwise alphabetical
+        return [...groups.entries()].sort((a, b) => {
+            if (a[0] === 'Uncategorized') return 1;
+            if (b[0] === 'Uncategorized') return -1;
+            return a[0].localeCompare(b[0]);
+        });
+    }, [orders]);
 
     const updateOrderStatus = async (orderId: string, newStatus: string) => {
         setUpdatingId(orderId);
@@ -186,17 +278,71 @@ export function OrdersDashboard() {
                 </button>
             </div>
 
-            {/* Orders List */}
+            {/* 🔧 v9 #1: Date range toggle — Today (default) vs Last 7 days */}
+            <div className="flex gap-2 mb-4">
+                <button
+                    onClick={() => setDateRange('today')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all flex items-center gap-2 ${
+                        dateRange === 'today'
+                            ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                            : 'bg-white/[0.03] border border-white/[0.05] text-neutral-400 hover:text-white'
+                    }`}
+                >
+                    <Calendar size={14} />
+                    Today
+                </button>
+                <button
+                    onClick={() => setDateRange('7day')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all flex items-center gap-2 ${
+                        dateRange === '7day'
+                            ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                            : 'bg-white/[0.03] border border-white/[0.05] text-neutral-400 hover:text-white'
+                    }`}
+                >
+                    <Calendar size={14} />
+                    Last 7 Days
+                </button>
+            </div>
+
+            {/* Orders List — grouped by delivery area */}
             {loading ? (
                 <div className="text-center py-12 text-neutral-500 animate-pulse">Loading orders...</div>
             ) : orders.length === 0 ? (
                 <div className="text-center py-12">
                     <Package size={40} className="text-neutral-700 mx-auto mb-4" />
-                    <p className="text-neutral-500 font-light">No orders yet. Share your store link!</p>
+                    <p className="text-neutral-500 font-light">
+                        {dateRange === 'today'
+                            ? 'No orders yet today. Share your store link!'
+                            : 'No orders in the last 7 days.'}
+                    </p>
                 </div>
             ) : (
-                <div className="flex flex-col gap-4">
-                    {orders.map((order) => {
+                <div className="flex flex-col gap-6">
+                    {ordersByArea.map(([areaName, areaOrders]) => (
+                        <div key={areaName} className="space-y-3">
+                            {/* Area header — brother can see at a glance how many
+                                stops per area, how many active */}
+                            <div className="flex items-center gap-2 px-2 sticky top-0 bg-neutral-950/80 backdrop-blur py-2 z-10">
+                                <MapPin size={16} className="text-emerald-400" />
+                                <h3 className="text-white font-bold text-sm uppercase tracking-widest">{areaName}</h3>
+                                <span className="text-neutral-500 text-xs">
+                                    {areaOrders.filter(o => o.status !== 'COMPLETED').length} active / {areaOrders.length} total
+                                </span>
+                            </div>
+                            {/* 🔧 v9 #2: Delivery List Builder — drag-reorder stops within
+                                this area, mark delivered, share route to WhatsApp. */}
+                            <DeliveryListBuilder
+                                areaName={areaName}
+                                orders={areaOrders}
+                                onMarkDelivered={async (orderId: string) => {
+                                    // Reuse the existing status-update endpoint (no new
+                                    // route needed). The DeliveryListBuilder just calls
+                                    // back here so the dashboard's order state stays in sync.
+                                    await updateOrderStatus(orderId, 'COMPLETED');
+                                }}
+                            />
+                            <div className="flex flex-col gap-3">
+                    {areaOrders.map((order) => {
                         const stage = getStageInfo(order.status);
                         const nextStatus = getNextStatus(order.status);
                         const StageIcon = stage.icon;
@@ -321,6 +467,9 @@ export function OrdersDashboard() {
                             </div>
                         );
                     })}
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
         </div>

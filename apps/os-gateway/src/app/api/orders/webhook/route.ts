@@ -10,8 +10,12 @@ import * as Sentry from "@sentry/nextjs";
  * about payment status changes (captured, failed, etc.)
  */
 export async function POST(req: NextRequest) {
+    // 🔧 FEATURE #4 FIX: Read body ONCE before try block so it's accessible in catch.
+    // Previously body was read inside try (line 14) and again in catch (line 246).
+    // The second read returned "" (stream already consumed) → DLQ always got empty body.
+    let body = "";
     try {
-        const body = await req.text();
+        body = await req.text();
         const signature = req.headers.get("x-razorpay-signature");
         const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
@@ -183,14 +187,17 @@ export async function POST(req: NextRequest) {
                 .eq('razorpay_order_id', razorpayOrderId)
                 .single();
 
-            if (paidOrder?.order_items) {
-                for (const item of (paidOrder.order_items as any[]) || []) {
-                    await supabase.rpc('decrement_stock', {
-                        p_product_id: item.product_id,
-                        p_quantity: item.quantity
-                    });
-                }
-            }
+            // 🔧 FEATURE #3 FIX: Removed decrement_stock RPC call.
+            // This RPC does not exist in the database (only reserve_inventory
+            // and release_inventory exist). Even if it existed, it would
+            // double-decrement — process_checkout already reserves inventory
+            // at order creation time. The call was silently failing (error
+            // swallowed by catch block returning 200).
+            //
+            // Stock lifecycle:
+            //   1. process_checkout (checkout) → reserve_inventory (decrement)
+            //   2. payment.failed (webhook) → release_inventory (restore)
+            //   3. payment.captured (webhook) → no action needed (already reserved)
         }
 
         if (eventName === "payment.failed") {
@@ -240,7 +247,9 @@ export async function POST(req: NextRequest) {
 
         // Fallback to Dead Letter Queue (DLQ) to prevent data loss
         try {
-            const rawBody = await req.text().catch(() => "");
+            // 🔧 FEATURE #4 FIX: Use cached body instead of re-reading req.text().
+            // The stream was already consumed at line 18. Re-reading returns "".
+            const rawBody = body;
             let parsedEvent: any = null;
             try {
                 parsedEvent = JSON.parse(rawBody || "{}");

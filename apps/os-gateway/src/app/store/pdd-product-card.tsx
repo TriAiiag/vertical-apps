@@ -68,7 +68,7 @@ interface PDDCardProps {
     }; // Added Phase 4.2.6: Guardian's Rhythm Cycle Tracking
     acousticNote?: string; // Added Phase 5: Whisper Acoustic Trust
     lastDecisionId?: string;
-    location?: { lat: number; lng: number } | null;
+    locationVerified?: boolean;
     ndmi?: number | null;
     nitrogenStatus?: string | null;
     availableQuantity?: number;
@@ -402,7 +402,7 @@ export function PDDProductCard({ product: initialProduct }: { product: PDDCardPr
                     <ChevronRight size={14} className={`text-neutral-500 transition-transform ${showSourceMap ? 'rotate-90' : ''}`} />
                 </button>
 
-                {showSourceMap && product.location && (
+                {showSourceMap && product.locationVerified && (
                     <div className="animate-fade-in origin-top">
                         <MiniMosaicMap
                             farmerName={product.farmerName}

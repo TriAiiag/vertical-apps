@@ -1,7 +1,14 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getClientIP } from '@/lib/security/ip-utils';
 
 /**
  * 🎙️ PHASE 14: WHISPER 3-SECOND LANGUAGE DETECTION
+ *
+ * C4 FIX (revised): Instead of requireFarmerSession (which breaks callers
+ * that don't send Bearer tokens), use IP-based rate limiting (10 req/min).
+ * This prevents credit burn while keeping the feature working.
+ * TODO: Add proper farmer session auth when the farmer app is rewired.
  *
  * Receives a small 3-second audio chunk from the farmer, sends it to
  * Groq Whisper-large-v3, and returns the detected language ISO code
@@ -25,7 +32,14 @@ import { NextResponse } from 'next/server';
 // Below this threshold, the farm companion will NOT auto-switch.
 const MIN_CONFIDENCE_THRESHOLD = 0.5;
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  // 🔒 C4 FIX (revised): Rate limit instead of auth (callers don't send Bearer yet)
+  const ip = getClientIP(req);
+  const isLimited = await checkRateLimit(ip, 'whisper-detect', 10, 60 * 1000); // 10 req/min
+  if (isLimited) {
+    return NextResponse.json({ error: 'Rate limit exceeded. Try again later.' }, { status: 429 });
+  }
+
   try {
     const formData = await req.formData();
     const audioFile = formData.get('file') as Blob;

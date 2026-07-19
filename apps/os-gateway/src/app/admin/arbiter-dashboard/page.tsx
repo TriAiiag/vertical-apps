@@ -180,13 +180,13 @@ export default function ArbiterDashboard() {
                                 <XAxis 
                                     dataKey="date" 
                                     stroke="#ffffff20" 
-                                    fontSize={10} 
+                                    tick={{ fontSize: 10 }} 
                                     tickLine={false}
                                     axisLine={false}
                                 />
                                 <YAxis 
                                     stroke="#ffffff20" 
-                                    fontSize={10} 
+                                    tick={{ fontSize: 10 }} 
                                     tickLine={false}
                                     axisLine={false}
                                     domain={[0, 100]}

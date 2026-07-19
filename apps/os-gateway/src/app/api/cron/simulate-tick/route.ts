@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { queryOracleForHealing } from "@/lib/ai/global-oracle";
+import { requireAdminSession } from "@/lib/security/route-guards";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getClientIP } from "@/lib/security/ip-utils";
 
 // Helper to map crop to standard pest signals
 const PEST_SIGNALS: Record<string, string> = {
@@ -12,11 +15,33 @@ const PEST_SIGNALS: Record<string, string> = {
     "Cotton": "Bollworm Infestation"
 };
 
+// C3 FIX (revised): This route is NOT a cron — it's called by the admin simulation page.
+// Use requireAdminSession (cookie-based) instead of requireCronSecret (header-based).
+// Add rate limiting to prevent credit burn even from authenticated users.
+async function checkSimulationAuth(req: NextRequest) {
+    const authResult = await requireAdminSession(req);
+    if (authResult) return authResult;
+
+    // Rate limit: 30 requests per 10 seconds per admin (prevents rapid credit burn)
+    const ip = getClientIP(req);
+    const isLimited = await checkRateLimit(ip, 'simulate-tick', 30, 10 * 1000);
+    if (isLimited) {
+        return NextResponse.json({ error: "Rate limit exceeded. Slow down." }, { status: 429 });
+    }
+    return null;
+}
+
 export async function POST(req: NextRequest) {
+    const authResult = await checkSimulationAuth(req);
+    if (authResult) return authResult;
+
     return runSimulationTick(req);
 }
 
 export async function GET(req: NextRequest) {
+    const authResult = await checkSimulationAuth(req);
+    if (authResult) return authResult;
+
     return runSimulationTick(req);
 }
 

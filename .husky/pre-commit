@@ -31,4 +31,9 @@ cd apps/os-gateway && npx lint-staged && cd ../..
 # Run lint-staged for JayeoneOS-Native
 cd apps/JayeoneOS-Native && npx lint-staged && cd ../..
 
+# Auto-regenerate inventory before committing (Workflow v5 Move 0)
+if [ -f ".husky/pre-commit-inventory" ]; then
+    sh .husky/pre-commit-inventory
+fi
+
 echo "✅ [Jayeone Gate] All checks passed. Commit allowed."

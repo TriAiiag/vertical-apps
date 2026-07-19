@@ -1,133 +1,346 @@
-"use client";
-/**
- * GoLiveScreen — Live Farm Broadcast Studio (Modal)
- * Drop into: apps/JayeoneOS-Native/components/screens/GoLiveScreen.tsx
- *
- * Simulcast to Jayeon Storefront + Cluster YouTube Live (VOD auto-archive).
- */
-import { useState } from "react";
-import { X, Settings, RefreshCw } from "lucide-react";
-import { PhoneShell } from "../ui/PhoneShell";
-import { Button } from "../ui/Button";
-import { cn } from "../../lib/utils";
+import { useState, useRef, useEffect } from 'react';
+import { Video, Square, Upload, CheckCircle, AlertCircle, Loader2, MapPin } from 'lucide-react';
+import { Camera } from '@capacitor/camera';
+import { Geolocation } from '@capacitor/geolocation';
 
-interface GoLiveScreenProps {
-  broadcastTitle?: string;
-  onClose?: () => void;
-  onGoLive?: (destinations: { storefront: boolean; youtube: boolean }) => void;
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3000';
+
+interface RecordedClip {
+    id: string;
+    name: string;
+    dataUrl: string;
+    size: number;
+    uploaded: boolean;
+    uploadError?: string;
+    gps?: { lat: number; lng: number; accuracy: number } | null;
+    gpsVerified: boolean;
 }
 
-export function GoLiveScreen({
-  broadcastTitle = "Harvesting Certified Organic Tomatoes — Narpala Cluster",
-  onClose,
-  onGoLive,
-}: GoLiveScreenProps) {
-  const [storefront, setStorefront] = useState(true);
-  const [youtube, setYoutube] = useState(true);
+/**
+ * Go Live Screen — Record 30-60 second farm clips and upload to the store.
+ *
+ * This is the "trust engine" — customers see real farm footage,
+ * proving the produce is genuinely natural and chemical-free.
+ *
+ * Phase 1: Record clip → Upload to Supabase Storage → Show in /store/live
+ * Phase 2 (future): Real-time streaming via WebRTC/RTMP
+ */
+export function GoLiveScreen() {
+    const [isRecording, setIsRecording] = useState(false);
+    const [recordedClips, setRecordedClips] = useState<RecordedClip[]>([]);
+    const [recordingTime, setRecordingTime] = useState(0);
+    const [isUploading, setIsUploading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const timerRef = useRef<number | null>(null);
 
-  return (
-    <PhoneShell>
-      {/* Dark status bar */}
-      <div className="flex shrink-0 items-center justify-between bg-[#0a0a0a] px-6 pb-1 pt-3.5 text-[11px] font-bold text-white">
-        <span>9:48</span>
-        <div className="flex items-center gap-1.5 text-[10px]">
-          <span>4G</span>
-          <div className="relative h-[11px] w-[22px] rounded-[3px] border-[1.5px] border-white p-px">
-            <span className="block h-full w-[80%] rounded-[1px] bg-emerald" />
-          </div>
-        </div>
-      </div>
+    // Load previously recorded clips from localStorage
+    useEffect(() => {
+        const saved = localStorage.getItem('jayeone_recorded_clips');
+        if (saved) {
+            try {
+                setRecordedClips(JSON.parse(saved));
+            } catch {}
+        }
+    }, []);
 
-      <div className="flex flex-1 flex-col bg-[#0a0a0a] px-4 pt-3.5">
-        {/* Header */}
-        <div className="mb-2.5 flex items-center justify-between">
-          <button onClick={onClose} aria-label="Close" className="text-white">
-            <X className="h-5 w-5" />
-          </button>
-          <span className="text-[11px] font-bold text-white">
-            🔴 Live Broadcast Studio
-          </span>
-          <Settings className="h-4 w-4 text-white" />
-        </div>
+    // Save clips to localStorage
+    const saveClips = (clips: RecordedClip[]) => {
+        setRecordedClips(clips);
+        // Only save metadata (not the dataUrl — too large for localStorage)
+        const metadata = clips.map(c => ({ ...c, dataUrl: '' }));
+        localStorage.setItem('jayeone_recorded_clips', JSON.stringify(metadata));
+    };
 
-        {/* Live studio viewfinder */}
-        <div className="relative mb-3 flex-1 overflow-hidden rounded-card bg-gradient-to-br from-[#1a3a1a] to-[#0a1a0a]">
-          <div className="absolute inset-0 flex items-center justify-center text-[80px] opacity-30">
-            🌾
-          </div>
+    // Recording timer
+    useEffect(() => {
+        if (isRecording) {
+            timerRef.current = window.setInterval(() => {
+                setRecordingTime(t => {
+                    if (t >= 60) {
+                        // Auto-stop at 60 seconds
+                        stopRecording();
+                        return 60;
+                    }
+                    return t + 1;
+                });
+            }, 1000);
+        } else {
+            if (timerRef.current) {
+                clearInterval(timerRef.current);
+                timerRef.current = null;
+            }
+            setRecordingTime(0);
+        }
+        return () => {
+            if (timerRef.current) clearInterval(timerRef.current);
+        };
+    }, [isRecording]);
 
-          {/* Live pill */}
-          <div className="absolute left-3 top-3 flex items-center gap-1 rounded-pill bg-alert-red px-2.5 py-1 text-[10px] font-extrabold text-white">
-            <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-white" />
-            PREVIEW
-          </div>
+    const startRecording = async () => {
+        setError(null);
+        try {
+            // 🔒 Capture GPS location BEFORE recording for trust verification
+            let gps: { lat: number; lng: number; accuracy: number } | null = null;
+            try {
+                // 🔒 FEATURE #2 FIX: Trust-sensitive GPS options.
+                // maximumAge: 0 (was 30000 — accepted 30s-old GPS, farmer could
+                //   lock GPS at home, drive elsewhere, "record" with stale fix)
+                // timeout: 15000 (was 8000 — too short for rural cold-start)
+                const position = await Geolocation.getCurrentPosition({
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0,
+                });
+                gps = {
+                    lat: position.coords.latitude,
+                    lng: position.coords.longitude,
+                    accuracy: position.coords.accuracy,
+                };
+            } catch (gpsErr) {
+                // GPS denied or unavailable — clip still records, but not GPS-verified
+                console.warn('[GoLive] GPS capture failed:', gpsErr);
+            }
 
-          {/* Camera indicator */}
-          <div className="absolute right-3 top-3 rounded-lg bg-black/60 px-2 py-1 text-[9px] font-bold text-white">
-            📷 Back cam
-          </div>
+            // Use Capacitor Camera to record video
+            const video = await Camera.getPhoto({
+                quality: 60,
+                allowEditing: false,
+                resultType: 'Base64',
+                source: 'CAMERA',
+                saveToGallery: true,
+                promptLabelHeader: 'ఫామ్ వీడియో',
+                promptLabelPhoto: 'ఫోటో',
+                promptLabelPicture: 'వీడియో తీయండి',
+            });
 
-          {/* Broadcast title */}
-          <div className="absolute bottom-14 left-3 right-3 text-[12px] font-bold leading-[1.3] text-white">
-            {broadcastTitle}
-            <div className="mt-0.5 text-[10px] opacity-70">
-              Narpala Cluster · Plot 1
+            // Capacitor Camera returns a photo, not a video.
+            // For Phase 1, we use the photo as a "clip" (image with context).
+            // Phase 2 will use @capacitor-community/camera-preview for actual video.
+
+            const base64Data = `data:image/jpeg;base64,${video.base64String}`;
+            const size = Math.round((video.base64String?.length || 0) * 0.75);
+
+            const newClip: RecordedClip = {
+                id: `clip_${Date.now()}`,
+                name: `Farm Clip ${new Date().toLocaleString('en-IN')}`,
+                dataUrl: base64Data,
+                size,
+                uploaded: false,
+                gps,
+                // 🔒 FEATURE #2 FIX: gpsVerified now checks accuracy threshold.
+                // Previously: gps !== null (lie — "phone returned a coordinate")
+                // Now: GPS captured AND accuracy ≤ 100m (actually verified)
+                gpsVerified: gps !== null && gps.accuracy != null && gps.accuracy <= 100,
+            };
+
+            const updated = [newClip, ...recordedClips].slice(0, 10); // Keep last 10
+            saveClips(updated);
+            setIsRecording(false);
+
+            // Auto-upload
+            uploadClip(newClip);
+        } catch (err: any) {
+            if (err?.message?.includes('cancelled') || err?.message?.includes('User denied')) {
+                // User cancelled — not an error
+                setIsRecording(false);
+                return;
+            }
+            setError('వీడియో తీయలేకపోయాము. మళ్లీ ప్రయత్నించండి. (Could not record. Try again.)');
+            setIsRecording(false);
+        }
+    };
+
+    const stopRecording = () => {
+        setIsRecording(false);
+    };
+
+    const uploadClip = async (clip: RecordedClip) => {
+        setIsUploading(true);
+        setError(null);
+
+        try {
+            // Upload to the gateway's upload endpoint
+            // The gateway will store it in Supabase Storage and create a product video_url entry
+            const response = await fetch(`${GATEWAY_URL}/api/farm/upload-clip`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    clipId: clip.id,
+                    clipName: clip.name,
+                    clipData: clip.dataUrl,
+                    gps: clip.gps,
+                    gpsVerified: clip.gpsVerified,
+                    recordedAt: new Date().toISOString(),
+                }),
+            });
+
+            if (!response.ok) {
+                throw new Error(`Upload failed: ${response.status}`);
+            }
+
+            // Mark as uploaded
+            const updated = recordedClips.map(c =>
+                c.id === clip.id ? { ...c, uploaded: true } : c
+            );
+            saveClips(updated);
+        } catch (err: any) {
+            // Mark with error — farmer can retry later
+            const updated = recordedClips.map(c =>
+                c.id === clip.id ? { ...c, uploadError: err.message } : c
+            );
+            saveClips(updated);
+            setError('అప్‌లోడ్ విఫలమైంది. ఆఫ్‌లైన్‌లో భద్రపరచబడింది. (Upload failed. Saved offline.)');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const formatSize = (bytes: number) => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
+    const formatTime = (seconds: number) => {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m}:${s.toString().padStart(2, '0')}`;
+    };
+
+    return (
+        <div className="px-4 py-6 space-y-4">
+            {/* Header */}
+            <div className="card-hero bg-gradient-to-br from-emerald-50 to-white">
+                <div className="flex items-center gap-3 mb-2">
+                    <div className="w-12 h-12 rounded-xl bg-emerald-500 flex items-center justify-center">
+                        <Video size={24} className="text-white" />
+                    </div>
+                    <div>
+                        <h2 className="text-ink font-bold text-lg">ఫామ్‌ను చూపండి</h2>
+                        <p className="text-ink-muted text-xs">Show your farm to customers</p>
+                    </div>
+                </div>
+                <p className="text-ink-light text-sm leading-relaxed">
+                    మీ పొలం నుండి వీడియో తీయండి. కస్టమర్లు మీ సహజ వ్యవసాయం చూస్తారు.
+                    <br />
+                    <span className="text-ink-muted text-xs">
+                        Record a clip from your farm. Customers see your natural farming.
+                    </span>
+                </p>
             </div>
-          </div>
 
-          {/* Studio controls */}
-          <div className="absolute bottom-3 left-3 right-3 flex gap-2">
-            <div className="flex-1 rounded-lg bg-white/15 px-2 py-2 text-center text-[10px] font-bold text-white">
-              <RefreshCw className="mx-auto h-3 w-3" /> Flip
+            {/* Record Button */}
+            <div className="flex flex-col items-center gap-3 py-4">
+                {!isRecording ? (
+                    <button
+                        onClick={startRecording}
+                        disabled={isUploading}
+                        className="btn btn-primary w-full max-w-xs py-4 text-base"
+                    >
+                        <Video size={20} />
+                        వీడియో తీయండి (Record Clip)
+                    </button>
+                ) : (
+                    <button
+                        onClick={stopRecording}
+                        className="btn w-full max-w-xs py-4 text-base bg-alert-red text-white"
+                    >
+                        <Square size={20} />
+                        ఆపండి ({formatTime(recordingTime)})
+                    </button>
+                )}
+
+                {isUploading && (
+                    <div className="flex items-center gap-2 text-emerald-600 text-sm">
+                        <Loader2 size={16} className="animate-spin" />
+                        అప్‌లోడ్ అవుతోంది... (Uploading...)
+                    </div>
+                )}
+
+                {error && (
+                    <div className="flex items-center gap-2 text-alert-red text-sm bg-red-50 px-3 py-2 rounded-lg">
+                        <AlertCircle size={16} />
+                        {error}
+                    </div>
+                )}
             </div>
-            <button
-              onClick={() => onGoLive?.({ storefront, youtube })}
-              className="flex-1 rounded-lg bg-alert-red px-2 py-2 text-center text-[10px] font-bold text-white"
-            >
-              🔴 GO LIVE
-            </button>
-          </div>
-        </div>
 
-        {/* Simulcast destinations */}
-        <div className="mb-3 rounded-[10px] bg-white/8 p-2.5">
-          <div className="mb-1.5 text-[10px] font-bold text-white/70">
-            SIMULCAST DESTINATIONS
-          </div>
-          <label className="mb-1.5 flex cursor-pointer items-center gap-2">
-            <span
-              className={cn(
-                "flex h-[18px] w-[18px] items-center justify-center rounded text-[11px]",
-                storefront ? "bg-emerald text-white" : "border-2 border-white/30"
-              )}
-              onClick={() => setStorefront(!storefront)}
-            >
-              {storefront && "✓"}
-            </span>
-            <span className="flex-1 text-[11px] text-white">Jayeon Storefront</span>
-            <span className="text-[9px] text-white/50">🔴 LIVE badge to buyers</span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-2">
-            <span
-              className={cn(
-                "flex h-[18px] w-[18px] items-center justify-center rounded text-[11px]",
-                youtube ? "bg-emerald text-white" : "border-2 border-white/30"
-              )}
-              onClick={() => setYoutube(!youtube)}
-            >
-              {youtube && "✓"}
-            </span>
-            <span className="flex-1 text-[11px] text-white">Cluster YouTube Live</span>
-            <span className="text-[9px] text-white/50">VOD auto-archive</span>
-          </label>
-        </div>
+            {/* Recorded Clips */}
+            {recordedClips.length > 0 && (
+                <div className="space-y-2">
+                    <h3 className="text-ink font-semibold text-sm px-1">
+                        మీ క్లిప్‌లు (Your Clips)
+                    </h3>
+                    {recordedClips.map((clip) => (
+                        <div key={clip.id} className="card flex items-center gap-3">
+                            {/* Thumbnail */}
+                            {clip.dataUrl && (
+                                <img
+                                    src={clip.dataUrl}
+                                    alt={clip.name}
+                                    className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
+                                />
+                            )}
 
-        <div className="mb-3.5 text-center text-[9px] leading-[1.4] text-white/50">
-          YouTube API quota: 10,000/day remaining
-          <br />
-          Last broadcast: 4 days ago · 247 viewers
+                            {/* Info */}
+                            <div className="flex-1 min-w-0">
+                                <p className="text-ink text-sm font-medium truncate">{clip.name}</p>
+                                <p className="text-ink-muted text-xs">{formatSize(clip.size)}</p>
+                                {clip.gpsVerified && clip.gps && (
+                                    <p className="text-emerald-600 text-[10px] flex items-center gap-1 mt-0.5">
+                                        <MapPin size={10} />
+                                        ఆన్‌లైన్ ధృవీకరించబడింది (Location verified ✓)
+                                    </p>
+                                )}
+                                {!clip.gpsVerified && (
+                                    <p className="text-amber-600 text-[10px] flex items-center gap-1 mt-0.5">
+                                        <MapPin size={10} />
+                                        లొకేషన్ నిరూపించబడలేదు (Location not verified)
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Status */}
+                            <div className="flex-shrink-0">
+                                {clip.uploaded ? (
+                                    <div className="flex items-center gap-1 text-emerald-600">
+                                        <CheckCircle size={16} />
+                                        <span className="text-xs">అప్‌లోడ్</span>
+                                    </div>
+                                ) : clip.uploadError ? (
+                                    <button
+                                        onClick={() => uploadClip(clip)}
+                                        className="flex items-center gap-1 text-amber-600"
+                                    >
+                                        <Upload size={16} />
+                                        <span className="text-xs">మళ్లీ</span>
+                                    </button>
+                                ) : (
+                                    <div className="flex items-center gap-1 text-ink-muted">
+                                        <Loader2 size={16} className="animate-spin" />
+                                        <span className="text-xs">వేచి</span>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {/* Empty state */}
+            {recordedClips.length === 0 && !isRecording && (
+                <div className="text-center py-12">
+                    <div className="w-16 h-16 mx-auto rounded-full bg-cream-200 flex items-center justify-center mb-3">
+                        <Video size={24} className="text-ink-muted" />
+                    </div>
+                    <p className="text-ink-muted text-sm">
+                        ఇంకా క్లిప్‌లు లేవు. మీ ఫామ్‌ను చూపడం ప్రారంభించండి!
+                    </p>
+                    <p className="text-ink-muted text-xs mt-1">
+                        No clips yet. Start showing your farm!
+                    </p>
+                </div>
+            )}
         </div>
-      </div>
-    </PhoneShell>
-  );
+    );
 }

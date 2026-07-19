@@ -12,7 +12,7 @@ export async function POST(
     const { id: orderId } = await params;
     const sessionCookie = req.cookies.get(SESSION_COOKIE)?.value;
 
-    if (!verifyAdminSession(sessionCookie)) {
+    if (!await verifyAdminSession(sessionCookie)) {
         return apiError("Unauthorized", 401);
     }
 

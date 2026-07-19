@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   try {
     // 🔐 ADMIN AUTH GUARD
     const sessionCookie = req.cookies.get("jayeone_admin_session")?.value;
-    if (!verifyAdminSession(sessionCookie)) {
+    if (!await verifyAdminSession(sessionCookie)) {
         return apiError("Unauthorized. Admin session required.", 401);
     }
 

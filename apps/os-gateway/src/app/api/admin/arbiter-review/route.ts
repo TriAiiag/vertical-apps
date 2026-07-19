@@ -9,7 +9,7 @@ export async function GET(req: Request) {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get(SESSION_COOKIE)?.value;
 
-    if (!verifyAdminSession(sessionCookie)) {
+    if (!await verifyAdminSession(sessionCookie)) {
         return apiError("Unauthorized", 401);
     }
 
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get(SESSION_COOKIE)?.value;
 
-    if (!verifyAdminSession(sessionCookie)) {
+    if (!await verifyAdminSession(sessionCookie)) {
         return apiError("Unauthorized", 401);
     }
 

@@ -13,7 +13,8 @@ const config = {
         moduleResolution: 'node',
         resolveJsonModule: true,
         strict: true,
-        baseUrl: '.',
+        rootDir: '.',
+        ignoreDeprecations: '6.0',
         paths: {
           '@/*': ['./src/*'],
         },

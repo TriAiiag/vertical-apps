@@ -50,8 +50,12 @@ export const VaultSyncEngine = {
                 if (syncResult.synced) {
                     currentVault = currentVault.map(v => v.id === item.id ? { 
                         ...v, 
-                        status: 'synced' as const, 
-                        retry_count: (v.retry_count || 0) + 1,
+                        status: 'synced' as const,
+                        // 🔧 FEATURE #5 FIX: Do NOT increment retry_count on success.
+                        // Previously this incremented on success, so a synced item
+                        // that got re-processed (e.g., re-sync after server data loss)
+                        // would hit retry_count >= 3 and be marked failed — data loss.
+                        retry_count: v.retry_count || 0,
                         metadata: {
                             ...v.metadata,
                             // ✅ Persist the Arbiter decision ID so vault-to-listing can use it

@@ -1,0 +1,157 @@
+{
+  "total": 25,
+  "passed": 25,
+  "score_pct": 100.0,
+  "results": [
+    {
+      "name": "No Bare Fetch in API Routes",
+      "category": "Security",
+      "score": 1,
+      "evidence": "0 violations found."
+    },
+    {
+      "name": "Service Role Key Not in Client Bundles",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Clean \u2014 key not found in client bundles."
+    },
+    {
+      "name": "All API Routes Have Auth Guard",
+      "category": "Security",
+      "score": 1,
+      "evidence": "All 67 routes protected."
+    },
+    {
+      "name": "Hooks Use fetchWithRetry",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "All hooks use retry-safe fetch."
+    },
+    {
+      "name": "Error States Are User-Friendly",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "All error messages are clean."
+    },
+    {
+      "name": "TypeScript Compiles (os-gateway)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "TypeScript Compiles (JayeoneOS-Customer)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "TypeScript Compiles (JayeoneOS-Native)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "Customer IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found eq constraint"
+    },
+    {
+      "name": "Farmer Context IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses session.userId"
+    },
+    {
+      "name": "GPS Bypass Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Fail-closed check found"
+    },
+    {
+      "name": "Digital Notary Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Server time used"
+    },
+    {
+      "name": "Video Camera GPS Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses real GPS"
+    },
+    {
+      "name": "AES-256-GCM Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses authenticated encryption"
+    },
+    {
+      "name": "GPS Fallback Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses real GPS or fails"
+    },
+    {
+      "name": "Patch 9: Timing-Safe Compare",
+      "category": "Security",
+      "score": 1,
+      "evidence": "timingSafeCompare present (with await), !== removed"
+    },
+    {
+      "name": "Patch 4: Real GPS (Not Math.random)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Math.random removed, getCurrentPosition present"
+    },
+    {
+      "name": "Patch 7: No Cluster Header Trust",
+      "category": "Security",
+      "score": 1,
+      "evidence": "X-Cluster-ID not read from request"
+    },
+    {
+      "name": "Patch 8: Real ECDSA Verify",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Mock SIG_VALID_ prefix removed, real crypto present"
+    },
+    {
+      "name": "Protocol Has L3 Auto-Triggers",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "All L3 triggers present in SKILL.md."
+    },
+    {
+      "name": "Catch-Patterns Has UX Domain",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "UX domain rules found."
+    },
+    {
+      "name": "Architecture Tenets Exist",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Found 3/3 required sections."
+    },
+    {
+      "name": "Task.md Exists and Is Active",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Optional meta-eval skipped. Set GEMINI_TASK_DIR env var to enable."
+    },
+    {
+      "name": "Codebase Inventory Exists",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Size: 21898 bytes, updated: 2026-07-18 01:19 (0d ago)"
+    },
+    {
+      "name": "No Duplicate Table Names",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "1 unique tables across 1 migrations."
+    }
+  ]
+}

@@ -1,13 +1,17 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
-import { genAI } from "@/lib/ai/ai-clients";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { embed } from "@/lib/ai/embeddings";
 
 /**
  * JAYEONE OS: SEMANTIC SEARCH (RAG)
  * The "Google-like" search over our own knowledge.
  * Finds similar past questions and returns their answers instantly.
+ *
+ * 🔧 FEATURE #6 FIX: Use adaptive embeddingManager instead of hardcoded
+ * gemini-embedding-001 (3072-D). The DB may be on text-embedding-004
+ * (768-D) — hardcoding causes dimension mismatch errors.
  */
 
 import { getClientIP } from "@/lib/security/ip-utils";
@@ -27,10 +31,12 @@ export async function POST(req: NextRequest) {
       return apiError("Missing query text", 400);
     }
 
-    // 1. Convert user query to vector
-    const model = genAI.getGenerativeModel({ model: "gemini-embedding-001" });
-    const embedResult = await model.embedContent(query);
-    const queryVector = embedResult.embedding.values;
+    // 🔧 FEATURE #6 FIX: Use adaptive embed() instead of hardcoded model.
+    // This automatically uses the correct embedding model (text-embedding-004,
+    // 768-D) that matches the database schema. Previously hardcoded to
+    // gemini-embedding-001 (3072-D) which caused dimension mismatch errors.
+    const embedResult = await embed(query);
+    const queryVector = embedResult.vector;
 
     // 2. Call the Postgres RPC function for vector similarity search
     const { data: matches, error } = await (supabase as any).rpc('match_knowledge', {

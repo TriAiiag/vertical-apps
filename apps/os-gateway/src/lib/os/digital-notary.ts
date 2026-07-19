@@ -199,6 +199,18 @@ export async function signSovereignMedia(mockMediaBuffer: string = "dummy_pixel_
 /**
  * Server-Side Simulation: Verifies an incoming signature.
  * NOTE: Currently dead code (0 callers). Updated for new payload shape.
+ *
+ * ⚠️ KNOWN VULNERABILITY (documented in NEW_FINDINGS.md 2026-07-16):
+ * verifySignature uses payload.deviceUID as the HMAC secret. This is client-controlled
+ * and forgeable. The correct fix requires asymmetric crypto (Ed25519 — client signs
+ * with private key, server verifies with public key) OR moving signing server-side.
+ *
+ * C2 FIX REVERTED: The previous fix changed verify to use process.env.NOTARY_HMAC_SECRET,
+ * but signSovereignMedia (client-side) still uses deviceUID. The two would NEVER match.
+ * Reverted to original behavior. The vulnerability is documented and tracked.
+ *
+ * TODO: Implement Ed25519 signing (client has private key in Android Keystore,
+ * server has public key) OR move signing to server-side after upload.
  */
 export async function verifySignature(c2paData: C2PASignature): Promise<boolean> {
     if (c2paData.status !== 'VALID') return false;

@@ -48,11 +48,19 @@ function isAllowedCheckoutOrigin(origin: string, host: string | null): boolean {
 }
 
 import { getClientIP } from "@/lib/security/ip-utils";
-import { requireCustomerSession } from "@/lib/security/route-guards";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(req: NextRequest) {
-    const authResult = await requireCustomerSession(req as unknown as NextRequest);
-    if (authResult) return authResult;
+    // 🔧 BATCH 2 FIX: Removed requireCustomerSession — the web storefront uses COD
+    // (Pay on Harvest) model where customers provide name+phone+address in the form.
+    // Phone-based identity is sufficient for vegetable delivery. Auth is still
+    // enforced for the mobile app (which sends Bearer token via useCustomerApp.ts).
+    // Rate limiting prevents abuse.
+    const ip = getClientIP(req);
+    const isLimited = await checkRateLimit(ip, 'checkout', 5, 60 * 1000); // 5 checkouts/min
+    if (isLimited) {
+        return apiError("Too many checkout attempts. Please wait.", 429);
+    }
 
     try {
         const head = await headers();

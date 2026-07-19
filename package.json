@@ -5,6 +5,26 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "jest": "29.7.0",
+    "ts-jest": {
+      "jest": "29.7.0"
+    },
+    "@types/jest": "29.5.14",
+    "jest-mock": "29.7.0",
+    "@jest/globals": "29.7.0",
+    "@jest/core": "29.7.0",
+    "jest-runtime": "29.7.0",
+    "jest-config": "29.7.0",
+    "jest-circus": "29.7.0",
+    "jest-runner": "29.7.0",
+    "jest-environment-node": "29.7.0",
+    "jest-snapshot": "29.7.0",
+    "@jest/environment": "29.7.0",
+    "@jest/fake-timers": "29.7.0",
+    "@jest/expect": "29.7.0",
+    "expect": "29.7.0"
+  },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor/camera": "^8.0.1",
@@ -19,7 +39,7 @@
     "@mediapipe/tasks-vision": "^0.10.33",
     "@octokit/rest": "^22.0.1",
     "@types/better-sqlite3": "^7.6.13",
-    "@types/jest": "^30.0.0",
+    "@types/jest": "^29.5.14",
     "@types/node": "^25.9.1",
     "@types/proper-lockfile": "^4.1.4",
     "@types/write-file-atomic": "^4.0.3",
@@ -28,6 +48,7 @@
     "audit-ci": "^7.1.0",
     "eslint": "^8.57.1",
     "husky": "^9.1.7",
+    "jest": "^29.7.0",
     "lint-staged": "^16.4.0",
     "supabase": "^2.104.0",
     "ts-jest": "^29.4.11",

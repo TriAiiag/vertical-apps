@@ -3,7 +3,7 @@
 import { X, Minus, Plus, ShoppingBag, Loader2, CheckCircle2, MapPin, Phone, User, Users, Sparkles, QrCode } from "lucide-react";
 import { useCartStore, CartItem } from "../../lib/store";
 import { useState } from "react";
-import { getSupabaseBrowserClient, getSupabaseServerAdmin } from "@/lib/supabase";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { MIN_ORDER_AMOUNT } from "../../lib/feature-flags";
 import Link from "next/link";
 
@@ -88,9 +88,15 @@ export function CartDrawer() {
         setIsCheckingOut(true);
 
         try {
+            // 🔧 BATCH 2 FIX: Add idempotency key to prevent double-charge on double-click
+            const idempotencyKey = crypto?.randomUUID?.()
+                ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
             const response = await fetch("/api/orders/checkout", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": idempotencyKey
+                },
                 body: JSON.stringify({
                     customerName: customerName.trim(),
                     customerPhone: customerPhone.trim(),

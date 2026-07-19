@@ -170,9 +170,17 @@ export function useCustomerApp() {
     
     setIsCheckingOut(true);
     try {
+      // 🔒 C5 FIX: Generate idempotency key to prevent double-charge on retry
+      // Fallback for older WebView that doesn't support crypto.randomUUID
+      const idempotencyKey = crypto?.randomUUID?.()
+        ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const response = await fetchWithRetry(`${GATEWAY}/api/orders/checkout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        },
         body: JSON.stringify({
           customerName: checkoutData.name,
           customerPhone: checkoutData.phone,

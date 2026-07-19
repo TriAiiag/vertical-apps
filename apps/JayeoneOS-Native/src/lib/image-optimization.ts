@@ -13,17 +13,33 @@ export interface CompressionResult {
 /**
  * Compresses a base64 image using HTML5 Canvas.
  * Targets ~800px width which is optimal for Gemini/Claude vision analysis.
+ *
+ * 🔧 FIX: Handle raw base64 (no data URI prefix) from Capacitor Camera plugin.
+ * Capacitor's CameraResultType.Base64 returns raw base64 without the
+ * "data:image/jpeg;base64," prefix. new Image() needs the full data URI.
  */
 export async function compressImage(
-    base64: string, 
-    maxWidth = 800, 
+    base64: string,
+    maxWidth = 800,
     quality = 0.7
 ): Promise<CompressionResult> {
     return new Promise((resolve, reject) => {
         const img = new Image();
-        img.src = base64;
-        
+
+        // 🔧 FIX: Ensure base64 has data URI prefix
+        const dataUri = base64.startsWith('data:')
+            ? base64
+            : `data:image/jpeg;base64,${base64}`;
+
+        img.src = dataUri;
+
+        // 🔧 FIX: Add timeout to prevent hanging forever
+        const timeout = setTimeout(() => {
+            reject(new Error('Image load timeout'));
+        }, 10000);
+
         img.onload = () => {
+            clearTimeout(timeout);
             const canvas = document.createElement('canvas');
             let width = img.width;
             let height = img.height;
@@ -45,22 +61,25 @@ export async function compressImage(
 
             // Draw and compress
             ctx.drawImage(img, 0, 0, width, height);
-            
-            // Export as JPEG (better compatibility for vision APIs than WebP in some environments)
-            const compressedBase64 = canvas.toDataURL('image/jpeg', quality);
-            
-            const originalSize = Math.round((base64.length * 3) / 4);
-            const compressedSize = Math.round((compressedBase64.length * 3) / 4);
+
+            // Export as JPEG
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+
+            const originalSize = Math.round((dataUri.length * 3) / 4);
+            const compressedSize = Math.round((compressedDataUrl.length * 3) / 4);
 
             resolve({
-                dataUrl: compressedBase64,
+                dataUrl: compressedDataUrl,
                 originalSize,
                 compressedSize,
                 ratio: Math.round((1 - compressedSize / originalSize) * 100)
             });
         };
 
-        img.onerror = (err) => reject(err);
+        img.onerror = (err) => {
+            clearTimeout(timeout);
+            reject(err);
+        };
     });
 }
 

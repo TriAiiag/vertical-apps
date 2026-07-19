@@ -11,13 +11,15 @@ export async function GET(req: NextRequest) {
     const query = searchParams.get('q');
     
     // Fetch active products with farmer names and linked arbiter decision data for trust signals
+    // 🔒 FEATURE #7 FIX: Removed location_lat, location_lng from SELECT — DPDP Act 2023 violation.
+    // Customers must never see raw GPS coordinates. Replaced with boolean "locationVerified".
     let dbQuery = supabase
       .from('products')
       .select(`
         id, name, price_per_unit, unit_type, image, purity_score, last_scan_at, 
         arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
         farmers(id, name),
-        arbiter_decisions!last_decision_id(location_lat, location_lng, metadata)
+        arbiter_decisions!last_decision_id(metadata)
       `)
       .eq('is_active', true);
       
@@ -54,8 +56,11 @@ export async function GET(req: NextRequest) {
         acousticNote: p.acoustic_note,
         lastDecisionId: p.last_decision_id,
         isOutOfStock: Number(p.available_quantity ?? 0) <= 0,
-        // Evidence data for MiniMosaicMap
-        location: decision ? { lat: decision.location_lat, lng: decision.location_lng } : null,
+        // 🔒 FEATURE #7 FIX: Replace raw GPS with boolean trust signal.
+        // Previously: location: { lat: decision.location_lat, lng: decision.location_lng }
+        // This leaked exact farm coordinates to any customer — DPDP Act 2023 violation.
+        // Now: boolean "locationVerified" — customers see "Location verified ✓" not coordinates.
+        locationVerified: !!p.last_decision_id,
         ndmi: decision?.metadata?.ndmi ?? null,
         nitrogenStatus: decision?.metadata?.nitrogen_status ?? null,
         imageAlt: p.name,

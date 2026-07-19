@@ -1,0 +1,12 @@
+#!/bin/bash
+# Pre-commit hook: Auto-regenerate codebase inventory
+# This ensures .agents/CODEBASE_INVENTORY.md is ALWAYS current.
+# Install: cp this to .husky/pre-commit-inventory (or add to existing pre-commit)
+
+echo "🔄 Regenerating codebase inventory..."
+python3 .agents/evals/generate_inventory.py --quiet 2>/dev/null || python .agents/evals/generate_inventory.py --quiet 2>/dev/null
+
+if [ -f ".agents/CODEBASE_INVENTORY.md" ]; then
+    git add .agents/CODEBASE_INVENTORY.md
+    echo "✅ Inventory updated and staged"
+fi
