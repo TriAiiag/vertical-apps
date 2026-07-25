@@ -21,12 +21,22 @@ CREATE TABLE products (
 );
 
 -- 2. Create the Customers Table (The CRM)
+-- 🔧 PHASE 0 FIX: Column names corrected to match process_checkout RPC (21.0).
+-- Previous schema documented phone_number/full_name/neighborhood_pod — but the
+-- actual table (created by the RPC + 34.0 seed) uses name/phone/area.
+-- This caused queries like `select('customers(full_name, phone_number)')` to
+-- return nulls. Now matches reality.
 CREATE TABLE customers (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    phone_number TEXT UNIQUE NOT NULL,    -- Primary login/contact method via WhatsApp
-    full_name TEXT NOT NULL,
-    neighborhood_pod TEXT,                -- e.g., "Gachibowli Hub A", "Jubilee Hills Hub B"
-    wallet_balance DECIMAL(10,2) DEFAULT 0.00, -- For the Phase 6 Harvest Shortage Wallet
+    phone TEXT UNIQUE NOT NULL,             -- Primary login/contact method via WhatsApp
+    name TEXT NOT NULL,                     -- Customer full name
+    area TEXT,                              -- e.g., "Gachibowli", "Narpala Cluster" (free-text delivery area)
+    address TEXT,                           -- Full delivery address (free-text)
+    status TEXT DEFAULT 'active',            -- 'active' | 'sleeping' | 'new'
+    usual_order JSONB,                       -- e.g., [{"product":"Tomato","qty_kg":2}]
+    notes TEXT,                              -- Admin notes about this customer
+    last_ordered_at TIMESTAMP WITH TIME ZONE, -- Last order timestamp (for win-back campaigns)
+    wallet_balance DECIMAL(10,2) DEFAULT 0.00,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
 );
 
