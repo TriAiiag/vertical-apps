@@ -1,5 +1,5 @@
 /**
- * 🔧 PHASE 1 #5: Structured Logger (PII-safe)
+ * dY"  PHASE 1 #5: Structured Logger (PII-safe)
  *
  * Wraps console.* with:
  *   - JSON structured output (parseable by Vercel/CloudWatch/Datadog)
@@ -13,21 +13,21 @@
  *   But for Phase 1, a zero-dep wrapper gets 80% of the value:
  *   structured JSON + PII redaction + levels. Call sites use the same
  *   API (logger.info, logger.error), so upgrading to pino later is
- *   a one-file change — no call site modifications needed.
+ *   a one-file change ?" no call site modifications needed.
  *
  * PII REDACTION:
- *   Phone numbers (10-digit Indian mobile) → "******0001" (last 4 shown)
- *   Email addresses → "j***@example.com" (first char + domain)
- *   Tokens/secrets (strings >20 chars matching key names) → "[REDACTED]"
- *   Bearer tokens → "Bearer [REDACTED]"
+ *   Phone numbers (10-digit Indian mobile) +' "******0001" (last 4 shown)
+ *   Email addresses +' "j***@example.com" (first char + domain)
+ *   Tokens/secrets (strings >20 chars matching key names) +' "[REDACTED]"
+ *   Bearer tokens +' "Bearer [REDACTED]"
  *
  * USAGE:
  *   import { logger } from '@/lib/logging/logger';
  *   logger.info('customer created', { customerId: '123', phone: '9441500001' });
- *   // → { level: 'info', msg: 'customer created', customerId: '123', phone: '******0001', ts: '...' }
+ *   // +' { level: 'info', msg: 'customer created', customerId: '123', phone: '******0001', ts: '...' }
  *
  *   logger.error('webhook failed', { orderId: '456', err: error.message });
- *   // → { level: 'error', msg: 'webhook failed', orderId: '456', err: '...', ts: '...' }
+ *   // +' { level: 'error', msg: 'webhook failed', orderId: '456', err: '...', ts: '...' }
  */
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -42,7 +42,7 @@ const LEVEL_PRIORITY: Record<LogLevel, number> = {
 // Minimum level to log (configurable via env)
 const MIN_LEVEL: LogLevel = (process.env.LOG_LEVEL as LogLevel) || 'info';
 
-// Fields that contain PII — values will be redacted
+// Fields that contain PII ?" values will be redacted
 const PII_FIELD_PATTERNS = [
     /^phone$/i,
     /^phone_number$/i,
@@ -109,13 +109,13 @@ function maskPII(fieldName: string, value: any): any {
     const s = String(value);
 
     if (/phone|mobile/i.test(fieldName)) {
-        // Show last 4 digits: "9441500001" → "******0001"
+        // Show last 4 digits: "9441500001" +' "******0001"
         if (s.length >= 4) return '******' + s.slice(-4);
         return '[REDACTED]';
     }
 
     if (/email/i.test(fieldName)) {
-        // "john@example.com" → "j***@example.com"
+        // "john@example.com" +' "j***@example.com"
         const atIdx = s.indexOf('@');
         if (atIdx > 0) return s[0] + '***' + s.slice(atIdx);
         return '[REDACTED]';
@@ -154,6 +154,7 @@ export const logger = {
 
     info(msg: string, meta?: Record<string, any>) {
         if (!shouldLog('info')) return;
+        // eslint-disable-next-line no-restricted-syntax
         console.log(formatLog('info', msg, meta));
     },
 
@@ -175,21 +176,29 @@ export const logger = {
      *   log.info('processing order', { orderId: '456' });
      */
     withRequestId(requestId: string) {
-        const self = this;
         return {
             debug(msg: string, meta?: Record<string, any>) {
-                if (shouldLog('debug')) console.debug(formatLog('debug', msg, { ...meta, requestId }));
+                if (shouldLog('debug')) {
+                    console.debug(formatLog('debug', msg, { ...meta, requestId }));
+                }
             },
             info(msg: string, meta?: Record<string, any>) {
-                if (shouldLog('info')) console.log(formatLog('info', msg, { ...meta, requestId }));
+                if (shouldLog('info')) {
+                    // eslint-disable-next-line no-restricted-syntax
+                    console.log(formatLog('info', msg, { ...meta, requestId }));
+                }
             },
             warn(msg: string, meta?: Record<string, any>) {
-                if (shouldLog('warn')) console.warn(formatLog('warn', msg, { ...meta, requestId }));
+                if (shouldLog('warn')) {
+                    console.warn(formatLog('warn', msg, { ...meta, requestId }));
+                }
             },
             error(msg: string, meta?: Record<string, any>) {
-                if (shouldLog('error')) console.error(formatLog('error', msg, { ...meta, requestId }));
+                if (shouldLog('error')) {
+                    console.error(formatLog('error', msg, { ...meta, requestId }));
+                }
             },
-            withRequestId: self.withRequestId,
+            withRequestId: logger.withRequestId,
         };
     },
 };
