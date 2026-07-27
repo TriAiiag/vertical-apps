@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import Papa from "papaparse";
 import {
   Users, MapPin, Phone, ShoppingBag, Moon, Sun,
   MessageCircle, Search, ChevronDown, RefreshCw,
-  UserPlus, Send, Filter
+  UserPlus, Send, Filter, Upload, Download, Check, AlertTriangle, XCircle, Plus
 } from "lucide-react";
 import { getSupabase } from "../../lib/supabase";
+import { normalizePhone, formatPhoneForDisplay } from "@/lib/customers/phone-normalizer";
 
 interface Customer {
   id: string;
@@ -65,6 +67,21 @@ export function CustomerListDashboard() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [sendingBlast, setSendingBlast] = useState(false);
 
+  // Quick Add State
+  const [addName, setAddName] = useState("");
+  const [addPhone, setAddPhone] = useState("");
+  const [addArea, setAddArea] = useState("");
+  const [addAddress, setAddAddress] = useState("");
+  const [addNotes, setAddNotes] = useState("");
+  const [addLoading, setAddLoading] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
+
+  // Bulk Import State
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [bulkPreview, setBulkPreview] = useState<any[] | null>(null);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkResult, setBulkResult] = useState<any | null>(null);
+
   useEffect(() => {
     fetchCustomers();
   }, []);
@@ -113,6 +130,109 @@ export function CustomerListDashboard() {
     active: customers.filter((c) => c.status === "active").length,
   };
 
+  const showToast = (msg: string, type: "success" | "error") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 5000);
+  };
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalized = normalizePhone(addPhone);
+    if (!normalized) {
+      showToast("Invalid phone number", "error");
+      return;
+    }
+    setAddLoading(true);
+    try {
+      const res = await fetch("/api/admin/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: addName, phone: addPhone, area: addArea, address: addAddress, notes: addNotes })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add customer");
+      showToast("Customer added", "success");
+      setAddName(""); setAddPhone(""); setAddArea(""); setAddAddress(""); setAddNotes("");
+      fetchCustomers();
+    } catch (err: any) {
+      if (err.message.includes("already exists")) showToast(`Customer already exists: ${addName}`, "error");
+      else showToast(err.message, "error");
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const csv = 'name,phone,area,address,notes\nJohn Doe,9441500001,Narpala,Flat 4B,Regular customer';
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'customer_import_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadErrorReport = () => {
+    if (!bulkResult || !bulkResult.errors) return;
+    const csv = Papa.unparse(bulkResult.errors.map((e: any) => ({
+        Row: e.row,
+        Name: e.name || "",
+        Phone: e.phone ? '******' + e.phone.slice(-4) : "",
+        Reason: e.reason
+    })));
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'import_errors.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results: any) => {
+        if (!results.meta.fields?.includes("name") || !results.meta.fields?.includes("phone")) {
+          showToast("Missing required column: name or phone. Please use the template.", "error");
+          return;
+        }
+        if (results.data.length > 500) {
+          showToast("Maximum 500 rows per import. Split your CSV.", "error");
+          return;
+        }
+        setBulkPreview(results.data);
+      }
+    });
+    // Reset input
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const confirmBulkImport = async () => {
+    if (!bulkPreview) return;
+    setBulkLoading(true);
+    try {
+      const res = await fetch("/api/admin/customers/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customers: bulkPreview })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Bulk import failed");
+      setBulkResult(data);
+      setBulkPreview(null);
+      fetchCustomers();
+    } catch (err: any) {
+      showToast(err.message, "error");
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
   const handleSundayBlast = () => {
     setSendingBlast(true);
     const activeCustomers = customers.filter((c) => c.status === "active" && c.phone);
@@ -125,8 +245,135 @@ export function CustomerListDashboard() {
     setSendingBlast(false);
   };
 
+  const normalizedPhonePreview = addPhone ? normalizePhone(addPhone) : null;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 relative">
+      {/* ── TOAST ── */}
+      {toast && (
+        <div className={`fixed top-4 right-4 px-4 py-3 rounded-xl shadow-xl z-50 flex items-center gap-2 text-sm font-bold ${toast.type === "success" ? "bg-emerald-500 text-black" : "bg-red-500 text-white"}`}>
+          {toast.type === "success" ? <Check size={16} /> : <AlertTriangle size={16} />}
+          {toast.msg}
+        </div>
+      )}
+
+      {/* ── QUICK ADD & IMPORT ── */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-5">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-sm font-black uppercase tracking-widest text-white flex items-center gap-2"><UserPlus size={16}/> Quick Add Customer</h2>
+          <div className="flex gap-2">
+            <button onClick={downloadTemplate} className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-neutral-400 transition-colors">
+              <Download size={14}/> CSV Template
+            </button>
+            <input type="file" accept=".csv" ref={fileInputRef} onChange={handleFileUpload} className="hidden" />
+            <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 rounded-lg text-xs font-bold transition-colors">
+              <Upload size={14}/> Bulk Import
+            </button>
+          </div>
+        </div>
+        
+        <form onSubmit={handleQuickAdd} className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-start">
+          <div className="sm:col-span-1">
+            <input required placeholder="Name *" value={addName} onChange={e => setAddName(e.target.value)} className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none" />
+          </div>
+          <div className="sm:col-span-1 relative">
+            <input required placeholder="Phone *" value={addPhone} onChange={e => setAddPhone(e.target.value)} className={`w-full bg-black/50 border rounded-lg px-3 py-2 text-sm text-white outline-none ${addPhone && !normalizedPhonePreview ? 'border-red-500 focus:border-red-500' : 'border-white/10 focus:border-emerald-500'}`} />
+            {addPhone && (
+              <div className="absolute -bottom-5 left-1 text-[10px] font-mono">
+                {normalizedPhonePreview ? <span className="text-emerald-400">→ {normalizedPhonePreview}</span> : <span className="text-red-400">Invalid</span>}
+              </div>
+            )}
+          </div>
+          <div className="sm:col-span-1">
+            <input placeholder="Area" value={addArea} onChange={e => setAddArea(e.target.value)} className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none" />
+          </div>
+          <div className="sm:col-span-1">
+            <input placeholder="Address" value={addAddress} onChange={e => setAddAddress(e.target.value)} className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none" />
+          </div>
+          <div className="sm:col-span-1">
+            <input placeholder="Notes" value={addNotes} onChange={e => setAddNotes(e.target.value)} className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none" />
+          </div>
+          <div className="sm:col-span-1">
+            <button type="submit" disabled={addLoading || (addPhone.length > 0 && !normalizedPhonePreview)} className="w-full h-[38px] flex justify-center items-center gap-2 bg-emerald-500 text-black font-black uppercase tracking-widest text-[11px] rounded-lg disabled:opacity-50 hover:bg-emerald-400 transition-colors">
+              {addLoading ? "..." : <><Plus size={14}/> Add</>}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* ── BULK PREVIEW MODAL ── */}
+      {bulkPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-[#111] border border-white/10 rounded-2xl p-6 w-full max-w-3xl max-h-[80vh] overflow-auto">
+            <h2 className="text-lg font-black text-white mb-4">Bulk Import Preview</h2>
+            <p className="text-neutral-400 text-sm mb-4">You are about to import <b className="text-white">{bulkPreview.length}</b> customers. Here are the first 5 rows:</p>
+            <div className="bg-black/50 rounded-xl overflow-hidden mb-6">
+              <table className="w-full text-left text-sm text-neutral-300">
+                <thead className="bg-white/5 font-bold text-white text-xs uppercase">
+                  <tr><th className="p-3">Name</th><th className="p-3">Phone</th><th className="p-3">Area</th></tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {bulkPreview.slice(0, 5).map((r, i) => (
+                    <tr key={i}>
+                      <td className="p-3">{r.name}</td>
+                      <td className="p-3 font-mono">{r.phone}</td>
+                      <td className="p-3">{r.area}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setBulkPreview(null)} className="px-5 py-2.5 rounded-xl font-bold text-neutral-400 hover:text-white transition-colors">Cancel</button>
+              <button onClick={confirmBulkImport} disabled={bulkLoading} className="px-5 py-2.5 bg-blue-500 text-white font-black rounded-xl hover:bg-blue-400 transition-colors disabled:opacity-50">
+                {bulkLoading ? "Importing..." : `Confirm Import of ${bulkPreview.length}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── BULK RESULT ── */}
+      {bulkResult && (
+        <div className="bg-[#111] border border-white/10 rounded-2xl p-5 mb-6">
+          <div className="flex justify-between items-start mb-4">
+            <h2 className="text-sm font-black uppercase tracking-widest text-white">Import Complete</h2>
+            <button onClick={() => setBulkResult(null)} className="text-neutral-500 hover:text-white"><XCircle size={18}/></button>
+          </div>
+          <div className="grid grid-cols-3 gap-4 mb-4">
+            <div className="bg-emerald-500/10 border border-emerald-500/20 p-4 rounded-xl text-emerald-400 flex flex-col items-center">
+              <span className="text-2xl font-black">{bulkResult.inserted}</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest">Added</span>
+            </div>
+            <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-xl text-amber-400 flex flex-col items-center">
+              <span className="text-2xl font-black">{bulkResult.skipped_duplicate}</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest">Duplicates</span>
+            </div>
+            <div className="bg-red-500/10 border border-red-500/20 p-4 rounded-xl text-red-400 flex flex-col items-center">
+              <span className="text-2xl font-black">{bulkResult.skipped_invalid}</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest">Invalid</span>
+            </div>
+          </div>
+          {bulkResult.errors?.length > 0 && (
+            <div className="mt-4">
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-xs font-bold text-red-400">Errors ({bulkResult.errors.length})</span>
+                <button onClick={downloadErrorReport} className="text-[10px] font-bold text-neutral-400 hover:text-white flex items-center gap-1"><Download size={12}/> Download Report</button>
+              </div>
+              <div className="bg-black/50 border border-white/5 rounded-lg max-h-40 overflow-auto p-2 space-y-1">
+                {bulkResult.errors.map((e: any, i: number) => (
+                  <div key={i} className="text-xs flex gap-3 text-neutral-400">
+                    <span className="text-white/40 w-12 shrink-0">Row {e.row}</span>
+                    <span className="font-bold text-neutral-300 w-24 truncate">{e.name || "-"}</span>
+                    <span className="font-mono w-24 shrink-0">{e.phone ? '******' + e.phone.slice(-4) : "-"}</span>
+                    <span className="text-red-400/80 truncate">{e.reason}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {/* ── SUMMARY CARDS ── */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {(["AP", "Hyderabad", "Bangalore"] as const).map((city) => {
@@ -253,7 +500,7 @@ export function CustomerListDashboard() {
                       {customer.phone && (
                         <div className="flex items-center gap-2 bg-black/30 rounded-xl px-3 py-2">
                           <Phone size={14} className="text-neutral-500" />
-                          <span className="text-sm text-white font-mono">{customer.phone}</span>
+                          <span className="text-sm text-white font-mono">{formatPhoneForDisplay(customer.phone)}</span>
                         </div>
                       )}
                       {customer.usual_order?.length > 0 && (
@@ -273,6 +520,17 @@ export function CustomerListDashboard() {
                     {/* Action buttons */}
                     <div className="flex gap-2 flex-wrap">
                       {/* WhatsApp order request */}
+                      {customer.phone && (
+                        <a
+                          href={`https://wa.me/${customer.phone}?text=${encodeURIComponent('Hi ' + customer.name + '...')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 px-3 py-2 bg-[#25D366]/10 border border-[#25D366]/20 rounded-xl text-[#25D366] text-[10px] font-black uppercase tracking-widest hover:bg-[#25D366]/20 transition-all"
+                        >
+                          <MessageCircle size={12} />
+                          WhatsApp
+                        </a>
+                      )}
                       {customer.phone && (
                         <a
                           href={`https://wa.me/${customer.phone}?text=${buildWhatsAppOrder(customer)}`}

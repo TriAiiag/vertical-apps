@@ -3,6 +3,7 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import { normalizePhone } from '@/lib/customers/phone-normalizer';
+import { logger } from '@/lib/logging/logger';
 
 const SESSION_COOKIE = "jayeone_admin_session";
 
@@ -159,6 +160,12 @@ export async function POST(req: NextRequest) {
         if (inserted) {
             result.inserted = inserted.length;
             result.inserted_customers = inserted;
+
+            // Log the batch import
+            logger.info('bulk customers imported', { 
+                insertedCount: inserted.length, 
+                adminId: "admin" // Hardcoded until Phase 1 #10 audit logging
+            });
         }
     }
 

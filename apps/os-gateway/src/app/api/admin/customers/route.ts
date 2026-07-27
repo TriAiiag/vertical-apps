@@ -3,6 +3,7 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import { normalizePhone } from '@/lib/customers/phone-normalizer';
+import { logger } from '@/lib/logging/logger';
 
 const SESSION_COOKIE = "jayeone_admin_session";
 
@@ -118,6 +119,12 @@ export async function POST(req: NextRequest) {
     if (insertError) {
         return apiError(`Failed to create customer: ${insertError.message}`, 500);
     }
+
+    logger.info('customer created', { 
+        customerId: inserted.id, 
+        phone: normalizedPhone, 
+        adminId: "admin" // Hardcoded until Phase 1 #10 audit logging
+    });
 
     return apiSuccess({
         customer: inserted,
