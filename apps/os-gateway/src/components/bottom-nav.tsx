@@ -3,7 +3,7 @@
 import { Home, Store, ShoppingCart, User, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCartStore } from "../lib/store";
+import { useCartStore, CartStore } from "../lib/store";
 
 const NAV_ITEMS = [
     { href: "/store", icon: Home, label: "Home" },
@@ -14,8 +14,8 @@ const NAV_ITEMS = [
 
 export function BottomNav() {
     const pathname = usePathname();
-    const toggleCart = useCartStore((s) => s.toggleCart);
-    const itemCount = useCartStore((s) => s.items.length);
+    const toggleCart = useCartStore((s: CartStore) => s.toggleCart);
+    const itemCount = useCartStore((s: CartStore) => s.items.length);
 
     return (
         <nav className="fixed bottom-0 left-0 right-0 z-[45] bg-neutral-950/80 backdrop-blur-2xl border-t border-white/10 px-2 pb-[env(safe-area-inset-bottom)] sm:hidden">

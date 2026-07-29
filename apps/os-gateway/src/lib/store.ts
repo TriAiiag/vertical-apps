@@ -27,13 +27,13 @@ export const useCartStore = create<CartStore>()(
             items: [],
             isOpen: false,
 
-            addItem: (newItem) => set((state) => {
-                const existingItem = state.items.find((item) => item.id === newItem.id);
+            addItem: (newItem: Omit<CartItem, 'quantity'>) => set((state: CartStore) => {
+                const existingItem = state.items.find((item: CartItem) => item.id === newItem.id);
                 const step = (newItem.unit.toLowerCase() === 'kg') ? 0.25 : 1;
 
                 if (existingItem) {
                     return {
-                        items: state.items.map((item) =>
+                        items: state.items.map((item: CartItem) =>
                             item.id === newItem.id ? { ...item, quantity: item.quantity + step } : item
                         ),
                     };
@@ -41,22 +41,22 @@ export const useCartStore = create<CartStore>()(
                 return { items: [...state.items, { ...newItem, quantity: step }] };
             }),
 
-            removeItem: (id) => set((state) => ({
-                items: state.items.filter((item) => item.id !== id),
+            removeItem: (id: string) => set((state: CartStore) => ({
+                items: state.items.filter((item: CartItem) => item.id !== id),
             })),
 
-            updateQuantity: (id, quantity) => set((state) => ({
-                items: state.items.map((item) =>
+            updateQuantity: (id: string, quantity: number) => set((state: CartStore) => ({
+                items: state.items.map((item: CartItem) =>
                     item.id === id ? { ...item, quantity: Math.max(0, quantity) } : item
-                ).filter(item => item.quantity > 0),
+                ).filter((item: CartItem) => item.quantity > 0),
             })),
 
             clearCart: () => set({ items: [] }),
 
-            toggleCart: () => set((state) => ({ isOpen: !state.isOpen })),
+            toggleCart: () => set((state: CartStore) => ({ isOpen: !state.isOpen })),
 
             getTotal: (isTeam = false) => {
-                return get().items.reduce((total, item) => {
+                return get().items.reduce((total: number, item: CartItem) => {
                     const price = isTeam ? item.teamPrice : item.individualPrice;
                     return total + (price * item.quantity);
                 }, 0);
@@ -64,7 +64,7 @@ export const useCartStore = create<CartStore>()(
         }),
         {
             name: 'jayeone-cart',
-            partialize: (state) => ({ items: state.items }), // Only persist items, not isOpen
+            partialize: (state: CartStore) => ({ items: state.items }),
         }
     )
 );

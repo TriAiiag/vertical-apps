@@ -386,7 +386,7 @@ export function CartDrawer() {
                             {/* Order Summary */}
                             <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-4">
                                 <p className="text-xs text-neutral-400 uppercase tracking-widest mb-3 font-semibold">Order Summary</p>
-                                {items.map(item => (
+                                {items.map((item: CartItem) => (
                                     <div key={item.id} className="flex justify-between text-sm py-1">
                                         <span className="text-neutral-300">{item.name} × {item.quantity}</span>
                                         <span className="text-white font-medium">₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity).toFixed(2)}</span>
