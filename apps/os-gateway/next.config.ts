@@ -45,6 +45,7 @@ export default withSentryConfig(nextConfig, {
   org: "jayeone",
   project: "os-gateway",
   disableLogger: true,
+  autoInstrumentMiddleware: false,
 });
 
 
