@@ -19,10 +19,17 @@
     "@capacitor/camera": "^8.0.1",
     "@capacitor/geolocation": "^8.1.0",
     "@google/genai": "^2.8.0",
+    "@supabase/ssr": "^0.8.0",
+    "@supabase/supabase-js": "^2.107.0",
     "better-sqlite3": "^12.10.0",
     "ignore": "^7.0.5",
+    "lucide-react": "^0.575.0",
+    "next-themes": "^0.4.6",
     "proper-lockfile": "^4.1.2",
-    "write-file-atomic": "^7.0.1"
+    "react-hot-toast": "^2.6.0",
+    "recharts": "^3.8.1",
+    "write-file-atomic": "^7.0.1",
+    "zustand": "^5.0.14"
   },
   "devDependencies": {
     "@mediapipe/tasks-vision": "^0.10.33",
