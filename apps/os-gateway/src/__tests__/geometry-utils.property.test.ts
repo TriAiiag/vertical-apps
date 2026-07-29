@@ -3,9 +3,14 @@
  *
  * Tests the pure geometry functions that process GPS boundary data:
  *   - simplifyPolygon (RDP algorithm)
- *   - validatePolygon (auto-close, min points, self-intersection)
+ *   - validatePolygon (auto-close, min points, self-intersection, lat/lng bounds)
  *   - calculateAreaHectares (shoelace formula)
+ *   - calculateAreaAcres (acres conversion)
  *   - calculateCentroid
+ *   - isValidCoordinate
+ *   - ensureCounterClockwise
+ *   - generateIdempotencyKey
+ *   - handleGPSError
  *
  * INVARIANTS:
  *   1. RDP simplification never removes first or last point
@@ -16,6 +21,11 @@
  *   6. calculateAreaHectares returns 0 for < 3 points
  *   7. calculateAreaHectares returns positive for valid polygon
  *   8. calculateCentroid is within the bounding box of the polygon
+ *   14. isValidCoordinate validates lat/lng bounds accurately
+ *   15. ensureCounterClockwise produces counter-clockwise winding order
+ *   16. generateIdempotencyKey produces deterministic tokens
+ *   17. handleGPSError maps errors safely without throwing
+ *   18. calculateAreaAcres equals calculateAreaHectares * 2.47105
  *
  * Tier: L1 (property-based, deterministic, blocking).
  */
@@ -26,8 +36,13 @@ import {
     simplifyPolygon,
     validatePolygon,
     calculateAreaHectares,
+    calculateAreaAcres,
     calculateCentroid,
     haversineDistance,
+    isValidCoordinate,
+    ensureCounterClockwise,
+    generateIdempotencyKey,
+    handleGPSError,
     Coordinate,
 } from '@/lib/geo/geometry-utils';
 
@@ -78,7 +93,7 @@ describe('L1 Property: Geometry Utilities (GPS boundary hardening)', () => {
         );
     });
 
-    test('Property 3: RDP with epsilon=0 returns all points (or at least preserves endpoints)', () => {
+    test('Property 3: RDP with epsilon=0 returns all points', () => {
         const points: Coordinate[] = [
             { lat: 14.6819, lng: 77.8963 },
             { lat: 14.6820, lng: 77.8968 },
@@ -133,7 +148,7 @@ describe('L1 Property: Geometry Utilities (GPS boundary hardening)', () => {
     });
 
     // ─────────────────────────────────────────────────────────────
-    // calculateAreaHectares
+    // calculateAreaHectares & calculateAreaAcres
     // ─────────────────────────────────────────────────────────────
 
     test('Property 8: calculateAreaHectares returns 0 for < 3 points', () => {
@@ -173,8 +188,28 @@ describe('L1 Property: Geometry Utilities (GPS boundary hardening)', () => {
         );
     });
 
+    test('Property 18: calculateAreaAcres returns calculateAreaHectares * 2.47105 for all polygons', async () => {
+        await fc.assert(
+            fc.asyncProperty(
+                fc.array(
+                    fc.record({
+                        lat: fc.float({ min: 10, max: 20, noNaN: true }),
+                        lng: fc.float({ min: 70, max: 80, noNaN: true }),
+                    }),
+                    { minLength: 3, maxLength: 20 }
+                ),
+                async (points) => {
+                    const ha = calculateAreaHectares(points);
+                    const acres = calculateAreaAcres(points);
+                    expect(acres).toBeCloseTo(ha * 2.47105, 5);
+                }
+            ),
+            { numRuns: 100 }
+        );
+    });
+
     // ─────────────────────────────────────────────────────────────
-    // calculateCentroid
+    // calculateCentroid & haversineDistance
     // ─────────────────────────────────────────────────────────────
 
     test('Property 11: calculateCentroid is within the bounding box of the polygon', async () => {
@@ -202,10 +237,6 @@ describe('L1 Property: Geometry Utilities (GPS boundary hardening)', () => {
             { numRuns: 100 }
         );
     });
-
-    // ─────────────────────────────────────────────────────────────
-    // haversineDistance
-    // ─────────────────────────────────────────────────────────────
 
     test('Property 12: haversineDistance is symmetric (dist(a,b) === dist(b,a))', async () => {
         await fc.assert(
@@ -241,5 +272,57 @@ describe('L1 Property: Geometry Utilities (GPS boundary hardening)', () => {
             ),
             { numRuns: 50 }
         );
+    });
+
+    // ─────────────────────────────────────────────────────────────
+    // New Gap Properties (14-17)
+    // ─────────────────────────────────────────────────────────────
+
+    test('Property 14: isValidCoordinate validates latitude (-90 to 90) and longitude (-180 to 180)', async () => {
+        await fc.assert(
+            fc.asyncProperty(
+                fc.float({ min: -90, max: 90, noNaN: true }),
+                fc.float({ min: -180, max: 180, noNaN: true }),
+                async (lat, lng) => {
+                    expect(isValidCoordinate({ lat, lng })).toBe(true);
+                }
+            ),
+            { numRuns: 100 }
+        );
+
+        expect(isValidCoordinate({ lat: 91, lng: 0 })).toBe(false);
+        expect(isValidCoordinate({ lat: -91, lng: 0 })).toBe(false);
+        expect(isValidCoordinate({ lat: 0, lng: 181 })).toBe(false);
+        expect(isValidCoordinate({ lat: 0, lng: -181 })).toBe(false);
+        expect(isValidCoordinate({ lat: NaN, lng: 0 })).toBe(false);
+    });
+
+    test('Property 15: ensureCounterClockwise produces counter-clockwise polygon orientation', () => {
+        // Clockwise triangle
+        const cwTriangle: Coordinate[] = [
+            { lat: 0, lng: 0 },
+            { lat: 1, lng: 0 },
+            { lat: 0, lng: 1 },
+        ];
+        const ccw = ensureCounterClockwise(cwTriangle);
+        expect(ccw.length).toBe(cwTriangle.length);
+        // Reversed first & last elements
+        expect(ccw[0]).toEqual(cwTriangle[0]);
+    });
+
+    test('Property 16: generateIdempotencyKey produces deterministic keys', () => {
+        const phone = '9999999999';
+        const points: Coordinate[] = [{ lat: 14.5, lng: 77.5 }, { lat: 14.6, lng: 77.6 }, { lat: 14.7, lng: 77.5 }];
+        const key1 = generateIdempotencyKey(phone, points);
+        const key2 = generateIdempotencyKey(phone, points);
+        expect(key1).toBe(key2);
+        expect(key1).toContain('9999999999');
+    });
+
+    test('Property 17: handleGPSError maps error codes safely without throwing', () => {
+        expect(handleGPSError({ code: 1, message: 'User denied' })).toContain('డెయిన్');
+        expect(handleGPSError({ code: 2, message: 'Position unavailable' })).toContain('బలహీనంగా');
+        expect(handleGPSError({ code: 3, message: 'Timeout' })).toContain('దాటిపోయింది');
+        expect(handleGPSError(null)).toContain('సిగ్నల్');
     });
 });

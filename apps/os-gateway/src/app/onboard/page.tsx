@@ -17,10 +17,34 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { getSupabaseBrowserClient } from "@/lib/supabase"; 
+import { 
+  simplifyPolygon, 
+  validatePolygon, 
+  calculateAreaAcres, 
+  checkBatteryBeforeWalk, 
+  handleGPSError,
+  generateIdempotencyKey,
+  Coordinate 
+} from '@/lib/geo/geometry-utils';
 
-// Mock or local supabase client init
-// In a real app, we'd use the provided supabase utility
-// For this demo/implementation, I'll use a basic fetch-based approach for products if needed
+let wakeLock: any = null;
+
+async function acquireWakeLock() {
+    try {
+        if ('wakeLock' in navigator) {
+            wakeLock = await (navigator as any).wakeLock.request('screen');
+        }
+    } catch (err) {
+        console.warn('[Onboard] Wake Lock unavailable:', err);
+    }
+}
+
+function releaseWakeLock() {
+    if (wakeLock) {
+        wakeLock.release();
+        wakeLock = null;
+    }
+}
 
 const STEPS = [
   { id: 'identity', title: 'Identity', icon: User },
@@ -49,6 +73,8 @@ const OnboardingPage = () => {
   });
   const [isWalking, setIsWalking] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [gpsErrorMsg, setGpsErrorMsg] = useState<string | null>(null);
+  const [batteryWarning, setBatteryWarning] = useState<string | null>(null);
   const watchId = useRef<number | null>(null);
 
   const nextStep = () => setCurrentStep(prev => Math.min(prev + 1, STEPS.length - 1));
@@ -63,29 +89,50 @@ const OnboardingPage = () => {
     }));
   };
 
-  const startBoundaryWalk = () => {
+  const startBoundaryWalk = async () => {
+    setGpsErrorMsg(null);
+    setBatteryWarning(null);
+
     if (!navigator.geolocation) {
-      console.warn("Geolocation is not supported by your browser");
+      setGpsErrorMsg("Geolocation is not supported by your browser");
       return;
     }
+
+    // 🔋 Battery Pre-Check (< 15% warning)
+    const batt = await checkBatteryBeforeWalk();
+    if (batt.warning) {
+      setBatteryWarning(batt.warning);
+    }
+
+    // 🔒 Acquire Wake Lock to prevent screen sleep during walk
+    await acquireWakeLock();
     setIsWalking(true);
 
     // 🛡️ BATTERY PROTECTION: Auto-stop after 10 minutes
-    // Uses watchId.current (a ref) instead of isWalking (stale state closure)
     setTimeout(() => {
         if (watchId.current !== null) stopBoundaryWalk();
     }, 10 * 60 * 1000);
 
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
+        // 🔒 FIX 1: Accuracy threshold <= 15m (rural plot accuracy sweet spot)
+        if (pos.coords.accuracy && pos.coords.accuracy > 15) {
+            console.warn(`[Onboard] Low accuracy ping discarded (${Math.round(pos.coords.accuracy)}m > 15m threshold)`);
+            return;
+        }
+
         const newPoint = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setFormData(prev => ({
           ...prev,
           plotBoundary: [...prev.plotBoundary, newPoint]
         }));
       },
-      (err) => console.error(err),
-      { enableHighAccuracy: true }
+      (err) => {
+        const friendlyMsg = handleGPSError(err);
+        setGpsErrorMsg(friendlyMsg);
+        console.error("[Onboard] Geolocation error:", err);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -95,6 +142,7 @@ const OnboardingPage = () => {
       watchId.current = null;
     }
     setIsWalking(false);
+    releaseWakeLock();
   };
 
   useEffect(() => {
@@ -102,16 +150,21 @@ const OnboardingPage = () => {
         if (watchId.current !== null) {
             navigator.geolocation.clearWatch(watchId.current);
         }
+        releaseWakeLock();
     };
   }, []);
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
+        const idempotencyKey = generateIdempotencyKey(formData.phone, formData.plotBoundary);
         const response = await fetch('/api/onboard', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(formData)
+            body: JSON.stringify({
+                ...formData,
+                idempotencyKey,
+            })
         });
 
         if (response.ok) {

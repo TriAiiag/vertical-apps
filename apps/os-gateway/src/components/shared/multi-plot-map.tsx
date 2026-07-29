@@ -92,7 +92,10 @@ const generateMosaicTiles = (minX: number, minY: number, maxX: number, maxY: num
     return tiles;
 };
 
+import { getSupabaseBrowserClient } from "@/lib/supabase";
+
 export function MultiPlotMap() {
+    const [plots, setPlots] = useState<SovereignPlot[]>(mockPlots);
     const [selectedPlot, setSelectedPlot] = useState<SovereignPlot | null>(mockPlots[0]);
     const [activeTiles, setActiveTiles] = useState<MosaicTile[]>([]);
     const [selectedTile, setSelectedTile] = useState<MosaicTile | null>(null);
@@ -100,6 +103,52 @@ export function MultiPlotMap() {
     // Notary/Healing States
     const [isHashing, setIsHashing] = useState(false);
     const [lastSignature, setLastSignature] = useState<C2PASignature | null>(null);
+
+    // 🌐 Real DB Fetch: Load farm_plots from Supabase
+    useEffect(() => {
+        async function loadRealPlots() {
+            try {
+                const supabase = getSupabaseBrowserClient();
+                const { data, error } = await supabase
+                    .from('farm_plots')
+                    .select('*');
+
+                if (error || !data || data.length === 0) return;
+
+                const realPlots: SovereignPlot[] = data.map((plot: any, index: number) => {
+                    const statusStr = plot.gps_status === 'traced' ? 'Verified' : 'Audit Required';
+                    // Convert lat/lng array to display coordinates x,y
+                    const pts = Array.isArray(plot.plot_boundary) ? plot.plot_boundary : [];
+                    const canvasPts: PlotCoordinate[] = pts.map((p: any) => ({
+                        x: Math.round(50 + (p.lng - 77.5) * 500),
+                        y: Math.round(200 - (p.lat - 14.5) * 500),
+                    }));
+
+                    return {
+                        id: plot.id || `REAL-PLOT-${index}`,
+                        name: plot.nickname || `Plot #${index + 1}`,
+                        status: statusStr,
+                        windDirection: 'Neutral',
+                        areaAcres: Number(plot.area_acres) || 1.0,
+                        recommenderName: 'Jayeone Sovereign Farm',
+                        polygon: canvasPts.length >= 3 ? canvasPts : [
+                            { x: 50 + index * 100, y: 50 },
+                            { x: 180 + index * 100, y: 50 },
+                            { x: 190 + index * 100, y: 150 },
+                            { x: 60 + index * 100, y: 160 }
+                        ]
+                    };
+                });
+
+                setPlots(realPlots);
+                setSelectedPlot(realPlots[0]);
+            } catch (err) {
+                console.warn("[MultiPlotMap] Failed to load real farm_plots, keeping fallback:", err);
+            }
+        }
+
+        loadRealPlots();
+    }, []);
 
     // Agent-Guardian: Calculate the Mosaic Segmentation explicitly so we can mutate the healing state.
     useEffect(() => {
@@ -176,11 +225,11 @@ export function MultiPlotMap() {
                         className="bg-black/60 border border-white/10 rounded-md text-xs text-white p-1 outline-none focus:border-emerald-500 max-w-[200px]"
                         value={selectedPlot?.id || ''}
                         onChange={(e) => {
-                            const p = mockPlots.find(plot => plot.id === e.target.value);
+                            const p = plots.find(plot => plot.id === e.target.value);
                             if (p) setSelectedPlot(p);
                         }}
                     >
-                        {mockPlots.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        {plots.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                 </div>
 
@@ -192,7 +241,7 @@ export function MultiPlotMap() {
 
                 <div className="absolute inset-0 flex items-center justify-center p-8">
                     <svg viewBox={boundingBox} className="w-full h-full max-w-md drop-shadow-2xl">
-                        {mockPlots.map(plot => {
+                        {plots.map(plot => {
                             const isSelected = selectedPlot?.id === plot.id;
 
                             // Determine styles based on Status (Silent Guardian Pivot ensures non-verified is blue/neutral pending state)

@@ -1,36 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { headers } from 'next/headers';
-
 import { checkRateLimit } from "@/lib/security/rate-limit";
-
-
-
 import { getClientIP } from "@/lib/security/ip-utils";
+import { 
+  validatePolygon, 
+  simplifyPolygon, 
+  calculateAreaAcres, 
+  calculateCentroid,
+  ensureCounterClockwise, 
+  Coordinate 
+} from '@/lib/geo/geometry-utils';
 
 export async function POST(req: NextRequest) {
   try {
     const head = await headers();
     const ip = getClientIP(req);
-    // 🛡️ PERSISTENT RATE LIMITER (Supabase-backed)
-    // 5 attempts per 24 hours
+    // 🛡️ PERSISTENT RATE LIMITER (Supabase-backed): 5 attempts per 24 hours
     const isLimited = await checkRateLimit(ip, 'onboard', 5, 24 * 60 * 60 * 1000);
     if (isLimited) {
         return NextResponse.json({ error: "Sovereign limit reached. Please try again tomorrow." }, { status: 429 });
     }
 
-    const { name, phone, language, selectedCrops, plotBoundary, experience, crop_planting_dates, auto_list_products } = await req.json();
+    const { 
+      name, 
+      phone, 
+      language, 
+      selectedCrops, 
+      plotBoundary, 
+      experience, 
+      crop_planting_dates, 
+      auto_list_products,
+      idempotencyKey 
+    } = await req.json();
 
     const { getClusterContext } = await import('@/lib/security/cluster-context');
     const { getSupabaseServerClient } = await import('@/lib/security/route-guards');
 
-    // 🔐 AUTH LINKAGE: Resolve user from session BEFORE cluster context
-    // (Patch 7: cluster must be derived from user, not from request header)
+    // 🔐 AUTH LINKAGE: Resolve user from session
     const sessionClient = await getSupabaseServerClient();
     const { data: { user } } = await sessionClient.auth.getUser();
     const userId = user?.id || null;
 
-    // 🔒 PATCH 7: Pass userId so cluster is derived from farmers.cluster_id, not X-Cluster-ID header
     const cluster = await getClusterContext(req, userId);
     const finalClusterId = cluster.id;
 
@@ -43,12 +54,29 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Invalid plot boundary. Maximum 1000 GPS points." }, { status: 400 });
     }
 
-    // Calculate centroid from plotBoundary
-    let centroidLat = 0;
-    let centroidLng = 0;
-    if (plotBoundary && plotBoundary.length > 0) {
-        centroidLat = plotBoundary.reduce((sum: number, p: any) => sum + p.lat, 0) / plotBoundary.length;
-        centroidLng = plotBoundary.reduce((sum: number, p: any) => sum + p.lng, 0) / plotBoundary.length;
+    // 🛡️ L0 GATE: Validate & Process Plot Boundary if provided
+    let processedBoundary: Coordinate[] | null = null;
+    let areaAcres = 0;
+    let centroidLat: number | null = null;
+    let centroidLng: number | null = null;
+
+    if (plotBoundary && Array.isArray(plotBoundary) && plotBoundary.length >= 3) {
+        const { result, closedPoints } = validatePolygon(plotBoundary);
+        if (!result.isValid) {
+            return NextResponse.json({
+                error: "Invalid plot boundary.",
+                details: result.errors
+            }, { status: 400 });
+        }
+
+        // Simplify via RDP (epsilon ~11m), enforce counter-clockwise winding
+        const simplified = simplifyPolygon(closedPoints, 0.0001);
+        processedBoundary = ensureCounterClockwise(simplified);
+        areaAcres = calculateAreaAcres(processedBoundary);
+
+        const centroid = calculateCentroid(processedBoundary);
+        centroidLat = centroid.lat;
+        centroidLng = centroid.lng;
     }
 
     // 🔐 DEDUPLICATION: Check if phone already exists
@@ -67,7 +95,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Insert into farmers table
-    const { data, error } = await supabaseAdmin
+    const { data: farmerData, error: farmerError } = await supabaseAdmin
       .from('farmers')
       .insert([
         { 
@@ -75,12 +103,12 @@ export async function POST(req: NextRequest) {
           phone, 
           language, 
           crops: selectedCrops, 
-          plot_boundary: plotBoundary, 
+          plot_boundary: processedBoundary || plotBoundary, 
           experience,
           crop_planting_dates,
           auto_list_products: !!auto_list_products,
-          lat: centroidLat || null,
-          lng: centroidLng || null,
+          lat: centroidLat,
+          lng: centroidLng,
           cluster_id: finalClusterId,
           user_id: userId
         }
@@ -88,20 +116,35 @@ export async function POST(req: NextRequest) {
       .select('id')
       .single();
 
-    if (error) {
-        console.error("[Onboard] DB Error:", error.message);
-        // 🛡️ INFO DISCLOSURE FIX: Return generic error instead of raw DB string
+    if (farmerError || !farmerData) {
+        console.error("[Onboard] DB Error:", farmerError?.message);
         return NextResponse.json({ error: "Unable to initialize sovereign presence. Please check your data." }, { status: 500 });
+    }
+
+    // 🛡️ MULTI-PLOT INTEGRATION: Write to farm_plots table (migration 51.0)
+    if (processedBoundary && farmerData.id) {
+        const { error: plotError } = await supabaseAdmin
+            .from('farm_plots')
+            .insert({
+                farmer_id: farmerData.id,
+                nickname: `${name || 'Farmer'}'s Main Plot`,
+                gps_status: 'traced',
+                area_acres: Number(areaAcres.toFixed(2)),
+            });
+
+        if (plotError) {
+            console.error("[Onboard] farm_plots insert warning:", plotError.message);
+        }
     }
 
     return NextResponse.json({ 
         success: true, 
-        farmer_id: data.id,
+        farmer_id: farmerData.id,
         message: "Sovereign presence initialized." 
     });
 
-  } catch (error: any) {
-    console.error("Onboarding API Error:", error);
+  } catch (err: any) {
+    console.error("[Onboard] Critical Error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
