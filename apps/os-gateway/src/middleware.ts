@@ -1,6 +1,4 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getCorrelationId, logger } from './lib/telemetry';
-import { getClientIP } from './lib/security/ip-utils';
 
 const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
 
@@ -15,31 +13,7 @@ const PUBLIC_ROUTES = [
   '/api/orders/payment-verify' // Stripe webhooks
 ];
 
-// 🛡️ Safe Lazy Initialization of Distributed Rate Limiter (Option A)
-let ratelimitInstance: any = null;
-let isRatelimitInitAttempted = false;
-
-async function getRatelimiter() {
-  if (isRatelimitInitAttempted) return ratelimitInstance;
-  isRatelimitInitAttempted = true;
-  try {
-    if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-      const { Ratelimit } = await import("@upstash/ratelimit");
-      const { Redis } = await import("@upstash/redis");
-      ratelimitInstance = new Ratelimit({
-        redis: Redis.fromEnv(),
-        limiter: Ratelimit.slidingWindow(10, "10 s"),
-        analytics: true,
-        prefix: "@upstash/ratelimit",
-      });
-    }
-  } catch (err) {
-    console.warn("[Proxy Edge] Upstash Redis rate limiter not available or skipped:", err);
-  }
-  return ratelimitInstance;
-}
-
-// HMAC-SHA256 Signed Cookie Verification (Edge Compatible)
+// HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)
 async function verifyAdminSessionEdge(signedValue: string | undefined, secret: string | undefined): Promise<boolean> {
   if (!signedValue || signedValue.length > 512 || !secret) return false;
   const parts = signedValue.split('.');
@@ -55,35 +29,39 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
   const timestamp = parseInt(timestampStr, 10);
   if (isNaN(timestamp) || Date.now() - timestamp > 8 * 60 * 60 * 1000) return false;
 
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: { name: "SHA-256" } },
-    false,
-    ["sign"]
-  );
-  const sigBuf = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    enc.encode(value)
-  );
-  const computedSignature = Array.from(new Uint8Array(sigBuf))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      { name: "HMAC", hash: { name: "SHA-256" } },
+      false,
+      ["sign"]
+    );
+    const sigBuf = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      enc.encode(value)
+    );
+    const computedSignature = Array.from(new Uint8Array(sigBuf))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
 
-  const expectedHashBuf = await crypto.subtle.digest("SHA-256", enc.encode(computedSignature));
-  const providedHashBuf = await crypto.subtle.digest("SHA-256", enc.encode(signature));
+    const expectedHashBuf = await crypto.subtle.digest("SHA-256", enc.encode(computedSignature));
+    const providedHashBuf = await crypto.subtle.digest("SHA-256", enc.encode(signature));
 
-  const expectedHash = Array.from(new Uint8Array(expectedHashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
-  const providedHash = Array.from(new Uint8Array(providedHashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const expectedHash = Array.from(new Uint8Array(expectedHashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const providedHash = Array.from(new Uint8Array(providedHashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
 
-  return expectedHash === providedHash;
+    return expectedHash === providedHash;
+  } catch {
+    return false;
+  }
 }
 
 export async function middleware(request: NextRequest) {
-  const correlationId = getCorrelationId(request);
   const { pathname } = request.nextUrl;
+  const correlationId = request.headers.get("x-correlation-id") || `corr_${Math.random().toString(36).substring(2, 11)}`;
 
   // 1. 🛡️ ADMIN SESSION SECURITY GATE (High Performance Edge HMAC validation)
   const isAdminPage = pathname.startsWith('/admin') && pathname !== '/admin' && pathname !== '/admin/';
@@ -108,85 +86,22 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 2. 🛡️ DISTRIBUTED RATE LIMITING (Resilient Dynamic Upstash Check)
-  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-    try {
-      const ratelimit = await getRatelimiter();
-      if (ratelimit) {
-        const ip = getClientIP(request);
-        const { success, limit, reset, remaining } = await ratelimit.limit(ip);
-        if (!success) {
-          logger.warn(`Rate limit exceeded for IP: ${ip}`, { correlationId });
-          return new NextResponse(
-            JSON.stringify({ 
-              error: "Pulse overload. Please slow down.",
-              limit,
-              reset,
-              remaining
-            }), 
-            { 
-              status: 429, 
-              headers: { 
-                'Content-Type': 'application/json',
-                'X-RateLimit-Limit': limit.toString(),
-                'X-RateLimit-Remaining': remaining.toString(),
-                'X-RateLimit-Reset': reset.toString(),
-              } 
-            }
-          );
-        }
-      }
-    } catch (err) {
-      logger.error("Rate limiter check failed", { error: String(err), correlationId });
-    }
-  }
-
-  // Log incoming request
-  logger.info(`Incoming ${request.method} ${pathname}`, {
-    correlationId,
-    ip: getClientIP(request)
-  });
-
-  // 3. 🛡️ MANDATORY SECURITY CONTEXT & PAYLOAD LIMITS FOR API ARBITER
-  if (pathname.startsWith('/api/arbiter')) {
-    if (!correlationId) {
-      return new NextResponse(
-        JSON.stringify({ error: "Missing Security Context." }), 
-        { status: 403, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const isChunked = request.headers.get('transfer-encoding') === 'chunked';
-    const contentLength = parseInt(request.headers.get('content-length') || '0');
-    if (isChunked || contentLength > 8 * 1024 * 1024) {
-      return new NextResponse(
-        JSON.stringify({ error: "Payload too large or chunked encoding not allowed." }), 
-        { status: 413, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-  }
-
-  // 4. 🛡️ ZERO-TRUST GENERAL API AUTH GUARD
+  // 2. 🛡️ ZERO-TRUST GENERAL API AUTH GUARD
   const isPublic = PUBLIC_ROUTES.some(route => pathname.startsWith(route));
   if (pathname.startsWith('/api/') && !isAdminApi && !isPublic) {
     const hasAuthHeader = request.headers.has('Authorization') || request.headers.has('authorization');
     const hasCookie = request.cookies.has(ADMIN_SESSION_COOKIE);
     
     if (!hasAuthHeader && !hasCookie) {
-      logger.warn(`Blocked unauthenticated API access attempt to ${pathname}`, { correlationId });
-      return new NextResponse(
-        JSON.stringify({ error: "Unauthorized Access Blocked by Zero-Trust Proxy" }), 
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      return NextResponse.json(
+        { error: "Unauthorized Access Blocked by Zero-Trust Proxy" }, 
+        { status: 401 }
       );
     }
   }
 
   // Create standard response
-  const response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
-  });
+  const response = NextResponse.next();
 
   // Inject correlation ID into response headers
   response.headers.set('x-correlation-id', correlationId);
