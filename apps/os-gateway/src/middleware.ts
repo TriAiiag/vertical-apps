@@ -1,7 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getCorrelationId, logger } from './lib/telemetry';
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
 import { getClientIP } from './lib/security/ip-utils';
 
 const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
@@ -17,19 +15,28 @@ const PUBLIC_ROUTES = [
   '/api/orders/payment-verify' // Stripe webhooks
 ];
 
-// 🛡️ Safe initialization of Distributed Rate Limiter
-let ratelimit: Ratelimit | null = null;
-try {
-  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-    ratelimit = new Ratelimit({
-      redis: Redis.fromEnv(),
-      limiter: Ratelimit.slidingWindow(10, "10 s"),
-      analytics: true,
-      prefix: "@upstash/ratelimit",
-    });
+// 🛡️ Safe Lazy Initialization of Distributed Rate Limiter (Option A)
+let ratelimitInstance: any = null;
+let isRatelimitInitAttempted = false;
+
+async function getRatelimiter() {
+  if (isRatelimitInitAttempted) return ratelimitInstance;
+  isRatelimitInitAttempted = true;
+  try {
+    if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
+      const { Ratelimit } = await import("@upstash/ratelimit");
+      const { Redis } = await import("@upstash/redis");
+      ratelimitInstance = new Ratelimit({
+        redis: Redis.fromEnv(),
+        limiter: Ratelimit.slidingWindow(10, "10 s"),
+        analytics: true,
+        prefix: "@upstash/ratelimit",
+      });
+    }
+  } catch (err) {
+    console.warn("[Proxy Edge] Upstash Redis rate limiter not available or skipped:", err);
   }
-} catch (err) {
-  console.warn("[Proxy] Failed to initialize Upstash Redis rate limiter:", err);
+  return ratelimitInstance;
 }
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Compatible)
@@ -65,8 +72,6 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 
-  // FinOps Optimized: Pre-image resistance prevents reversing the original signature,
-  // so a standard unkeyed SHA-256 hash comparison is mathematically timing-safe and computationally cheaper.
   const expectedHashBuf = await crypto.subtle.digest("SHA-256", enc.encode(computedSignature));
   const providedHashBuf = await crypto.subtle.digest("SHA-256", enc.encode(signature));
 
@@ -97,37 +102,39 @@ export async function middleware(request: NextRequest) {
           { status: 401 }
         );
       } else {
-        // Redirect page visits back to the login screen (/admin)
         const loginUrl = new URL('/admin', request.nextUrl.origin);
         return NextResponse.redirect(loginUrl);
       }
     }
   }
 
-  // 2. 🛡️ DISTRIBUTED RATE LIMITING (Sliding window via Upstash)
-  if (ratelimit) {
-    const ip = getClientIP(request);
+  // 2. 🛡️ DISTRIBUTED RATE LIMITING (Resilient Dynamic Upstash Check)
+  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
     try {
-      const { success, limit, reset, remaining } = await ratelimit.limit(ip);
-      if (!success) {
-        logger.warn(`Rate limit exceeded for IP: ${ip}`, { correlationId });
-        return new NextResponse(
-          JSON.stringify({ 
-            error: "Pulse overload. Please slow down.",
-            limit,
-            reset,
-            remaining
-          }), 
-          { 
-            status: 429, 
-            headers: { 
-              'Content-Type': 'application/json',
-              'X-RateLimit-Limit': limit.toString(),
-              'X-RateLimit-Remaining': remaining.toString(),
-              'X-RateLimit-Reset': reset.toString(),
-            } 
-          }
-        );
+      const ratelimit = await getRatelimiter();
+      if (ratelimit) {
+        const ip = getClientIP(request);
+        const { success, limit, reset, remaining } = await ratelimit.limit(ip);
+        if (!success) {
+          logger.warn(`Rate limit exceeded for IP: ${ip}`, { correlationId });
+          return new NextResponse(
+            JSON.stringify({ 
+              error: "Pulse overload. Please slow down.",
+              limit,
+              reset,
+              remaining
+            }), 
+            { 
+              status: 429, 
+              headers: { 
+                'Content-Type': 'application/json',
+                'X-RateLimit-Limit': limit.toString(),
+                'X-RateLimit-Remaining': remaining.toString(),
+                'X-RateLimit-Reset': reset.toString(),
+              } 
+            }
+          );
+        }
       }
     } catch (err) {
       logger.error("Rate limiter check failed", { error: String(err), correlationId });
@@ -149,7 +156,6 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    // Payload Size Guard (Phase G3: SOLID SRP)
     const isChunked = request.headers.get('transfer-encoding') === 'chunked';
     const contentLength = parseInt(request.headers.get('content-length') || '0');
     if (isChunked || contentLength > 8 * 1024 * 1024) {
@@ -163,10 +169,6 @@ export async function middleware(request: NextRequest) {
   // 4. 🛡️ ZERO-TRUST GENERAL API AUTH GUARD
   const isPublic = PUBLIC_ROUTES.some(route => pathname.startsWith(route));
   if (pathname.startsWith('/api/') && !isAdminApi && !isPublic) {
-    // We must ensure they have some form of auth (Cron token, Admin Cookie, or Supabase User).
-    // Note: Edge middleware doesn't easily support @supabase/ssr getUser, so we rely on 
-    // down-stream route guards (like requireRole or requireReviewerSession) for specific RBAC.
-    // However, if they don't even have an 'Authorization' header or the admin cookie, we can drop them early.
     const hasAuthHeader = request.headers.has('Authorization') || request.headers.has('authorization');
     const hasCookie = request.cookies.has(ADMIN_SESSION_COOKIE);
     
