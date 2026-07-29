@@ -10,7 +10,7 @@ export interface CartItem {
     quantity: number;
 }
 
-interface CartStore {
+export interface CartStore {
     items: CartItem[];
     isOpen: boolean;
     addItem: (item: Omit<CartItem, 'quantity'>) => void;

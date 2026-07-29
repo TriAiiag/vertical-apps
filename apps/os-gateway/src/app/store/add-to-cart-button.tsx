@@ -1,6 +1,6 @@
 "use client"
 
-import { useCartStore } from "../../lib/store";
+import { useCartStore, CartStore } from "../../lib/store";
 import { Plus, Minus } from "lucide-react";
 
 interface AddToCartButtonProps {
@@ -12,10 +12,10 @@ interface AddToCartButtonProps {
 }
 
 export function AddToCartButton({ productId, productName, individualPrice, teamPrice, unit }: AddToCartButtonProps) {
-    const items = useCartStore((state) => state.items);
-    const addItem = useCartStore((state) => state.addItem);
-    const updateQuantity = useCartStore((state) => state.updateQuantity);
-    const removeItem = useCartStore((state) => state.removeItem);
+    const items = useCartStore((state: CartStore) => state.items);
+    const addItem = useCartStore((state: CartStore) => state.addItem);
+    const updateQuantity = useCartStore((state: CartStore) => state.updateQuantity);
+    const removeItem = useCartStore((state: CartStore) => state.removeItem);
 
     // Check if item is already in cart
     const cartItem = items.find(i => i.id === productId);
