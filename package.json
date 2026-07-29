@@ -21,6 +21,8 @@
     "@google/genai": "^2.8.0",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.107.0",
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.37.0",
     "better-sqlite3": "^12.10.0",
     "ignore": "^7.0.5",
     "lucide-react": "^0.575.0",
