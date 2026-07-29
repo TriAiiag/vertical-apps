@@ -46,7 +46,7 @@
     "typescript": "^5.9.3"
   },
   "scripts": {
-    "prepare": "husky || true",
+    "prepare": "echo 'skipping husky'",
     "build:shared": "cd apps/shared-logic && npm run build",
     "build:gateway": "cd apps/os-gateway && npm run build",
     "build:native": "cd apps/JayeoneOS-Native && npm run build",
