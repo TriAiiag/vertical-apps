@@ -16,6 +16,7 @@ export function CartDrawer() {
     const [isCheckingOut, setIsCheckingOut] = useState(false);
     const [step, setStep] = useState<CheckoutStep>("cart");
     const [orderNumber, setOrderNumber] = useState("");
+    const [receiptToken, setReceiptToken] = useState("");
 
     // Customer details form
     const [customerName, setCustomerName] = useState("");
@@ -120,6 +121,7 @@ export function CartDrawer() {
 
             setIsCheckingOut(false);
             setOrderNumber(result.orderId || `JF-${String(Date.now()).slice(-5)}`);
+            setReceiptToken(result.receiptToken || "");
             setStep("done");
             clearCart();
 
@@ -449,7 +451,7 @@ export function CartDrawer() {
 
                         <div className="flex flex-col gap-3 w-full max-w-xs">
                             <Link
-                                href={`/store/receipt/${orderNumber}`}
+                                href={receiptToken ? `/store/receipt/${orderNumber}?token=${receiptToken}` : `/store/receipt/${orderNumber}`}
                                 className="w-full py-4 rounded-2xl bg-white/[0.05] border border-white/10 text-white font-black text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all flex items-center justify-center gap-2"
                             >
                                 <QrCode size={14} className="text-emerald-500" />

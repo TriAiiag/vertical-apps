@@ -26,6 +26,9 @@
       "@/*": [
         "./src/*"
       ],
+      "@jayeone/shared-logic": [
+        "../shared-logic/src/index.ts"
+      ],
       "@mediapipe/tasks-vision": [
         "../../node_modules/@mediapipe/tasks-vision/vision.d.ts"
       ]

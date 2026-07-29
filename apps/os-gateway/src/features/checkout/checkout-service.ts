@@ -2,6 +2,7 @@ import { PriceResolver } from "./price-resolver";
 import { PaymentProvider } from "./payment-provider";
 import { OrderPersister, CheckoutItem } from "./order-persister";
 import { ClusterService } from "./cluster-service";
+import { generateReceiptToken } from "@/lib/security/receipt-token";
 
 export interface RawCheckoutItem {
     id?: string | null;
@@ -78,9 +79,12 @@ export class CheckoutService {
             clusterId: matchedCluster?.id || null
         });
 
+        const receiptToken = generateReceiptToken(orderId);
+
         const finalResponse = {
             success: true,
             orderId: orderId,
+            receiptToken: receiptToken,
             razorpayOrderId: paymentOrder.id,
             razorpayKeyId: paymentOrder.key,
             verifiedTotal: Math.round(serverComputedTotal * 100) / 100,

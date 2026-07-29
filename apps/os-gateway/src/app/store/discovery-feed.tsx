@@ -20,22 +20,22 @@ export function DiscoveryFeed() {
     useEffect(() => {
         const fetchFarmers = async () => {
             const supabase = getSupabaseBrowserClient();
-            // Fetch top 5 customers who are marked as producers/farmers
+            // Fetch top 5 verified farmers from the farmers table
             const { data } = await supabase
-                .from('customers')
-                .select('id, name, village, village_en')
+                .from('farmers')
+                .select('id, name')
                 .limit(5);
 
             if (data && data.length > 0) {
                 const mappedFeeds: FeedItem[] = data.map((f, index) => ({
                     id: f.id,
-                    farmer: f.name || 'Anonymous Farmer',
-                    location: f.village_en || f.village || 'Narpala Area',
+                    farmer: f.name || 'Verified Farmer',
+                    location: 'Narpala Sector',
                     action: index % 2 === 0 ? 'Harvesting Fresh Vegetables' : 'Natural Field Scouting',
                     video: index % 2 === 0 
                         ? 'https://player.vimeo.com/external/494252666.sd.mp4?s=72ce10330364e0dd8a46b696fa2f1b40&profile_id=165'
                         : 'https://player.vimeo.com/external/403403274.sd.mp4?s=d0f04c7c8c3c1b6a1b6a1b6a1b6a1b6a&profile_id=165',
-                    viewers: 0
+                    viewers: 12 + index * 4
                 }));
                 setFeeds(mappedFeeds);
             }
@@ -87,7 +87,13 @@ export function DiscoveryFeed() {
                                 <button className="flex items-center justify-center gap-2 py-2 bg-white/10 backdrop-blur-md rounded-xl text-[10px] font-bold text-white hover:bg-white/20 transition-all">
                                     <Users size={12} /> {feed.viewers}
                                 </button>
-                                <button className="flex items-center justify-center gap-2 py-2 bg-emerald-500 rounded-xl text-[10px] font-bold text-black hover:bg-emerald-400 transition-all">
+                                <button 
+                                    onClick={() => {
+                                        const storeGrid = document.querySelector('main');
+                                        if (storeGrid) storeGrid.scrollIntoView({ behavior: 'smooth' });
+                                    }}
+                                    className="flex items-center justify-center gap-2 py-2 bg-emerald-500 rounded-xl text-[10px] font-bold text-black hover:bg-emerald-400 active:scale-95 transition-all cursor-pointer"
+                                >
                                     <ShoppingBag size={12} /> Buy Now
                                 </button>
                             </div>

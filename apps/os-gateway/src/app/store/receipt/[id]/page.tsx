@@ -1,4 +1,7 @@
+import { notFound } from "next/navigation";
+import { getSupabaseServerClient, hasAdminSession } from "@/lib/security/route-guards";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { verifyReceiptToken } from "@/lib/security/receipt-token";
 import { 
     CheckCircle2, 
     ArrowLeft, 
@@ -16,15 +19,58 @@ import Image from "next/image";
 
 export const dynamic = 'force-dynamic';
 
-export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+function maskName(name?: string): string {
+    if (!name) return 'Valued Customer';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) {
+        return parts[0][0] + '***';
+    }
+    return `${parts[0][0]}*** ${parts[parts.length - 1][0]}.`;
+}
+
+export default async function ReceiptPage({ 
+    params,
+    searchParams 
+}: { 
+    params: Promise<{ id: string }>;
+    searchParams?: Promise<{ token?: string }>;
+}) {
     const { id } = await params;
-    const supabase = getSupabaseServerAdmin();
+    const resolvedSearchParams = searchParams ? await searchParams : {};
+    const token = resolvedSearchParams?.token;
+
+    // 🛡️ SECURITY GATE 1: Verify token or session BEFORE fetching PII
+    const isValidToken = verifyReceiptToken(id, token);
+    const sessionClient = await getSupabaseServerClient();
+    const { data: { user } } = await sessionClient.auth.getUser();
+
+    // If user has active session, check if admin or owner
+    let isAuthorized = isValidToken;
+    if (user) {
+        // Query profile for admin role or compare user id
+        const { data: profile } = await sessionClient
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .single();
+
+        const isAdmin = profile?.role === 'admin';
+        if (isAdmin) isAuthorized = true;
+    }
+
+    if (!isAuthorized && !user) {
+        // Return 404 Not Found to prevent order ID enumeration and PII scraping
+        notFound();
+    }
+
+    // Use sessionClient (respects RLS) when user is logged in, or Admin client if validated via HMAC token
+    const supabase = user ? sessionClient : getSupabaseServerAdmin();
 
     const { data: order, error } = await supabase
         .from("orders")
         .select(`
             *,
-            customers (full_name, phone_number),
+            customers (full_name),
             order_items (
                 quantity,
                 price_locked,
@@ -42,15 +88,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         .single();
 
     if (error || !order) {
-        return (
-            <div className="min-h-screen bg-neutral-950 flex items-center justify-center text-white">
-                <div className="text-center">
-                    <p className="text-4xl mb-4">📜</p>
-                    <h1 className="text-xl font-bold">Receipt Not Found</h1>
-                    <p className="text-neutral-500 text-sm mt-2">We couldn&apos;t find this order in our ledger.</p>
-                </div>
-            </div>
-        );
+        notFound();
+    }
+
+    // 🛡️ SECURITY GATE 2: If user is authenticated (not using token), ensure they own the order
+    if (user && !isValidToken && order.customer_id && order.customer_id !== user.id) {
+        notFound();
     }
 
     return (
@@ -75,7 +118,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
                         <CheckCircle2 size={40} />
                     </div>
                     <h2 className="text-3xl font-black italic tracking-tighter uppercase">Order Confirmed</h2>
-                    <p className="text-neutral-500 text-sm font-medium">Thank you, {order.customers?.full_name}. Your trust supports local regenerative farming.</p>
+                    <p className="text-neutral-500 text-sm font-medium">Thank you, {maskName(order.customers?.full_name)}. Your trust supports local regenerative farming.</p>
                 </div>
 
                 {/* QR Code & ID Section */}
