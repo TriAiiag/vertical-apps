@@ -3,6 +3,34 @@ import { Video, Square, Upload, CheckCircle, AlertCircle, Loader2, MapPin } from
 import { Camera } from '@capacitor/camera';
 import { Geolocation } from '@capacitor/geolocation';
 
+// 🔧 GPS HARDENING (captured from external AI review, 2026-07-28):
+// Wake Lock prevents the phone screen from sleeping during GPS capture +
+// video recording. Without this, the browser may pause geolocation when
+// the screen locks, causing GPS capture to fail silently.
+//
+// The Wake Lock API is a standard web API (not Capacitor-specific).
+// On unsupported browsers (Chrome < 84), the try/catch silently falls back
+// to the old behavior — the farmer must keep the screen on manually.
+let wakeLock: any = null;
+
+async function acquireWakeLock() {
+    try {
+        if ('wakeLock' in navigator) {
+            wakeLock = await (navigator as any).wakeLock.request('screen');
+        }
+    } catch (err) {
+        // Wake Lock not supported or denied — farmer must keep screen on manually
+        console.warn('[GoLive] Wake Lock not available:', err);
+    }
+}
+
+function releaseWakeLock() {
+    if (wakeLock) {
+        wakeLock.release();
+        wakeLock = null;
+    }
+}
+
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3000';
 
 interface RecordedClip {
@@ -79,6 +107,10 @@ export function GoLiveScreen() {
     const startRecording = async () => {
         setError(null);
         try {
+            // 🔧 GPS HARDENING: Acquire Wake Lock BEFORE GPS capture to prevent
+            // screen from sleeping (which would pause geolocation on mobile browsers)
+            await acquireWakeLock();
+
             // 🔒 Capture GPS location BEFORE recording for trust verification
             let gps: { lat: number; lng: number; accuracy: number } | null = null;
             try {
@@ -152,6 +184,9 @@ export function GoLiveScreen() {
 
     const stopRecording = () => {
         setIsRecording(false);
+        // 🔧 GPS HARDENING: Release Wake Lock when recording stops
+        // (allows screen to sleep normally again, saves battery)
+        releaseWakeLock();
     };
 
     const uploadClip = async (clip: RecordedClip) => {
