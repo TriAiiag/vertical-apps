@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
 
+// 🛡️ ZERO-TRUST WHITELIST 🛡️
 const PUBLIC_ROUTES = [
   '/api/health',             // Health checks
   '/api/admin/auth',         // Login endpoint
@@ -11,6 +12,7 @@ const PUBLIC_ROUTES = [
   '/api/orders/payment-verify' // Stripe webhooks
 ];
 
+// HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)
 async function verifyAdminSessionEdge(signedValue: string | undefined, secret: string | undefined): Promise<boolean> {
   if (!signedValue || signedValue.length > 512 || !secret) return false;
   const parts = signedValue.split('.');
@@ -56,7 +58,7 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
   }
 }
 
-export async function proxy(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const correlationId = request.headers.get("x-correlation-id") || `corr_${Math.random().toString(36).substring(2, 11)}`;
 
@@ -101,9 +103,16 @@ export async function proxy(request: NextRequest) {
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.headers.set('X-Permitted-Cross-Domain-Policies', 'none');
 
   return response;
 }
+
+export async function proxy(request: NextRequest) {
+  return middleware(request);
+}
+
+export default middleware;
 
 export const config = {
   matcher: [
