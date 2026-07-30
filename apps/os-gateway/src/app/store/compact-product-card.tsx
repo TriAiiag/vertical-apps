@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { ShieldCheck, Plus } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
 
 export function CompactProductCard({ product }: { product: any }) {
@@ -34,17 +34,12 @@ export function CompactProductCard({ product }: { product: any }) {
         </div>
         
         <AddToCartButton 
-            product={{
-                id: product.id,
-                name: product.name,
-                price: price,
-                image: image,
-                farmerId: product.farmer_id || product.farmerId || "unknown"
-            }} 
-            className="w-full py-2 bg-white/10 hover:bg-emerald-500 hover:text-black rounded-xl text-xs font-bold transition-colors flex justify-center items-center gap-1"
-        >
-            <Plus size={14} /> Add
-        </AddToCartButton>
+            productId={product.id}
+            productName={product.name}
+            individualPrice={price}
+            teamPrice={product.team_price || price}
+            unit={product.unit_type || product.unit || 'kg'}
+        />
       </div>
     </div>
   );

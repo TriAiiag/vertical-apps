@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 300; // Cache for 5 minutes (Fallback TTL if webhook fails)
 
 export async function GET(req: NextRequest) {
