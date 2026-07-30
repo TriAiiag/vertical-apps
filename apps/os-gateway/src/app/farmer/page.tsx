@@ -56,6 +56,20 @@ export default async function FarmerPage() {
 
   const activeCustomersCount = new Set(recentOrders?.map(o => o.customer_id) || []).size;
 
+  // 3. Fetch Full Recent Orders for this farmer (masking customer names)
+  const { data: farmerOrdersRaw } = await supabase
+    .from('orders')
+    .select(`
+      id, customer_name, total_amount, status, created_at,
+      order_items!inner(
+        product_name, quantity, price_locked,
+        products!inner(farmer_id)
+      )
+    `)
+    .eq('order_items.products.farmer_id', farmer.id)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
   // Today's harvest (ready crops) — scoped to THIS farmer
   const { data: products } = await supabase
     .from('products')
@@ -151,6 +165,46 @@ export default async function FarmerPage() {
             </p>
           </div>
         </div>
+
+        <section className="mt-8">
+          <h2 className="text-neutral-500 text-xs font-bold uppercase tracking-widest mb-4">📦 Recent Orders</h2>
+          <div className="flex flex-col gap-3">
+            {farmerOrdersRaw && farmerOrdersRaw.length > 0 ? (
+              // Deduplicate orders by ID for the display
+              Array.from(new Map(farmerOrdersRaw.map((o: any) => [o.id, o])).values()).slice(0, 10).map((order: any) => (
+                <div key={order.id} className="p-4 bg-white/[0.02] border border-white/5 rounded-2xl flex flex-col gap-2">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <p className="text-white font-bold">{order.customer_name ? order.customer_name[0].toUpperCase() + "***" : "Customer"}</p>
+                      <p className="text-neutral-500 text-xs">{new Date(order.created_at).toLocaleDateString()}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-emerald-400 font-black">₹{order.total_amount ? order.total_amount / 100 : 0}</p>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                        order.status === 'COMPLETED' ? 'bg-emerald-500/20 text-emerald-400' :
+                        order.status === 'CANCELLED' ? 'bg-red-500/20 text-red-400' :
+                        'bg-amber-500/20 text-amber-400'
+                      }`}>
+                        {order.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-2 pt-2 border-t border-white/5">
+                    {order.order_items
+                      .filter((i: any) => i.products?.farmer_id === farmer.id)
+                      .map((item: any) => (
+                      <p key={item.id || item.product_name} className="text-xs text-neutral-400">
+                        {item.quantity}x {item.product_name}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-neutral-700 text-xs italic">No orders received yet.</p>
+            )}
+          </div>
+        </section>
 
         <section className="mt-8">
           <h2 className="text-neutral-500 text-xs font-bold uppercase tracking-widest mb-4">Today&apos;s Harvest Ready</h2>
