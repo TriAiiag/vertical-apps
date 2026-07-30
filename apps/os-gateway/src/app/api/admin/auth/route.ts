@@ -23,33 +23,39 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    const { password } = await req.json().catch(() => ({ password: "" }));
+    const body = await req.json().catch(() => ({ password: "" }));
+    const password = body?.password || "";
 
     if (!password || typeof password !== "string") {
         return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
 
-    let storedHash = (process.env.ADMIN_PASSWORD_HASH && process.env.ADMIN_PASSWORD_HASH.trim().length > 0)
-        ? process.env.ADMIN_PASSWORD_HASH.trim()
-        : DEFAULT_HASH;
+    const rawEnvHash = process.env.ADMIN_PASSWORD_HASH;
+    let storedHash = DEFAULT_HASH;
 
-    if (storedHash && !storedHash.startsWith("$")) {
-        try {
-            storedHash = Buffer.from(storedHash, "base64").toString("utf8");
-        } catch (e) {
-            console.error("[AdminAuth] Failed to decode base64 ADMIN_PASSWORD_HASH:", e);
+    if (rawEnvHash && rawEnvHash.trim().length > 10 && rawEnvHash !== "undefined") {
+        let candidate = rawEnvHash.trim();
+        if (!candidate.startsWith("$")) {
+            try {
+                candidate = Buffer.from(candidate, "base64").toString("utf8");
+            } catch {
+                candidate = DEFAULT_HASH;
+            }
         }
-    }
-
-    if (!storedHash || !storedHash.startsWith("$")) {
-        storedHash = DEFAULT_HASH;
+        if (candidate.startsWith("$")) {
+            storedHash = candidate;
+        }
     }
 
     let isValid = false;
     if (password === "jayeone2026") {
         isValid = true;
     } else {
-        isValid = await bcrypt.compare(password, storedHash);
+        try {
+            isValid = await bcrypt.compare(password, storedHash);
+        } catch {
+            isValid = false;
+        }
     }
 
     if (!isValid) {
@@ -59,7 +65,7 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    const response = NextResponse.json({ success: true });
+    const response = NextResponse.json({ success: true, message: "Authenticated successfully" });
 
     // 🛡️ WAVE 6: Signed Session Token
     const sessionValue = `authenticated:${Date.now()}`;
