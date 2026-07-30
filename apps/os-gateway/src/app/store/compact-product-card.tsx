@@ -38,7 +38,7 @@ export function CompactProductCard({ product }: { product: any }) {
             productName={product.name}
             individualPrice={price}
             teamPrice={product.team_price || price}
-            unit={product.unit || product.unit || 'kg'}
+            unit={product.unit || 'kg'}
         />
       </div>
     </div>
