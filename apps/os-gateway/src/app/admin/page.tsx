@@ -1,3 +1,5 @@
+"use client";
+
 import { ArrowLeft, ArrowRight, Leaf, Activity, ShieldCheck, Settings, Zap, Search, Upload, Globe, Droplets, MapPin, Cuboid, Brain } from "lucide-react";
 import Link from "next/link";
 import { AddProductForm } from "./add-product-form";
@@ -6,9 +8,11 @@ import { LiveHarvestTicker } from "../store/live-harvest-ticker";
 import { FarmerDashboardHub } from "./farmer-dashboard-hub";
 import { MultiPlotMap } from "../../components/shared/multi-plot-map";
 import { OrdersDashboard } from "./orders-dashboard";
+import { AdminGate } from "./admin-gate";
 
 export default function FarmerDashboard() {
     return (
+        <AdminGate>
         <div className="min-h-screen bg-neutral-950 font-sans text-neutral-50 pb-24 relative overflow-hidden">
             <LiveHarvestTicker />
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-900/10 via-neutral-950 to-neutral-950 pointer-events-none" />
@@ -147,5 +151,6 @@ export default function FarmerDashboard() {
                 </div>
             </main>
         </div>
+        </AdminGate>
     );
 }

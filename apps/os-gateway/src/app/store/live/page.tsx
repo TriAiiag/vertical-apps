@@ -7,6 +7,7 @@ import {
   Radio, Leaf, CheckCircle, Share2, Globe2
 } from "lucide-react";
 import Image from "next/image";
+import { useCartStore } from "../../../lib/store";
 
 // ─── TYPES ───────────────────────────────────────────────────────────
 interface LiveFeed {
@@ -167,13 +168,13 @@ function LiveFeedCard({ feed, onBuyNow }: { feed: LiveFeed; onBuyNow: (crop: str
           </div>
           <span className="text-[9px] font-bold text-white/70">{likeCount}</span>
         </button>
-        <button className="flex flex-col items-center gap-1">
-          <div className="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center">
+        <button className="flex flex-col items-center gap-1" onClick={() => window.open(`https://wa.me/919000000000?text=Hi%20Jayeone!%20I%20saw%20${encodeURIComponent(feed.crop)}%20being%20harvested%20-%20can%20I%20order%20some%3F`, '_blank')}>
+          <div className="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center hover:bg-green-900/50 transition-colors">
             <MessageCircle size={18} className="text-white" />
           </div>
           <span className="text-[9px] font-bold text-white/70">Ask</span>
         </button>
-        <button className="flex flex-col items-center gap-1">
+        <button className="flex flex-col items-center gap-1" onClick={() => { if (navigator.share) { navigator.share({ title: `${feed.crop} - Jayeone Farm Live`, url: window.location.href }); } else { navigator.clipboard.writeText(window.location.href); } }}>
           <div className="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center hover:bg-neutral-800 transition-colors">
             <Share2 size={18} className="text-white" />
           </div>
@@ -347,15 +348,21 @@ function Harvest3DViewer({ item, onAddToCart }: { item: Harvest3DItem; onAddToCa
 // ─── MAIN PAGE CONTROLLER ─────────────────────────────────────────────
 export default function FarmLiveAndBuyPage() {
   const [activeTab, setActiveTab] = useState<"live" | "harvest">("live");
-  const [cartItems, setCartItems] = useState<{ item: Harvest3DItem; qty: number }[]>([]);
   const [cartVisible, setCartVisible] = useState(false);
   const [focusedCrop, setFocusedCrop] = useState<string | null>(null);
 
+  // 🔧 FIX: Use the global Zustand cart store so the cart drawer opens correctly
+  const { items: cartItems, addItem, getTotal, toggleCart } = useCartStore();
+  const cartTotal = getTotal();
+
   const handleAddToCart = (item: Harvest3DItem) => {
-    setCartItems(prev => {
-      const exists = prev.find(c => c.item.id === item.id);
-      if (exists) return prev.map(c => c.item.id === item.id ? { ...c, qty: c.qty + 0.5 } : c);
-      return [...prev, { item, qty: 0.5 }];
+    addItem({
+      id: item.id,
+      name: item.name,
+      individualPrice: item.pricePerKg,
+      teamPrice: item.pricePerKg,
+      quantity: 1,
+      unit: item.unit,
     });
     setCartVisible(true);
     setTimeout(() => setCartVisible(false), 3000);
@@ -365,8 +372,6 @@ export default function FarmLiveAndBuyPage() {
     setFocusedCrop(crop);
     setActiveTab("harvest");
   };
-
-  const cartTotal = cartItems.reduce((sum, c) => sum + c.item.pricePerKg * c.qty, 0);
 
   return (
     <div className="min-h-screen bg-black font-sans pb-24" style={{ fontFamily: "'Noto Sans', sans-serif" }}>
@@ -384,7 +389,10 @@ export default function FarmLiveAndBuyPage() {
         </div>
 
         {cartItems.length > 0 && (
-          <button className="hidden sm:flex items-center gap-2 px-5 py-2.5 bg-emerald-500 text-black rounded-full font-black text-sm shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:scale-105 transition-transform">
+          <button
+            onClick={toggleCart}
+            className="hidden sm:flex items-center gap-2 px-5 py-2.5 bg-emerald-500 text-black rounded-full font-black text-sm shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:scale-105 transition-transform"
+          >
             <ShoppingBag size={16} />
             ₹{cartTotal.toFixed(0)}
             <span className="ml-2 w-5 h-5 bg-black text-white text-[10px] font-black rounded-full flex items-center justify-center">
@@ -450,7 +458,10 @@ export default function FarmLiveAndBuyPage() {
                 <p className="text-white font-black text-lg">🏘️ Pre-order together with your building</p>
                 <p className="text-neutral-400 text-sm mt-1 leading-relaxed max-w-xl">Group buying unlocks wholesale discounts. One combined shipment drops to your apartment lobby directly from the village.</p>
               </div>
-              <button className="px-6 py-4 bg-violet-600 border border-violet-500 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-violet-500 transition-all shrink-0 shadow-[0_0_20px_rgba(124,58,237,0.4)] whitespace-nowrap active:scale-95">
+              <button
+                onClick={() => window.open('https://wa.me/919000000000?text=Hi%20Jayeone!%20I%20want%20to%20start%20a%20group%20order%20for%20my%20apartment.', '_blank')}
+                className="px-6 py-4 bg-violet-600 border border-violet-500 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-violet-500 transition-all shrink-0 shadow-[0_0_20px_rgba(124,58,237,0.4)] whitespace-nowrap active:scale-95"
+              >
                 Start Apartment Pod
               </button>
             </div>
@@ -489,7 +500,10 @@ export default function FarmLiveAndBuyPage() {
       {/* Floating Mobile Cart */}
       {cartItems.length > 0 && (
          <div className="fixed sm:hidden bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black via-black/80 to-transparent z-50">
-            <button className="w-full flex justify-between items-center px-6 py-4 bg-emerald-500 text-black rounded-2xl font-black text-sm shadow-[0_10px_30px_rgba(16,185,129,0.3)] active:scale-95 transition-transform">
+            <button
+              onClick={toggleCart}
+              className="w-full flex justify-between items-center px-6 py-4 bg-emerald-500 text-black rounded-2xl font-black text-sm shadow-[0_10px_30px_rgba(16,185,129,0.3)] active:scale-95 transition-transform"
+            >
                 <span className="flex items-center gap-2"><ShoppingBag size={18} /> View Cart ({cartItems.length})</span>
                 <span>₹{cartTotal.toFixed(0)}</span>
             </button>
