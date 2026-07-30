@@ -5,7 +5,7 @@
 #
 # Steps:
 #   1. Checkout code
-#   2. Setup Node 20 (matches Vercel runtime)
+#   2. Setup Node 22 (matches Vercel runtime)
 #   3. Install dependencies (npm ci at workspace root)
 #   4. TypeScript compilation check (all 3 apps)
 #   5. Lint (ESLint with zero warnings)
@@ -41,7 +41,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -80,7 +80,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
