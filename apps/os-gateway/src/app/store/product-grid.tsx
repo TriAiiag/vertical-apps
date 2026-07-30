@@ -31,7 +31,7 @@ interface Product {
 
 import { PRODUCT_CATEGORIES } from "../../lib/nutrition-db";
 import { DiscoveryFeed } from "./discovery-feed";
-import { PDDProductCard, MarketplaceTier } from "./pdd-product-card";
+import { CompactProductCard } from "./compact-product-card";
 import { getRecommendedProducts } from "../../lib/nutrition-logic";
 import { SpectralAnalyzer } from "../../lib/spectral/spectral-analyzer";
 
@@ -169,47 +169,10 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                         </button>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 w-full pb-20">
-                        {sortedProducts.map((product) => {
-                            const isDried = product.name.toLowerCase().includes('dried');
-                            const tier: MarketplaceTier = isDried ? 'RESILIENT' : (product.price_per_unit > 80 ? 'SUPREME_PULSE' : 'HERITAGE_DAILY');
-
-                            // Mock Spectral Data per tier
-                            const spectralDelta = tier === 'SUPREME_PULSE' ? 12 : (tier === 'RESILIENT' ? 450 : 3);
-
-                            return (
-                                <PDDProductCard
-                                    key={product.id}
-                                    product={{
-                                        ...product,
-                                        price: product.price_per_unit,
-                                        teamPrice: Math.round(product.price_per_unit * 0.8),
-                                        image: product.image || `https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80`,
-                                        teamCount: 0,
-                                        vouchCount: 0,
-                                        neededMore: 0,
-                                        farmerName: product.farmers?.name || "Verified Farmer",
-                                        farmerId: product.farmers?.id || "unknown",
-                                        nutrientBenefits: product.health_benefits || [],
-                                        familyNeeds: familyNutrients,
-                                        tier: tier,
-                                        nutrientDensityDelta: spectralDelta,
-                                        isDehydrated: isDried,
-                                        purityScore: product.purity_score,
-                                        marketGrade: product.market_grade,
-                                        lastScanAt: product.last_scan_at,
-                                        arbiterStatus: product.arbiter_status,
-                                        expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
-                                        lastScanTimestamp: product.last_scan_at ? new Date(product.last_scan_at).getTime() : (Date.now() - 3600000 * 2), // fallback to 2 hours ago
-                                        availableQuantity: product.available_quantity,
-                                        isPriceSurged: product.is_price_surged,
-                                        surgeReason: product.surge_reason,
-                                        acousticNote: product.acoustic_note ?? undefined,
-                                        lastDecisionId: product.last_decision_id ?? undefined
-                                    }}
-                                />
-                            );
-                        })}
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-6 w-full pb-20">
+                        {sortedProducts.map((product) => (
+                            <CompactProductCard key={product.id} product={product} />
+                        ))}
                     </div>
                 )}
             </div>

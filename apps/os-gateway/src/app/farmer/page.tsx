@@ -3,6 +3,7 @@ import { FarmerAppShell } from "@/components/shared/smart-farmer-systems";
 import { redirect } from "next/navigation";
 import { NotificationInbox } from "@/components/farmer/notification-inbox";
 import { getSupabaseServerClient } from "@/lib/security/route-guards";
+import { AddProductForm } from "./add-product-form";
 
 export const dynamic = 'force-dynamic';
 
@@ -166,12 +167,17 @@ export default async function FarmerPage() {
           </div>
         </section>
 
-        {activeListings && activeListings.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-neutral-500 text-xs font-bold uppercase tracking-widest mb-4">
+        <section className="mt-8">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-neutral-500 text-xs font-bold uppercase tracking-widest">
               📦 Your Live Listings
             </h2>
-            <div className="flex flex-col gap-3">
+          </div>
+          
+          <AddProductForm />
+
+          {activeListings && activeListings.length > 0 && (
+            <div className="flex flex-col gap-3 mt-4">
               {activeListings.map((p: any) => (
                 <div key={p.id} className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl flex justify-between items-center">
                   <div>
@@ -187,8 +193,8 @@ export default async function FarmerPage() {
                 </div>
               ))}
             </div>
-          </section>
-        )}
+          )}
+        </section>
 
         <NotificationInbox initialNotifications={notifications ?? []} />
 
