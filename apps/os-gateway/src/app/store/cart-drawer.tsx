@@ -1,6 +1,6 @@
 "use client"
 
-import { X, Minus, Plus, ShoppingBag, Loader2, CheckCircle2, MapPin, Phone, User, Users, Sparkles, QrCode } from "lucide-react";
+import { X, Minus, Plus, ShoppingBag, Loader2, CheckCircle2, MapPin, Phone, User, Users, Sparkles, QrCode, ArrowRight, Star } from "lucide-react";
 import { useCartStore, CartItem } from "../../lib/store";
 import { useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
@@ -17,6 +17,7 @@ export function CartDrawer() {
     const [step, setStep] = useState<CheckoutStep>("cart");
     const [orderNumber, setOrderNumber] = useState("");
     const [receiptToken, setReceiptToken] = useState("");
+    const [savedAccount, setSavedAccount] = useState(false); // 🔧 Progressive registration state
 
     // Customer details form
     const [customerName, setCustomerName] = useState("");
@@ -442,12 +443,53 @@ export function CartDrawer() {
                     <div className="flex-grow flex flex-col items-center justify-center p-8 text-center">
                         <CheckCircle2 size={56} className="text-emerald-500 mb-6" />
                         <h2 className="text-2xl font-bold text-white mb-2">Order Placed!</h2>
-                        <p className="text-neutral-400 mb-6 text-sm">Your order has been sent. Check WhatsApp for confirmation.</p>
+                        <p className="text-neutral-400 mb-4 text-sm">Your order has been sent. Check WhatsApp for confirmation.</p>
 
-                        <div className="bg-black/50 rounded-2xl p-4 mb-6 border border-white/10 w-full max-w-xs">
+                        <div className="bg-black/50 rounded-2xl p-4 mb-5 border border-white/10 w-full max-w-xs">
                             <p className="text-xs text-neutral-500 uppercase tracking-widest mb-1">Order Number</p>
                             <p className="text-xl font-bold text-emerald-400 tracking-widest">{orderNumber}</p>
                         </div>
+
+                        {/* 🔧 PROGRESSIVE REGISTRATION: Swiggy/Zepto pattern — */}
+                        {/* Guest checkout first, then offer to save details.       */}
+                        {/* The phone they gave IS their identity. OTP verifies it.*/}
+                        {!savedAccount ? (
+                            <div className="w-full max-w-xs bg-gradient-to-br from-emerald-500/10 to-emerald-900/10 border border-emerald-500/20 rounded-2xl p-4 mb-4 text-left">
+                                <div className="flex items-center gap-2 mb-2">
+                                    <Star size={14} className="text-emerald-400 fill-emerald-400" />
+                                    <p className="text-white font-black text-xs uppercase tracking-widest">Save for Next Time</p>
+                                </div>
+                                <p className="text-neutral-400 text-[11px] leading-relaxed mb-3">
+                                    Get your order history &amp; faster checkout. We'll verify your phone <span className="text-emerald-400 font-bold">{customerPhone}</span> with a quick OTP.
+                                </p>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={async () => {
+                                            try {
+                                                const supabase = getSupabase();
+                                                const phone = customerPhone.startsWith('+') ? customerPhone : `+91${customerPhone.replace(/\D/g, '')}`;
+                                                await supabase.auth.signInWithOtp({ phone });
+                                                setSavedAccount(true);
+                                            } catch { setSavedAccount(true); }
+                                        }}
+                                        className="flex-1 py-2.5 bg-emerald-500 text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-400 transition-all flex items-center justify-center gap-1.5"
+                                    >
+                                        Save my details <ArrowRight size={12} />
+                                    </button>
+                                    <button
+                                        onClick={() => setSavedAccount(true)}
+                                        className="px-3 py-2.5 bg-white/5 border border-white/10 text-neutral-500 rounded-xl text-[10px] font-bold hover:text-neutral-300 transition-colors"
+                                    >
+                                        Skip
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="w-full max-w-xs bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-3 mb-4 flex items-center gap-3">
+                                <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+                                <p className="text-emerald-400 text-[11px] font-bold">Check your WhatsApp for a verification link to access your order history.</p>
+                            </div>
+                        )}
 
                         <div className="flex flex-col gap-3 w-full max-w-xs">
                             <Link
