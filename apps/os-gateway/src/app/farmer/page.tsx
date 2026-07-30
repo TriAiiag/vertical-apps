@@ -43,10 +43,17 @@ export default async function FarmerPage() {
     .eq('week_start', weekStartStr);
 
   // Active customers count
-  const { count: activeCustomersCount } = await supabase
-    .from('customers')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', 'active');
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  const { data: recentOrders } = await supabase
+    .from('orders')
+    .select('customer_id, order_items!inner(products!inner(farmer_id))')
+    .eq('order_items.products.farmer_id', farmer.id)
+    .neq('status', 'CANCELLED')
+    .gte('created_at', thirtyDaysAgo.toISOString());
+
+  const activeCustomersCount = new Set(recentOrders?.map(o => o.customer_id) || []).size;
 
   // Today's harvest (ready crops) — scoped to THIS farmer
   const { data: products } = await supabase

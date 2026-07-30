@@ -17,6 +17,8 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 
+import { DownloadButton } from "./download-button";
+
 export const dynamic = 'force-dynamic';
 
 function maskName(name?: string): string {
@@ -105,9 +107,7 @@ export default async function ReceiptPage({
                         <ArrowLeft size={20} />
                     </Link>
                     <h1 className="text-sm font-black uppercase tracking-[0.3em]">Trust Receipt</h1>
-                    <button className="p-2 hover:bg-white/5 rounded-full transition-colors">
-                        <Download size={20} />
-                    </button>
+                    <DownloadButton />
                 </div>
             </div>
 

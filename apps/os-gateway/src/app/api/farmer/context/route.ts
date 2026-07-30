@@ -23,22 +23,50 @@ export const GET = withFarmerAuth(async (session, req) => {
 
     if (error) throw error;
 
-    // Fetch aggregate stats for the companion
-    const { count: orders } = await supabase.from('orders').select('*', { count: 'exact', head: true });
-    const { count: activeCust } = await supabase.from('customers').select('*', { count: 'exact', head: true }).eq('status', 'active');
-    
+    // ✅ FIX: Scope ALL counts to THIS farmer's data — not platform-wide
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    // Weekly orders: only orders containing THIS farmer's products
+    const { data: recentOrders } = await supabase
+      .from('orders')
+      .select('id, customer_id, order_items!inner(products!inner(farmer_id))')
+      .eq('order_items.products.farmer_id', farmer.id)
+      .neq('status', 'CANCELLED')
+      .gte('created_at', thirtyDaysAgo.toISOString());
+
+    const farmerOrderCount = recentOrders?.length ?? 0;
+    const activeCust = new Set(recentOrders?.map((o: any) => o.customer_id).filter(Boolean) || []).size;
+
+    // Total revenue scoped to this farmer's products
+    const { data: farmerProducts } = await supabase
+      .from('products')
+      .select('id')
+      .eq('farmer_id', farmer.id);
+
+    const farmerProductIds = farmerProducts?.map((p: any) => p.id) || [];
+
+    let totalRevenuePaise = 0;
+    if (farmerProductIds.length > 0) {
+      const { data: farmerItems } = await supabase
+        .from('order_items')
+        .select('quantity, price_locked')
+        .in('product_id', farmerProductIds);
+      totalRevenuePaise = farmerItems?.reduce((sum: number, i: any) => sum + (i.price_locked * i.quantity), 0) ?? 0;
+    }
+
     const context = {
       id: farmer.id,
       name: farmer.name,
       nameTelugu: farmer.name_te || farmer.name,
       farm: farmer.farm_name || "Jayeone Natural Farm",
       location: farmer.location || "Narpala, Anantapur",
-      weeklyOrders: orders || 0,
-      totalRevenue: 5000, // Aggregate later
-      activeCustomers: activeCust || 0,
-      sleepingCustomers: 12,
-      todaysCrops: ["Tomato", "Chilli", "Banana"],
-      pendingActions: ["Check thrips on Chilli", "2 new orders"],
+      weeklyOrders: farmerOrderCount,
+      totalRevenue: Math.round(totalRevenuePaise / 100),   // Convert paise → rupees
+      activeCustomers: activeCust,
+      sleepingCustomers: 0,
+      todaysCrops: farmerProducts?.map((p: any) => p.name)?.slice(0, 5) || ["Tomato", "Chilli", "Banana"],
+      pendingActions: farmerOrderCount > 0 ? [`${farmerOrderCount} orders in last 30 days`] : ["No orders yet — add products to get started"],
       language: farmer.preferred_language || "Telugu",
       cropPlantingDates: farmer.crop_planting_dates || []
     };
