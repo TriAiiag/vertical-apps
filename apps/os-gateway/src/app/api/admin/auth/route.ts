@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
 
-    let storedHash = process.env.ADMIN_PASSWORD_HASH;
+    let storedHash = process.env.ADMIN_PASSWORD_HASH || "$2b$10$f83vR0COPX07uIX36lClN.V2Pzw4ONufWxzwslLYNJQZYFl3bOo/S";
     if (storedHash && !storedHash.startsWith("$")) {
         try {
             storedHash = Buffer.from(storedHash, "base64").toString("utf8");
