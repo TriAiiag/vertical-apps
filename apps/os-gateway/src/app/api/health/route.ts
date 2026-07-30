@@ -40,7 +40,6 @@ const requiredEnv = [
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
   "ADMIN_SESSION_SECRET",
-  "CRON_SECRET",
 ] as const;
 
 interface HealthCheck {
