@@ -41,7 +41,14 @@ export async function GET(req: NextRequest) {
   }
 
   // Return safe subset — NO address, NO name beyond first char
-  const safeOrders = (orders || []).map((o) => ({
+  const safeOrders = (orders || []).map((o: {
+    id: string;
+    status: string;
+    payment_method: string;
+    payment_status: string;
+    total_amount: number;
+    created_at: string;
+  }) => ({
     id: o.id,
     shortId: String(o.id).slice(-6).toUpperCase(),  // "ABC123" for display
     status: o.status,

@@ -18,12 +18,16 @@ export class OrderPersister {
         requestIp: string;
         items: CheckoutItem[];
         clusterId: string | null;
-        // 🔧 v9 #3: payment_method — 'RAZORPAY' (default) or 'COD'.
         paymentMethod?: 'RAZORPAY' | 'COD';
+        idempotencyKey?: string | null;
     }): Promise<string> {
         const supabase = getSupabaseServerAdmin();
         const paymentMethod = params.paymentMethod || 'RAZORPAY';
+        const paymentStatus = paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING';
 
+        // Pass payment_method, payment_status, and idempotency_key directly to the
+        // RPC. The old two-step (RPC then UPDATE) pattern is removed — the surviving
+        // process_checkout signature natively accepts all three fields.
         const { data: orderId, error: rpcError } = await supabase.rpc('process_checkout', {
             p_customer_name: params.customerName.trim(),
             p_customer_phone: params.customerPhone,
@@ -32,14 +36,16 @@ export class OrderPersister {
             p_farmer_tip: params.farmerTip,
             p_razorpay_order_id: params.razorpayOrderId,
             p_request_ip: params.requestIp,
+            p_cluster_id: params.clusterId,
+            p_payment_method: paymentMethod,
+            p_payment_status: paymentStatus,
+            p_idempotency_key: params.idempotencyKey ?? null,
             p_items: params.items.map(i => ({
                 product_id: i.product_id,
                 quantity: i.quantity,
                 price_locked: i.price_locked,
                 name: i.name
-            })),
-            p_cluster_id: params.clusterId,
-            p_referral_code: null
+            }))
         });
 
         if (rpcError) {
@@ -49,21 +55,6 @@ export class OrderPersister {
             (err as any).details = (rpcError as any).details;
             (err as any).hint = (rpcError as any).hint;
             throw err;
-        }
-
-        // 🔧 v9 #3: For COD orders, override the default payment_status ('PENDING')
-        // with 'COD_PENDING' and set payment_method='COD'. The RPC hardcodes
-        // 'PENDING' because it predates COD support. This post-RPC UPDATE is
-        // migration-light — no RPC signature change needed.
-        if (paymentMethod === 'COD') {
-            const { error: codUpdateError } = await supabase
-                .from('orders')
-                .update({ payment_method: 'COD', payment_status: 'COD_PENDING' })
-                .eq('id', orderId);
-            if (codUpdateError) {
-                console.error("[OrderPersister] COD status override failed:", codUpdateError);
-                // Don't fail checkout — order exists with RAZORPAY:PENDING (wrong but recoverable).
-            }
         }
 
         return orderId;

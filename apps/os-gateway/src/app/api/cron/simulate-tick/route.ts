@@ -234,7 +234,7 @@ async function runSimulationTick(req: NextRequest) {
                     name: `${plot.crop_name} (${plot.name})`,
                     price_per_unit: price,
                     original_price: price,
-                    unit_type: "kg",
+                    unit: "kg",
                     stock_available: 400 + Math.floor(Math.random() * 500),
                     available_quantity: 400 + Math.floor(Math.random() * 500),
                     category: "Produce",

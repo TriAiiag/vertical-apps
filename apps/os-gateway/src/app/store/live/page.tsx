@@ -361,7 +361,6 @@ export default function FarmLiveAndBuyPage() {
       name: item.name,
       individualPrice: item.pricePerKg,
       teamPrice: item.pricePerKg,
-      quantity: 1,
       unit: item.unit,
     });
     setCartVisible(true);

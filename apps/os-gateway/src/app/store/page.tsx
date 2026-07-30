@@ -18,7 +18,7 @@ export default async function Storefront() {
 
     let { data: products, error } = await supabase
         .from("products")
-        .select("id, name, description, price_per_unit, unit_type, image, purity_score, market_grade, last_scan_at, arbiter_status, is_active, category, video_url, stock_available, available_quantity, acoustic_note, last_decision_id, is_price_surged, surge_reason, farmers(id, name)")
+        .select("id, name, description, price_per_unit, unit, image, purity_score, market_grade, last_scan_at, arbiter_status, is_active, category, video_url, stock_available, available_quantity, acoustic_note, last_decision_id, is_price_surged, surge_reason, farmers(id, name)")
         .eq("is_active", true) as { data: any[] | null, error: any };
 
     // --- BATCH 3: Server-side Weather Telemetry ---

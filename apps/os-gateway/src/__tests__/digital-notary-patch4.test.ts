@@ -61,12 +61,28 @@ function installGeolocation(impl: GeoCb): FakeGeo {
     const fake: FakeGeo = {
         getCurrentPosition: jest.fn(impl)
     };
-    // navigator.geolocation is non-configurable in jsdom, so use defineProperty.
-    Object.defineProperty(globalThis.navigator, 'geolocation', {
-        value: fake,
-        configurable: true,
-        writable: true
-    });
+
+    // Prefer replacing globalThis.navigator with a shallow clone that includes our mock.
+    // This avoids calling defineProperty on globalThis.navigator (which may be undefined
+    // or have a non-configurable geolocation property in jsdom).
+    try {
+        const currentNav = (globalThis as any).navigator ?? {};
+        const patched = Object.assign({}, currentNav, { geolocation: fake });
+
+        Object.defineProperty(globalThis, 'navigator', {
+            value: patched,
+            configurable: true,
+            writable: true
+        });
+    } catch {
+        // Fallback: try to attach directly if possible (best-effort)
+        try {
+            ((globalThis as any).navigator ??= {}).geolocation = fake;
+        } catch {
+            // if even this fails, swallow the error — tests will fail later with a clearer message
+        }
+    }
+
     return fake;
 }
 

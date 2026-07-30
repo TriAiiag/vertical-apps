@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { ShieldCheck, Plus } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
 
 export function CompactProductCard({ product }: { product: any }) {
@@ -30,21 +30,16 @@ export function CompactProductCard({ product }: { product: any }) {
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
         <div>
           <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">{product.name}</h3>
-          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit_type || 'kg'}</span></p>
+          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
         </div>
         
         <AddToCartButton 
-            product={{
-                id: product.id,
-                name: product.name,
-                price: price,
-                image: image,
-                farmerId: product.farmer_id || product.farmerId || "unknown"
-            }} 
-            className="w-full py-2 bg-white/10 hover:bg-emerald-500 hover:text-black rounded-xl text-xs font-bold transition-colors flex justify-center items-center gap-1"
-        >
-            <Plus size={14} /> Add
-        </AddToCartButton>
+            productId={product.id}
+            productName={product.name}
+            individualPrice={price}
+            teamPrice={product.team_price || price}
+            unit={product.unit || 'kg'}
+        />
       </div>
     </div>
   );

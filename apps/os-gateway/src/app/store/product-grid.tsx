@@ -11,7 +11,7 @@ interface Product {
     name: string;
     description: string;
     price_per_unit: number;
-    unit_type: string;
+    unit: string;
     video_url: string;
     stock_available: number;
     available_quantity: number;
