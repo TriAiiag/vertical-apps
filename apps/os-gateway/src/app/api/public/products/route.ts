@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     let dbQuery = supabase
       .from('products')
       .select(`
-        id, name, price_per_unit, unit_type, image, purity_score, last_scan_at, 
+        id, name, price_per_unit, unit, image, purity_score, last_scan_at, 
         arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
         farmers(id, name),
         arbiter_decisions!last_decision_id(metadata)
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
         name: p.name,
         source: (p.farmers as any)?.name || 'Sovereign Farm',
         price: `₹${p.price_per_unit}`,
-        unit: p.unit_type || 'kg',
+        unit: p.unit || 'kg',
         status: p.arbiter_status === 'SAFE'
           ? 'Verified Clean'
           : p.arbiter_status === 'MONITOR'

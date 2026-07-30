@@ -62,7 +62,7 @@ export function AddProductForm() {
                     category: activeCropData.category,
                     description: activeCropData.description, // Auto-Generated NLP Description
                     price_per_unit: parseFloat(formData.price_per_unit),
-                    unit_type: activeCropData.unit,
+                    unit: activeCropData.unit,
                     stock_available: parseFloat(formData.stock_available), // This acts as the pre-harvest estimate
                     available_quantity: parseFloat(formData.stock_available),
                     video_url: activeCropData.video, // Auto-Selected High-Quality Video

@@ -30,7 +30,7 @@ export function CompactProductCard({ product }: { product: any }) {
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
         <div>
           <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">{product.name}</h3>
-          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit_type || 'kg'}</span></p>
+          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
         </div>
         
         <AddToCartButton 
@@ -38,7 +38,7 @@ export function CompactProductCard({ product }: { product: any }) {
             productName={product.name}
             individualPrice={price}
             teamPrice={product.team_price || price}
-            unit={product.unit_type || product.unit || 'kg'}
+            unit={product.unit || product.unit || 'kg'}
         />
       </div>
     </div>
