@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax, @typescript-eslint/no-require-imports */
 import { validateSovereignCommand } from './src/lib/ai/dual-llm-gate';
 
 // Polyfill for crypto.subtle in some test environments

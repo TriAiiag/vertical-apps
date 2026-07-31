@@ -10,5 +10,6 @@ interface ClientScriptProps {
 }
 
 export default function ClientScript({ src, id, strategy = "lazyOnload" }: ClientScriptProps) {
+  // @ts-expect-error: Next 15 ScriptProps typings mismatch with src prop
   return <Script src={src} id={id} strategy={strategy} />;
 }
