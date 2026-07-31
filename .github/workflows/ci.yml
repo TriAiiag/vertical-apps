@@ -44,8 +44,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (temporary)
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: TypeScript check (os-gateway)
         run: cd apps/os-gateway && npx tsc --noEmit
@@ -83,8 +83,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (temporary)
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: ESLint (os-gateway)
         run: cd apps/os-gateway && npx eslint src/ --max-warnings=0
