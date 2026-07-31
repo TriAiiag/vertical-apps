@@ -4,14 +4,14 @@
  * Polyfills the Web Crypto API for Node.js so that our security tests
  * (timing-safe compare, HMAC signing) work identically to the Edge runtime.
  */
-const { webcrypto } = require('crypto');
+import { webcrypto } from 'crypto';
 Object.defineProperty(globalThis, 'crypto', {
   value: webcrypto,
   configurable: true,
   writable: true
 });
 
-const { TextEncoder: NodeTextEncoder, TextDecoder: NodeTextDecoder } = require('util');
+import { TextEncoder as NodeTextEncoder, TextDecoder as NodeTextDecoder } from 'util';
 if (typeof globalThis.TextEncoder === 'undefined') {
   Object.defineProperty(globalThis, 'TextEncoder', { value: NodeTextEncoder, configurable: true, writable: true });
 }

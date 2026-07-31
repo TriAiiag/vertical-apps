@@ -247,7 +247,7 @@ describe('Patch 9 v3 — Master Override Key', () => {
         // N8 fix: use try/finally to ensure mock is always restored
         const originalDigest = globalThis.crypto.subtle.digest;
         try {
-            // @ts-ignore
+            // @ts-expect-error: mock readonly digest method
             globalThis.crypto.subtle.digest = jest.fn().mockRejectedValue(new Error('crypto init failed'));
 
             const result = await validateSovereignCommand(dummyCommand, TEST_SECRET);

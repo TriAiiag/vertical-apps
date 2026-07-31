@@ -9,9 +9,17 @@
     "protobufjs": "^7.3.0",
     "picomatch": "^4.0.4",
     "uuid": "^11.1.1",
-    "postcss": "^8.5.10",
-    "esbuild": "0.27.7",
-    "tar": "^7.5.16",
+    "next": {
+      "postcss": "^8.4.38",
+      "sharp": "^0.35.0"
+    },
+    "minimatch": "^5.1.6",
+    "brace-expansion": "^2.0.1",
+    "tar": "^7.5.21",
+    "fast-jwt": "^6.2.4",
+    "fast-uri": "^3.1.4",
+    "find-my-way": "^9.6.1",
+    "esbuild": "^0.28.0",
     "cookie": "^0.7.0"
   },
   "dependencies": {
@@ -24,6 +32,7 @@
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
     "better-sqlite3": "^12.10.0",
+    "cac": "^7.0.0",
     "ignore": "^7.0.5",
     "lucide-react": "^0.575.0",
     "next-themes": "^0.4.6",

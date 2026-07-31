@@ -41,5 +41,5 @@ export async function register() {
         );
     }
 
-    console.log('[Startup] All required environment variables verified.');
+    console.warn('[Startup] All required environment variables verified.');
 }
