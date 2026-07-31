@@ -3,9 +3,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   // Proxy handles: Supabase session refresh, admin auth, edge rate limiting.
-  experimental: {
-    proxyPrefetch: 'strict',
-  },
+  // experimental: { proxyPrefetch: 'strict' }, // removed: not supported by current Next types
   images: {
     remotePatterns: [
       {

@@ -31,7 +31,6 @@ import { JayeoneErrorBoundary } from "../components/shared/error-boundary";
 import { WebVitals } from "../components/providers/web-vitals";
 
 import { Inter } from 'next/font/google';
-import Script from 'next/script';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
 
@@ -71,8 +70,8 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <body className={`${inter.className} antialiased`}>
-        {/* V2 Pillar 4: Force any heavy 3rd-party scripts (like Razorpay) into lazyOnload to prevent CLS */}
-        <Script strategy="lazyOnload" id="razorpay-sdk" src="https://checkout.razorpay.com/v1/checkout.js" />
+        {/* V2 Pillar 4: Force any heavy 3rd-party scripts (like Razorpay) to defer */}
+        <script id="razorpay-sdk" src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
         
         <CSPostHogProvider>
           <WebVitals />
