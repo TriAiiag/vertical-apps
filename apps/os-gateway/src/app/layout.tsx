@@ -29,6 +29,7 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { CSPostHogProvider } from "../components/providers/posthog-provider";
 import { JayeoneErrorBoundary } from "../components/shared/error-boundary";
 import { WebVitals } from "../components/providers/web-vitals";
+import ClientScript from "../components/client-script";
 
 import { Inter } from 'next/font/google';
 
@@ -70,8 +71,8 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <body className={`${inter.className} antialiased`}>
-        {/* V2 Pillar 4: Force any heavy 3rd-party scripts (like Razorpay) to defer */}
-        <script id="razorpay-sdk" src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+        {/* V2 Pillar 4: Force any heavy 3rd-party scripts (like Razorpay) into lazyOnload to prevent CLS */}
+        <ClientScript strategy="lazyOnload" id="razorpay-sdk" src="https://checkout.razorpay.com/v1/checkout.js" />
         
         <CSPostHogProvider>
           <WebVitals />

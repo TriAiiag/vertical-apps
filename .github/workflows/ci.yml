@@ -44,8 +44,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies (temporary)
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Setup npm (matches lockfile version)
+        run: npm install -g npm@11
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: TypeScript check (os-gateway)
         run: cd apps/os-gateway && npx tsc --noEmit
@@ -83,8 +86,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies (temporary)
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Setup npm (matches lockfile version)
+        run: npm install -g npm@11
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: ESLint (os-gateway)
         run: cd apps/os-gateway && npx eslint src/ --max-warnings=0
