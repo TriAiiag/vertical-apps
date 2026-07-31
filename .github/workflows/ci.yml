@@ -48,7 +48,7 @@ jobs:
         run: npm install -g npm@11
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include-workspace-root
 
       - name: TypeScript check (os-gateway)
         run: cd apps/os-gateway && npx tsc --noEmit
@@ -90,7 +90,7 @@ jobs:
         run: npm install -g npm@11
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include-workspace-root
 
       - name: ESLint (os-gateway)
         run: cd apps/os-gateway && npx eslint src/ --max-warnings=0
