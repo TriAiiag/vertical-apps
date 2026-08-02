@@ -60,6 +60,7 @@ jobs:
         run: cd apps/os-gateway && npx jest --silent --maxWorkers=2
         env:
           NODE_ENV: test
+          NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
 
       - name: L0 Architecture Gates
         run: cd apps/os-gateway && npx jest architecture-gates --verbose
