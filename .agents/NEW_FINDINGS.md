@@ -87,3 +87,11 @@
 - Why it matters: Critical Security impact (Cryptographic signing completely bypassable)
 - Fix applied: Not fixed yet (Architectural shift required to securely manage the key).
 - Suggested eval probe: `grep -rn "generateHMAC.*payload\.deviceUID" apps/`
+
+## 2026-08-02 — track/route.ts Auth breaks guest COD tracking
+- Status: [PENDING]
+- What I found: The track route now requires a session, which means the /track phone-lookup UX for guest customers is broken and needs either a separate public endpoint or a revert of this specific change to the COD-model comment that was there before.
+- Where: apps/os-gateway/src/app/api/orders/track/route.ts & apps/os-gateway/src/app/track/page.tsx
+- Why it matters: UX impact for COD model guest users who cannot track their orders.
+- Fix applied: Logged for review.
+- Suggested eval probe: Check if track page has session/token logic, or ensure public tracking exists.
