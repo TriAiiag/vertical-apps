@@ -42,7 +42,7 @@ describe('L1 Property: HMAC Sign/Verify Round-Trip (R2 graduation)', () => {
             fc.asyncProperty(
                 fc.string({ minLength: 1, maxLength: 64 }),
                 fc.record({
-                    timestamp: fc.string({ minLength: 1, maxLength: 40 }),
+                    timestamp: fc.date().map(d => d.toISOString()),
                     latitude: fc.float({ min: -90, max: 90, noNaN: true }),
                     longitude: fc.float({ min: -180, max: 180, noNaN: true }),
                     gpsStatus: fc.constant('LOCKED'),
