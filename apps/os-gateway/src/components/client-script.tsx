@@ -10,5 +10,6 @@ interface ClientScriptProps {
 }
 
 export default function ClientScript({ src, id, strategy = "lazyOnload" }: ClientScriptProps) {
-  return <Script src={src} id={id} strategy={strategy} />;
+  // cast to any to satisfy TS while preserving Script functionality
+  return <Script {...({ src, id, strategy } as any)} />;
 }
