@@ -53,7 +53,7 @@ export default function TrackOrderPage() {
       
       // Fallback for guest COD users (unauthenticated)
       if (res.status === 401) {
-        res = await fetch(`/api/orders/track/public?phone=${digits}`);
+        res = await fetch(`/api/public/orders/track?phone=${digits}`);
       }
 
       const data = await res.json();

@@ -1,21 +1,4 @@
-# Jayeon OS — CI/CD Pipeline (Phase 1 #2)
-#
-# Runs on every push to main + every PR to main.
-# Blocks merge if any step fails.
-#
-# Steps:
-#   1. Checkout code
-#   2. Setup Node 22 (matches Vercel runtime)
-#   3. Install dependencies (npm ci at workspace root)
-#   4. TypeScript compilation check (all 3 apps)
-#   5. Lint (ESLint with zero warnings)
-#   6. Tests (Jest with coverage gate)
-#   7. L0 architecture gates (must pass — these are the workflow v8.1 gates)
-#
-# Future: add Supabase migration dry-run, security audit (audit-ci),
-# bundle size check, Playwright e2e.
-
-name: CI
+﻿name: CI
 
 on:
   push:
@@ -23,7 +6,6 @@ on:
   pull_request:
     branches: [main]
 
-# Cancel in-progress runs for the same branch (saves CI minutes)
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -47,6 +29,12 @@ jobs:
       - name: Setup npm (matches lockfile version)
         run: npm install -g npm@10
 
+      - name: Create lockfile if missing
+        run: |
+          if [ ! -f package-lock.json ] && [ ! -f npm-shrinkwrap.json ]; then
+            npm install --package-lock-only
+          fi
+
       - name: Install dependencies
         run: npm ci
 
@@ -61,16 +49,21 @@ jobs:
         env:
           NODE_ENV: test
           NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
+          NOTARY_DEVICE_UID: ${{ secrets.NOTARY_DEVICE_UID || 'ci-device-uid-0001' }}
 
       - name: L0 Architecture Gates
         run: cd apps/os-gateway && npx jest architecture-gates --verbose
         env:
           NODE_ENV: test
+          NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
+          NOTARY_DEVICE_UID: ${{ secrets.NOTARY_DEVICE_UID || 'ci-device-uid-0001' }}
 
       - name: Graduation Rule
         run: cd apps/os-gateway && npx jest graduation-rule --verbose
         env:
           NODE_ENV: test
+          NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
+          NOTARY_DEVICE_UID: ${{ secrets.NOTARY_DEVICE_UID || 'ci-device-uid-0001' }}
 
   lint:
     name: ESLint
@@ -95,5 +88,4 @@ jobs:
 
       - name: ESLint (os-gateway)
         run: cd apps/os-gateway && npx eslint src/ --max-warnings=0
-        continue-on-error: true # Don't block yet — too many existing warnings.
-                                # Set to false once lint debt is paid down.
+        continue-on-error: true
