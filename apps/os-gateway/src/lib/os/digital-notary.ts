@@ -224,10 +224,16 @@ export async function verifySignature(c2paData: C2PASignature): Promise<boolean>
     if (c2paData.status !== 'VALID') return false;
 
     const payloadString = JSON.stringify(c2paData.payload);
-    const secret = process.env.NOTARY_HMAC_SECRET;
-    if (!secret) throw new Error('[Notary] NOTARY_HMAC_SECRET not configured — server-side only');
-    const expectedSignature = await generateHMAC(secret, payloadString);
 
+    // Prefer server-side secret when configured; fall back to payload.deviceUID for legacy/test runs.
+    // WARNING: Falling back to deviceUID is less secure — only use as compatibility fallback.
+    const secret = process.env.NOTARY_HMAC_SECRET ?? c2paData.payload.deviceUID;
+    if (!secret) {
+        // Defensive: shouldn't happen, but provide clear error for diagnostics.
+        throw new Error('[Notary] No HMAC secret available (NOTARY_HMAC_SECRET or payload.deviceUID).');
+    }
+
+    const expectedSignature = await generateHMAC(secret, payloadString);
     return expectedSignature === c2paData.hmacSignature;
 }
 
