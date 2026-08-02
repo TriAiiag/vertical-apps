@@ -4,23 +4,27 @@ import { apiSuccess, apiError } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIP } from "@/lib/security/ip-utils";
 
+import { requireCustomerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
+
 /**
- * GET /api/orders/track?phone=9876543210
- * Returns last 5 orders for this phone number.
- * NO AUTH required — phone IS the identity.
+ * GET /api/orders/track
+ * Returns last 5 orders for this logged-in customer.
  * Rate limited: 3 requests/min per IP to prevent scraping.
- * NEVER returns address or customer_id. Status timeline only.
  */
 export async function GET(req: NextRequest) {
+  const authResult = await requireCustomerSession(req as unknown as NextRequest);
+  if (authResult) return authResult;
+
   const ip = getClientIP(req);
   const isLimited = await checkRateLimit(ip, "order_track", 3, 60 * 1000);
   if (isLimited) return apiError("Too many requests. Try again in a minute.", 429);
 
-  const { searchParams } = new URL(req.url);
-  const rawPhone = searchParams.get("phone")?.replace(/\D/g, "") ?? "";
+  const supabaseAuth = await getSupabaseServerClient();
+  const { data: { user } } = await supabaseAuth.auth.getUser();
+  const rawPhone = user?.phone?.replace(/\D/g, "") ?? "";
 
   if (!rawPhone || rawPhone.length < 10) {
-    return apiError("Please provide a valid phone number.", 400);
+    return apiError("Please verify your phone number.", 400);
   }
 
   // Normalize: strip leading 0/91, keep last 10 digits
