@@ -17,7 +17,7 @@ export class MediaPipeProcessor {
     async initialize() {
         console.warn("🔬 [MediaPipe] Initializing GPU Pipeline...");
         const vision = await FilesetResolver.forVisionTasks(
-            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.33/wasm"
         );
 
         this.detector = await ObjectDetector.createFromOptions(vision, {

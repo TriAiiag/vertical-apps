@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 on:
   push:
@@ -36,13 +36,21 @@ jobs:
           fi
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --audit=false --fund=false
+        timeout-minutes: 5
+
+      - name: Security Audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
 
       - name: TypeScript check (os-gateway)
         run: cd apps/os-gateway && npx tsc --noEmit
 
       - name: TypeScript check (JayeoneOS-Customer)
         run: cd apps/JayeoneOS-Customer && npx tsc --noEmit
+
+      - name: TypeScript check (JayeoneOS-Native)
+        run: cd apps/JayeoneOS-Native && npx tsc --noEmit
 
       - name: Jest tests (os-gateway)
         run: cd apps/os-gateway && npx jest --silent --maxWorkers=2
@@ -84,7 +92,8 @@ jobs:
         run: npm install -g npm@10
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --audit=false --fund=false
+        timeout-minutes: 5
 
       - name: ESLint (os-gateway)
         run: cd apps/os-gateway && npx eslint src/ --max-warnings=0

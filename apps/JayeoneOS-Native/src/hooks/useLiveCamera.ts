@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as idb from 'idb-keyval';
+import { Preferences } from '@capacitor/preferences';
 import { HarvestPayload } from '@jayeone/shared-logic';
 import { useCaptureFlow } from './useCaptureFlow';
 import { useVaultSync } from './useVaultSync';
@@ -320,7 +321,8 @@ export function useLiveCamera() {
         const boot = async () => {
             const granted = await requestPermissions();
             setHasPermission(granted);
-            setFarmerId(localStorage.getItem('jayeone_farmer_id'));
+            const { value: fid } = await Preferences.get({ key: 'jayeone_farmer_id' });
+            setFarmerId(fid);
         };
         boot();
     }, [requestPermissions, setHasPermission]);
