@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@fontsource/outfit": "^5.2.8",
-    "@jayeone/shared-logic": "2.0.0",
+    "@jayeone/shared-logic": "*",
     "@supabase/supabase-js": "^2.105.1",
     "@tailwindcss/vite": "^4.3.0",
     "framer-motion": "^12.40.0",

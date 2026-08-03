@@ -19,7 +19,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 76 routes protected."
+      "evidence": "All 77 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -145,7 +145,7 @@
       "name": "Codebase Inventory Exists",
       "category": "Protocol",
       "score": 1,
-      "evidence": "Size: 23544 bytes, updated: 2026-07-31 01:14 (2d ago)"
+      "evidence": "Size: 23682 bytes, updated: 2026-08-02 14:37 (0d ago)"
     },
     {
       "name": "No Duplicate Table Names",
