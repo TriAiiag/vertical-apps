@@ -29,11 +29,27 @@ jobs:
       - name: Setup npm (matches lockfile version)
         run: npm install -g npm@10
 
-      - name: Create lockfile if missing
+      - name: Validate & regenerate lockfile
         run: |
-          if [ ! -f package-lock.json ] && [ ! -f npm-shrinkwrap.json ]; then
-            npm install --package-lock-only
+          echo "Regenerating lockfile to ensure all platform-specific binaries..."
+          npm install --package-lock-only --legacy-peer-deps
+          
+          # Verify critical dependencies are present
+          ESBUILD_COUNT=$(grep -c '"@esbuild' package-lock.json || echo "0")
+          LIGHTNINGCSS_COUNT=$(grep -c 'lightningcss' package-lock.json || echo "0")
+          TSUP_COUNT=$(grep -c '"tsup"' package-lock.json || echo "0")
+          
+          echo "✓ esbuild variants: $ESBUILD_COUNT (expected ≥20)"
+          echo "✓ lightningcss variants: $LIGHTNINGCSS_COUNT (expected ≥12)"
+          echo "✓ tsup entries: $TSUP_COUNT (expected ≥2)"
+          
+          if [ "$ESBUILD_COUNT" -lt 20 ] || [ "$LIGHTNINGCSS_COUNT" -lt 12 ] || [ "$TSUP_COUNT" -lt 2 ]; then
+            echo "❌ FAILED: Lockfile appears incomplete"
+            echo "This usually means workspace dependencies weren't fully resolved."
+            exit 1
           fi
+          
+          echo "✅ Lockfile validation passed"
 
       - name: Install dependencies
         run: npm ci --audit=false --fund=false

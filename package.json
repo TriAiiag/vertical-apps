@@ -65,6 +65,7 @@
     "typescript": "^5.9.3"
   },
   "scripts": {
+    "precommit": "npm run validate:lockfile",
     "prepare": "echo 'skipping husky'",
     "build:shared": "cd apps/shared-logic && npm run build",
     "build:gateway": "cd apps/os-gateway && npm run build",
@@ -80,7 +81,8 @@
     "validate:shared": "cd apps/shared-logic && npm run build && npm run parity-check",
     "validate:simu": "cd apps/simu && npm run typecheck",
     "validate:web": "cd apps/triaiiag-web && npm run lint",
-    "validate": "npm run validate:shared && npm run validate:gateway && npm run validate:native && npm run validate:customer && npm run validate:simu && npm run validate:web",
+    "validate:lockfile": "bash scripts/validate-lockfile-complete.sh",
+    "validate": "npm run validate:lockfile && npm run validate:shared && npm run validate:gateway && npm run validate:native && npm run validate:customer && npm run validate:simu && npm run validate:web",
     "simulate:ci": "cd apps/simu && npm run simulate:ci",
     "postmortem:sync": "ts-node --transpileOnly scripts/meta-orchestrator/postmortem-parser.ts",
     "agent:eval": "ts-node --transpileOnly scripts/meta-orchestrator/eval-runner.ts",
