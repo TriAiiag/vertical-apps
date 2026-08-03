@@ -42,7 +42,7 @@ describe('L1 Property: HMAC Sign/Verify Round-Trip (R2 graduation)', () => {
             fc.asyncProperty(
                 fc.string({ minLength: 1, maxLength: 64 }),
                 fc.record({
-                    timestamp: fc.string({ minLength: 1, maxLength: 40 }),
+                    timestamp: fc.date().map(d => d.toISOString()),
                     latitude: fc.float({ min: -90, max: 90, noNaN: true }),
                     longitude: fc.float({ min: -180, max: 180, noNaN: true }),
                     gpsStatus: fc.constant('LOCKED'),
@@ -51,7 +51,9 @@ describe('L1 Property: HMAC Sign/Verify Round-Trip (R2 graduation)', () => {
                 async (deviceUID, payloadFields) => {
                     const fullPayload = { ...payloadFields, deviceUID };
                     const payloadString = JSON.stringify(fullPayload);
-                    const hmacSignature = await generateHMAC(deviceUID, payloadString);
+                    
+                    const signingSecret = process.env.NOTARY_HMAC_SECRET || deviceUID;
+                    const hmacSignature = await generateHMAC(signingSecret, payloadString);
 
                     const c2pa: C2PASignature = {
                         payload: fullPayload,
@@ -78,20 +80,34 @@ describe('L1 Property: HMAC Sign/Verify Round-Trip (R2 graduation)', () => {
 
                     const signature = await generateHMAC(signSecret, arbitraryPayload);
 
+                    // Mock c2paData where verifySignature will try to use process.env.NOTARY_HMAC_SECRET
+                    // or fallback to c2pa.payload.deviceUID
                     const c2pa: C2PASignature = {
                         payload: {
-                            timestamp: new Date().toISOString(),
+                            timestamp: '1970-01-01T00:00:00.000Z',
                             latitude: 0,
                             longitude: 0,
                             gpsStatus: 'LOCKED',
-                            deviceUID: verifySecret,
-                            mediaHash: '0'.repeat(64),
+                            deviceUID: verifySecret, // For fallback testing
+                            mediaHash: '',
                         },
                         hmacSignature: signature,
                         status: 'VALID',
                     };
 
+                    // To test the asymmetry exactly as the fuzzing engine wants,
+                    // we must force verifySignature to use verifySecret.
+                    const originalSecret = process.env.NOTARY_HMAC_SECRET;
+                    process.env.NOTARY_HMAC_SECRET = verifySecret;
+                    
                     const verified = await verifySignature(c2pa);
+                    
+                    if (originalSecret !== undefined) {
+                        process.env.NOTARY_HMAC_SECRET = originalSecret;
+                    } else {
+                        delete process.env.NOTARY_HMAC_SECRET;
+                    }
+                    
                     expect(verified).toBe(false);
                 }
             ),

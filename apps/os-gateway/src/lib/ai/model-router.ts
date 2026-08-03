@@ -169,6 +169,18 @@ function callLocalWisdom(userMessage: string): string {
 }
 
 // ─── Main router ──────────────────────────────────────────────────────────────
+import { createCircuitBreaker } from '@/lib/circuit-breaker';
+
+const claudeBreaker = createCircuitBreaker(
+    (payload: TextPayload) => callClaude(payload),
+    (payload: TextPayload) => callGroq(payload)  // fallback
+);
+
+const geminiBreaker = createCircuitBreaker(
+    (payload: TextPayload) => callGemini(payload),
+    (payload: TextPayload) => callGroq(payload)
+);
+
 export async function routeToModel(payload: TextPayload): Promise<ModelResponse> {
     // Tier 0 — RAG
     const ragHit = await callVectorSearch(payload);
@@ -176,17 +188,17 @@ export async function routeToModel(payload: TextPayload): Promise<ModelResponse>
 
     // Tier 1 — Gemini
     try {
-        const text = await callGemini(payload);
+        const text = await geminiBreaker.fire(payload);
         saveToKnowledgeVault(payload, text); // fire-and-forget background embed
-        return { text, model_used: "gemini-1.5-flash", tier: 1 };
+        return { text, model_used: "gemini-1.5-flash (or groq fallback)", tier: 1 };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 1 failed: ${e.message}`);
     }
 
     // Tier 2 — Claude
     try {
-        const text = await callClaude(payload);
-        return { text, model_used: CLAUDE_MODEL, tier: 2, fallback_reason: "Gemini failed" };
+        const text = await claudeBreaker.fire(payload);
+        return { text, model_used: `${CLAUDE_MODEL} (or groq fallback)`, tier: 2, fallback_reason: "Gemini failed" };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 2 failed: ${e.message}`);
     }

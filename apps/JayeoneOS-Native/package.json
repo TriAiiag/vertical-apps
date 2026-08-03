@@ -21,7 +21,7 @@
     "@capacitor/geolocation": "^8.1.0",
     "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
-    "@jayeone/shared-logic": "2.0.0",
+    "@jayeone/shared-logic": "*",
     "@tailwindcss/vite": "^4.3.0",
     "idb-keyval": "^6.2.2",
     "lucide-react": "^0.575.0",
