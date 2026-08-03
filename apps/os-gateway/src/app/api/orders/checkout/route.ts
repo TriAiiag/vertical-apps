@@ -21,6 +21,7 @@ const checkoutPayloadSchema = z.object({
     matchedCluster: z.object({ id: z.string().min(1) }).optional().nullable(),
     isApplyingTeamPrice: z.boolean().optional(),
     farmerTip: z.number().min(0).max(1000).optional(),
+    couponCode: z.string().optional(),
 }).strict();
 
 function isAllowedCheckoutOrigin(origin: string, host: string | null): boolean {
@@ -87,7 +88,8 @@ export async function POST(req: NextRequest) {
             isApplyingTeamPrice: validation.data.isApplyingTeamPrice || false,
             clientTotal: validation.data.totalAmount,
             ip,
-            idempotencyKey
+            idempotencyKey,
+            couponCode: validation.data.couponCode
         });
 
         return NextResponse.json(result.response, { status: result.status });

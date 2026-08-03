@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { genAI } from "@/lib/ai/ai-clients";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getLocalHealingAdvice } from "./local-wisdom";
+import { MODEL_CONFIG } from "./model-config";
 
 // ─── WHY THE MODULE-LEVEL SUPABASE CALL WAS REMOVED ─────────────────────────
 //
@@ -24,7 +25,7 @@ const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 // WHY: 'claude-3-5-sonnet-20241022' was hardcoded across multiple files.
 // Updating models requires a PR + deployment. With env vars, it's an instant
 // Vercel dashboard change that takes effect on next cold start.
-const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-20241022";
+const CLAUDE_MODEL = MODEL_CONFIG.CLAUDE_PRIMARY;
 
 export interface ModelResponse {
     text: string;
@@ -88,7 +89,7 @@ async function saveToKnowledgeVault(payload: TextPayload, responseText: string) 
             prompt: payload.userMessage,
             response: responseText,
             confidence: 90,
-            model_used: "gemini-1.5-flash",
+            model_used: MODEL_CONFIG.GEMINI_PRIMARY,
             tier: 1,
             embedding,
         });
@@ -101,7 +102,7 @@ async function saveToKnowledgeVault(payload: TextPayload, responseText: string) 
 
 // ─── Tier 1: Gemini Flash ────────────────────────────────────────────────────
 async function callGemini(payload: TextPayload): Promise<string> {
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const model = genAI.getGenerativeModel({ model: MODEL_CONFIG.GEMINI_PRIMARY });
     const chat = model.startChat({ systemInstruction: payload.systemPrompt });
     const result = await chat.sendMessage(payload.userMessage);
     return result.response.text();
@@ -190,7 +191,7 @@ export async function routeToModel(payload: TextPayload): Promise<ModelResponse>
     try {
         const text = await geminiBreaker.fire(payload);
         saveToKnowledgeVault(payload, text); // fire-and-forget background embed
-        return { text, model_used: "gemini-1.5-flash (or groq fallback)", tier: 1 };
+        return { text, model_used: `${MODEL_CONFIG.GEMINI_PRIMARY} (or groq fallback)`, tier: 1 };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 1 failed: ${e.message}`);
     }

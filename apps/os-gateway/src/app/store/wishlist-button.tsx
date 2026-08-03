@@ -9,28 +9,14 @@ interface Props {
     className?: string;
 }
 
-// Simple localStorage-based wishlist (will upgrade to Supabase when auth is live)
-function getWishlist(): string[] {
-    if (typeof window === 'undefined') return [];
-    try {
-        return JSON.parse(localStorage.getItem('jayeone-wishlist') || '[]');
-    } catch {
-        return [];
+function getSessionId(): string {
+    if (typeof window === 'undefined') return '';
+    let sid = localStorage.getItem('jayeone-session-id');
+    if (!sid) {
+        sid = 'sess_' + Math.random().toString(36).substring(2, 15);
+        localStorage.setItem('jayeone-session-id', sid);
     }
-}
-
-function toggleWishlistItem(productId: string): boolean {
-    const list = getWishlist();
-    const index = list.indexOf(productId);
-    if (index > -1) {
-        list.splice(index, 1);
-        localStorage.setItem('jayeone-wishlist', JSON.stringify(list));
-        return false; // removed
-    } else {
-        list.push(productId);
-        localStorage.setItem('jayeone-wishlist', JSON.stringify(list));
-        return true; // added
-    }
+    return sid;
 }
 
 export function WishlistButton({ productId, productName, className = "" }: Props) {
@@ -38,17 +24,43 @@ export function WishlistButton({ productId, productName, className = "" }: Props
     const [animate, setAnimate] = useState(false);
 
     useEffect(() => {
-        setIsWished(getWishlist().includes(productId));
+        const sid = getSessionId();
+        if (!sid) return;
+        
+        fetch(`/api/wishlist?sessionId=${sid}`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.wishlists?.includes(productId)) {
+                    setIsWished(true);
+                }
+            })
+            .catch(console.error);
     }, [productId]);
 
-    const handleToggle = (e: React.MouseEvent) => {
+    const handleToggle = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        const nowWished = toggleWishlistItem(productId);
-        setIsWished(nowWished);
-        if (nowWished) {
+        
+        const sid = getSessionId();
+        const action = isWished ? 'remove' : 'add';
+        
+        // Optimistic update
+        setIsWished(!isWished);
+        if (!isWished) {
             setAnimate(true);
             setTimeout(() => setAnimate(false), 600);
+        }
+
+        try {
+            await fetch('/api/wishlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId: sid, productId, action })
+            });
+        } catch (err) {
+            console.error("Failed to update wishlist", err);
+            // Revert on error
+            setIsWished(isWished);
         }
     };
 
