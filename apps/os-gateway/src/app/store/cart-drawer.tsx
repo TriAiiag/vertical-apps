@@ -6,6 +6,7 @@ import { useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { MIN_ORDER_AMOUNT } from "../../lib/feature-flags";
 import Link from "next/link";
+import { SavedAddressSelector, saveAddress } from "./saved-address-selector";
 
 const getSupabase = () => getSupabaseBrowserClient();
 
@@ -23,8 +24,15 @@ export function CartDrawer() {
     const [customerName, setCustomerName] = useState("");
     const [customerPhone, setCustomerPhone] = useState("");
     const [customerAddress, setCustomerAddress] = useState("");
+    const [saveNewAddress, setSaveNewAddress] = useState(false);
     const [formError, setFormError] = useState("");
     const [farmerTip, setFarmerTip] = useState(0); // 🛡️ WAVE 4: Farmer Tipping
+
+    // Coupon State
+    const [couponCode, setCouponCode] = useState("");
+    const [appliedCoupon, setAppliedCoupon] = useState<{code: string, discount: number, id: string} | null>(null);
+    const [couponError, setCouponError] = useState("");
+    const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
 
     // Neighborhood Clustering State (CEO Request)
     const [matchedCluster, setMatchedCluster] = useState<{ id: string; name: string, members?: number } | null>(null);
@@ -80,7 +88,36 @@ export function CartDrawer() {
         setStep("details");
     };
 
+    const handleApplyCoupon = async () => {
+        if (!couponCode) return;
+        setIsApplyingCoupon(true);
+        setCouponError("");
+        try {
+            const res = await fetch("/api/coupons/apply", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ code: couponCode, cartTotal: getTotal(isApplyingTeamPrice) })
+            });
+            const data = await res.json();
+            if (data.success) {
+                setAppliedCoupon({
+                    code: couponCode.toUpperCase(),
+                    discount: data.discountAmount,
+                    id: data.couponId
+                });
+                setCouponCode("");
+            } else {
+                setCouponError(data.error);
+            }
+        } catch (e) {
+            setCouponError("Failed to apply coupon");
+        } finally {
+            setIsApplyingCoupon(false);
+        }
+    };
+
     const handlePlaceOrder = async () => {
+        if (isCheckingOut) return; // prevent double-submit
         // Validate form
         setFormError("");
         if (!customerName.trim()) { setFormError("Please enter your name"); return; }
@@ -104,10 +141,11 @@ export function CartDrawer() {
                     customerPhone: customerPhone.trim(),
                     customerAddress: customerAddress.trim(),
                     items,
-                    totalAmount: getTotal(),
+                    totalAmount: getTotal() - (appliedCoupon?.discount || 0),
                     matchedCluster,
                     isApplyingTeamPrice,
-                    farmerTip // 🛡️ WAVE 4
+                    farmerTip,
+                    couponCode: appliedCoupon?.code
                 })
             });
 
@@ -118,6 +156,10 @@ export function CartDrawer() {
                 setFormError(result.error || "Unable to place order. Please try again.");
                 setIsCheckingOut(false);
                 return;
+            }
+
+            if (saveNewAddress) {
+                saveAddress(customerName.trim(), customerPhone.trim(), customerAddress.trim(), true);
             }
 
             setIsCheckingOut(false);
@@ -257,6 +299,39 @@ export function CartDrawer() {
                                 </span>
                             </div>
 
+                            {/* Coupon Code Section */}
+                            <div className="mb-4 pt-3 border-t border-white/5">
+                                {!appliedCoupon ? (
+                                    <div className="flex flex-col gap-2">
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                placeholder="Enter Coupon Code"
+                                                value={couponCode}
+                                                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                                                className="flex-1 bg-white/[0.05] border border-white/10 text-white rounded-xl py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                            />
+                                            <button
+                                                onClick={handleApplyCoupon}
+                                                disabled={!couponCode || isApplyingCoupon}
+                                                className="px-4 py-2 bg-white/10 text-white text-sm font-bold rounded-xl hover:bg-white/20 disabled:opacity-50"
+                                            >
+                                                {isApplyingCoupon ? "..." : "Apply"}
+                                            </button>
+                                        </div>
+                                        {couponError && <p className="text-xs text-red-400 mt-1">{couponError}</p>}
+                                    </div>
+                                ) : (
+                                    <div className="flex justify-between items-center bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-xl">
+                                        <div className="flex flex-col">
+                                            <span className="text-xs text-emerald-500 font-bold">Coupon Applied: {appliedCoupon.code}</span>
+                                            <span className="text-[10px] text-emerald-400">-₹{appliedCoupon.discount.toFixed(2)}</span>
+                                        </div>
+                                        <button onClick={() => setAppliedCoupon(null)} className="text-xs text-neutral-400 hover:text-white px-2">Remove</button>
+                                    </div>
+                                )}
+                            </div>
+
                             <div className="flex justify-between items-end mb-1 pt-2 border-t border-white/5">
                                 <span className="text-neutral-400 font-black text-sm uppercase">Grand Total</span>
                                 <div className="text-right">
@@ -266,7 +341,7 @@ export function CartDrawer() {
                                         </p>
                                     )}
                                     <span className="text-3xl font-black text-white">
-                                        ₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50)).toFixed(2)}
+                                        ₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50) - (appliedCoupon?.discount || 0)).toFixed(2)}
                                     </span>
                                 </div>
                             </div>
@@ -293,6 +368,16 @@ export function CartDrawer() {
                     <>
                         <div className="flex-grow overflow-y-auto p-6 flex flex-col gap-5">
                             <p className="text-neutral-400 text-sm">Please fill in your details for delivery</p>
+
+                            <SavedAddressSelector 
+                                onSelect={(addr) => { 
+                                    setCustomerName(addr.name); 
+                                    setCustomerPhone(addr.phone); 
+                                    setCustomerAddress(addr.address); 
+                                    checkNeighborhoodCluster(addr.address);
+                                    setSaveNewAddress(false);
+                                }} 
+                            />
 
                             {/* Name */}
                             <div>
@@ -340,6 +425,15 @@ export function CartDrawer() {
                                         className="w-full bg-white/[0.05] border border-white/10 text-white rounded-xl py-3 pl-11 pr-4 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm placeholder:text-neutral-600 resize-none"
                                     />
                                 </div>
+                                <label className="flex items-center gap-2 mt-3 cursor-pointer group">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={saveNewAddress}
+                                        onChange={(e) => setSaveNewAddress(e.target.checked)}
+                                        className="w-4 h-4 rounded bg-white/5 border-white/20 text-emerald-500 focus:ring-emerald-500/50 focus:ring-offset-0 focus:ring-1 transition-all"
+                                    />
+                                    <span className="text-xs text-neutral-400 group-hover:text-neutral-300 transition-colors">Save this address for future orders</span>
+                                </label>
                             </div>
 
                             {/* Farmer Tipping (Expert Upgrade) */}
@@ -403,9 +497,15 @@ export function CartDrawer() {
                                         <span>+ ₹{farmerTip.toFixed(2)}</span>
                                     </div>
                                 )}
+                                {appliedCoupon && (
+                                    <div className="flex justify-between text-emerald-500 text-xs mt-1">
+                                        <span>Coupon ({appliedCoupon.code})</span>
+                                        <span>- ₹{appliedCoupon.discount.toFixed(2)}</span>
+                                    </div>
+                                )}
                                 <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">
                                     <span className="text-white font-bold">Grand Total</span>
-                                    <span className="text-emerald-500 font-bold text-xl">₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50) + farmerTip).toFixed(2)}</span>
+                                    <span className="text-emerald-500 font-bold text-xl">₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50) + farmerTip - (appliedCoupon?.discount || 0)).toFixed(2)}</span>
                                 </div>
                             </div>
 

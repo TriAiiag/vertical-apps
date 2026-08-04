@@ -97,8 +97,7 @@ export function CustomerListDashboard() {
         .order("name");
       if (!error && data) setCustomers(data);
     } catch {
-      // fallback mock for dev
-      setCustomers(MOCK_CUSTOMERS);
+      console.error("Failed to fetch customers");
     } finally {
       setLoading(false);
     }
@@ -576,21 +575,4 @@ export function CustomerListDashboard() {
   );
 }
 
-// ── DEV MOCK (remove when Supabase is populated) ──────────────────────────
-const MOCK_CUSTOMERS: Customer[] = [
-  { id: "1", name: "Ramesh Babu", phone: "919876543210", city: "Hyderabad", area: "Gachibowli",
-    usual_order: [{ product: "Gongura", qty_kg: 0.5 }, { product: "Tomato", qty_kg: 1 }],
-    status: "active", last_ordered_at: new Date(Date.now() - 5 * 86400000).toISOString(), notes: "" },
-  { id: "2", name: "Priya Sharma", phone: "919876543211", city: "Bangalore", area: "Koramangala",
-    usual_order: [{ product: "Spinach", qty_kg: 0.5 }, { product: "Mirchi", qty_kg: 0.25 }],
-    status: "active", last_ordered_at: new Date(Date.now() - 3 * 86400000).toISOString(), notes: "Prefers morning delivery" },
-  { id: "3", name: "Suresh Reddy", phone: "919876543212", city: "AP", area: "Narpala",
-    usual_order: [{ product: "Banana", qty_kg: 1 }, { product: "Drumstick", qty_kg: 0.5 }],
-    status: "sleeping", last_ordered_at: new Date(Date.now() - 25 * 86400000).toISOString(), notes: "" },
-  { id: "4", name: "Lakshmi Devi", phone: "919876543213", city: "AP", area: "Anantapur",
-    usual_order: [{ product: "Red Amaranth", qty_kg: 0.5 }, { product: "Fenugreek", qty_kg: 0.25 }],
-    status: "active", last_ordered_at: new Date(Date.now() - 7 * 86400000).toISOString(), notes: "" },
-  { id: "5", name: "Venkat Rao", phone: "919876543214", city: "Hyderabad", area: "Kondapur",
-    usual_order: [{ product: "Coriander", qty_kg: 0.25 }, { product: "Brinjal", qty_kg: 1 }],
-    status: "sleeping", last_ordered_at: new Date(Date.now() - 30 * 86400000).toISOString(), notes: "Was ordering every week" },
-];
+

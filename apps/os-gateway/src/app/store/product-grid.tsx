@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search, Leaf, Sparkles, BrainCircuit, Sun } from "lucide-react";
 import Link from "next/link";
 import { AddToCartButton } from "./add-to-cart-button";
@@ -39,6 +39,35 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("All");
     const [isAutoCurated, setIsAutoCurated] = useState(false);
+    const [serverProducts, setServerProducts] = useState<Product[]>(initialProducts);
+    const abortRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        // Only fire API if query or non-All category — otherwise use initialProducts
+        if (!searchQuery && selectedCategory === 'All' && !isAutoCurated) {
+            setServerProducts(initialProducts);
+            return;
+        }
+
+        // Cancel previous in-flight request
+        if (abortRef.current) abortRef.current.abort();
+        abortRef.current = new AbortController();
+
+        const params = new URLSearchParams();
+        if (searchQuery) params.set('q', searchQuery);
+        if (selectedCategory !== 'All') params.set('category', selectedCategory);
+
+        fetch(`/api/public/products?${params}`, { signal: abortRef.current.signal })
+            .then(r => r.json())
+            .then(data => {
+                if (data.products) setServerProducts(data.products);
+            })
+            .catch(err => {
+                if (err.name !== 'AbortError') console.error('[ProductGrid] fetch failed:', err);
+            });
+
+        return () => { abortRef.current?.abort(); };
+    }, [searchQuery, selectedCategory, isAutoCurated, initialProducts]);
 
 
     const [isOptedIn, setIsOptedIn] = useState(false);
@@ -50,7 +79,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     const familyNutrients = isOptedIn ? ["Iron Powerhouse", "Blood Sugar Balance"] : [];
     const recommendedItems = getRecommendedProducts(familyNutrients);
 
-    const filteredProducts = initialProducts.filter(product => {
+    const filteredProducts = serverProducts.filter(product => {
         const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (product.description || "").toLowerCase().includes(searchQuery.toLowerCase());
 

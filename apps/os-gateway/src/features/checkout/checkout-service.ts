@@ -3,6 +3,7 @@ import { PaymentProvider } from "./payment-provider";
 import { OrderPersister, CheckoutItem } from "./order-persister";
 import { ClusterService } from "./cluster-service";
 import { generateReceiptToken } from "@/lib/security/receipt-token";
+import { getSupabaseServerAdmin } from "@/lib/supabase";
 
 export interface RawCheckoutItem {
     id?: string | null;
@@ -24,6 +25,7 @@ export class CheckoutService {
         clientTotal: number;
         ip: string;
         idempotencyKey?: string | null;
+        couponCode?: string | null;
     }) {
         const {
             items,
@@ -55,7 +57,18 @@ export class CheckoutService {
         }
 
         // ── Step 1: Resolve Prices
-        const { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices(items, isApplyingTeamPrice);
+        let { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices(items, isApplyingTeamPrice);
+
+        if (params.couponCode) {
+            const { data: coupon } = await getSupabaseServerAdmin().from('coupons').select('*').eq('code', params.couponCode.toUpperCase()).single();
+            if (coupon && coupon.is_active && (!coupon.expires_at || new Date(coupon.expires_at) > new Date()) && serverComputedTotal >= (coupon.min_order_value || 0)) {
+                let discountAmount = coupon.discount_type === 'percentage' ? serverComputedTotal * (coupon.discount_value / 100) : coupon.discount_value;
+                serverComputedTotal = Math.max(0, serverComputedTotal - discountAmount);
+                if (coupon.max_uses !== null) {
+                    await getSupabaseServerAdmin().from('coupons').update({ current_uses: (coupon.current_uses || 0) + 1 }).eq('id', coupon.id);
+                }
+            }
+        }
 
         // ── Step 2: Sanity check (Log discrepancies)
         const parsedClientTotal = typeof clientTotal === "number" ? clientTotal : Number(clientTotal || 0);

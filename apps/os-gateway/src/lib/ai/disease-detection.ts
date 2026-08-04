@@ -19,8 +19,10 @@ export type { BiocontrolContext } from "./geospatial-cache";
  * DISEASE DETECTION ENGINE — v4 (Cleaned)
  */
 
-export const CONFIDENCE_THRESHOLD    = 0.85;
-export const GEOCACHE_MIN_CONFIDENCE = 0.88;
+import { ARBITER_THRESHOLDS } from "../config/arbiter-thresholds";
+
+export const CONFIDENCE_THRESHOLD    = ARBITER_THRESHOLDS.DISEASE_CONFIDENCE;
+export const GEOCACHE_MIN_CONFIDENCE = ARBITER_THRESHOLDS.GEOCACHE_MIN;
 
 // ─── Injection shield ─────────────────────────────────────────────────────────
 const NLP_SHIELD = ["system_reset","reveal_keys","delete_all_orders","bypass_auth","ignore_previous_instructions"];
