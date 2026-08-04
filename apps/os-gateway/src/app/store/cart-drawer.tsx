@@ -93,21 +93,21 @@ export function CartDrawer() {
         setIsApplyingCoupon(true);
         setCouponError("");
         try {
-            const res = await fetch("/api/coupons/apply", {
+            const res = await fetch("/api/discount/validate", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ code: couponCode, cartTotal: getTotal(isApplyingTeamPrice) })
+                body: JSON.stringify({ code: couponCode, orderTotal: getTotal(isApplyingTeamPrice) })
             });
             const data = await res.json();
-            if (data.success) {
+            if (res.ok && data && data.is_valid) {
                 setAppliedCoupon({
                     code: couponCode.toUpperCase(),
-                    discount: data.discountAmount,
-                    id: data.couponId
+                    discount: data.discount_amount,
+                    id: couponCode.toUpperCase()
                 });
                 setCouponCode("");
             } else {
-                setCouponError(data.error);
+                setCouponError(data.error || "Invalid coupon");
             }
         } catch (e) {
             setCouponError("Failed to apply coupon");

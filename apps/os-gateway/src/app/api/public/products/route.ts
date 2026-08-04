@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
       .eq('is_active', true);
       
     if (query) {
-      dbQuery = dbQuery.ilike('name', `%${query}%`);
+      dbQuery = dbQuery.textSearch('search_vector', query, { type: 'plain' });
     }
     
     if (category && category !== 'All') {

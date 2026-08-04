@@ -21,14 +21,12 @@ export class OrderPersister {
         clusterId: string | null;
         paymentMethod?: 'RAZORPAY' | 'COD';
         idempotencyKey?: string | null;
+        couponCode?: string | null;
     }): Promise<string> {
         const supabase = getSupabaseServerAdmin();
         const paymentMethod = params.paymentMethod || 'RAZORPAY';
         const paymentStatus = paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING';
 
-        // Pass payment_method, payment_status, and idempotency_key directly to the
-        // RPC. The old two-step (RPC then UPDATE) pattern is removed — the surviving
-        // process_checkout signature natively accepts all three fields.
         const { data: orderId, error: rpcError } = await supabase.rpc('process_checkout', {
             p_customer_name: params.customerName.trim(),
             p_customer_phone: params.customerPhone,
@@ -41,6 +39,7 @@ export class OrderPersister {
             p_payment_method: paymentMethod,
             p_payment_status: paymentStatus,
             p_idempotency_key: params.idempotencyKey ?? null,
+            p_discount_code: params.couponCode ?? null,
             p_items: params.items.map(i => ({
                 product_id: i.product_id,
                 quantity: i.quantity,
@@ -66,6 +65,23 @@ export class OrderPersister {
                   `Total: ₹${params.totalAmount}\n` +
                   `Track: ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`
         }).catch(err => console.error('[WhatsApp] Order confirm failed:', err));
+
+        const LARGE_ORDER_ALERT_RS = 5000;
+        if (params.totalAmount >= LARGE_ORDER_ALERT_RS && process.env.RESEND_API_KEY) {
+            fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    from: 'orders@jayeon.farm',
+                    to: 'operations@jayeon.farm',
+                    subject: `High Value Order Alert: ${shortId}`,
+                    text: `A large order was just placed.\nAmount: Rs. ${params.totalAmount}\nCustomer: ${params.customerName}\nPhone: ${params.customerPhone}`
+                })
+            }).catch(err => console.error('[Resend] Alert failed:', err));
+        }
 
         return orderId;
     }

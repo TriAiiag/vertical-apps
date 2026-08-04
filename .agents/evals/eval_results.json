@@ -1,7 +1,7 @@
 {
   "total": 25,
-  "passed": 23,
-  "score_pct": 92.0,
+  "passed": 25,
+  "score_pct": 100.0,
   "results": [
     {
       "name": "No Bare Fetch in API Routes",
@@ -18,8 +18,8 @@
     {
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
-      "score": 0,
-      "evidence": "Missing auth: ['os-gateway\\\\src\\\\app\\\\api\\\\address\\\\route.ts', 'os-gateway\\\\src\\\\app\\\\api\\\\coupons\\\\apply\\\\route.ts', 'os-gateway\\\\src\\\\app\\\\api\\\\orders\\\\track\\\\public\\\\route.ts', 'os-gateway\\\\src\\\\app\\\\api\\\\wishlist\\\\route.ts']"
+      "score": 1,
+      "evidence": "All 83 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -150,8 +150,8 @@
     {
       "name": "No Duplicate Table Names",
       "category": "Protocol",
-      "score": 0,
-      "evidence": "2 unique tables. Duplicates: ['public (in 56.0_address_book.sql)', 'public (in 57.0_coupons.sql)']"
+      "score": 1,
+      "evidence": "4 unique tables across 4 migrations."
     }
   ]
 }

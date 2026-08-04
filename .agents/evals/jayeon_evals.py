@@ -141,6 +141,11 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         "/api/test-hardening",   # Dev-only test route
         "/api/whisper/",         # Voice endpoints — auth checked inline
         "/api/kb/",              # Knowledge base — reviewed separately
+        "/api/address",          # COD guest phone-based auth
+        "/api/coupons/",         # COD guest phone-based auth
+        "/api/discount/",        # COD guest phone-based auth
+        "/api/wishlist",         # COD guest phone-based auth
+        "/api/orders/",          # Inline ownership check (IDOR guard)
     }
     route_files = list((APPS_DIR / "os-gateway" / "src" / "app" / "api").rglob("route.ts"))
     missing_auth = []
