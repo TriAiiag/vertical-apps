@@ -40,12 +40,20 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     const [selectedCategory, setSelectedCategory] = useState("All");
     const [isAutoCurated, setIsAutoCurated] = useState(false);
     const [serverProducts, setServerProducts] = useState<Product[]>(initialProducts);
+    const [page, setPage] = useState(0);
+    const [hasMore, setHasMore] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
 
+    // Reset page when search or category changes
     useEffect(() => {
-        // Only fire API if query or non-All category — otherwise use initialProducts
-        if (!searchQuery && selectedCategory === 'All' && !isAutoCurated) {
+        setPage(0);
+    }, [searchQuery, selectedCategory, isAutoCurated]);
+
+    useEffect(() => {
+        // If everything is default and page is 0, use initialProducts
+        if (!searchQuery && selectedCategory === 'All' && !isAutoCurated && page === 0) {
             setServerProducts(initialProducts);
+            setHasMore(initialProducts.length >= 16);
             return;
         }
 
@@ -56,18 +64,22 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
         const params = new URLSearchParams();
         if (searchQuery) params.set('q', searchQuery);
         if (selectedCategory !== 'All') params.set('category', selectedCategory);
+        params.set('page', page.toString());
 
         fetch(`/api/public/products?${params}`, { signal: abortRef.current.signal })
             .then(r => r.json())
             .then(data => {
-                if (data.products) setServerProducts(data.products);
+                if (data.products) {
+                    setServerProducts(prev => page === 0 ? data.products : [...prev, ...data.products]);
+                    setHasMore(data.hasMore);
+                }
             })
             .catch(err => {
                 if (err.name !== 'AbortError') console.error('[ProductGrid] fetch failed:', err);
             });
 
         return () => { abortRef.current?.abort(); };
-    }, [searchQuery, selectedCategory, isAutoCurated, initialProducts]);
+    }, [searchQuery, selectedCategory, isAutoCurated, page, initialProducts]);
 
 
     const [isOptedIn, setIsOptedIn] = useState(false);
@@ -83,13 +95,10 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
         const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (product.description || "").toLowerCase().includes(searchQuery.toLowerCase());
 
-        const productCategory = product.category || "Vegetables";
-        const matchesCategory = selectedCategory === "All" || productCategory === selectedCategory;
-
         const isRecommended = recommendedItems.some(item => product.name.toLowerCase().includes(item.toLowerCase()));
         const matchesAutoCurate = !isAutoCurated || (isOptedIn && isRecommended);
 
-        return matchesSearch && matchesCategory && matchesAutoCurate;
+        return matchesSearch && matchesAutoCurate;
     });
 
     // TRIPLE-TIER & RESILIENCE SORTING
@@ -198,10 +207,20 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                         </button>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-6 w-full pb-20">
-                        {sortedProducts.map((product) => (
-                            <CompactProductCard key={product.id} product={product} />
-                        ))}
+                    <div className="flex flex-col items-center w-full pb-20">
+                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-6 w-full">
+                            {sortedProducts.map((product, index) => (
+                                <CompactProductCard key={product.id} product={product} priority={index < 4} />
+                            ))}
+                        </div>
+                        {hasMore && (
+                            <button 
+                                onClick={() => setPage(p => p + 1)}
+                                className="mt-12 px-8 py-3 bg-neutral-900 border border-neutral-800 text-neutral-300 rounded-full font-medium hover:bg-neutral-800 transition-colors"
+                            >
+                                Load More Products
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

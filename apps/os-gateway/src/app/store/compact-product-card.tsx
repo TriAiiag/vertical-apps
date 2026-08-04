@@ -5,7 +5,7 @@ import Image from "next/image";
 import { ShieldCheck } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
 
-export function CompactProductCard({ product }: { product: any }) {
+export function CompactProductCard({ product, priority = false }: { product: any; priority?: boolean }) {
   // Safe defaults
   const image = product.image || "https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80";
   const price = product.price_per_unit || product.price || 0;
@@ -17,9 +17,14 @@ export function CompactProductCard({ product }: { product: any }) {
           src={image}
           alt={product.name}
           fill
+          priority={priority}
           className="object-cover"
           sizes="(max-width: 640px) 50vw, 33vw"
+          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
         />
+        <div className="absolute inset-0 flex items-center justify-center bg-neutral-800 -z-10">
+            <span className="text-3xl">🌿</span>
+        </div>
         {/* Verification badge */}
         <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md rounded-full px-2 py-1 flex items-center gap-1 border border-white/10">
           <ShieldCheck size={10} className="text-emerald-400" />

@@ -2,14 +2,16 @@ import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 300; // Cache for 5 minutes (Fallback TTL if webhook fails)
+export const revalidate = 60; // Cache for 1 minute (Fallback TTL if webhook fails)
 
 export async function GET(req: NextRequest) {
   try {
     const supabase = getSupabaseServerAdmin();
     const searchParams = req.nextUrl.searchParams;
     const query = searchParams.get('q');
+    const category = searchParams.get('category');
+    const page = Number(searchParams.get('page') || '0');
+    const PAGE_SIZE = 16;
     
     // Fetch active products with farmer names and linked arbiter decision data for trust signals
     // 🔒 FEATURE #7 FIX: Removed location_lat, location_lng from SELECT — DPDP Act 2023 violation.
@@ -27,10 +29,14 @@ export async function GET(req: NextRequest) {
     if (query) {
       dbQuery = dbQuery.ilike('name', `%${query}%`);
     }
+    
+    if (category && category !== 'All') {
+      dbQuery = dbQuery.eq('category', category);
+    }
 
     const { data, error } = await dbQuery
       .order('last_scan_at', { ascending: false })
-      .limit(50);
+      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
     
     if (error) {
       console.error('[Public Products API] DB Error:', error);
@@ -69,7 +75,7 @@ export async function GET(req: NextRequest) {
       };
     });
     
-    return apiSuccess({ products });
+    return apiSuccess({ products, hasMore: data.length === PAGE_SIZE, page, category });
 
   } catch (err) {
     console.error('[Public Products API] Unexpected Error:', err);

@@ -32,7 +32,10 @@ function releaseWakeLock() {
     }
 }
 
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3000';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
+if (!GATEWAY_URL && import.meta.env.PROD)
+    throw new Error('VITE_GATEWAY_URL must be set in production');
+const GATEWAY = GATEWAY_URL || 'http://localhost:3000';
 
 interface RecordedClip {
     id: string;
@@ -200,7 +203,7 @@ export function GoLiveScreen() {
         try {
             // Upload to the gateway's upload endpoint
             // The gateway will store it in Supabase Storage and create a product video_url entry
-            const response = await fetch(`${GATEWAY_URL}/api/farm/upload-clip`, {
+            const response = await fetch(`${GATEWAY}/api/farm/upload-clip`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

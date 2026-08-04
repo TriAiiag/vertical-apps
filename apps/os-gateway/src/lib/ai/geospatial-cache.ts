@@ -88,16 +88,18 @@ export interface GeoCacheSavePayload {
     biocontrol?:  BiocontrolContext | null;
 }
 
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
+
 /**
  * Saves a high-confidence diagnosis to the shared neighborhood cache.
  * Fire-and-forget — never awaited in the critical diagnosis path.
  *
- * Gate: confidence < 0.88 → silently skipped (not an error).
+ * Gate: confidence < threshold → silently skipped (not an error).
  */
 export function saveToGeoCache(payload: GeoCacheSavePayload): void {
     if (typeof window === 'undefined') return;
     // Gate here too — defensive, DB also enforces this
-    if (payload.confidence < 0.88) return;
+    if (payload.confidence < ARBITER_THRESHOLDS.GEOCACHE_MIN_CONFIDENCE) return;
 
     fetch('/api/geo-cache', {
         method:  'POST',

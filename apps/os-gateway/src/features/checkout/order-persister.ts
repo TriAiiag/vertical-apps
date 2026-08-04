@@ -1,4 +1,5 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { sendWhatsAppMessage } from "@/lib/integrations/whatsapp";
 
 export interface CheckoutItem {
     product_id: string | null;
@@ -56,6 +57,15 @@ export class OrderPersister {
             (err as any).hint = (rpcError as any).hint;
             throw err;
         }
+
+        const shortId = orderId.slice(-6).toUpperCase();
+        await sendWhatsAppMessage({
+            to: params.customerPhone,
+            text: `✅ Order #${shortId} confirmed!\n\n` +
+                  `Items: ${params.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}\n` +
+                  `Total: ₹${params.totalAmount}\n` +
+                  `Track: ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`
+        }).catch(err => console.error('[WhatsApp] Order confirm failed:', err));
 
         return orderId;
     }

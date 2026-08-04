@@ -5,6 +5,7 @@ import { ArrowLeft, ShoppingBag, Heart, LogOut, User, MapPin, Clock, Wallet, Pac
 import Link from "next/link";
 import { getSupabase, signOut } from "../../lib/supabase";
 import { NutrientCommandCenter } from "./nutrient-command-center";
+import { FEATURE_FLAGS } from '@/lib/feature-flags';
 
 interface Order {
     id: string;
@@ -189,16 +190,20 @@ export default function AccountPage() {
                         <p className="text-2xl font-bold text-white">{familyMembers.length}</p>
                         <p className="text-xs text-neutral-500 font-medium mt-1">Family Members</p>
                     </div>
-                    <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
-                        <Clock size={20} className="text-blue-400 mx-auto mb-2" />
-                        <p className="text-2xl font-bold text-white">0</p>
-                        <p className="text-xs text-neutral-500 font-medium mt-1">Points Earned</p>
-                    </div>
-                    <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
-                        <Wallet size={20} className="text-amber-400 mx-auto mb-2" />
-                        <p className="text-2xl font-bold text-white">₹0</p>
-                        <p className="text-xs text-neutral-500 font-medium mt-1">Refund Balance</p>
-                    </div>
+                    {FEATURE_FLAGS.loyaltyPoints && (
+                        <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
+                            <Clock size={20} className="text-blue-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-white">0</p>
+                            <p className="text-xs text-neutral-500 font-medium mt-1">Points Earned</p>
+                        </div>
+                    )}
+                    {FEATURE_FLAGS.refundBalance && (
+                        <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
+                            <Wallet size={20} className="text-amber-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-white">₹0</p>
+                            <p className="text-xs text-neutral-500 font-medium mt-1">Refund Balance</p>
+                        </div>
+                    )}
                 </div>
 
                 {/* Family Vitality Dashboard */}

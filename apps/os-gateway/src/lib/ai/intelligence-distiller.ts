@@ -1,4 +1,5 @@
-import { getSupabase } from "../supabase";
+import { getSupabase } from '../supabase';
+import { AI_TIMEOUTS } from '../config/ai-timeouts';
 import { DiseaseAnalysis } from "./disease-detection";
 import { createHash } from "crypto";
 
@@ -38,7 +39,7 @@ export class IntelligenceDistiller {
         console.warn(`[Distiller] 🛰️ Initiating Multi-Spectral Normalization for ${lat.toFixed(4)}, ${lng.toFixed(4)}...`);
 
         // Simulate pulling the local ISRO baseline
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve => setTimeout(resolve, AI_TIMEOUTS.EMBED_RATE_DELAY_MS));
         console.warn(`[Distiller] ✅ Local Baseline Pulled (NDVI: 0.65, Moisture: 22%). Pixel spectrum normalized for Hash: ${imageHash}`);
 
         return true;

@@ -2,6 +2,7 @@
 import posthog from 'posthog-js'
 import { PostHogProvider } from 'posthog-js/react'
 import { ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 
 if (typeof window !== 'undefined') {
   const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
@@ -23,5 +24,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function CSPostHogProvider({ children }: { children: ReactNode }) {
+    const pathname = usePathname();
+    if (pathname?.startsWith('/admin')) return <>{children}</>;
     return <PostHogProvider client={posthog}>{children}</PostHogProvider>
 }

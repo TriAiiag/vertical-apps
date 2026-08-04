@@ -1,0 +1,1 @@
+const { createClient } = require('@supabase/supabase-js'); const s = createClient('https://wslcfkiocstldiyhqmww.supabase.co', 'sb_secret_gAIqRR3yZe6OxyQnPOqN3A_DzFUKH3p'); s.from('customers').select('*').limit(1).then(r => console.log('COLUMNS:', Object.keys(r.data[0] || {})));

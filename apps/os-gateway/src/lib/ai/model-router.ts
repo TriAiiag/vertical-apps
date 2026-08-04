@@ -3,6 +3,7 @@ import { genAI } from "@/lib/ai/ai-clients";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getLocalHealingAdvice } from "./local-wisdom";
 import { MODEL_CONFIG } from "./model-config";
+import { AI_TIMEOUTS } from "../config/ai-timeouts";
 
 // ─── WHY THE MODULE-LEVEL SUPABASE CALL WAS REMOVED ─────────────────────────
 //
@@ -132,7 +133,7 @@ async function callGroq(payload: TextPayload): Promise<string> {
             Authorization: `Bearer ${GROQ_API_KEY}`,
         },
         body: JSON.stringify({
-            model: "llama-3.3-70b-versatile",
+            model: MODEL_CONFIG.GROQ_LLAMA,
             messages: [
                 { role: "system", content: payload.systemPrompt },
                 { role: "user", content: payload.userMessage },
@@ -140,7 +141,7 @@ async function callGroq(payload: TextPayload): Promise<string> {
             max_tokens: 2048,
             temperature: 0.3,
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(AI_TIMEOUTS.GROQ_API_MS),
     });
 
     if (!response.ok) throw new Error(`Groq error: ${response.status}`);
@@ -207,7 +208,7 @@ export async function routeToModel(payload: TextPayload): Promise<ModelResponse>
     // Tier 3 — Groq
     try {
         const text = await callGroq(payload);
-        return { text, model_used: "groq-llama-3.3-70b", tier: 3, fallback_reason: "Tier 1+2 failed" };
+        return { text, model_used: MODEL_CONFIG.GROQ_LLAMA, tier: 3, fallback_reason: "Tier 1+2 failed" };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 3 failed: ${e.message}`);
     }

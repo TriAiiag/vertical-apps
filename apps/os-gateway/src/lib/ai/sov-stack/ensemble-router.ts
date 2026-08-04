@@ -1,4 +1,6 @@
 import { withRetry } from '../ai-utils';
+
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 import { escalationManager, EscalationRequest, EscalationResult } from './escalation-manager';
 import { captureAIEvent } from '@/lib/posthog-node';
 import { genAI, directAnthropicFetch, directGroqFetch } from '@/lib/ai/ai-clients';
@@ -46,7 +48,7 @@ export interface EnsembleSynthesis {
 export class SovereignEnsembleRouter {
     // 🛡️ WAVE 4: 85% Confidence Gate (Requested by User)
     // If score >= 85%, use local/cheap expert. If < 85%, escalate to Inference Ladder.
-    public readonly ZERO_ERROR_THRESHOLD = 0.85;
+    public readonly ZERO_ERROR_THRESHOLD = ARBITER_THRESHOLDS.DISEASE_CONFIDENCE_GATE;
 
     /**
      * Orchestrates the 3 Specialists and synthesizes the result.
@@ -171,7 +173,7 @@ export class SovereignEnsembleRouter {
 
         // Example Conflict Rule: If the Pathologist detects severe disease, 
         // but the Botanist claims "High Vigour", this is a logical paradox.
-        if (p.diagnosis !== "Healthy" && b.confidence > 0.90 && b.signals.includes("High Vigour")) {
+        if (p.diagnosis !== "Healthy" && b.confidence > ARBITER_THRESHOLDS.VISION_BATCH_GATE && b.signals.includes("High Vigour")) {
             console.warn(`[Ensemble-Router] ❌ Logical Paradox detected between Pathologist and Botanist. Applying 20% penalty.`);
             conflictPenalty = 0.20;
         }
@@ -249,7 +251,7 @@ export class SovereignEnsembleRouter {
 
             return {
                 modelId: 'pathologist',
-                confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.90,
+                confidence: typeof parsed.confidence === 'number' ? parsed.confidence : ARBITER_THRESHOLDS.VISION_BATCH_GATE,
                 diagnosis: parsed.diagnosis || "Healthy",
                 signals: Array.isArray(parsed.signals) ? parsed.signals : ["Visual scan completed"],
                 severity: parsed.severity || "low",

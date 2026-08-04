@@ -88,26 +88,16 @@
 - Fix applied: Not fixed yet (Architectural shift required to securely manage the key).
 - Suggested eval probe: `grep -rn "generateHMAC.*payload\.deviceUID" apps/`
 
-## 2026-08-02 — track/route.ts Auth breaks guest COD tracking
+## 2026-08-02 — track/route.ts auth breaks guest COD tracking
 - Status: [PENDING]
-- What I found: The track route now requires a session, which means the /track phone-lookup UX for guest customers is broken and needs either a separate public endpoint or a revert of this specific change to the COD-model comment that was there before.
-- Where: apps/os-gateway/src/app/api/orders/track/route.ts & apps/os-gateway/src/app/track/page.tsx
-- Why it matters: UX impact for COD model guest users who cannot track their orders.
-- Suggested eval probe: Check if track page has session/token logic, or ensure public tracking exists.
+- Where: os-gateway/src/app/api/orders/track/route.ts:15 + track/page.tsx:41
+- What: requireCustomerSession added as IDOR fix but track/page.tsx sends no JWT.
+  Every unauthenticated COD customer gets 401 → silent "No orders found".
+- Fix: S1-001 creates /api/orders/track/public for guest access.
+- Eval probe: curl /api/orders/track/public?phone=9441000001 → 200 (no auth needed)
 
-## 2026-08-02 - track route auth UX break
+## 2026-08-02 — /api/test-hardening has no auth guard
 - Status: [PENDING]
-- What I found: The track route auth UX break caused by enforcing strict authentication on the API route for guest COD customers.
-- Where: apps/os-gateway/src/app/api/orders/track/route.ts
-- Why it matters: Breaks COD customer tracking.
-- Fix applied: Created separate public and secure endpoints.
-- Suggested eval probe: Check for dual-endpoint architecture.
-
-## 2026-08-02 - test-hardening timestamp parsing
-- Status: [PENDING]
-- What I found: test-hardening property generators need strict ISO 8601 validation for timestamps to avoid false negative HMAC verification failures.
-- Where: apps/os-gateway/src/__tests__/hmac-roundtrip.property.test.ts
-- Why it matters: Flaky CI suite.
-- Fix applied: Used fc.date().map(d => d.toISOString()).
-- Suggested eval probe: Check fast-check generators.
+- Where: os-gateway/src/app/api/test-hardening/route.ts
+- Fix: Delete the file (SEC-003 above)
 

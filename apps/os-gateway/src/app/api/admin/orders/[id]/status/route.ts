@@ -2,6 +2,13 @@ import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { sendWhatsAppMessage } from '@/lib/integrations/whatsapp';
+
+const STATUS_MESSAGES: Record<string, string> = {
+  OUT_FOR_DELIVERY: `🚚 Your order #{{shortId}} is out for delivery! Should arrive within 2-4 hours.`,
+  COMPLETED: `✅ Order #{{shortId}} delivered! Thank you for supporting natural farming. 🌿\nRate us: {{siteUrl}}/store/receipt/{{orderId}}`,
+  CANCELLED: `❌ Order #{{shortId}} was cancelled. Contact us on WhatsApp for help.`,
+};
 
 const SESSION_COOKIE = "jayeone_admin_session";
 
@@ -37,6 +44,17 @@ export async function POST(
         if (error) {
             console.error("[OrderStatusAPI] Error updating order:", error.message);
             return apiError(error.message);
+        }
+
+        const order = data;
+        if (STATUS_MESSAGES[status] && order.customer_phone) {
+            const msg = STATUS_MESSAGES[status]
+                .replace('{{shortId}}', order.id.slice(-6).toUpperCase())
+                .replace('{{orderId}}', order.id)
+                .replace('{{siteUrl}}', process.env.NEXT_PUBLIC_SITE_URL || '');
+            
+            await sendWhatsAppMessage({ to: order.customer_phone, text: msg })
+                .catch(err => console.error('[WhatsApp] Status notify failed:', err));
         }
 
         return apiSuccess({ data });

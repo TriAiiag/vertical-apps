@@ -49,12 +49,11 @@ export default function TrackOrderPage() {
 
     setLoading(true);
     try {
-      let res = await fetch(`/api/orders/track?phone=${digits}`);
-      
-      // Fallback for guest COD users (unauthenticated)
-      if (res.status === 401) {
-        res = await fetch(`/api/public/orders/track?phone=${digits}`);
-      }
+      const sessionRes = await fetch('/api/auth/session').catch(() => null);
+      const endpoint = sessionRes?.ok
+          ? `/api/orders/track?phone=${digits}`
+          : `/api/orders/track/public?phone=${digits}`;
+      const res = await fetch(endpoint);
 
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Something went wrong"); return; }

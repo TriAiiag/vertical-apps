@@ -42,7 +42,9 @@ export function useCustomerApp() {
   const [checkoutData, setCheckoutData] = useState({ name: '', phone: '', address: '' });
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
 
-  const GATEWAY = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:5173';
+  const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
+  if (!GATEWAY_URL && import.meta.env.PROD) throw new Error('VITE_GATEWAY_URL must be set in production');
+  const GATEWAY = GATEWAY_URL || 'http://localhost:3000';
 
   const fetchOrderHistory = useCallback((phone: string) => {
     setOrdersLoading(true);

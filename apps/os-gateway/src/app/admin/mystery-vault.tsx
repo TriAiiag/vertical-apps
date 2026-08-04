@@ -32,10 +32,29 @@ export function HighNoonMysteryVault() {
         }
     ]);
 
-    const handleAction = (id: string, action: 'verify' | 'reject') => {
-        // In reality, 'verify' would trigger a fine-tuning log with the Master's input.
-        console.warn(`[MYSTERY VAULT] Item ${id} ${action}ed by Master.`);
-        setQueue(prev => prev.filter(item => item.id !== id));
+    const [processingId, setProcessingId] = useState<string | null>(null);
+
+    const handleAction = async (id: string, action: 'verify' | 'reject') => {
+        if (processingId) return;
+        setProcessingId(id);
+        try {
+            const res = await fetch('/api/admin/arbiter-review', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    decisionId: id,
+                    status: action === 'verify' ? 'APPROVED' : 'REJECTED',
+                    notes: `Master review: ${action}d`,
+                }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+                alert(`Failed: ${err.error}`);
+                return;
+            }
+            setQueue(prev => prev.filter(i => i.id !== id));
+        } catch { alert('Network error — please retry'); }
+        finally { setProcessingId(null); }
     };
 
     if (queue.length === 0) {

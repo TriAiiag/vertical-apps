@@ -8,6 +8,7 @@ import { ProductGrid } from "./product-grid";
 import { AuthButton } from "./auth-button";
 import { Footer } from "../../components/footer";
 import { FarmLiveAndBuy } from "../../components/shared/farm-live-and-buy";
+import { SovereignSecurityProvider } from '@/lib/providers/SovereignSecurityProvider';
 
 export const revalidate = 60;
 
@@ -16,43 +17,43 @@ export default async function Storefront() {
 
     const supabase = getSupabaseServerAdmin();
 
-    let { data: products, error } = await supabase
-        .from("products")
-        .select("id, name, description, price_per_unit, unit, image, purity_score, market_grade, last_scan_at, arbiter_status, is_active, category, video_url, stock_available, available_quantity, acoustic_note, last_decision_id, is_price_surged, surge_reason, farmers(id, name)")
-        .eq("is_active", true) as { data: any[] | null, error: any };
+    const [productResult, weatherData] = await Promise.all([
+        supabase.from('products').select(`
+            id, name, description, price_per_unit, unit, image,
+            purity_score, market_grade, last_scan_at, arbiter_status,
+            is_active, category, video_url, stock_available,
+            available_quantity, acoustic_note, last_decision_id,
+            is_price_surged, surge_reason, farmers(id, name)
+        `).eq('is_active', true),
 
-    // --- BATCH 3: Server-side Weather Telemetry ---
-    // We fetch the location of the primary farm to determine the regional weather stress
-    let isHighHeatEvent = false;
-    try {
-        const { data: farmer } = await supabase
-            .from('farmers')
-            .select('lat, lng')
-            .limit(1)
-            .single();
+        (async () => {
+            try {
+                const { data: farmer } = await supabase
+                    .from('farmers')
+                    .select('lat, lng')
+                    .not('lat', 'is', null)
+                    .limit(1).single();
+                if (!farmer?.lat || !farmer?.lng) return null;
+                const res = await fetch(
+                    `https://api.open-meteo.com/v1/forecast?latitude=${farmer.lat}&longitude=${farmer.lng}&daily=temperature_2m_max&timezone=auto&forecast_days=3`,
+                    { next: { revalidate: 3600 } }
+                );
+                return res.ok ? res.json() : null;
+            } catch { return null; }
+        })()
+    ]);
 
-        if (farmer?.lat && farmer?.lng) {
-            const weatherRes = await fetch(
-                `https://api.open-meteo.com/v1/forecast?latitude=${farmer.lat}&longitude=${farmer.lng}&daily=temperature_2m_max&timezone=auto&forecast_days=3`,
-                { next: { revalidate: 3600 } } // Cache weather for 1 hour
-            );
-            const weatherData = await weatherRes.json();
-            isHighHeatEvent = weatherData.daily?.temperature_2m_max?.some((t: number) => t > 38) || false;
-            
-            if (isHighHeatEvent) {
-                console.warn(`🔥 [Weather Guard]: High Heat Event detected near ${farmer.lat}, ${farmer.lng}.`);
-            }
-        }
-    } catch (e) {
-        console.error("Weather fetch failed, defaulting to normal stress levels.", e);
-    }
-
-    if (error || !products) {
-        console.error("⚠️ Supabase Fetch Error.", JSON.stringify(error, null, 2));
-        products = [];
-    }
+    const { data: products, error } = productResult;
+    const isHighHeatEvent = weatherData?.daily?.temperature_2m_max?.some(
+        (t: number) => t > 38) ?? false;
+    const safeProducts = products ?? [];
 
     return (
+        <SovereignSecurityProvider initialProducts={safeProducts.map((p: any) => ({
+            id: p.id,
+            purity_score: p.purity_score,
+            arbiter_status: p.arbiter_status,
+        }))}>
         <div className="min-h-screen bg-neutral-950 font-sans text-neutral-50 selection:bg-emerald-500 selection:text-white pb-24 relative overflow-hidden">
             {/* Subtle background gradient */}
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-900/10 via-neutral-950 to-neutral-950 pointer-events-none" />
@@ -94,8 +95,8 @@ export default async function Storefront() {
                     <h2 className="text-xl font-black text-white tracking-tight mb-6">
                         Fresh From All Farms
                     </h2>
-                    {products.length > 0 ? (
-                        <ProductGrid initialProducts={products} isHighHeatEvent={isHighHeatEvent} />
+                    {safeProducts.length > 0 ? (
+                        <ProductGrid initialProducts={safeProducts} isHighHeatEvent={isHighHeatEvent} />
                     ) : (
                         <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-white/5 rounded-3xl bg-black/20 backdrop-blur-sm">
                             <div className="w-16 h-16 bg-neutral-900 rounded-full flex items-center justify-center mb-4 border border-white/5 shadow-inner">
@@ -113,5 +114,6 @@ export default async function Storefront() {
             {/* Footer */}
             <Footer />
         </div>
+        </SovereignSecurityProvider>
     );
 }

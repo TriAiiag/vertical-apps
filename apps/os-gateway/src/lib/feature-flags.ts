@@ -19,6 +19,7 @@ export const FEATURE_FLAGS = {
     neighbourhoodKitchen: false,  // Customer recipe community
     referralSystem: false,  // Experiential referral milestones
     loyaltyPoints: false,  // Points per purchase/review/recipe
+    refundBalance: false, // Account refund balance
     customerBounties: false,  // NLP demand prediction form
 
     // --- Admin Features ---

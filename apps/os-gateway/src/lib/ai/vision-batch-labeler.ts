@@ -5,6 +5,8 @@
  * Maps biological visual signals to Vrikshayurveda knowledge.
  */
 
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 import { thermalGuard } from './thermal-guard';
 import { checkpointManager } from './checkpoint-manager';
 
@@ -38,7 +40,7 @@ export interface LabelResult {
 }
 
 export class VisionBatchLabeler {
-    private readonly CONFIDENCE_GATE = 0.90; // STEEL BODY: 90% Threshold
+    private readonly CONFIDENCE_GATE = ARBITER_THRESHOLDS.VISION_BATCH_GATE; // STEEL BODY: 90% Threshold
 
     /**
      * Processes a single image or video keyframe.

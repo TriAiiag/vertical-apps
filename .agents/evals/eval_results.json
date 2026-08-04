@@ -1,7 +1,7 @@
 {
   "total": 25,
-  "passed": 25,
-  "score_pct": 100.0,
+  "passed": 23,
+  "score_pct": 92.0,
   "results": [
     {
       "name": "No Bare Fetch in API Routes",
@@ -18,8 +18,8 @@
     {
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
-      "score": 1,
-      "evidence": "All 77 routes protected."
+      "score": 0,
+      "evidence": "Missing auth: ['os-gateway\\\\src\\\\app\\\\api\\\\address\\\\route.ts', 'os-gateway\\\\src\\\\app\\\\api\\\\coupons\\\\apply\\\\route.ts', 'os-gateway\\\\src\\\\app\\\\api\\\\orders\\\\track\\\\public\\\\route.ts', 'os-gateway\\\\src\\\\app\\\\api\\\\wishlist\\\\route.ts']"
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -145,13 +145,13 @@
       "name": "Codebase Inventory Exists",
       "category": "Protocol",
       "score": 1,
-      "evidence": "Size: 23682 bytes, updated: 2026-08-02 14:37 (0d ago)"
+      "evidence": "Size: 23682 bytes, updated: 2026-08-02 15:28 (1d ago)"
     },
     {
       "name": "No Duplicate Table Names",
       "category": "Protocol",
-      "score": 1,
-      "evidence": "1 unique tables across 1 migrations."
+      "score": 0,
+      "evidence": "2 unique tables. Duplicates: ['public (in 56.0_address_book.sql)', 'public (in 57.0_coupons.sql)']"
     }
   ]
 }

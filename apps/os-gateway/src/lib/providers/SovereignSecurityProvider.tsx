@@ -1,7 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { getSupabaseBrowserClient } from '@/lib/supabase';
+import React, { createContext, useContext, useMemo } from 'react';
 
 // Agent-Guardian: This Provider handles all Windward, Mosaic, and Fraud checks.
 // UI components simply ask this provider if a plot is safe, rather than calculating it themselves.
@@ -14,41 +13,25 @@ interface SovereignContextType {
 
 const SovereignContext = createContext<SovereignContextType | undefined>(undefined);
 
-export function SovereignSecurityProvider({ children }: { children: React.ReactNode }) {
-    const [auditStatus, setAuditStatus] = useState<'SECURE' | 'SCANNING' | 'BREACH'>('SCANNING');
-    const [resilienceMap, setResilienceMap] = useState<Record<string, number>>({});
-    // Tracks which product IDs have been verified by the Arbiter AI
-    const [verifiedProductIds, setVerifiedProductIds] = useState<Set<string>>(new Set());
-
-    useEffect(() => {
-        const fetchResilienceData = async () => {
-            const supabase = getSupabaseBrowserClient();
-            const { data } = await supabase
-                .from('products')
-                .select('id, purity_score, arbiter_status')
-                .gt('purity_score', 0);
-            
-            if (data) {
-                const map: Record<string, number> = {};
-                const verifiedIds = new Set<string>();
-                data.forEach(p => {
-                    // Normalize 0-100 purity score to 0-1 resilience multiplier
-                    map[p.id] = (p.purity_score || 0) / 100;
-                    // A product is OS-Verified if it has been scanned by Arbiter
-                    if (p.arbiter_status && p.arbiter_status !== 'UNSCANNED') {
-                        verifiedIds.add(p.id);
-                    }
-                });
-                setResilienceMap(map);
-                setVerifiedProductIds(verifiedIds);
-            }
-            
-            setAuditStatus('SECURE');
-            console.warn("🛡️ [Agent-Guardian]: Sovereign Perimeter Secure. Resilience data synchronized.");
-        };
-
-        fetchResilienceData();
-    }, []);
+export function SovereignSecurityProvider({
+    children,
+    initialProducts = [],
+}: {
+    children: React.ReactNode;
+    initialProducts?: { id: string; purity_score: number | null; arbiter_status: string | null }[];
+}) {
+    const auditStatus = 'SECURE';
+    
+    // Build maps from server data — zero useEffect, zero client fetch
+    const resilienceMap = useMemo(() =>
+        Object.fromEntries(initialProducts.map(p => [p.id, (p.purity_score ?? 0) / 100])),
+        [initialProducts]
+    );
+    
+    const verifiedProductIds = useMemo(() =>
+        new Set(initialProducts.filter(p => p.arbiter_status && p.arbiter_status !== 'UNSCANNED').map(p => p.id)),
+        [initialProducts]
+    );
 
     // A product is OS-Verified if the Arbiter has scanned it (not just a DB entry).
     // This replaces the fake 'PLOT-FRAUD' string check entirely.

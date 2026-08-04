@@ -185,7 +185,7 @@ export default function RoutesPage() {
                     style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#25D366", color: "white", borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 600, textDecoration: "none" }}
                   >
                     <Phone size={12} />
-                    {order.phone}
+                    +XX XXXXX XXXXX
                   </a>
 
                   {/* Status badge */}
