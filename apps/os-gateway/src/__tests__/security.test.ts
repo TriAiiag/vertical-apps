@@ -1,6 +1,7 @@
 // Mock the environment variable before importing route-guards
 process.env.ADMIN_SESSION_SECRET = 'test-secret-for-jest-2026';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { signAdminSession, verifyAdminSession } = require('../lib/security/route-guards');
 
 describe('Admin Session Security Primitives', () => {
