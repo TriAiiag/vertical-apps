@@ -1,5 +1,6 @@
 "use client";
 
+import type { SyntheticEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ShieldCheck } from "lucide-react";
@@ -20,7 +21,7 @@ export function CompactProductCard({ product, priority = false }: { product: any
           priority={priority}
           className="object-cover"
           sizes="(max-width: 640px) 50vw, 33vw"
-          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+          onError={(e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = "none"; }}
         />
         <div className="absolute inset-0 flex items-center justify-center bg-neutral-800 -z-10">
             <span className="text-3xl">🌿</span>
