@@ -39,6 +39,10 @@ export class CheckoutService {
             ip,
             idempotencyKey
         } = params;
+        
+        if (typeof farmerTip !== 'number' || farmerTip < 0) {
+            throw new Error("Invalid tip amount");
+        }
 
         const cleanPhone = customerPhone.replace(/\s+/g, '');
 
