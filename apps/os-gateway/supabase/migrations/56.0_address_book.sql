@@ -10,8 +10,8 @@ CREATE TABLE IF NOT EXISTS address_book (
 
 ALTER TABLE address_book ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Anyone can read their own addresses" ON address_book FOR SELECT USING (true);
-CREATE POLICY "Anyone can insert their own addresses" ON address_book FOR INSERT WITH CHECK (true);
-CREATE POLICY "Anyone can update their own addresses" ON address_book FOR UPDATE USING (true);
-CREATE POLICY "Anyone can delete their own addresses" ON address_book FOR DELETE USING (true);
+CREATE POLICY "Anyone can read any address (RLS bypassed by server)" ON address_book FOR SELECT USING (true);
+CREATE POLICY "Anyone can insert any address (RLS bypassed by server)" ON address_book FOR INSERT WITH CHECK (true);
+CREATE POLICY "Anyone can update any address (RLS bypassed by server)" ON address_book FOR UPDATE USING (true);
+CREATE POLICY "Anyone can delete any address (RLS bypassed by server)" ON address_book FOR DELETE USING (true);
 

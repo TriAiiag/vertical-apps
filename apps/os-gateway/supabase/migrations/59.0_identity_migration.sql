@@ -1,6 +1,9 @@
 -- 59.0 Identity Migration
 -- This migration updates the wishlist and address_book tables to use customer_phone instead of session_id.
 -- To ensure constraint validity and prevent orphaned data from anonymous users, we delete existing data.
+-- WARNING: This uses DELETE FROM which is a destructive operation.
+-- This was accepted only because this is pre-production with no real user data.
+-- Future migrations MUST use non-destructive column additions and backfills.
 
 DELETE FROM wishlists;
 ALTER TABLE wishlists 
