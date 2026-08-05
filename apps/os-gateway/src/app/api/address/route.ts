@@ -10,21 +10,14 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
         }
 
-        const sessionId = req.nextUrl.searchParams.get("sessionId");
         const phone = req.nextUrl.searchParams.get("phone");
 
-        if (!sessionId && !phone) {
-            return NextResponse.json({ error: "Missing sessionId or phone" }, { status: 400 });
+        if (!phone) {
+            return NextResponse.json({ error: "Missing phone" }, { status: 400 });
         }
 
         const supabase = getSupabaseServerAdmin();
-        let query = supabase.from("address_book").select("*");
-        
-        if (phone) {
-            query = query.eq("phone", phone);
-        } else {
-            query = query.eq("session_id", sessionId);
-        }
+        const query = supabase.from("address_book").select("*").eq("customer_phone", phone);
 
         const { data, error } = await query
             .order("is_default", { ascending: false })
@@ -45,24 +38,19 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
         }
 
-        const { sessionId, name, phone, address, is_default } = await req.json();
-        if (!phone || !address || !name) {
+        const { customer_phone, name, phone, address, is_default } = await req.json();
+        if (!customer_phone || !phone || !address || !name) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
         }
 
         const supabase = getSupabaseServerAdmin();
 
-        // If setting as default, unset others for this session/phone
         if (is_default) {
-            if (phone) {
-                await supabase.from("address_book").update({ is_default: false }).eq("phone", phone);
-            } else if (sessionId) {
-                await supabase.from("address_book").update({ is_default: false }).eq("session_id", sessionId);
-            }
+            await supabase.from("address_book").update({ is_default: false }).eq("customer_phone", customer_phone);
         }
 
         const { data, error } = await supabase.from("address_book").insert({
-            session_id: sessionId || phone, // Fallback to phone if sessionId not provided
+            customer_phone,
             name,
             phone,
             address,
@@ -84,19 +72,13 @@ export async function DELETE(req: NextRequest) {
             return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
         }
 
-        const { sessionId, phone, id } = await req.json();
-        if (!id || (!sessionId && !phone)) {
+        const { customer_phone, id } = await req.json();
+        if (!id || !customer_phone) {
             return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
         }
 
         const supabase = getSupabaseServerAdmin();
-        let query = supabase.from("address_book").delete().eq("id", id);
-        
-        if (phone) {
-            query = query.eq("phone", phone);
-        } else {
-            query = query.eq("session_id", sessionId);
-        }
+        const query = supabase.from("address_book").delete().eq("id", id).eq("customer_phone", customer_phone);
         
         const { error } = await query;
 

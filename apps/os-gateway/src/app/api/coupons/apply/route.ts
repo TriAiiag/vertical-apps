@@ -1,8 +1,15 @@
 import { NextResponse, NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getClientIP } from '@/lib/security/ip-utils';
 
 export async function POST(req: NextRequest) {
     try {
+        const ip = getClientIP(req);
+        if (await checkRateLimit(ip, 'coupons_apply', 5, 60_000)) {
+            return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+        }
+
         const { code, cartTotal } = await req.json();
         if (!code) {
             return NextResponse.json({ error: "Missing coupon code" }, { status: 400 });

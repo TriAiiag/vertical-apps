@@ -10,19 +10,17 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
         }
 
-        const sessionId = req.nextUrl.searchParams.get("sessionId");
         const phone = req.nextUrl.searchParams.get("phone");
-        const identifier = phone || sessionId;
 
-        if (!identifier) {
-            return NextResponse.json({ error: "Missing sessionId or phone" }, { status: 400 });
+        if (!phone) {
+            return NextResponse.json({ error: "Missing phone" }, { status: 400 });
         }
 
         const supabase = getSupabaseServerAdmin();
         const { data, error } = await supabase
             .from("wishlists")
             .select("product_id")
-            .eq("session_id", identifier);
+            .eq("customer_phone", phone);
 
         if (error) throw error;
         
@@ -39,10 +37,9 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
         }
 
-        const { sessionId, phone, productId, action } = await req.json();
-        const identifier = phone || sessionId;
+        const { phone, productId, action } = await req.json();
 
-        if (!identifier || !productId || !action) {
+        if (!phone || !productId || !action) {
             return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
         }
 
@@ -50,12 +47,12 @@ export async function POST(req: NextRequest) {
 
         if (action === 'add') {
             await supabase.from("wishlists").upsert({
-                session_id: identifier,
+                customer_phone: phone,
                 product_id: productId
-            }, { onConflict: 'session_id,product_id' });
+            }, { onConflict: 'customer_phone,product_id' });
         } else if (action === 'remove') {
             await supabase.from("wishlists").delete()
-                .eq("session_id", identifier)
+                .eq("customer_phone", phone)
                 .eq("product_id", productId);
         }
 

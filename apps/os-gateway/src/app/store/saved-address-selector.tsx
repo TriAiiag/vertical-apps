@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { MapPin, Loader2, CheckCircle2 } from "lucide-react";
+import toast from "react-hot-toast";
 
 interface Address {
     id: string;
@@ -15,14 +16,9 @@ interface Props {
     onSelect: (address: Address) => void;
 }
 
-function getSessionId(): string {
+function getCustomerPhone(): string {
     if (typeof window === 'undefined') return '';
-    let sid = localStorage.getItem('jayeone-session-id');
-    if (!sid) {
-        sid = 'sess_' + Math.random().toString(36).substring(2, 15);
-        localStorage.setItem('jayeone-session-id', sid);
-    }
-    return sid;
+    return localStorage.getItem('jayeone-customer-phone') || '';
 }
 
 export function SavedAddressSelector({ onSelect }: Props) {
@@ -31,8 +27,12 @@ export function SavedAddressSelector({ onSelect }: Props) {
     const [selectedId, setSelectedId] = useState<string | null>(null);
 
     useEffect(() => {
-        const sid = getSessionId();
-        fetch(`/api/address?sessionId=${sid}`)
+        const phone = getCustomerPhone();
+        if (!phone) {
+            setLoading(false);
+            return;
+        }
+        fetch(`/api/address?phone=${phone}`)
             .then(r => r.json())
             .then(data => {
                 if (data.addresses) {
@@ -46,7 +46,6 @@ export function SavedAddressSelector({ onSelect }: Props) {
             })
             .catch(console.error)
             .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     if (loading) return <div className="flex justify-center p-4"><Loader2 className="animate-spin text-neutral-500" size={20} /></div>;
@@ -89,13 +88,16 @@ export function SavedAddressSelector({ onSelect }: Props) {
 }
 
 export async function saveAddress(name: string, phone: string, address: string, is_default: boolean = false) {
-    const sid = getSessionId();
-    if (!sid) return;
     try {
+        const phoneStr = getCustomerPhone();
+        if (!phoneStr) {
+            toast.error("Please enter your phone number in checkout first to save an address.");
+            return;
+        }
         await fetch('/api/address', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId: sid, name, phone, address, is_default })
+            body: JSON.stringify({ customer_phone: phoneStr, name, phone, address, is_default })
         });
     } catch (e) {
         console.error("Failed to save address", e);

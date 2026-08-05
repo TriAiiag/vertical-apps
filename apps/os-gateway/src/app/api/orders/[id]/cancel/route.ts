@@ -1,11 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { requireCustomerSession } from '@/lib/security/route-guards';
 
 export async function POST(
     req: Request,
     { params }: { params: { id: string } }
 ) {
     try {
+        const authResult = await requireCustomerSession(req as unknown as NextRequest);
+        if (authResult instanceof NextResponse) return authResult;
+
         const orderId = params.id;
         const body = await req.json();
         const { phone } = body;
@@ -45,7 +49,8 @@ export async function POST(
         if (order.payment_method === 'RAZORPAY' && order.payment_status === 'PAID') {
             try {
                 // Mock Razorpay SDK call
-                const Razorpay = require('razorpay');
+                const RazorpayClient = (await import('razorpay')).default || (await import('razorpay'));
+                const Razorpay = typeof RazorpayClient === 'function' ? RazorpayClient : (RazorpayClient as any).Razorpay || RazorpayClient;
                 const razorpay = new Razorpay({
                     key_id: process.env.RAZORPAY_KEY_ID || 'mock_key',
                     key_secret: process.env.RAZORPAY_KEY_SECRET || 'mock_secret'

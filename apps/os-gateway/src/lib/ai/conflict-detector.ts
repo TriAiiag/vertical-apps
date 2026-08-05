@@ -3,6 +3,7 @@
  */
 
 import { BiocontrolContext } from './geospatial-cache';
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 import {
     VisionExpertOutput,
     EarthEngineContext,

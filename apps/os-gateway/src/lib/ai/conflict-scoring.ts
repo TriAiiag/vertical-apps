@@ -1,5 +1,6 @@
 import { VisionExpertOutput, EarthEngineContext, PredictiveRiskAlert } from "./conflict-types";
 import { BiocontrolContext } from "./geospatial-cache";
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 
 export function scoreVisionVsEnvironment(
     vision: VisionExpertOutput,
@@ -55,7 +56,7 @@ export function scoreConfidenceUncertainty(
     vision: VisionExpertOutput,
     log:    string[]
 ): number {
-    if (vision.confidence >= 0.85) return 0;
+    if (vision.confidence >= ARBITER_THRESHOLDS.DISEASE_CONFIDENCE_GATE) return 0;
     if (vision.confidence < 0.50) {
         log.push(`Vision confidence critically low (${(vision.confidence * 100).toFixed(0)}%).`);
         return 0.90;

@@ -65,7 +65,12 @@ export class CheckoutService {
                 let discountAmount = coupon.discount_type === 'percentage' ? serverComputedTotal * (coupon.discount_value / 100) : coupon.discount_value;
                 serverComputedTotal = Math.max(0, serverComputedTotal - discountAmount);
                 if (coupon.max_uses !== null) {
-                    await getSupabaseServerAdmin().from('coupons').update({ current_uses: (coupon.current_uses || 0) + 1 }).eq('id', coupon.id);
+                    const { error: updateError } = await getSupabaseServerAdmin()
+                        .from('coupons')
+                        .update({ current_uses: (coupon.current_uses || 0) + 1 })
+                        .eq('id', coupon.id)
+                        .lt('current_uses', coupon.max_uses);
+                    if (updateError) throw new Error("Coupon limit reached or conflict");
                 }
             }
         }

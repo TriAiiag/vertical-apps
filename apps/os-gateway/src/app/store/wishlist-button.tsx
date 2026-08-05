@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 
 interface Props {
     productId: string;
@@ -9,14 +10,9 @@ interface Props {
     className?: string;
 }
 
-function getSessionId(): string {
+function getCustomerPhone(): string {
     if (typeof window === 'undefined') return '';
-    let sid = localStorage.getItem('jayeone-session-id');
-    if (!sid) {
-        sid = 'sess_' + Math.random().toString(36).substring(2, 15);
-        localStorage.setItem('jayeone-session-id', sid);
-    }
-    return sid;
+    return localStorage.getItem('jayeone-customer-phone') || '';
 }
 
 export function WishlistButton({ productId, productName, className = "" }: Props) {
@@ -24,10 +20,10 @@ export function WishlistButton({ productId, productName, className = "" }: Props
     const [animate, setAnimate] = useState(false);
 
     useEffect(() => {
-        const sid = getSessionId();
-        if (!sid) return;
+        const phone = getCustomerPhone();
+        if (!phone) return;
         
-        fetch(`/api/wishlist?sessionId=${sid}`)
+        fetch(`/api/wishlist?phone=${phone}`)
             .then(res => res.json())
             .then(data => {
                 if (data.wishlists?.includes(productId)) {
@@ -41,7 +37,12 @@ export function WishlistButton({ productId, productName, className = "" }: Props
         e.preventDefault();
         e.stopPropagation();
         
-        const sid = getSessionId();
+        const phone = getCustomerPhone();
+        if (!phone) {
+            toast.error("Please enter your phone number during checkout first to use the wishlist.");
+            return;
+        }
+
         const action = isWished ? 'remove' : 'add';
         
         // Optimistic update
@@ -55,7 +56,7 @@ export function WishlistButton({ productId, productName, className = "" }: Props
             await fetch('/api/wishlist', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sessionId: sid, productId, action })
+                body: JSON.stringify({ phone, productId, action })
             });
         } catch (err) {
             console.error("Failed to update wishlist", err);
