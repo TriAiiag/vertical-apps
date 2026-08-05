@@ -17,6 +17,8 @@ export async function POST(
         return apiError("Unauthorized", 401);
     }
 
+    let originalStatus = 'PAID';
+
     try {
         const body = await req.json().catch(() => ({}));
         const amount = body.amount; // optional, for partial refunds
@@ -37,14 +39,25 @@ export async function POST(
         if (order.payment_status !== 'PAID' && order.payment_status !== 'COMPLETED') {
             return apiError("Order is not eligible for refund", 400);
         }
+        
+        if (amount && amount > order.total_amount) {
+            return apiError("Refund exceeds order total", 400);
+        }
 
         const refundAmount = amount ? amount : order.total_amount;
+        originalStatus = order.payment_status;
 
-        // 2. Lock as REFUND_INITIATED
-        await supabaseAdmin
+        // 2. Lock as REFUND_INITIATED atomically
+        const { data: updatedOrder, error: updateError } = await supabaseAdmin
             .from('orders')
             .update({ payment_status: 'REFUND_INITIATED' })
-            .eq('id', orderId);
+            .eq('id', orderId)
+            .in('payment_status', ['PAID', 'COMPLETED'])
+            .select('id');
+            
+        if (updateError || !updatedOrder || updatedOrder.length === 0) {
+             return apiError("Order status changed concurrently. Please try again.", 409);
+        }
 
         // 3. Call Razorpay
         if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
@@ -68,6 +81,7 @@ export async function POST(
 
         const rzpRefund = await razorpay.payments.refund(capturedPayment.id, {
             amount: refundAmount * 100, // paise
+            notes: { idempotency_key: `refund_${orderId}_${capturedPayment.id}` }
         });
 
         // 4. Mark REFUNDED and write ESCROW_REFUND
@@ -93,9 +107,8 @@ export async function POST(
         
         // Try to revert state
         const supabaseAdmin = getSupabaseServerAdmin();
-        const { id: orderId } = await params;
-        await supabaseAdmin.from('orders').update({ payment_status: 'PAID' }).eq('id', orderId);
+        await supabaseAdmin.from('orders').update({ payment_status: originalStatus }).eq('id', orderId);
 
-        return apiError(err.message || "Refund failed");
+        return apiError("Refund failed due to an internal error", 500);
     }
 }

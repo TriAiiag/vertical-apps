@@ -5,6 +5,13 @@
 -- This was accepted only because this is pre-production with no real user data.
 -- Future migrations MUST use non-destructive column additions and backfills.
 
+DO $$
+BEGIN
+    IF (SELECT current_database()) = 'prod' THEN
+        RAISE EXCEPTION 'Destructive migration prevented on prod database';
+    END IF;
+END $$;
+
 DELETE FROM wishlists;
 ALTER TABLE wishlists 
     DROP COLUMN IF EXISTS session_id,

@@ -49,7 +49,7 @@ export async function verifyAdminSession(signedValue: string | undefined): Promi
   if (!(await timingSafeCompare(expectedSignature, signature))) return false;
   
   const [role, timestampStr] = value.split(':');
-  if (role !== 'authenticated' || !timestampStr) return false;
+  if (role !== 'admin' || !timestampStr) return false;
   
   const timestamp = parseInt(timestampStr, 10);
   if (isNaN(timestamp)) return false;
@@ -140,7 +140,8 @@ export async function requireCronSecret(req: NextRequest): Promise<NextResponse 
   
   if (!isMatch) {
     // 🛡️ SECURITY AUDIT LOG
-    const ip = getClientIP(req);
+    const rawIp = getClientIP(req);
+    const ip = rawIp ? rawIp.replace(/[\r\n\t]/g, '').substring(0, 50) : 'unknown';
     console.warn(`[Security] Unauthorized cron access attempt from ${ip}`);
     
     // Internal Audit Log (Non-blocking)
@@ -191,7 +192,8 @@ export async function requireReviewerSession(
 
     const role = user.app_metadata?.role;
     if (role !== 'reviewer' && role !== 'admin') {
-        const ip = getClientIP(req);
+        const rawIp = getClientIP(req);
+        const ip = rawIp ? rawIp.replace(/[\r\n\t]/g, '').substring(0, 50) : 'unknown';
         console.warn(`[Security] Forbidden access attempt by ${user.email} (Role: ${role}) from ${ip}`);
         
         // Internal Audit Log (Non-blocking)
