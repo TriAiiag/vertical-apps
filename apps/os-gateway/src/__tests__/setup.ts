@@ -37,3 +37,6 @@ if (!process.env.DEBUG) {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
 }
+
+// Satisfy digital-notary.ts requirement that NOTARY_HMAC_SECRET is set
+process.env.NOTARY_HMAC_SECRET = 'test-secret';

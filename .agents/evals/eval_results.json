@@ -19,7 +19,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 83 routes protected."
+      "evidence": "All 84 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -151,7 +151,7 @@
       "name": "No Duplicate Table Names",
       "category": "Protocol",
       "score": 1,
-      "evidence": "5 unique tables across 8 migrations."
+      "evidence": "5 unique tables across 9 migrations."
     }
   ]
 }

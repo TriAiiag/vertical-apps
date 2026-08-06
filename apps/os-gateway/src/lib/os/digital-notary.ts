@@ -1,8 +1,8 @@
-﻿/*
- * DIGITAL NOTARY - patched for CI/test determinism
+/*
+ * DIGITAL NOTARY - patched for security and CI/test determinism
  * - getDeviceUID: resilient in Node/CI; respects NOTARY_DEVICE_UID env var
- * - signSovereignMedia: uses NOTARY_HMAC_SECRET when present (CI/server), falls back to deviceUID (client)
- * - verifySignature: prefers NOTARY_HMAC_SECRET; falls back to payload.deviceUID for compatibility/testing
+ * - signSovereignMedia: strictly requires NOTARY_HMAC_SECRET (throws if missing)
+ * - verifySignature: strictly requires NOTARY_HMAC_SECRET (throws if missing)
  */
 
 /**
@@ -174,10 +174,10 @@ export async function signSovereignMedia(mockMediaBuffer: string = "dummy_pixel_
 
         const payloadString = JSON.stringify(payload);
 
-        // Use server-side NOTARY_HMAC_SECRET when present (CI/tests/server); fallback to deviceUID for client-side signing
-        const signingSecret = (typeof process !== 'undefined' && process.env.NOTARY_HMAC_SECRET)
-            ? process.env.NOTARY_HMAC_SECRET
-            : deviceUID;
+        const signingSecret = process.env.NOTARY_HMAC_SECRET;
+        if (!signingSecret) {
+            throw new Error('[Notary] NOTARY_HMAC_SECRET env var is required. Cannot sign sovereign media without a server-held secret.');
+        }
         const hmacSignature = await generateHMAC(signingSecret, payloadString);
 
         return {
@@ -208,13 +208,10 @@ export async function verifySignature(c2paData: C2PASignature): Promise<boolean>
 
     const payloadString = JSON.stringify(c2paData.payload);
 
-    // Prefer server-side secret; fallback to payload.deviceUID for compatibility/testing.
-    const secret = (typeof process !== 'undefined' && process.env.NOTARY_HMAC_SECRET)
-        ? process.env.NOTARY_HMAC_SECRET
-        : c2paData.payload.deviceUID;
+    const secret = process.env.NOTARY_HMAC_SECRET;
 
     if (!secret) {
-        throw new Error('[Notary] No HMAC secret available (NOTARY_HMAC_SECRET or payload.deviceUID).');
+        throw new Error('[Notary] NOTARY_HMAC_SECRET env var is required. Set it in your environment.');
     }
 
     const expectedSignature = await generateHMAC(secret, payloadString);

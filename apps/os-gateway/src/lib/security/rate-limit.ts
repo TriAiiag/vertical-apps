@@ -37,6 +37,7 @@ export async function checkRateLimit(
 
 export async function refundRateLimit(id: string, endpoint: string): Promise<void> {
     // Upstash sliding window doesn't natively support token refunds in a single call.
-    // We stub it here to maintain the interface without breaking compilation.
+    // Known limitation — documented in NEW_FINDINGS.md.
+    console.warn(`[RateLimit] refundRateLimit(${endpoint}, ${id}) called but is a no-op with Upstash. Token not refunded.`);
     return Promise.resolve();
 }
