@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIP } from '@/lib/security/ip-utils';
+import { requireCustomerOrBearerSession } from '@/lib/security/route-guards';
 
 export async function GET(req: NextRequest) {
     try {
@@ -16,13 +17,18 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "Missing phone" }, { status: 400 });
         }
 
-        // Auth guard: caller must prove they own this phone number.
-        // The client sends their phone as a header set during OTP login.
-        const callerPhone = req.headers.get('x-customer-phone');
-        const normalizedPhone = phone.replace(/\D/g, '').slice(-10);
-        const normalizedCaller = (callerPhone || '').replace(/\D/g, '').slice(-10);
+        const authResult = await requireCustomerOrBearerSession(req);
+        if (authResult instanceof NextResponse) return authResult;
+        const { user } = authResult;
 
-        if (!callerPhone || normalizedCaller !== normalizedPhone) {
+        if (!user.phone) {
+            return NextResponse.json({ error: 'Forbidden: No phone verified' }, { status: 403 });
+        }
+
+        const normalizedPhone = phone.replace(/\D/g, '').slice(-10);
+        const normalizedCaller = user.phone.replace(/\D/g, '').slice(-10);
+
+        if (normalizedCaller !== normalizedPhone) {
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
@@ -51,6 +57,19 @@ export async function POST(req: NextRequest) {
         const { customer_phone, name, phone, address, is_default } = await req.json();
         if (!customer_phone || !phone || !address || !name) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+        }
+
+        const authResult = await requireCustomerOrBearerSession(req);
+        if (authResult instanceof NextResponse) return authResult;
+        const { user } = authResult;
+
+        if (!user.phone) return NextResponse.json({ error: 'Forbidden: No phone verified' }, { status: 403 });
+        
+        const normalizedPhone = customer_phone.replace(/\D/g, '').slice(-10);
+        const normalizedCaller = user.phone.replace(/\D/g, '').slice(-10);
+        
+        if (normalizedCaller !== normalizedPhone) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const supabase = getSupabaseServerAdmin();
@@ -85,6 +104,19 @@ export async function DELETE(req: NextRequest) {
         const { customer_phone, id } = await req.json();
         if (!id || !customer_phone) {
             return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
+        }
+
+        const authResult = await requireCustomerOrBearerSession(req);
+        if (authResult instanceof NextResponse) return authResult;
+        const { user } = authResult;
+
+        if (!user.phone) return NextResponse.json({ error: 'Forbidden: No phone verified' }, { status: 403 });
+        
+        const normalizedPhone = customer_phone.replace(/\D/g, '').slice(-10);
+        const normalizedCaller = user.phone.replace(/\D/g, '').slice(-10);
+        
+        if (normalizedCaller !== normalizedPhone) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const supabase = getSupabaseServerAdmin();

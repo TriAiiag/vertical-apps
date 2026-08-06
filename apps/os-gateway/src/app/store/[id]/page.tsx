@@ -4,7 +4,10 @@ import { ArrowLeft, Truck, Shield, Leaf, Share2, MapPin } from "lucide-react";
 import { ProductDetailClient } from "./product-detail-client";
 import { getNutrition, dailyPercent } from "../../../lib/nutrition-db";
 
-export const dynamic = 'force-dynamic';
+// ISR: Product detail pages are public and change infrequently.
+// Revalidate every 60 seconds — matches the public products list API TTL.
+// This prevents cold-start server load and high TTFB under traffic.
+export const revalidate = 60;
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;

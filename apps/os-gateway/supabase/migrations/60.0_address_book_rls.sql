@@ -9,6 +9,9 @@ DROP POLICY IF EXISTS "Anyone can insert any address (RLS bypassed by server)" O
 DROP POLICY IF EXISTS "Anyone can update any address (RLS bypassed by server)" ON address_book;
 DROP POLICY IF EXISTS "Anyone can delete any address (RLS bypassed by server)" ON address_book;
 
+-- Ensure RLS is enabled on the table (idempotent — safe to run even if already enabled)
+ALTER TABLE address_book ENABLE ROW LEVEL SECURITY;
+
 -- Deny all direct DB access. Service role (server-admin) bypasses RLS automatically.
 CREATE POLICY "deny_all_direct_access" ON address_book
     AS RESTRICTIVE

@@ -4,8 +4,13 @@
 function validateThresholds(t: Record<string, number>): void {
     for (const [key, val] of Object.entries(t)) {
         if (key.endsWith('_PCT')) continue; // PCT fields are 0-100 percent of area
+        // Guard against NaN: Number('abc') === NaN, and NaN < 0 || NaN > 1 is FALSE in JS.
+        // Without this check, a bad env var silently disables ALL threshold gates.
+        if (isNaN(val)) {
+            throw new Error(`[ARBITER_THRESHOLDS] ${key} is not a valid number. Got: ${process.env[key]}`);
+        }
         if (val < 0 || val > 1) {
-            throw new Error(`[ARBITER_THRESHOLDS] ${key}=${val} is out of 0-1 range. Check environment variables.`);
+            throw new Error(`[ARBITER_THRESHOLDS] ${key}=${val} is out of 0-1 range. Use a float between 0 and 1 (e.g. 0.85 not 85).`);
         }
     }
 }

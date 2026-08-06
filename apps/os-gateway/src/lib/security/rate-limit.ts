@@ -1,14 +1,21 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
-const redis = Redis.fromEnv();
+let _redis: Redis | null = null;
+function getRedis(): Redis {
+    if (!_redis) {
+        try { _redis = Redis.fromEnv(); } catch { return null as any; }
+    }
+    return _redis;
+}
+
 const limiters = new Map<string, Ratelimit>();
 
 function getLimiter(max: number, windowMs: number): Ratelimit {
     const key = `${max}:${windowMs}`;
     if (!limiters.has(key)) {
         limiters.set(key, new Ratelimit({
-            redis,
+            redis: getRedis(),
             limiter: Ratelimit.slidingWindow(max, `${windowMs}ms`),
             analytics: false,
         }));

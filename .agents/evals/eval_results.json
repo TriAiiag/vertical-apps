@@ -145,13 +145,13 @@
       "name": "Codebase Inventory Exists",
       "category": "Protocol",
       "score": 1,
-      "evidence": "Size: 24912 bytes, updated: 2026-08-05 04:31 (1d ago)"
+      "evidence": "Size: 24912 bytes, updated: 2026-08-06 10:25 (0d ago)"
     },
     {
       "name": "No Duplicate Table Names",
       "category": "Protocol",
       "score": 1,
-      "evidence": "5 unique tables across 7 migrations."
+      "evidence": "5 unique tables across 8 migrations."
     }
   ]
 }
