@@ -15,9 +15,8 @@ export async function POST(
         if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
         const orderId = params.id;
-
         const supabase = getSupabaseServerAdmin();
-        
+
         // IDOR Check: Ensure order belongs to this authenticated user
         const { data: order, error: orderError } = await supabase
             .from('orders')
@@ -33,17 +32,8 @@ export async function POST(
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
 
-        // Call cancel RPC
-        const { data: rpcData, error: rpcError } = await supabase.rpc('cancel_order_and_restore_stock', {
-            p_order_id: orderId
-        });
-
-        if (rpcError || (rpcData && rpcData.success === false)) {
-            console.error('[Cancel Order] RPC Failed:', rpcError || rpcData.reason);
-            return NextResponse.json({ error: rpcData?.reason || 'Failed to cancel order' }, { status: 400 });
-        }
-
-        // Handle Razorpay Refund if pre-paid
+        // STEP 1: Attempt Razorpay Refund FIRST (before touching inventory)
+        // This ensures we never restore stock when a refund fails.
         if (order.payment_method === 'RAZORPAY' && order.payment_status === 'PAID') {
             try {
                 const razorpayModule = await import('razorpay');
@@ -53,7 +43,6 @@ export async function POST(
                     key_secret: process.env.RAZORPAY_KEY_SECRET || 'mock_secret'
                 });
 
-                // Fetch payments for this order
                 const payments = await razorpay.orders.fetchPayments(order.razorpay_order_id);
                 const successfulPayment = payments.items.find((p: any) => p.status === 'captured');
 
@@ -63,12 +52,21 @@ export async function POST(
                     });
                 }
             } catch (refundError) {
-                console.error('[Cancel Order] Refund Failed, reverting status:', refundError);
-                // Revert state if refund fails
-                await supabase.from('orders').update({ status: 'PENDING_HARVEST' }).eq('id', orderId);
-                // We cannot easily revert the inventory without another RPC, but for this simulation, we'll return an error
+                // Refund failed — DO NOT touch inventory. Return error cleanly.
+                console.error('[Cancel Order] Refund Failed — inventory NOT touched:', refundError);
                 return NextResponse.json({ error: 'Refund failed, order not cancelled' }, { status: 500 });
             }
+        }
+
+        // STEP 2: Only call cancel RPC AFTER successful refund (or if no refund needed)
+        // Now it is safe to restore inventory.
+        const { data: rpcData, error: rpcError } = await supabase.rpc('cancel_order_and_restore_stock', {
+            p_order_id: orderId
+        });
+
+        if (rpcError || (rpcData && rpcData.success === false)) {
+            console.error('[Cancel Order] RPC Failed:', rpcError || rpcData.reason);
+            return NextResponse.json({ error: rpcData?.reason || 'Failed to cancel order' }, { status: 400 });
         }
 
         return NextResponse.json({ success: true });

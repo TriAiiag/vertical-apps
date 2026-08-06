@@ -1,10 +1,26 @@
-export const ARBITER_THRESHOLDS = {
-    MIN_LISTING_CONFIDENCE:   Number(process.env.MIN_LISTING_CONFIDENCE   ?? 85),
-    GRADE_A_CONFIDENCE:       Number(process.env.GRADE_A_CONFIDENCE       ?? 92),
-    GRADE_A_MAX_AFFECTED_PCT: Number(process.env.GRADE_A_MAX_AFFECTED_PCT ?? 5),
-    GRADE_B_CONFIDENCE:       Number(process.env.GRADE_B_CONFIDENCE       ?? 85),
-    GRADE_B_MAX_AFFECTED_PCT: Number(process.env.GRADE_B_MAX_AFFECTED_PCT ?? 12),
-    GEOCACHE_MIN_CONFIDENCE:  Number(process.env.GEOCACHE_MIN_CONFIDENCE  ?? 0.88),
-    VISION_BATCH_GATE:        Number(process.env.VISION_BATCH_GATE        ?? 0.90),
-    DISEASE_CONFIDENCE_GATE:  Number(process.env.DISEASE_CONFIDENCE_GATE  ?? 0.85),
-} as const;
+// UNIT STANDARD: All thresholds are 0.0–1.0 floats.
+// 0.85 = 85% confidence. DO NOT use integer percentages (85, 92) anywhere in this codebase.
+
+function validateThresholds(t: Record<string, number>): void {
+    for (const [key, val] of Object.entries(t)) {
+        if (key.endsWith('_PCT')) continue; // PCT fields are 0-100 percent of area
+        if (val < 0 || val > 1) {
+            throw new Error(`[ARBITER_THRESHOLDS] ${key}=${val} is out of 0-1 range. Check environment variables.`);
+        }
+    }
+}
+
+export const ARBITER_THRESHOLDS = (() => {
+    const t = {
+        MIN_LISTING_CONFIDENCE:   Number(process.env.MIN_LISTING_CONFIDENCE   ?? 0.85),
+        GRADE_A_CONFIDENCE:       Number(process.env.GRADE_A_CONFIDENCE       ?? 0.92),
+        GRADE_A_MAX_AFFECTED_PCT: Number(process.env.GRADE_A_MAX_AFFECTED_PCT ?? 5),    // area percent 0-100
+        GRADE_B_CONFIDENCE:       Number(process.env.GRADE_B_CONFIDENCE       ?? 0.85),
+        GRADE_B_MAX_AFFECTED_PCT: Number(process.env.GRADE_B_MAX_AFFECTED_PCT ?? 12),   // area percent 0-100
+        GEOCACHE_MIN_CONFIDENCE:  Number(process.env.GEOCACHE_MIN_CONFIDENCE  ?? 0.88),
+        VISION_BATCH_GATE:        Number(process.env.VISION_BATCH_GATE        ?? 0.90),
+        DISEASE_CONFIDENCE_GATE:  Number(process.env.DISEASE_CONFIDENCE_GATE  ?? 0.85),
+    } as const;
+    validateThresholds(t as unknown as Record<string, number>);
+    return t;
+})();

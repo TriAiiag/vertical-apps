@@ -16,6 +16,16 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "Missing phone" }, { status: 400 });
         }
 
+        // Auth guard: caller must prove they own this phone number.
+        // The client sends their phone as a header set during OTP login.
+        const callerPhone = req.headers.get('x-customer-phone');
+        const normalizedPhone = phone.replace(/\D/g, '').slice(-10);
+        const normalizedCaller = (callerPhone || '').replace(/\D/g, '').slice(-10);
+
+        if (!callerPhone || normalizedCaller !== normalizedPhone) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+
         const supabase = getSupabaseServerAdmin();
         const query = supabase.from("address_book").select("*").eq("customer_phone", phone);
 
