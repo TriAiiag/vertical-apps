@@ -65,6 +65,9 @@
     "typescript": "^5.9.3"
   },
   "scripts": {
+    "git:add": "git add -A",
+    "git:commit": "git commit",
+    "git:push": "git push",
     "precommit": "npm run validate:lockfile",
     "prepare": "echo 'skipping husky'",
     "build:shared": "cd apps/shared-logic && npm run build",
