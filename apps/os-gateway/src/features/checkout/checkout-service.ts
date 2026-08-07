@@ -64,8 +64,14 @@ export class CheckoutService {
         let { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices(items, isApplyingTeamPrice);
 
         if (params.couponCode) {
-            const { data: coupon } = await getSupabaseServerAdmin().from('coupons').select('*').eq('code', params.couponCode.toUpperCase()).single();
-            if (coupon && coupon.is_active && (!coupon.expires_at || new Date(coupon.expires_at) > new Date()) && serverComputedTotal >= (coupon.min_order_value || 0)) {
+            const { data: coupon } = await getSupabaseServerAdmin()
+                .from('coupons')
+                .select('*')
+                .eq('code', params.couponCode.toUpperCase())
+                .eq('is_active', true)
+                .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+                .single();
+            if (coupon && serverComputedTotal >= (coupon.min_order_value || 0)) {
                 let discountAmount = coupon.discount_type === 'percentage' ? serverComputedTotal * (coupon.discount_value / 100) : coupon.discount_value;
                 serverComputedTotal = Math.max(0, serverComputedTotal - discountAmount);
                 if (coupon.max_uses !== null) {

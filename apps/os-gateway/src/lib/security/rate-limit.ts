@@ -4,7 +4,7 @@ import { Redis } from '@upstash/redis';
 let _redis: Redis | null = null;
 function getRedis(): Redis {
     if (!_redis) {
-        try { _redis = Redis.fromEnv(); } catch { return null as any; }
+        _redis = Redis.fromEnv();
     }
     return _redis;
 }
@@ -23,11 +23,23 @@ function getLimiter(max: number, windowMs: number): Ratelimit {
     return limiters.get(key)!;
 }
 
+// L1 cache — in-process, 1s TTL
+const _localCache = new Map<string, { allowed: boolean; expiry: number }>();
+
 export async function checkRateLimit(
     ip: string, endpoint: string, max: number, windowMs: number
 ): Promise<boolean> {
+    const cacheKey = `${ip}:${endpoint}`;
+    const cached = _localCache.get(cacheKey);
+    if (cached && cached.expiry > Date.now()) {
+        return !cached.allowed; // return isRateLimited
+    }
+
     try {
-        const { success } = await getLimiter(max, windowMs).limit(`${ip}:${endpoint}`);
+        const { success } = await getLimiter(max, windowMs).limit(cacheKey);
+        if (success) {
+            _localCache.set(cacheKey, { allowed: true, expiry: Date.now() + 1000 });
+        }
         return !success;
     } catch {
         console.error('[RateLimit] Upstash unavailable — failing open');

@@ -128,8 +128,7 @@ export function CartDrawer() {
 
         try {
             // 🔧 BATCH 2 FIX: Add idempotency key to prevent double-charge on double-click
-            const idempotencyKey = crypto?.randomUUID?.()
-                ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const idempotencyKey = crypto.randomUUID();
             const response = await fetch("/api/orders/checkout", {
                 method: "POST",
                 headers: {

@@ -174,8 +174,7 @@ export function useCustomerApp() {
     try {
       // 🔒 C5 FIX: Generate idempotency key to prevent double-charge on retry
       // Fallback for older WebView that doesn't support crypto.randomUUID
-      const idempotencyKey = crypto?.randomUUID?.()
-        ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const idempotencyKey = crypto.randomUUID();
       const response = await fetchWithRetry(`${GATEWAY}/api/orders/checkout`, {
         method: 'POST',
         headers: {
