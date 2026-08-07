@@ -166,8 +166,9 @@ export function useCustomerApp() {
   };
 
   const handleCheckout = async () => {
+    setCheckoutError(null); // ← clear stale errors on retry
     if (!checkoutData.name || !checkoutData.phone || !checkoutData.address) {
-      alert("Please fill in all details");
+      setCheckoutError("Please fill in your name, WhatsApp number, and delivery address.");
       return;
     }
     

@@ -151,7 +151,7 @@
       "name": "No Duplicate Table Names",
       "category": "Protocol",
       "score": 1,
-      "evidence": "5 unique tables across 9 migrations."
+      "evidence": "6 unique tables across 10 migrations."
     }
   ]
 }

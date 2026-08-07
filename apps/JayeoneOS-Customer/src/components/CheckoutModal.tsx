@@ -38,7 +38,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            className="relative w-full max-w-lg bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] p-8 space-y-6 shadow-2xl"
+            className="relative w-full max-w-lg bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] px-8 pt-8 pb-[max(2rem,env(safe-area-inset-bottom,0px))] space-y-6 shadow-2xl"
           >
             <div className="flex justify-between items-center">
               <h2 className="text-2xl font-black tracking-tight text-stone-900">Direct Checkout</h2>

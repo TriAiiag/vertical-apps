@@ -77,22 +77,35 @@ export class CheckoutService {
 
         let { orderItemsValidated, serverComputedTotal } = priceResult;
 
-        // ── Step 2b: Apply coupon discount (sequential — depends on resolved price)
+        let reservationId: string | null = null;
+        // ── Step 2b: Apply coupon discount (Saga Reservation)
         if (coupon && serverComputedTotal >= (coupon.min_order_value || 0)) {
             let discountAmount = coupon.discount_type === 'percentage'
                 ? serverComputedTotal * (coupon.discount_value / 100)
                 : coupon.discount_value;
             serverComputedTotal = Math.max(0, serverComputedTotal - discountAmount);
             if (coupon.max_uses !== null) {
-                const { data: updatedCoupon, error: updateError } = await getSupabaseServerAdmin()
-                    .from('coupons')
-                    .update({ current_uses: (coupon.current_uses || 0) + 1 })
-                    .eq('id', coupon.id)
-                    .lt('current_uses', coupon.max_uses)
-                    .select('id');
-                if (updateError || !updatedCoupon || updatedCoupon.length === 0) {
-                    throw new Error("Coupon limit reached or conflict");
+                const supabaseAdmin = getSupabaseServerAdmin();
+                const { count } = await supabaseAdmin
+                    .from('coupon_reservations')
+                    .select('*', { count: 'exact', head: true })
+                    .eq('coupon_id', coupon.id)
+                    .neq('status', 'expired');
+
+                if (count !== null && count >= coupon.max_uses) {
+                     throw new Error("Coupon limit reached (including pending reservations)");
                 }
+
+                const { data: resData, error: resError } = await supabaseAdmin
+                    .from('coupon_reservations')
+                    .insert({ coupon_id: coupon.id, status: 'reserved' })
+                    .select('id')
+                    .single();
+
+                if (resError || !resData) {
+                    throw new Error("Failed to reserve coupon");
+                }
+                reservationId = resData.id;
             }
         }
 
@@ -117,6 +130,13 @@ export class CheckoutService {
             items: orderItemsValidated,
             clusterId: matchedCluster?.id || null
         });
+
+        if (reservationId) {
+            await getSupabaseServerAdmin()
+                .from('orders')
+                .update({ coupon_reservation_id: reservationId })
+                .eq('id', orderId);
+        }
 
         const receiptToken = generateReceiptToken(orderId);
 

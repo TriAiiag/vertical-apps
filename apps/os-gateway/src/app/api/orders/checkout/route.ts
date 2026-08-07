@@ -67,8 +67,22 @@ export async function POST(req: NextRequest) {
         const head = await headers();
         const origin = head.get('origin');
         const host = head.get('host');
-        const ip = getClientIP(req);
         const idempotencyKey = head.get('idempotency-key');
+
+        if (idempotencyKey) {
+            try {
+                const { Redis } = await import('@upstash/redis');
+                const redis = Redis.fromEnv();
+                const lockKey = `lock:checkout:${idempotencyKey}`;
+                // SETNX lock with 10s TTL — Stripe pattern
+                const acquired = await redis.set(lockKey, 'locked', { nx: true, ex: 10 });
+                if (!acquired) {
+                    return apiError("A checkout is already processing. Please wait a moment and try again.", 409);
+                }
+            } catch (lockErr) {
+                console.warn('[Checkout] Redis lock failed, relying on fallback db cache:', lockErr);
+            }
+        }
 
         // 🛡️ CSRF/Origin protection
         if (!origin || !isAllowedCheckoutOrigin(origin, host)) {

@@ -8,11 +8,18 @@ export async function fetchWithRetry(
   let lastError: unknown;
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      const response = await fetch(url, options);
-      if (!response.ok) {
-        if ([429, 502, 503, 504].includes(response.status)) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+      // Per-attempt 8s timeout — prevents silent TCP stalls on 2G
+      const attemptSignal = AbortSignal.timeout(8000);
+      const mergedOptions: RequestInit = {
+        ...options,
+        signal: options?.signal
+          ? AbortSignal.any([options.signal, attemptSignal])
+          : attemptSignal,
+      };
+      const response = await fetch(url, mergedOptions);
+      // Retry on 500 (server errors) in addition to existing codes
+      if (!response.ok && [429, 500, 502, 503, 504].includes(response.status)) {
+        throw new Error(`HTTP ${response.status}`);
       }
       return response;
     } catch (err) {
