@@ -10,6 +10,7 @@ interface CheckoutModalProps {
   isCheckingOut: boolean;
   onCheckout: () => void;
   total: number;
+  checkoutError: string | null;
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
@@ -19,7 +20,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   setCheckoutData,
   isCheckingOut,
   onCheckout,
-  total
+  total,
+  checkoutError
 }) => {
   return (
     <AnimatePresence>
@@ -85,6 +87,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
               <p className="font-bold text-emerald-900">₹10</p>
             </div>
+
+            {checkoutError && (
+              <div
+                role="alert"
+                className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 font-medium"
+              >
+                ⚠️ {checkoutError}
+              </div>
+            )}
 
             <button 
               disabled={isCheckingOut}

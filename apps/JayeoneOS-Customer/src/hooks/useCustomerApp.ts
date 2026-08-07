@@ -41,6 +41,7 @@ export function useCustomerApp() {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ name: '', phone: '', address: '' });
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
   if (!GATEWAY_URL && import.meta.env.PROD) throw new Error('VITE_GATEWAY_URL must be set in production');
@@ -200,7 +201,7 @@ export function useCustomerApp() {
       const data = await response.json();
 
       if (!data.success) {
-        console.warn(data.error || "Checkout failed");
+        setCheckoutError(data.error || 'Checkout failed. Please try again.');
         setIsCheckingOut(false);
         return;
       }
@@ -208,7 +209,7 @@ export function useCustomerApp() {
       if (data.razorpayOrderId && !data.razorpayOrderId.startsWith('rzp_test_')) {
         const scriptLoaded = await loadRazorpayScript();
         if (!scriptLoaded) {
-          console.error('Payment gateway could not load.');
+          setCheckoutError('Payment gateway failed to load. Please refresh and try again.');
           setIsCheckingOut(false);
           return;
         }
@@ -279,7 +280,8 @@ export function useCustomerApp() {
         setIsCheckingOut(false);
       }
     } catch (err) {
-      console.error(err);
+      console.error('[Checkout] Unhandled error:', err);
+      setCheckoutError('A network error occurred. Please check your connection and try again.');
       setIsCheckingOut(false);
     }
   };
@@ -287,6 +289,7 @@ export function useCustomerApp() {
   return {
     activeTab, setActiveTab,
     searchQuery, setSearchQuery,
+    checkoutError, setCheckoutError,
     newHarvest,
     activeOrder,
     loading,

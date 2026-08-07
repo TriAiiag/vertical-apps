@@ -52,38 +52,46 @@ export class CheckoutService {
             if (cached) return cached;
         }
 
-        // 🛡️ Step 0: Cluster Verification
-        if (matchedCluster?.id) {
-            const isMember = await ClusterService.verifyMembership(matchedCluster.id, customerPhone);
-            if (!isMember) {
-                throw new Error("Cluster membership verification failed.");
-            }
-        }
-
-        // ── Step 1: Resolve Prices
-        let { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices(items, isApplyingTeamPrice);
-
-        if (params.couponCode) {
-            const { data: coupon } = await getSupabaseServerAdmin()
+        // ── Parallel Step 0+1+2: Run independent checks concurrently
+        const couponFetch = params.couponCode
+            ? getSupabaseServerAdmin()
                 .from('coupons')
                 .select('*')
                 .eq('code', params.couponCode.toUpperCase())
                 .eq('is_active', true)
                 .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-                .single();
-            if (coupon && serverComputedTotal >= (coupon.min_order_value || 0)) {
-                let discountAmount = coupon.discount_type === 'percentage' ? serverComputedTotal * (coupon.discount_value / 100) : coupon.discount_value;
-                serverComputedTotal = Math.max(0, serverComputedTotal - discountAmount);
-                if (coupon.max_uses !== null) {
-                    const { data: updatedCoupon, error: updateError } = await getSupabaseServerAdmin()
-                        .from('coupons')
-                        .update({ current_uses: (coupon.current_uses || 0) + 1 })
-                        .eq('id', coupon.id)
-                        .lt('current_uses', coupon.max_uses)
-                        .select('id');
-                    if (updateError || !updatedCoupon || updatedCoupon.length === 0) {
-                        throw new Error("Coupon limit reached or conflict");
-                    }
+                .single()
+            : Promise.resolve({ data: null });
+
+        const [clusterValid, priceResult, { data: coupon }] = await Promise.all([
+            matchedCluster?.id
+                ? ClusterService.verifyMembership(matchedCluster.id, customerPhone)
+                : Promise.resolve(true),
+            PriceResolver.resolvePrices(items, isApplyingTeamPrice),
+            couponFetch,
+        ]);
+
+        if (matchedCluster?.id && !clusterValid) {
+            throw new Error("Cluster membership verification failed.");
+        }
+
+        let { orderItemsValidated, serverComputedTotal } = priceResult;
+
+        // ── Step 2b: Apply coupon discount (sequential — depends on resolved price)
+        if (coupon && serverComputedTotal >= (coupon.min_order_value || 0)) {
+            let discountAmount = coupon.discount_type === 'percentage'
+                ? serverComputedTotal * (coupon.discount_value / 100)
+                : coupon.discount_value;
+            serverComputedTotal = Math.max(0, serverComputedTotal - discountAmount);
+            if (coupon.max_uses !== null) {
+                const { data: updatedCoupon, error: updateError } = await getSupabaseServerAdmin()
+                    .from('coupons')
+                    .update({ current_uses: (coupon.current_uses || 0) + 1 })
+                    .eq('id', coupon.id)
+                    .lt('current_uses', coupon.max_uses)
+                    .select('id');
+                if (updateError || !updatedCoupon || updatedCoupon.length === 0) {
+                    throw new Error("Coupon limit reached or conflict");
                 }
             }
         }

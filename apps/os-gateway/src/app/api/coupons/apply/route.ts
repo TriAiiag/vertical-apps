@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
             discountValue: coupon.discount_value
         });
     } catch (e: any) {
-        return NextResponse.json({ error: e.message }, { status: 500 });
+        console.error('[CouponApply] Internal error:', e.message);
+        return NextResponse.json({ error: 'An internal error occurred. Please try again.' }, { status: 500 });
     }
 }

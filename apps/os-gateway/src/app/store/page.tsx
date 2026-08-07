@@ -34,11 +34,17 @@ export default async function Storefront() {
                     .not('lat', 'is', null)
                     .limit(1).single();
                 if (!farmer?.lat || !farmer?.lng) return null;
-                const res = await fetch(
-                    `https://api.open-meteo.com/v1/forecast?latitude=${farmer.lat}&longitude=${farmer.lng}&daily=temperature_2m_max&timezone=auto&forecast_days=3`,
-                    { next: { revalidate: 3600 } }
-                );
-                return res.ok ? res.json() : null;
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 1500);
+                try {
+                    const res = await fetch(
+                        `https://api.open-meteo.com/v1/forecast?latitude=${farmer.lat}&longitude=${farmer.lng}&daily=temperature_2m_max&timezone=auto&forecast_days=3`,
+                        { next: { revalidate: 3600 }, signal: controller.signal }
+                    );
+                    return res.ok ? res.json() : null;
+                } finally {
+                    clearTimeout(timeoutId);
+                }
             } catch { return null; }
         })()
     ]);
