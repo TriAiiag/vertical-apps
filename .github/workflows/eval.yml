@@ -26,7 +26,7 @@ jobs:
           cache: 'npm'
 
       - name: Install Node Dependencies
-        run: npm ci --workspaces=false || npm install
+        run: npm ci
 
       - name: Run TypeScript Check
         run: npx tsc --noEmit --project apps/os-gateway/tsconfig.json || true
