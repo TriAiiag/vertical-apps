@@ -24,19 +24,23 @@ export class PriceResolver {
 
         let canonicalPrices: Record<string, number> = {};
 
+        let productsList: any[] = [];
+
         if (realProductIds.length > 0) {
             const { data: products, error: priceError } = await supabase
                 .from("products")
-                .select("id, price_per_unit")
+                .select("id, price_per_unit, available_quantity, unit")
                 .in("id", realProductIds);
 
             if (priceError) {
                 console.error("[PriceResolver] Price fetch failed:", priceError);
                 throw new Error("Unable to verify product prices.");
             }
+            
+            productsList = products || [];
 
             canonicalPrices = Object.fromEntries(
-                (products || []).map((p: any) => [p.id, p.price_per_unit])
+                productsList.map((p: any) => [p.id, p.price_per_unit])
             );
         }
 
@@ -51,6 +55,16 @@ export class PriceResolver {
             let priceSource: "canonical" | "fallback_mock";
 
             if (!isMock && item.id && canonicalPrice !== undefined) {
+                const product = productsList.find(p => p.id === item.id);
+                if (product && Number(product.available_quantity ?? 0) < item.quantity) {
+                    const err = new Error(
+                        `"${item.name}" only has ${product.available_quantity} ${product.unit || 'units'} available.`
+                    );
+                    (err as any).code = 'OOS01';
+                    (err as any).productId = item.id;
+                    throw err;
+                }
+
                 priceLocked = isApplyingTeamPrice
                     ? Math.floor(canonicalPrice * TEAM_DISCOUNT)
                     : canonicalPrice;

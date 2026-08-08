@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
             const decoded = Buffer.from(rawBody, 'base64').toString('utf-8');
             metadata = JSON.parse(decoded);
         } catch (e) {
+            console.error("[route] Error:", e);
             return apiError('Malformed payload', 400);
         }
 

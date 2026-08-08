@@ -406,7 +406,7 @@ export function UniversalAudioInput({ language, onTranscript, onAudioFile, onLan
           </p>
           <div className="space-y-2">
             {[
-              "Save this number in phone: +91 XXXXX XXXXX",
+              `Save this number in phone: ${process.env.NEXT_PUBLIC_SUPPORT_PHONE || process.env.NEXT_PUBLIC_FARMER_WHATSAPP || 'contact admin'}`,
               "Open WhatsApp → send a voice note",
               "The OS replies with diagnosis and advice",
               "Works even on basic feature phones"

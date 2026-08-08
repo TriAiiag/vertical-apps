@@ -49,7 +49,7 @@ export async function verifyAdminSession(signedValue: string | undefined): Promi
   if (!(await timingSafeCompare(expectedSignature, signature))) return false;
   
   const [role, timestampStr] = value.split(':');
-  if (role !== 'authenticated' || !timestampStr) return false;
+  if (role !== 'admin' || !timestampStr) return false;
   
   const timestamp = parseInt(timestampStr, 10);
   if (isNaN(timestamp)) return false;
@@ -140,7 +140,8 @@ export async function requireCronSecret(req: NextRequest): Promise<NextResponse 
   
   if (!isMatch) {
     // 🛡️ SECURITY AUDIT LOG
-    const ip = getClientIP(req);
+    const rawIp = getClientIP(req);
+    const ip = rawIp ? rawIp.replace(/[\r\n\t]/g, '').substring(0, 50) : 'unknown';
     console.warn(`[Security] Unauthorized cron access attempt from ${ip}`);
     
     // Internal Audit Log (Non-blocking)
@@ -191,7 +192,8 @@ export async function requireReviewerSession(
 
     const role = user.app_metadata?.role;
     if (role !== 'reviewer' && role !== 'admin') {
-        const ip = getClientIP(req);
+        const rawIp = getClientIP(req);
+        const ip = rawIp ? rawIp.replace(/[\r\n\t]/g, '').substring(0, 50) : 'unknown';
         console.warn(`[Security] Forbidden access attempt by ${user.email} (Role: ${role}) from ${ip}`);
         
         // Internal Audit Log (Non-blocking)
@@ -223,4 +225,31 @@ export async function requireFarmerSession(req: NextRequest): Promise<NextRespon
 
 export async function requireCustomerSession(req: NextRequest): Promise<NextResponse | null> {
   return requireRole(req, ['customer']);
+}
+
+export async function requireCustomerOrBearerSession(
+    req: NextRequest
+): Promise<{ user: User } | NextResponse> {
+    // 1. Try cookie-based session (web)
+    const supabase = await getSupabaseServerClient();
+    const { data: { user: cookieUser } } = await supabase.auth.getUser();
+    if (cookieUser) {
+        const profile = await supabase.from('profiles').select('role').eq('id', cookieUser.id).single();
+        if (profile.data?.role === 'customer') return { user: cookieUser };
+    }
+    
+    // 2. Fall back to Bearer token (React Native)
+    const token = req.headers.get('Authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    
+    const adminClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        { global: { headers: { Authorization: `Bearer ${token}` } } }
+    );
+    
+    const { data: { user }, error } = await adminClient.auth.getUser();
+    if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    
+    return { user };
 }

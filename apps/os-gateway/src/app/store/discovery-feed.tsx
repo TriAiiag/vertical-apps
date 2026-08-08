@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Play, Users, Heart, MessageCircle, ShoppingBag } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { useRouter } from "next/navigation";
 
 interface FeedItem {
     id: string;
@@ -14,6 +15,7 @@ interface FeedItem {
 }
 
 export function DiscoveryFeed() {
+    const router = useRouter();
     const [feeds, setFeeds] = useState<FeedItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -88,10 +90,7 @@ export function DiscoveryFeed() {
                                     <Users size={12} /> {feed.viewers}
                                 </button>
                                 <button 
-                                    onClick={() => {
-                                        const storeGrid = document.querySelector('main');
-                                        if (storeGrid) storeGrid.scrollIntoView({ behavior: 'smooth' });
-                                    }}
+                                    onClick={() => router.push('/store')}
                                     className="flex items-center justify-center gap-2 py-2 bg-emerald-500 rounded-xl text-[10px] font-bold text-black hover:bg-emerald-400 active:scale-95 transition-all cursor-pointer"
                                 >
                                     <ShoppingBag size={12} /> Buy Now
@@ -101,13 +100,13 @@ export function DiscoveryFeed() {
 
                         {/* Social Interaction Floating Icons (PDD Style) */}
                         <div className="absolute right-4 bottom-24 flex flex-col gap-4 text-white">
-                            <button className="flex flex-col items-center gap-1 group/icon">
+                            <button className="flex flex-col items-center gap-1 group/icon pointer-events-none opacity-30">
                                 <div className="p-2 bg-black/40 backdrop-blur-md rounded-full border border-white/10 group-hover/icon:scale-110 transition-all">
                                     <Heart size={18} />
                                 </div>
                                 <span className="text-[9px] font-bold">1.2k</span>
                             </button>
-                            <button className="flex flex-col items-center gap-1 group/icon">
+                            <button className="flex flex-col items-center gap-1 group/icon pointer-events-none opacity-30">
                                 <div className="p-2 bg-black/40 backdrop-blur-md rounded-full border border-white/10 group-hover/icon:scale-110 transition-all">
                                     <MessageCircle size={18} />
                                 </div>

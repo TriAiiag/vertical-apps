@@ -4,6 +4,7 @@ import { WeatherPort } from '@/lib/ports/weather-port';
 import { OpenMeteoWeatherAdapter } from '@/lib/adapters/open-meteo-weather-adapter';
 import { EarthEngineContext } from '@/lib/ai/conflict-types';
 import { BiocontrolContext } from '@/lib/ai/geospatial-cache';
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 
 // Default adapter
 const defaultWeatherPort = new OpenMeteoWeatherAdapter();

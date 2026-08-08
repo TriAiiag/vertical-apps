@@ -5,6 +5,8 @@ import { ArrowLeft, ShoppingBag, Heart, LogOut, User, MapPin, Clock, Wallet, Pac
 import Link from "next/link";
 import { getSupabase, signOut } from "../../lib/supabase";
 import { NutrientCommandCenter } from "./nutrient-command-center";
+import { FEATURE_FLAGS } from '@/lib/feature-flags';
+import { useCartStore } from "../../lib/store";
 
 interface Order {
     id: string;
@@ -121,6 +123,59 @@ export default function AccountPage() {
         window.location.href = "/store";
     };
 
+    const handleReorder = async (orderId: string) => {
+        try {
+            setLoading(true);
+            const supabase = getSupabase();
+            
+            const { data: orderItems, error: itemsError } = await supabase
+                .from('order_items')
+                .select('product_id, quantity')
+                .eq('order_id', orderId);
+                
+            if (itemsError || !orderItems) throw new Error("Could not fetch order items");
+
+            const productIds = orderItems.map(item => item.product_id);
+            const { data: products, error: productsError } = await supabase
+                .from('products')
+                .select('id, name, price_per_unit, unit, available_quantity, is_active')
+                .in('id', productIds)
+                .eq('is_active', true);
+
+            if (productsError || !products) throw new Error("Could not fetch current products");
+
+            const { addItem, updateQuantity } = useCartStore.getState();
+            
+            let addedCount = 0;
+            for (const item of orderItems) {
+                const product = products.find(p => p.id === item.product_id);
+                if (product && product.available_quantity > 0) {
+                    const quantityToAdd = Math.min(item.quantity, product.available_quantity);
+                    addItem({
+                        id: product.id,
+                        name: product.name,
+                        individualPrice: product.price_per_unit,
+                        teamPrice: product.price_per_unit * 0.9, // Approximation for team price
+                        unit: product.unit || 'kg'
+                    });
+                    updateQuantity(product.id, quantityToAdd);
+                    addedCount++;
+                }
+            }
+
+            if (addedCount > 0) {
+                window.location.href = "/store";
+            } else {
+                setErrorMsg("None of the items from this order are currently available.");
+            }
+        } catch (e: any) {
+            console.error("Reorder failed:", e);
+            setErrorMsg("Failed to reorder. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
     if (loading) {
         return (
             <div className="min-h-screen bg-neutral-950 flex flex-col items-center justify-center">
@@ -189,16 +244,20 @@ export default function AccountPage() {
                         <p className="text-2xl font-bold text-white">{familyMembers.length}</p>
                         <p className="text-xs text-neutral-500 font-medium mt-1">Family Members</p>
                     </div>
-                    <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
-                        <Clock size={20} className="text-blue-400 mx-auto mb-2" />
-                        <p className="text-2xl font-bold text-white">0</p>
-                        <p className="text-xs text-neutral-500 font-medium mt-1">Points Earned</p>
-                    </div>
-                    <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
-                        <Wallet size={20} className="text-amber-400 mx-auto mb-2" />
-                        <p className="text-2xl font-bold text-white">₹0</p>
-                        <p className="text-xs text-neutral-500 font-medium mt-1">Refund Balance</p>
-                    </div>
+                    {FEATURE_FLAGS.loyaltyPoints && (
+                        <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
+                            <Clock size={20} className="text-blue-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-white">0</p>
+                            <p className="text-xs text-neutral-500 font-medium mt-1">Points Earned</p>
+                        </div>
+                    )}
+                    {FEATURE_FLAGS.refundBalance && (
+                        <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
+                            <Wallet size={20} className="text-amber-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-white">₹0</p>
+                            <p className="text-xs text-neutral-500 font-medium mt-1">Refund Balance</p>
+                        </div>
+                    )}
                 </div>
 
                 {/* Family Vitality Dashboard */}
@@ -325,9 +384,17 @@ export default function AccountPage() {
                                             })}
                                         </p>
                                     </div>
-                                    <span className={`px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${STATUS_COLORS[order.status] || 'text-neutral-400 bg-neutral-800 border-neutral-700'}`}>
-                                        {STATUS_LABELS[order.status] || order.status}
-                                    </span>
+                                    <div className="flex flex-col gap-2 items-end">
+                                        <span className={`px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${STATUS_COLORS[order.status] || 'text-neutral-400 bg-neutral-800 border-neutral-700'}`}>
+                                            {STATUS_LABELS[order.status] || order.status}
+                                        </span>
+                                        <button 
+                                            onClick={() => handleReorder(order.id)}
+                                            className="px-3 py-1 bg-white/5 hover:bg-white/10 text-white text-[10px] font-bold rounded-full transition-colors border border-white/10"
+                                        >
+                                            Re-order
+                                        </button>
+                                    </div>
                                 </div>
                             ))}
                         </div>

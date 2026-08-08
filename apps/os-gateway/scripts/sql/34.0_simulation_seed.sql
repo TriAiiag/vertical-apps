@@ -44,7 +44,7 @@ ON CONFLICT (phone) DO NOTHING;
 -- SECTION 2: PRODUCTS (20 crops, experienced farmers only)
 -- ============================================================
 
-INSERT INTO products (farmer_id, name, price_per_unit, unit_type, available_quantity, is_active, purity_score, arbiter_status, category) VALUES
+INSERT INTO products (farmer_id, name, price_per_unit, unit, available_quantity, is_active, purity_score, arbiter_status, category) VALUES
 -- Kranthi Reddy (F01) — High purity
 ('f01a0000-0000-0000-0000-000000000001','Country Tomato',45,'kg',120,true,88,'SAFE','vegetables'),
 ('f01a0000-0000-0000-0000-000000000001','Guntur Chilli',280,'kg',40,true,90,'SAFE','spices'),
@@ -80,7 +80,7 @@ ON CONFLICT (farmer_id, name) DO NOTHING;
 -- SECTION 3: CUSTOMERS (40 across India)
 -- ============================================================
 
-INSERT INTO customers (name, phone, area, address, status) VALUES
+INSERT INTO customers (full_name, phone_number, area, address, status) VALUES
 -- South India (14)
 ('Ananya Sharma','9441500001','Hitech City, Hyderabad','Flat 4B, Prestige Towers, Hitech City, Hyderabad 500081','active'),
 ('Ramesh Iyer','9841500002','Anna Nagar, Chennai','15, 4th Cross Street, Anna Nagar, Chennai 600040','active'),
@@ -126,7 +126,7 @@ INSERT INTO customers (name, phone, area, address, status) VALUES
 ('Neha Pandey','9425500038','Bhopal, MP','MP Nagar, Bhopal 462011','active'),
 ('Vivek Dubey','9407500039','Raipur, Chhattisgarh','Shankar Nagar, Raipur 492001','active'),
 ('Archana Rao','9421500040','Nagpur, Maharashtra','Dharampeth, Nagpur 440010','active')
-ON CONFLICT (phone) DO NOTHING;
+ON CONFLICT (phone_number) DO NOTHING;
 
 -- ============================================================
 -- SECTION 4: ARBITER DECISIONS (Realistic AI scan history)
@@ -161,14 +161,14 @@ INSERT INTO arbiter_decisions (farmer_id, crop_name, disease, confidence, affect
 -- F25 Rajesh - approaching verified (high score, healthy)
 ('f01b0000-0000-0000-0000-000000000025','Turmeric','Healthy',78,0,
  'Crop appears healthy. Maintain current biocontrol schedule. Eligible for marketplace listing.',
- 'SAFE','PASS',0.02,false,'high', NOW() - INTERVAL '6 days')
+ 'SAFE','PASS',0.02,false,'high', NOW() - INTERVAL '6 days');
 
 -- ============================================================
 -- SECTION 5: REPRESENTATIVE ORDERS (8 lifecycle states)
 -- ============================================================
 
 -- Order ORD-001: Happy path - Ananya Sharma buying Kranthi's tomatoes
-WITH c1 AS (SELECT id FROM customers WHERE phone='9441500001' LIMIT 1),
+WITH c1 AS (SELECT id FROM customers WHERE phone_number='9441500001' LIMIT 1),
      p1 AS (SELECT id FROM products WHERE name='Country Tomato' LIMIT 1)
 INSERT INTO orders (customer_id, customer_name, customer_phone, customer_address,
                     total_amount, farmer_tip, status, payment_status, delivery_type, request_ip)
@@ -177,7 +177,7 @@ SELECT c1.id,'Ananya Sharma','9441500001','Flat 4B, Prestige Towers, Hyderabad',
 FROM c1, p1;
 
 -- Order ORD-002: F22 brinjal - low purity, should be flagged
-WITH c2 AS (SELECT id FROM customers WHERE phone='9841500002' LIMIT 1)
+WITH c2 AS (SELECT id FROM customers WHERE phone_number='9841500002' LIMIT 1)
 INSERT INTO orders (customer_id, customer_name, customer_phone, customer_address,
                     total_amount, farmer_tip, status, payment_status, delivery_type, request_ip)
 SELECT c2.id,'Ramesh Iyer','9841500002','15, 4th Cross Street, Chennai',
@@ -185,7 +185,7 @@ SELECT c2.id,'Ramesh Iyer','9841500002','15, 4th Cross Street, Chennai',
 FROM c2;
 
 -- Order ORD-005: Payment failed - inventory should be released
-WITH c5 AS (SELECT id FROM customers WHERE phone='9914500017' LIMIT 1)
+WITH c5 AS (SELECT id FROM customers WHERE phone_number='9914500017' LIMIT 1)
 INSERT INTO orders (customer_id, customer_name, customer_phone, customer_address,
                     total_amount, farmer_tip, status, payment_status, delivery_type, request_ip)
 SELECT c5.id,'Rahul Verma','9914500017','Stadium Road, Ahmedabad',
@@ -193,7 +193,7 @@ SELECT c5.id,'Rahul Verma','9914500017','Stadium Road, Ahmedabad',
 FROM c5;
 
 -- Order ORD-006: In verification
-WITH c6 AS (SELECT id FROM customers WHERE phone='9845500003' LIMIT 1)
+WITH c6 AS (SELECT id FROM customers WHERE phone_number='9845500003' LIMIT 1)
 INSERT INTO orders (customer_id, customer_name, customer_phone, customer_address,
                     total_amount, farmer_tip, status, payment_status, delivery_type, request_ip)
 SELECT c6.id,'Sunita Reddy','9845500003','Indiranagar, Bangalore',
@@ -201,7 +201,7 @@ SELECT c6.id,'Sunita Reddy','9845500003','Indiranagar, Bangalore',
 FROM c6;
 
 -- Order ORD-007: Out for delivery
-WITH c7 AS (SELECT id FROM customers WHERE phone='9446500004' LIMIT 1)
+WITH c7 AS (SELECT id FROM customers WHERE phone_number='9446500004' LIMIT 1)
 INSERT INTO orders (customer_id, customer_name, customer_phone, customer_address,
                     total_amount, farmer_tip, status, payment_status, delivery_type, request_ip)
 SELECT c7.id,'Deepa Nair','9446500004','Pottamkulam House, Thrissur',

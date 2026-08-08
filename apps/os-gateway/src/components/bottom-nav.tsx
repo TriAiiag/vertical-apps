@@ -14,6 +14,7 @@ const NAV_ITEMS = [
 
 export function BottomNav() {
     const pathname = usePathname();
+    if (pathname?.startsWith('/admin')) return null;
     const toggleCart = useCartStore((s: CartStore) => s.toggleCart);
     const itemCount = useCartStore((s: CartStore) => s.items.length);
 

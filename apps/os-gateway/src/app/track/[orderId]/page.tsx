@@ -35,6 +35,40 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
     const [query, setQuery] = useState('');
     const [isScanning, setIsScanning] = useState(false);
     const [nlpResponse, setNlpResponse] = useState<NLPResponse | null>(null);
+    const [isCancelling, setIsCancelling] = useState(false);
+    const [cancelError, setCancelError] = useState("");
+
+    const handleCancelOrder = async () => {
+        if (!confirm("Are you sure you want to cancel this order?")) return;
+        setIsCancelling(true);
+        setCancelError("");
+        try {
+            const supabase = getSupabase();
+            const { data: { session } } = await supabase.auth.getSession();
+            const phone = session?.user?.phone;
+            
+            if (!phone) {
+                setCancelError("Authentication required");
+                return;
+            }
+
+            const res = await fetch(`/api/orders/${orderId}/cancel`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone })
+            });
+            const data = await res.json();
+            if (data.success) {
+                fetchOrder(orderId);
+            } else {
+                setCancelError(data.error || "Failed to cancel order");
+            }
+        } catch (e: any) {
+            setCancelError(e.message || "Network error");
+        } finally {
+            setIsCancelling(false);
+        }
+    };
 
     useEffect(() => {
         params.then(p => {
@@ -169,9 +203,26 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                                 })}
                             </p>
                         </div>
-                        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                            <Leaf size={12} className="text-emerald-400" />
-                            <span className="text-[10px] text-emerald-400 font-bold tracking-wider uppercase">Farm Fresh</span>
+                        <div className="flex flex-col items-end gap-2">
+                            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                                <Leaf size={12} className="text-emerald-400" />
+                                <span className="text-[10px] text-emerald-400 font-bold tracking-wider uppercase">Farm Fresh</span>
+                            </div>
+                            {order.status === 'PENDING_HARVEST' && (
+                                <button
+                                    onClick={handleCancelOrder}
+                                    disabled={isCancelling}
+                                    className="text-[10px] text-red-400 font-bold uppercase tracking-widest px-3 py-1.5 border border-red-500/20 bg-red-500/10 rounded-full hover:bg-red-500/20 transition-all disabled:opacity-50"
+                                >
+                                    {isCancelling ? "Cancelling..." : "Cancel Order"}
+                                </button>
+                            )}
+                            {order.status === 'CANCELLED' && (
+                                <span className="text-[10px] text-red-400 font-bold uppercase tracking-widest px-3 py-1.5 border border-red-500/20 bg-red-500/10 rounded-full">
+                                    Cancelled
+                                </span>
+                            )}
+                            {cancelError && <p className="text-[10px] text-red-400">{cancelError}</p>}
                         </div>
                     </div>
                 </div>

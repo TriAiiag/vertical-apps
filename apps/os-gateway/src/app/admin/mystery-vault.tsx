@@ -1,6 +1,7 @@
 "use client"
 import { useState, useEffect } from "react";
 import { ShieldAlert, Crosshair, CheckCircle2, XCircle } from "lucide-react";
+import { toast } from "react-hot-toast";
 
 interface MysteryItem {
     id: string;
@@ -8,7 +9,6 @@ interface MysteryItem {
     aiGuess: string;
     confidence: number;
     timestamp: string;
-    gps: string;
 }
 
 export function HighNoonMysteryVault() {
@@ -19,23 +19,40 @@ export function HighNoonMysteryVault() {
             imageUrl: "https://images.unsplash.com/photo-1592843058863-953e5e2e1ff2?auto=format&fit=crop&q=80&w=400",
             aiGuess: "Possible Aphid Infestation vs. Dust",
             confidence: 76,
-            timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-            gps: "14.6521° N, 77.8101° E"
+            timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString()
         },
         {
             id: "MV-02",
             imageUrl: "https://images.unsplash.com/photo-1628102491629-77858ab5721f?auto=format&fit=crop&q=80&w=400",
             aiGuess: "Sooty Mold / Hard Shadow Conflict",
             confidence: 81,
-            timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-            gps: "14.6544° N, 77.8155° E"
+            timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString()
         }
     ]);
 
-    const handleAction = (id: string, action: 'verify' | 'reject') => {
-        // In reality, 'verify' would trigger a fine-tuning log with the Master's input.
-        console.warn(`[MYSTERY VAULT] Item ${id} ${action}ed by Master.`);
-        setQueue(prev => prev.filter(item => item.id !== id));
+    const [processingId, setProcessingId] = useState<string | null>(null);
+
+    const handleAction = async (id: string, action: 'verify' | 'reject') => {
+        if (processingId) return;
+        setProcessingId(id);
+        try {
+            const res = await fetch('/api/admin/arbiter-review', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    decisionId: id,
+                    status: action === 'verify' ? 'APPROVED' : 'REJECTED',
+                    notes: `Master review: ${action}d`,
+                }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+                toast.error(`Failed: ${err.error}`);
+                return;
+            }
+            setQueue(prev => prev.filter(i => i.id !== id));
+        } catch { toast.error('Network error — please retry'); }
+        finally { setProcessingId(null); }
     };
 
     if (queue.length === 0) {
@@ -67,7 +84,6 @@ export function HighNoonMysteryVault() {
                             <h4 className="text-white font-bold text-sm">{item.aiGuess}</h4>
                             <div className="flex items-center gap-3 mt-1 text-[10px] text-neutral-400">
                                 <span className="flex items-center gap-1"><Crosshair size={10} /> Conf: {item.confidence}%</span>
-                                <span>GPS: {item.gps}</span>
                             </div>
                         </div>
 

@@ -67,7 +67,8 @@ export async function middleware(request: NextRequest) {
 
   if (isAdminPage || isAdminApi) {
     const sessionCookie = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
-    const secret = process.env.ADMIN_SESSION_SECRET || "jayeone-admin-secret-key-2026-secure-token";
+    const secret = process.env.ADMIN_SESSION_SECRET;
+    if (!secret) throw new Error('[Admin Auth] ADMIN_SESSION_SECRET env var not set. Cannot proceed.');
 
     const isValid = await verifyAdminSessionEdge(sessionCookie, secret);
 

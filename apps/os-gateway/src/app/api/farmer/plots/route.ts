@@ -19,6 +19,7 @@ export const GET = withFarmerAuth(async (session, req) => {
 
         return NextResponse.json({ success: true, plots });
     } catch (err: unknown) {
+        console.error("[plots GET] Error:", err);
         return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
     }
 });

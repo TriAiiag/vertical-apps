@@ -1,67 +1,55 @@
-import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
 
-const inProcessCache = new Map<string, { count: number; windowStart: number }>();
-
-/**
- * 🛡️ ATOMIC RATE LIMITER (Phase 7 - Hardened)
- * Uses a Supabase RPC to perform an atomic increment and check.
- * Falls back to in-process memory if the database is unavailable (Fail-Closed).
- */
-export async function checkRateLimit(ip: string, endpoint: string, maxCount: number, windowMs: number): Promise<boolean> {
-    // 1. Primary: Persistent Database Check
-    try {
-        const supabase = getSupabaseServerAdmin();
-        const { data, error } = await supabase.rpc('check_rate_limit', {
-            p_ip: ip,
-            p_endpoint: endpoint,
-            p_max_count: maxCount,
-            p_window_ms: windowMs
-        });
-
-        if (!error) return !!data; // true if limited
-        
-        console.error("[RateLimit] RPC Error (Falling back to memory):", error);
-    } catch (err) {
-        console.error("[RateLimit] Connection Exception (Falling back to memory):", err);
+let _redis: Redis | null = null;
+function getRedis(): Redis {
+    if (!_redis) {
+        _redis = Redis.fromEnv();
     }
-
-    // 2. Fallback: In-Process Ephemeral Check (Fail-Closed)
-    // This protects the system even if the database is down.
-    const key = `${ip}:${endpoint}`;
-    const now = Date.now();
-    const entry = inProcessCache.get(key);
-
-    if (!entry || now - entry.windowStart > windowMs) {
-        inProcessCache.set(key, { count: 1, windowStart: now });
-        return false; // Not limited yet
-    }
-
-    if (entry.count >= maxCount) {
-        console.warn(`[RateLimit] Memory Fallback ACTIVE: Blocked ${ip} for ${endpoint}`);
-        return true; // Limited
-    }
-
-    entry.count++;
-    return false;
+    return _redis;
 }
 
-/**
- * 🛡️ REFUND RATE LIMIT (Phase 7)
- * Atomically decrements the count for the current window.
- * Note: Refunds only apply to the primary database counter.
- */
-export async function refundRateLimit(ip: string, endpoint: string): Promise<void> {
-    try {
-        const supabase = getSupabaseServerAdmin();
-        const { error } = await supabase.rpc('refund_rate_limit', {
-            p_ip: ip,
-            p_endpoint: endpoint
-        });
+const limiters = new Map<string, Ratelimit>();
 
-        if (error) {
-            console.error("[RateLimit] Refund RPC Error:", error);
-        }
-    } catch (err) {
-        console.error("[RateLimit] Refund Exception:", err);
+function getLimiter(max: number, windowMs: number): Ratelimit {
+    const key = `${max}:${windowMs}`;
+    if (!limiters.has(key)) {
+        limiters.set(key, new Ratelimit({
+            redis: getRedis(),
+            limiter: Ratelimit.slidingWindow(max, `${windowMs}ms`),
+            analytics: false,
+        }));
     }
+    return limiters.get(key)!;
+}
+
+// L1 cache — in-process, 1s TTL
+const _localCache = new Map<string, { allowed: boolean; expiry: number }>();
+
+export async function checkRateLimit(
+    ip: string, endpoint: string, max: number, windowMs: number
+): Promise<boolean> {
+    const cacheKey = `${ip}:${endpoint}`;
+    const cached = _localCache.get(cacheKey);
+    if (cached && cached.expiry > Date.now()) {
+        return !cached.allowed; // return isRateLimited
+    }
+
+    try {
+        const { success } = await getLimiter(max, windowMs).limit(cacheKey);
+        if (success) {
+            _localCache.set(cacheKey, { allowed: true, expiry: Date.now() + 1000 });
+        }
+        return !success;
+    } catch {
+        console.error('[RateLimit] Upstash unavailable — failing open');
+        return false; // never block users when Redis is down
+    }
+}
+
+export async function refundRateLimit(id: string, endpoint: string): Promise<void> {
+    // Upstash sliding window doesn't natively support token refunds in a single call.
+    // Known limitation — documented in NEW_FINDINGS.md.
+    console.warn(`[RateLimit] refundRateLimit(${endpoint}, ${id}) called but is a no-op with Upstash. Token not refunded.`);
+    return Promise.resolve();
 }

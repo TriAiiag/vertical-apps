@@ -1,11 +1,12 @@
 "use client";
 
+import type { SyntheticEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShieldCheck, Plus } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
 
-export function CompactProductCard({ product }: { product: any }) {
+export function CompactProductCard({ product, priority = false }: { product: any; priority?: boolean }) {
   // Safe defaults
   const image = product.image || "https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80";
   const price = product.price_per_unit || product.price || 0;
@@ -17,9 +18,14 @@ export function CompactProductCard({ product }: { product: any }) {
           src={image}
           alt={product.name}
           fill
+          priority={priority}
           className="object-cover"
           sizes="(max-width: 640px) 50vw, 33vw"
+          onError={(e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = "none"; }}
         />
+        <div className="absolute inset-0 flex items-center justify-center bg-neutral-800 -z-10">
+            <span className="text-3xl">🌿</span>
+        </div>
         {/* Verification badge */}
         <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md rounded-full px-2 py-1 flex items-center gap-1 border border-white/10">
           <ShieldCheck size={10} className="text-emerald-400" />
@@ -30,21 +36,16 @@ export function CompactProductCard({ product }: { product: any }) {
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
         <div>
           <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">{product.name}</h3>
-          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit_type || 'kg'}</span></p>
+          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
         </div>
         
         <AddToCartButton 
-            product={{
-                id: product.id,
-                name: product.name,
-                price: price,
-                image: image,
-                farmerId: product.farmer_id || product.farmerId || "unknown"
-            }} 
-            className="w-full py-2 bg-white/10 hover:bg-emerald-500 hover:text-black rounded-xl text-xs font-bold transition-colors flex justify-center items-center gap-1"
-        >
-            <Plus size={14} /> Add
-        </AddToCartButton>
+            productId={product.id}
+            productName={product.name}
+            individualPrice={price}
+            teamPrice={product.team_price || price}
+            unit={product.unit || 'kg'}
+        />
       </div>
     </div>
   );

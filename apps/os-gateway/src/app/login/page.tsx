@@ -6,7 +6,7 @@ import { Phone, Loader2, ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react
 import Link from "next/link";
 import { signInWithPhone, verifyOtp, signInWithGoogle } from "../../lib/supabase";
 
-type AuthStep = "phone" | "otp" | "done";
+type AuthStep = "phone" | "otp" | "done" | "link_phone" | "verify_link_phone";
 
 export default function LoginPage() {
     return (
@@ -17,13 +17,14 @@ export default function LoginPage() {
 }
 
 function LoginContent() {
-    const [step, setStep] = useState<AuthStep>("phone");
+    const searchParams = useSearchParams();
+    const isMissingPhone = searchParams.get('missing_phone') === 'true';
+    const [step, setStep] = useState<AuthStep>(isMissingPhone ? "link_phone" : "phone");
     const [phone, setPhone] = useState("");
     const [otp, setOtp] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
-    const searchParams = useSearchParams();
-    const redirectTo = searchParams.get('redirectTo') || "/account";
+    const redirectTo = searchParams.get('next') || searchParams.get('redirectTo') || "/account";
 
     const handleSendOtp = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -83,7 +84,7 @@ function LoginContent() {
     const handleGoogleLogin = async () => {
         setError("");
         try {
-            const { error } = await signInWithGoogle();
+            const { error } = await signInWithGoogle(redirectTo);
             if (error) {
                 if (error.message.includes("fetch") || error.message.includes("network")) {
                     setError("Google login is being configured. Please try again later.");
@@ -93,6 +94,45 @@ function LoginContent() {
             }
         } catch {
             setError("Google login is being configured. Please try again later.");
+        }
+    };
+
+    const handleLinkPhone = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError("");
+        const fullPhone = phone.startsWith("+91") ? phone : `+91${phone.replace(/^0+/, '')}`;
+        if (fullPhone.length < 13) return setError("Please enter a valid 10-digit phone number");
+
+        setIsLoading(true);
+        const { getSupabaseBrowserClient } = await import('../../lib/supabase');
+        const supabase = getSupabaseBrowserClient();
+        const { error } = await supabase.auth.updateUser({ phone: fullPhone });
+        setIsLoading(false);
+
+        if (error) {
+            setError(error.message);
+        } else {
+            setStep("verify_link_phone");
+        }
+    };
+
+    const handleVerifyLinkPhone = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError("");
+        if (otp.length < 6) return setError("Please enter the 6-digit code");
+
+        const fullPhone = phone.startsWith("+91") ? phone : `+91${phone.replace(/^0+/, '')}`;
+        setIsLoading(true);
+        const { getSupabaseBrowserClient } = await import('../../lib/supabase');
+        const supabase = getSupabaseBrowserClient();
+        const { error } = await supabase.auth.verifyOtp({ phone: fullPhone, token: otp, type: 'phone_change' });
+        setIsLoading(false);
+
+        if (error) {
+            setError(error.message);
+        } else {
+            setStep("done");
+            setTimeout(() => window.location.href = redirectTo, 1500);
         }
     };
 
@@ -122,9 +162,15 @@ function LoginContent() {
                 {/* Auth Card */}
                 <div className="bg-white/[0.03] border border-white/10 backdrop-blur-xl rounded-3xl p-8 shadow-2xl">
 
-                    {/* STEP 1: Phone Number */}
-                    {step === "phone" && (
-                        <form onSubmit={handleSendOtp} className="flex flex-col gap-5">
+                    {/* STEP 1: Phone Number (or Link Phone) */}
+                    {(step === "phone" || step === "link_phone") && (
+                        <form onSubmit={step === "link_phone" ? handleLinkPhone : handleSendOtp} className="flex flex-col gap-5">
+                            {step === "link_phone" && (
+                                <div className="mb-4">
+                                    <p className="text-emerald-400 font-bold text-lg mb-1">Almost done!</p>
+                                    <p className="text-neutral-400 text-sm">Please verify your phone number to link your past Cash-on-Delivery orders to your Google account.</p>
+                                </div>
+                            )}
                             <div>
                                 <label className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
                                     Phone Number
@@ -157,11 +203,11 @@ function LoginContent() {
                     )}
 
                     {/* STEP 2: OTP Verification */}
-                    {step === "otp" && (
-                        <form onSubmit={handleVerifyOtp} className="flex flex-col gap-5">
+                    {(step === "otp" || step === "verify_link_phone") && (
+                        <form onSubmit={step === "verify_link_phone" ? handleVerifyLinkPhone : handleVerifyOtp} className="flex flex-col gap-5">
                             <div className="text-center mb-2">
                                 <p className="text-neutral-400 text-sm">We sent a code to <span className="text-white font-bold">+91 {phone}</span></p>
-                                <button type="button" onClick={() => setStep("phone")} className="text-emerald-400 text-xs mt-1 hover:underline">Change number</button>
+                                <button type="button" onClick={() => setStep(step === "verify_link_phone" ? "link_phone" : "phone")} className="text-emerald-400 text-xs mt-1 hover:underline">Change number</button>
                             </div>
 
                             <div>

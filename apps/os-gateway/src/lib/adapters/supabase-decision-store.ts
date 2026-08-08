@@ -55,7 +55,7 @@ export class SupabaseDecisionStore implements DecisionStorePort {
                 name: cropName,
                 category: 'Vegetables',
                 price_per_unit: 0,
-                unit_type: 'kg',
+                unit: 'kg',
                 image: image,
                 purity_score: confidence,
                 arbiter_status: status,

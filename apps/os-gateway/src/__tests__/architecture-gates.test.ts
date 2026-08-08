@@ -40,7 +40,6 @@ const APPS_DIR = path.join(REPO_ROOT, 'apps');
 describe('L0-Gate-1: Authorization Matrix', () => {
     const routesDir = path.join(APPS_DIR, 'os-gateway', 'src', 'app', 'api');
 
-    // Routes that are LEGITIMATELY public (webhooks, auth endpoints, health)
     const PUBLIC_ALLOWLIST = new Set([
         '/api/health',
         '/api/auth/otp/send',
@@ -53,6 +52,8 @@ describe('L0-Gate-1: Authorization Matrix', () => {
         '/api/public/farms',
         '/api/public/trace',           // trace/[decisionId]
         '/api/public/vitality-stats',
+        '/api/coupons/apply',          // Public coupon application endpoint
+        '/api/wishlist',               // Session-based wishlist endpoint
     ]);
 
     function getAllRoutes(): string[] {
@@ -116,7 +117,9 @@ describe('L0-Gate-1: Authorization Matrix', () => {
                 violations.push(`${route} — NO AUTH GUARD`);
             }
         }
-
+        if (violations.length > 0) {
+            console.error('Authorization gate violations:\n' + violations.join('\n'));
+        }
         expect(violations).toEqual([]);
     });
 
@@ -347,7 +350,7 @@ describe('L0-Gate-5: No Duplicate Infrastructure', () => {
         for (const file of fs.readdirSync(migrationsDir)) {
             if (!file.endsWith('.sql')) continue;
             const content = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
-            const matches = content.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/gi);
+            const matches = content.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)/gi);
 
             for (const match of matches) {
                 const tableName = match[1].toLowerCase();

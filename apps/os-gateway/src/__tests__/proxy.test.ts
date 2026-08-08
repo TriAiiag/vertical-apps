@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { middleware as proxy } from "../middleware";
+import { middleware as proxy } from "../proxy";
 import crypto from "crypto";
 
 describe("Gateway Security Proxy Unit Tests", () => {

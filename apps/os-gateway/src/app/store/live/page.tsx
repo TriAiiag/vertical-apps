@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useCartStore } from "../../../lib/store";
+import { getSupabase } from "../../../lib/supabase";
 
 // ─── TYPES ───────────────────────────────────────────────────────────
 interface LiveFeed {
@@ -350,6 +351,36 @@ export default function FarmLiveAndBuyPage() {
   const [activeTab, setActiveTab] = useState<"live" | "harvest">("live");
   const [cartVisible, setCartVisible] = useState(false);
   const [focusedCrop, setFocusedCrop] = useState<string | null>(null);
+  const [harvest3D, setHarvest3D] = useState<Harvest3DItem[]>(HARVEST_3D);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchProducts() {
+        try {
+            const supabase = getSupabase();
+            const { data } = await supabase.from('products').select('*').eq('is_active', true);
+            if (data) {
+                setHarvest3D(data.map(p => ({
+                    id: p.id,
+                    name: p.name,
+                    nameTelugu: "తాజా పంట", // "Fresh harvest"
+                    pricePerKg: p.price_per_unit,
+                    unit: p.unit || 'kg',
+                    imageUrl: p.image_url || 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400',
+                    category: p.category || 'Vegetables',
+                    harvestedAt: "Today Morning",
+                    naturalProof: "Verified Organic",
+                    inStock: p.available_quantity > 0
+                })));
+            }
+        } catch (e) {
+            console.error(e);
+        } finally {
+            setLoading(false);
+        }
+    }
+    fetchProducts();
+  }, []);
 
   // 🔧 FIX: Use the global Zustand cart store so the cart drawer opens correctly
   const { items: cartItems, addItem, getTotal, toggleCart } = useCartStore();
@@ -361,7 +392,6 @@ export default function FarmLiveAndBuyPage() {
       name: item.name,
       individualPrice: item.pricePerKg,
       teamPrice: item.pricePerKg,
-      quantity: 1,
       unit: item.unit,
     });
     setCartVisible(true);
@@ -487,7 +517,9 @@ export default function FarmLiveAndBuyPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {HARVEST_3D
+              {loading ? (
+                <div className="col-span-full text-center text-white/50 py-12">Loading fresh harvest...</div>
+              ) : harvest3D
                 .filter(item => !focusedCrop || item.name.toLowerCase().includes(focusedCrop.toLowerCase()))
                 .map(item => (
                   <Harvest3DViewer key={item.id} item={item} onAddToCart={handleAddToCart} />

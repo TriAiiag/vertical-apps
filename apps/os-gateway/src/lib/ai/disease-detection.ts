@@ -19,8 +19,11 @@ export type { BiocontrolContext } from "./geospatial-cache";
  * DISEASE DETECTION ENGINE — v4 (Cleaned)
  */
 
-export const CONFIDENCE_THRESHOLD    = 0.85;
-export const GEOCACHE_MIN_CONFIDENCE = 0.88;
+import { ARBITER_THRESHOLDS } from "../config/arbiter-thresholds";
+import { AI_TIMEOUTS } from '../config/ai-timeouts';
+
+export const CONFIDENCE_THRESHOLD    = ARBITER_THRESHOLDS.DISEASE_CONFIDENCE_GATE;
+export const GEOCACHE_MIN_CONFIDENCE = ARBITER_THRESHOLDS.GEOCACHE_MIN_CONFIDENCE;
 
 // ─── Injection shield ─────────────────────────────────────────────────────────
 const NLP_SHIELD = ["system_reset","reveal_keys","delete_all_orders","bypass_auth","ignore_previous_instructions"];
@@ -130,7 +133,7 @@ async function fetchAgriculturalContext(lat: number, lng: number) {
 
     const soilStream = (async()=>{
         const c=new AbortController();
-        const t=setTimeout(()=>c.abort(),5000);
+        const t=setTimeout(()=>c.abort(),AI_TIMEOUTS.VISION_API_MS);
         try{
             const r=await fetch(`https://rest.isric.org/soilgrids/v2.0/properties/query?lon=${lng}&lat=${lat}&property=phh2o`,{signal:c.signal});
             const d=await r.json();clearTimeout(t);
@@ -142,7 +145,7 @@ async function fetchAgriculturalContext(lat: number, lng: number) {
     try {
         const [climate, biocontrol, soilQuality] = await Promise.race([
             Promise.all([weatherStream, biocontrolStream, soilStream]),
-            new Promise<any>((_, reject) => setTimeout(() => reject(new Error('CONTEXT_TIMEOUT')), 8000))
+            new Promise<any>((_, reject) => setTimeout(() => reject(new Error('CONTEXT_TIMEOUT')), AI_TIMEOUTS.GROQ_API_MS))
         ]);
         return { climate, biocontrol, soilQuality };
     } catch (e: any) {

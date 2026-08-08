@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Video, Square, Upload, CheckCircle, AlertCircle, Loader2, MapPin } from 'lucide-react';
 import { Camera } from '@capacitor/camera';
 import { Geolocation } from '@capacitor/geolocation';
+import { Preferences } from '@capacitor/preferences';
 
 // 🔧 GPS HARDENING (captured from external AI review, 2026-07-28):
 // Wake Lock prevents the phone screen from sleeping during GPS capture +
@@ -31,7 +32,10 @@ function releaseWakeLock() {
     }
 }
 
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3000';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
+if (!GATEWAY_URL && import.meta.env.PROD)
+    throw new Error('VITE_GATEWAY_URL must be set in production');
+const GATEWAY = GATEWAY_URL || 'http://localhost:3000';
 
 interface RecordedClip {
     id: string;
@@ -61,22 +65,25 @@ export function GoLiveScreen() {
     const [error, setError] = useState<string | null>(null);
     const timerRef = useRef<number | null>(null);
 
-    // Load previously recorded clips from localStorage
+    // Load previously recorded clips from Preferences
     useEffect(() => {
-        const saved = localStorage.getItem('jayeone_recorded_clips');
-        if (saved) {
-            try {
-                setRecordedClips(JSON.parse(saved));
-            } catch {}
-        }
+        const loadClips = async () => {
+            const { value: saved } = await Preferences.get({ key: 'jayeone_recorded_clips' });
+            if (saved) {
+                try {
+                    setRecordedClips(JSON.parse(saved));
+                } catch {}
+            }
+        };
+        loadClips();
     }, []);
 
-    // Save clips to localStorage
-    const saveClips = (clips: RecordedClip[]) => {
+    // Save clips to Preferences
+    const saveClips = async (clips: RecordedClip[]) => {
         setRecordedClips(clips);
-        // Only save metadata (not the dataUrl — too large for localStorage)
+        // Only save metadata (not the dataUrl — too large for storage)
         const metadata = clips.map(c => ({ ...c, dataUrl: '' }));
-        localStorage.setItem('jayeone_recorded_clips', JSON.stringify(metadata));
+        await Preferences.set({ key: 'jayeone_recorded_clips', value: JSON.stringify(metadata) });
     };
 
     // Recording timer
@@ -196,7 +203,7 @@ export function GoLiveScreen() {
         try {
             // Upload to the gateway's upload endpoint
             // The gateway will store it in Supabase Storage and create a product video_url entry
-            const response = await fetch(`${GATEWAY_URL}/api/farm/upload-clip`, {
+            const response = await fetch(`${GATEWAY}/api/farm/upload-clip`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

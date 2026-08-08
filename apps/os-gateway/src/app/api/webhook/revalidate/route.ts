@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ revalidated: false, reason: 'unsupported_table' });
   } catch (err) {
+      console.error("[route] Error:", err);
     return NextResponse.json({ error: 'Error processing webhook' }, { status: 500 });
   }
 }

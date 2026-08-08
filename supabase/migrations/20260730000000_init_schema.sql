@@ -33,7 +33,9 @@ CREATE TRIGGER on_auth_user_created
   FOR EACH ROW EXECUTE FUNCTION handle_new_user();
 
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Own profile" ON profiles;
 CREATE POLICY "Own profile" ON profiles FOR ALL USING (auth.uid() = id);
+DROP POLICY IF EXISTS "Service role" ON profiles;
 CREATE POLICY "Service role" ON profiles USING (true) WITH CHECK (true);
 
 
@@ -66,7 +68,9 @@ CREATE INDEX IF NOT EXISTS idx_farmers_user_id ON farmers(user_id);
 CREATE INDEX IF NOT EXISTS idx_farmers_phone ON farmers(phone);
 
 ALTER TABLE farmers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Farmer owns record" ON farmers;
 CREATE POLICY "Farmer owns record" ON farmers FOR SELECT USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Service role farmers" ON farmers;
 CREATE POLICY "Service role farmers" ON farmers USING (true) WITH CHECK (true);
 
 

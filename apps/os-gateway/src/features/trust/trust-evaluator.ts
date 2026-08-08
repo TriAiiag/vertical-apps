@@ -1,4 +1,5 @@
 import { TrustEnvelope, IdempotencyState, EvidenceFreshness, VerificationSource } from '@jayeone/shared-logic';
+import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 
 export interface TrustEvaluationInput {
     confidence: number;
@@ -28,7 +29,7 @@ export function evaluateTrust(input: TrustEvaluationInput): TrustEnvelope {
         isGpsVerified && 
         isLiveCapture && 
         isOnboardingComplete &&
-        confidence >= 85 && 
+        confidence >= ARBITER_THRESHOLDS.MIN_LISTING_CONFIDENCE && 
         affectedArea < 10 &&
         idempotencyState !== 'replayed'
     );
@@ -36,8 +37,8 @@ export function evaluateTrust(input: TrustEvaluationInput): TrustEnvelope {
     // Graded trust system
     let marketGrade: 'A' | 'B' | 'C' | null = null;
     if (isSafe) {
-        if (confidence >= 92 && affectedArea < 5) marketGrade = 'A';
-        else if (confidence >= 85 && affectedArea < 12) marketGrade = 'B';
+        if (confidence >= ARBITER_THRESHOLDS.GRADE_A_CONFIDENCE && affectedArea < ARBITER_THRESHOLDS.GRADE_A_MAX_AFFECTED_PCT) marketGrade = 'A';
+        else if (confidence >= ARBITER_THRESHOLDS.GRADE_B_CONFIDENCE && affectedArea < ARBITER_THRESHOLDS.GRADE_B_MAX_AFFECTED_PCT) marketGrade = 'B';
         else marketGrade = 'C';
     }
 
@@ -60,6 +61,6 @@ function buildRejectionReason(input: TrustEvaluationInput): string {
     if (!input.isGpsVerified) return "GPS mismatch. Scan must be taken within your farm boundary.";
     if (!input.isLiveCapture) return "Gallery uploads are not allowed for market verification.";
     if (input.affectedArea >= 10) return "Detected crop issues exceed marketplace safety thresholds.";
-    if (input.confidence < 85) return "Scan quality insufficient for definitive verification.";
+    if (input.confidence < ARBITER_THRESHOLDS.MIN_LISTING_CONFIDENCE) return "Scan quality insufficient for definitive verification.";
     return "Verification failed. Please ensure clear lighting and focus.";
 }

@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { genAI } from "@/lib/ai/ai-clients";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getLocalHealingAdvice } from "./local-wisdom";
+import { MODEL_CONFIG } from "./model-config";
+import { AI_TIMEOUTS } from "../config/ai-timeouts";
 
 // ─── WHY THE MODULE-LEVEL SUPABASE CALL WAS REMOVED ─────────────────────────
 //
@@ -20,11 +22,19 @@ import { getLocalHealingAdvice } from "./local-wisdom";
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || "" });
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    let timer: NodeJS.Timeout;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 // Model controlled by env var — change without a code deploy.
 // WHY: 'claude-3-5-sonnet-20241022' was hardcoded across multiple files.
 // Updating models requires a PR + deployment. With env vars, it's an instant
 // Vercel dashboard change that takes effect on next cold start.
-const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-20241022";
+const CLAUDE_MODEL = MODEL_CONFIG.CLAUDE_PRIMARY;
 
 export interface ModelResponse {
     text: string;
@@ -88,7 +98,7 @@ async function saveToKnowledgeVault(payload: TextPayload, responseText: string) 
             prompt: payload.userMessage,
             response: responseText,
             confidence: 90,
-            model_used: "gemini-1.5-flash",
+            model_used: MODEL_CONFIG.GEMINI_PRIMARY,
             tier: 1,
             embedding,
         });
@@ -101,23 +111,44 @@ async function saveToKnowledgeVault(payload: TextPayload, responseText: string) 
 
 // ─── Tier 1: Gemini Flash ────────────────────────────────────────────────────
 async function callGemini(payload: TextPayload): Promise<string> {
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-    const chat = model.startChat({ systemInstruction: payload.systemPrompt });
-    const result = await chat.sendMessage(payload.userMessage);
-    return result.response.text();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_TIMEOUTS.GEMINI_API_MS);
+    try {
+        const model = genAI.getGenerativeModel({ model: MODEL_CONFIG.GEMINI_PRIMARY });
+        const chat = model.startChat({ systemInstruction: payload.systemPrompt });
+        const result = await chat.sendMessage(payload.userMessage, {
+            signal: controller.signal
+        });
+        return result.response.text();
+    } catch (e: any) {
+        if (e.name === 'AbortError') throw new Error(`Gemini timed out after ${AI_TIMEOUTS.GEMINI_API_MS}ms`);
+        throw e;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // ─── Tier 2: Claude ───────────────────────────────────────────────────────────
 async function callClaude(payload: TextPayload): Promise<string> {
-    const message = await anthropic.messages.create({
-        model: CLAUDE_MODEL,
-        max_tokens: 2048,
-        system: payload.systemPrompt,
-        messages: [{ role: "user", content: payload.userMessage }],
-    });
-    const block = message.content[0];
-    if (block.type !== "text") throw new Error("Claude returned non-text block");
-    return block.text;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_TIMEOUTS.CLAUDE_API_MS);
+    try {
+        const message = await anthropic.messages.create({
+            model: CLAUDE_MODEL,
+            max_tokens: 2048,
+            system: payload.systemPrompt,
+            messages: [{ role: "user", content: payload.userMessage }],
+        }, { signal: controller.signal });
+        
+        const block = message.content[0];
+        if (block.type !== "text") throw new Error("Claude returned non-text block");
+        return block.text;
+    } catch (e: any) {
+        if (e.name === 'AbortError') throw new Error(`Claude timed out after ${AI_TIMEOUTS.CLAUDE_API_MS}ms`);
+        throw e;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // ─── Tier 3: Groq + Llama ─────────────────────────────────────────────────────
@@ -131,7 +162,7 @@ async function callGroq(payload: TextPayload): Promise<string> {
             Authorization: `Bearer ${GROQ_API_KEY}`,
         },
         body: JSON.stringify({
-            model: "llama-3.3-70b-versatile",
+            model: MODEL_CONFIG.GROQ_LLAMA,
             messages: [
                 { role: "system", content: payload.systemPrompt },
                 { role: "user", content: payload.userMessage },
@@ -139,7 +170,7 @@ async function callGroq(payload: TextPayload): Promise<string> {
             max_tokens: 2048,
             temperature: 0.3,
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(AI_TIMEOUTS.GROQ_API_MS),
     });
 
     if (!response.ok) throw new Error(`Groq error: ${response.status}`);
@@ -169,6 +200,18 @@ function callLocalWisdom(userMessage: string): string {
 }
 
 // ─── Main router ──────────────────────────────────────────────────────────────
+import { createCircuitBreaker } from '@/lib/circuit-breaker';
+
+const claudeBreaker = createCircuitBreaker(
+    (payload: TextPayload) => callClaude(payload),
+    (payload: TextPayload) => callGroq(payload)  // fallback
+);
+
+const geminiBreaker = createCircuitBreaker(
+    (payload: TextPayload) => callGemini(payload),
+    (payload: TextPayload) => callGroq(payload)
+);
+
 export async function routeToModel(payload: TextPayload): Promise<ModelResponse> {
     // Tier 0 — RAG
     const ragHit = await callVectorSearch(payload);
@@ -176,17 +219,17 @@ export async function routeToModel(payload: TextPayload): Promise<ModelResponse>
 
     // Tier 1 — Gemini
     try {
-        const text = await callGemini(payload);
+        const text = await geminiBreaker.fire(payload);
         saveToKnowledgeVault(payload, text); // fire-and-forget background embed
-        return { text, model_used: "gemini-1.5-flash", tier: 1 };
+        return { text, model_used: `${MODEL_CONFIG.GEMINI_PRIMARY} (or groq fallback)`, tier: 1 };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 1 failed: ${e.message}`);
     }
 
     // Tier 2 — Claude
     try {
-        const text = await callClaude(payload);
-        return { text, model_used: CLAUDE_MODEL, tier: 2, fallback_reason: "Gemini failed" };
+        const text = await claudeBreaker.fire(payload);
+        return { text, model_used: `${CLAUDE_MODEL} (or groq fallback)`, tier: 2, fallback_reason: "Gemini failed" };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 2 failed: ${e.message}`);
     }
@@ -194,7 +237,7 @@ export async function routeToModel(payload: TextPayload): Promise<ModelResponse>
     // Tier 3 — Groq
     try {
         const text = await callGroq(payload);
-        return { text, model_used: "groq-llama-3.3-70b", tier: 3, fallback_reason: "Tier 1+2 failed" };
+        return { text, model_used: MODEL_CONFIG.GROQ_LLAMA, tier: 3, fallback_reason: "Tier 1+2 failed" };
     } catch (e: any) {
         console.warn(`[ModelRouter] Tier 3 failed: ${e.message}`);
     }

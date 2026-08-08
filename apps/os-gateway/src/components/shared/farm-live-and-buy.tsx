@@ -38,39 +38,6 @@ interface Harvest3DItem {
   inStock: boolean;
 }
 
-// ─── MOCK DATA ────────────────────────────────────────────────────────
-const LIVE_FEEDS: LiveFeed[] = [
-  {
-    id: "1",
-    farmer: "Master",
-    farmerFull: "Master Farmer",
-    location: "Narpala, Anantapur",
-    action: "Harvesting Gongura",
-    actionTelugu: "గోంగూర కోస్తున్నారు",
-    crop: "Gongura",
-    videoUrl: "https://player.vimeo.com/external/494252666.sd.mp4?s=72ce10330364e0dd8a46b696fa2f1b40&profile_id=165",
-    viewers: 38,
-    likes: 142,
-    isLive: true,
-    harvestTime: "6:42 AM today",
-    certBadge: "Zero Chemical — 3 Years"
-  },
-  {
-    id: "2",
-    farmer: "Master",
-    farmerFull: "Master Farmer",
-    location: "Narpala Farm — Plot B",
-    action: "Packing Drumstick Bundles",
-    actionTelugu: "మునగకాయలు కట్టుతున్నారు",
-    crop: "Drumstick",
-    videoUrl: "https://player.vimeo.com/external/494252666.sd.mp4?s=72ce10330364e0dd8a46b696fa2f1b40&profile_id=165",
-    viewers: 21,
-    likes: 89,
-    isLive: false,
-    harvestTime: "7:15 AM today",
-    certBadge: "Moringa — Natural Protein"
-  },
-];
 
 const HARVEST_3D: Harvest3DItem[] = [
   {
@@ -396,6 +363,14 @@ export function FarmLiveAndBuy() {
   const [focusedCrop, setFocusedCrop] = useState<string | null>(null);
   const feedScrollRef = useRef<HTMLDivElement>(null);
 
+  const [liveFeeds, setLiveFeeds] = useState<any[]>([]);
+  useEffect(() => {
+      fetch('/api/public/farms')
+          .then(r => r.json())
+          .then(data => setLiveFeeds(data.pins || []))
+          .catch(() => setLiveFeeds([]));
+  }, []);
+
   const handleAddToCart = (item: Harvest3DItem) => {
     setCartItems(prev => {
       const exists = prev.find(c => c.item.id === item.id);
@@ -471,7 +446,7 @@ export function FarmLiveAndBuy() {
           <div className="flex items-center gap-2 px-3 py-1.5 bg-red-500/10 border border-red-500/20 rounded-full w-fit">
             <Users size={12} className="text-red-400" />
             <span className="text-[10px] font-black text-red-400 uppercase tracking-widest">
-              {LIVE_FEEDS.reduce((s, f) => s + f.viewers, 0)} watching this farm right now
+              {liveFeeds.reduce((s, f) => s + (f.viewers || 0), 0)} watching this farm right now
             </span>
           </div>
 
@@ -480,7 +455,7 @@ export function FarmLiveAndBuy() {
             ref={feedScrollRef}
             className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide snap-x snap-mandatory -mx-1 px-1"
           >
-            {LIVE_FEEDS.map(feed => (
+            {liveFeeds.map(feed => (
               <LiveFeedCard key={feed.id} feed={feed} onBuyNow={handleBuyNow} />
             ))}
           </div>

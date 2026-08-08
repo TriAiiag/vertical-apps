@@ -74,48 +74,15 @@ export default function RoutesPage() {
       if (data.success) {
         setGroups(data.groups);
       } else {
-        // Fallback: show mock data so UI is visible
-        setGroups(getMockGroups());
+        console.error("Failed to load routes data");
       }
     } catch {
-      setGroups(getMockGroups());
+      console.error("Failed to load routes");
     }
     setLoading(false);
   }
 
-  function getMockGroups(): CityGroup[] {
-    return [
-      {
-        city: "AP",
-        colour: CITY_COLOURS.AP,
-        total_kg: 12.5,
-        total_amount: 480,
-        orders: [
-          { customer_name: "Ramaiah", phone: "9876543210", area: "Narpala", address: "Main road, Narpala", items: [{ product_name: "Gongura", qty_kg: 1, price: 25 }, { product_name: "Tomato", qty_kg: 2, price: 35 }], total_kg: 3, total_amount: 95, status: "confirmed" },
-          { customer_name: "Lakshmi", phone: "9876543211", area: "Anantapur", address: "Bus stand area", items: [{ product_name: "Spinach", qty_kg: 0.5, price: 20 }], total_kg: 0.5, total_amount: 10, status: "confirmed" },
-        ],
-      },
-      {
-        city: "Hyderabad",
-        colour: CITY_COLOURS.Hyderabad,
-        total_kg: 18.0,
-        total_amount: 920,
-        orders: [
-          { customer_name: "Priya Reddy", phone: "9876543212", area: "Gachibowli", address: "Gachibowli Heights, Flat 4B", items: [{ product_name: "Drumstick", qty_kg: 1, price: 40 }, { product_name: "Coriander", qty_kg: 0.5, price: 15 }], total_kg: 1.5, total_amount: 55, status: "confirmed" },
-          { customer_name: "Suresh Kumar", phone: "9876543213", area: "Kondapur", address: "Kondapur Main Road", items: [{ product_name: "Banana", qty_kg: 2, price: 40 }], total_kg: 2, total_amount: 80, status: "pending" },
-        ],
-      },
-      {
-        city: "Bangalore",
-        colour: CITY_COLOURS.Bangalore,
-        total_kg: 8.0,
-        total_amount: 560,
-        orders: [
-          { customer_name: "Kavitha", phone: "9876543214", area: "HSR Layout", address: "HSR Layout, Sector 2", items: [{ product_name: "Papaya", qty_kg: 2, price: 35 }], total_kg: 2, total_amount: 70, status: "confirmed" },
-        ],
-      },
-    ];
-  }
+
 
   const totalKg = groups.reduce((sum, g) => sum + g.total_kg, 0);
   const totalAmount = groups.reduce((sum, g) => sum + g.total_amount, 0);
@@ -218,7 +185,7 @@ export default function RoutesPage() {
                     style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#25D366", color: "white", borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 600, textDecoration: "none" }}
                   >
                     <Phone size={12} />
-                    {order.phone}
+                    +XX XXXXX XXXXX
                   </a>
 
                   {/* Status badge */}

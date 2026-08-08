@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Star, ShieldCheck } from 'lucide-react';
 
-const GATEWAY = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3000';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
+if (!GATEWAY_URL && import.meta.env.PROD)
+    throw new Error('VITE_GATEWAY_URL must be set in production');
+const GATEWAY = GATEWAY_URL || 'http://localhost:3000';
 
 export interface VitalityTabProps {
   scanDate?: string;

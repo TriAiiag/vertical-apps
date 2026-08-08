@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 
 interface Props {
     productId: string;
@@ -9,28 +10,9 @@ interface Props {
     className?: string;
 }
 
-// Simple localStorage-based wishlist (will upgrade to Supabase when auth is live)
-function getWishlist(): string[] {
-    if (typeof window === 'undefined') return [];
-    try {
-        return JSON.parse(localStorage.getItem('jayeone-wishlist') || '[]');
-    } catch {
-        return [];
-    }
-}
-
-function toggleWishlistItem(productId: string): boolean {
-    const list = getWishlist();
-    const index = list.indexOf(productId);
-    if (index > -1) {
-        list.splice(index, 1);
-        localStorage.setItem('jayeone-wishlist', JSON.stringify(list));
-        return false; // removed
-    } else {
-        list.push(productId);
-        localStorage.setItem('jayeone-wishlist', JSON.stringify(list));
-        return true; // added
-    }
+function getCustomerPhone(): string {
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem('jayeone-customer-phone') || '';
 }
 
 export function WishlistButton({ productId, productName, className = "" }: Props) {
@@ -38,17 +20,48 @@ export function WishlistButton({ productId, productName, className = "" }: Props
     const [animate, setAnimate] = useState(false);
 
     useEffect(() => {
-        setIsWished(getWishlist().includes(productId));
+        const phone = getCustomerPhone();
+        if (!phone) return;
+        
+        fetch(`/api/wishlist?phone=${phone}`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.wishlists?.includes(productId)) {
+                    setIsWished(true);
+                }
+            })
+            .catch(console.error);
     }, [productId]);
 
-    const handleToggle = (e: React.MouseEvent) => {
+    const handleToggle = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        const nowWished = toggleWishlistItem(productId);
-        setIsWished(nowWished);
-        if (nowWished) {
+        
+        const phone = getCustomerPhone();
+        if (!phone) {
+            toast.error("Please enter your phone number during checkout first to use the wishlist.");
+            return;
+        }
+
+        const action = isWished ? 'remove' : 'add';
+        
+        // Optimistic update
+        setIsWished(!isWished);
+        if (!isWished) {
             setAnimate(true);
             setTimeout(() => setAnimate(false), 600);
+        }
+
+        try {
+            await fetch('/api/wishlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone, productId, action })
+            });
+        } catch (err) {
+            console.error("Failed to update wishlist", err);
+            // Revert on error
+            setIsWished(isWished);
         }
     };
 

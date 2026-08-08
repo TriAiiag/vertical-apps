@@ -1,7 +1,8 @@
 import crypto from "crypto";
 
 export function generateReceiptToken(orderId: string): string {
-    const secret = process.env.ADMIN_SESSION_SECRET || "jayeone-receipt-token-secret-2026";
+    const secret = process.env.ADMIN_SESSION_SECRET;
+    if (!secret) throw new Error('[Receipt] ADMIN_SESSION_SECRET env var not set.');
     return crypto.createHmac("sha256", secret).update(orderId).digest("hex").slice(0, 16);
 }
 

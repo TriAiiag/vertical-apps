@@ -27,9 +27,14 @@ export async function GET(request: Request) {
       }
     );
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-    if (!error) {
+    if (!error && data?.user) {
+      // Security Requirement: Google OAuth users MUST verify phone number
+      // to link their COD orders correctly.
+      if (!data.user.phone) {
+        return NextResponse.redirect(`${origin}/login?missing_phone=true&next=${encodeURIComponent(next)}`);
+      }
       return NextResponse.redirect(`${origin}${next}`);
     }
   }

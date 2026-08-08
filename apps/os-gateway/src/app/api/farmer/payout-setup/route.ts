@@ -41,6 +41,7 @@ export const GET = withFarmerAuth(async (session, req) => {
       payout_kyc_status: farmer.payout_kyc_status || "UNVERIFIED",
     });
   } catch (err: unknown) {
+    console.error("[payout-setup GET] Error:", err);
     const message = err instanceof Error ? err.message : "Internal server error reading payout details.";
     return apiError(message, 500);
   }
@@ -98,6 +99,7 @@ export const POST = withFarmerAuth(async (session, req) => {
       payout: updated,
     });
   } catch (err: unknown) {
+    console.error("[payout-setup POST] Error:", err);
     const message = err instanceof Error ? err.message : "Internal server error updating payout details.";
     return apiError(message, 500);
   }

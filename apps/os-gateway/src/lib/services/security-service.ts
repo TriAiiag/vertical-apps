@@ -36,8 +36,13 @@ export class SecurityService {
      */
     static async refundArbiterRateLimits(ip: string, farmerId: string): Promise<void> {
         try {
+            // NOTE: refundRateLimit is currently a no-op with Upstash sliding windows.
+            // Tokens burned by this request will NOT be refunded.
+            // Impact: a failed arbiter scan still counts against the rate limit.
+            // TODO: Consider implementing a custom Redis counter if refunds are needed.
             await refundRateLimit(ip, 'arbiter_ip');
             if (farmerId !== 'unregistered') {
+                // NOTE: refundRateLimit is a no-op (Upstash limitation). Tokens are not refunded.
                 await refundRateLimit(farmerId, 'arbiter_farmer');
             }
         } catch (refundErr) {

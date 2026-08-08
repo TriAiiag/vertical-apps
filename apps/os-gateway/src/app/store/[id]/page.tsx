@@ -4,7 +4,10 @@ import { ArrowLeft, Truck, Shield, Leaf, Share2, MapPin } from "lucide-react";
 import { ProductDetailClient } from "./product-detail-client";
 import { getNutrition, dailyPercent } from "../../../lib/nutrition-db";
 
-export const dynamic = 'force-dynamic';
+// ISR: Product detail pages are public and change infrequently.
+// Revalidate every 60 seconds — matches the public products list API TTL.
+// This prevents cold-start server load and high TTFB under traffic.
+export const revalidate = 60;
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -127,7 +130,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                                     {Math.round((1 - product.price_per_unit / (product.price_per_unit * 1.4)) * 100)}% OFF
                                 </span>
                             </div>
-                            <p className="text-xs text-neutral-500 mt-2">per {product.unit_type} · Farm Direct Price · No Middlemen</p>
+                            <p className="text-xs text-neutral-500 mt-2">per {product.unit} · Farm Direct Price · No Middlemen</p>
                         </div>
 
                         {/* Stock Info */}
@@ -139,7 +142,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                                         <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                                     </span>
                                     <span className="text-sm text-emerald-400 font-medium">
-                                        {product.stock_available} {product.unit_type} available for pre-booking
+                                        {product.stock_available} {product.unit} available for pre-booking
                                     </span>
                                 </>
                             ) : (
@@ -278,7 +281,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             productId={product.id}
                             productName={product.name}
                             price={product.price_per_unit}
-                            unit={product.unit_type}
+                            unit={product.unit}
                             stockAvailable={product.stock_available}
                             description={product.description}
                         />

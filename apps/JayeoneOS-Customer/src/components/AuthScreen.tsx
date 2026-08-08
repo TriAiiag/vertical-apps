@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { Smartphone, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
 
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
+if (!GATEWAY_URL && import.meta.env.PROD)
+    throw new Error('VITE_GATEWAY_URL must be set in production');
+const GATEWAY = GATEWAY_URL || 'http://localhost:3000';
+
 interface AuthScreenProps {
     onLoginSuccess: (customerId: string, accessToken: string) => void;
 }
@@ -16,7 +21,7 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetch(`${import.meta.env.VITE_GATEWAY_URL || 'http://localhost:5173'}/api/auth/otp/send`, {
+            const res = await fetch(`${GATEWAY}/api/auth/otp/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone })
@@ -39,7 +44,7 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetch(`${import.meta.env.VITE_GATEWAY_URL || 'http://localhost:5173'}/api/auth/otp/verify`, {
+            const res = await fetch(`${GATEWAY}/api/auth/otp/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone, token: otp })

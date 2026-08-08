@@ -40,6 +40,7 @@ function App() {
     orderHistory,
     ordersLoading,
     showCheckout, setShowCheckout,
+    checkoutError, setCheckoutError,
     isCheckingOut,
     checkoutData, setCheckoutData,
     orderSuccess, setOrderSuccess,
@@ -67,7 +68,11 @@ function App() {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <button className="p-2 text-stone-400 hover:text-stone-900 transition-colors relative">
+            <button
+              aria-label="Notifications (coming soon)"
+              title="Notifications coming soon"
+              className="p-2 text-stone-400 transition-colors relative opacity-60 cursor-not-allowed"
+            >
               <Bell size={20} />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 border-2 border-white rounded-full" />
             </button>
@@ -179,7 +184,13 @@ function App() {
               New Harvest Today
               <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold uppercase tracking-widest">Live</span>
             </h3>
-            <button className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-900 transition-colors">View All</button>
+            <button
+              aria-label="View all products"
+              onClick={() => setSearchQuery('')}
+              className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-900 transition-colors"
+            >
+              View All
+            </button>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -197,7 +208,7 @@ function App() {
               <div className="col-span-2 py-12 px-6 text-center bg-red-50 rounded-[2rem] border border-red-100 space-y-4">
                 <AlertCircle className="mx-auto text-red-500" size={32} />
                 <p className="text-sm font-bold text-red-900">Market Connection Lost</p>
-                <button onClick={fetchProducts} className="px-6 py-2 bg-white text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-red-200 shadow-sm">Retry</button>
+                <button onClick={() => fetchProducts()} className="px-6 py-2 bg-white text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-red-200 shadow-sm">Retry</button>
               </div>
             ) : newHarvest.length === 0 ? (
               <div className="col-span-2 py-20 text-center space-y-4 bg-stone-50 rounded-[2rem] border border-stone-100">
@@ -249,6 +260,7 @@ function App() {
         isCheckingOut={isCheckingOut}
         onCheckout={handleCheckout}
         total={calculateTotal()}
+        checkoutError={checkoutError}
       />
 
       <SuccessModal 
@@ -266,7 +278,7 @@ function App() {
         />
       )}
 
-      <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-stone-100 px-6 py-4 z-50">
+      <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-stone-100 px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] z-50">
         <div className="max-w-2xl mx-auto flex justify-between items-center">
           <button onClick={() => setActiveTab('market')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'market' ? 'text-emerald-600 scale-110' : 'text-stone-400 opacity-60'}`}>
             <ShoppingBag size={22} />
@@ -289,8 +301,8 @@ function App() {
 
       <AnimatePresence>
         {cart.length > 0 && (
-          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }} className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-6">
-            <button className="w-full bg-emerald-600 text-white rounded-2xl py-4 px-6 flex justify-between items-center shadow-xl shadow-emerald-900/20 font-bold hover:bg-emerald-500 active:scale-95 transition-all" onClick={() => setShowCheckout(true)}>
+          <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }} className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-6">
+            <button className="w-full bg-emerald-600 text-white rounded-2xl py-4 px-6 flex justify-between items-center shadow-xl shadow-emerald-900/20 font-bold hover:bg-emerald-500 active:scale-95 transition-all" onClick={() => { setCheckoutError(null); setShowCheckout(true); }}>
               <span>View My Basket ({cart.reduce((acc, curr) => acc + curr.qty, 0)})</span>
               <span>₹{calculateTotal()}</span>
             </button>

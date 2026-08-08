@@ -54,7 +54,7 @@ export default async function FarmerPage() {
     .neq('status', 'CANCELLED')
     .gte('created_at', thirtyDaysAgo.toISOString());
 
-  const activeCustomersCount = new Set(recentOrders?.map(o => o.customer_id) || []).size;
+  const activeCustomersCount = new Set(recentOrders?.map((o: { customer_id: string | null }) => o.customer_id) || []).size;
 
   // 3. Fetch Full Recent Orders for this farmer (masking customer names)
   const { data: farmerOrdersRaw } = await supabase

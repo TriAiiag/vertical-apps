@@ -10,8 +10,17 @@
     "picomatch": "^4.0.4",
     "uuid": "^11.1.1",
     "postcss": "^8.5.10",
-    "esbuild": "0.27.7",
-    "tar": "^7.5.16",
+    "next": {
+      "postcss": "^8.4.38"
+    },
+    "sharp": "^0.35.0",
+    "minimatch": "^5.1.6",
+    "brace-expansion": "^2.0.1",
+    "tar": "^7.5.21",
+    "fast-jwt": "^6.2.4",
+    "fast-uri": "^3.1.4",
+    "find-my-way": "^9.6.1",
+    "esbuild": "^0.28.0",
     "cookie": "^0.7.0"
   },
   "dependencies": {
@@ -24,6 +33,7 @@
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
     "better-sqlite3": "^12.10.0",
+    "cac": "^7.0.0",
     "ignore": "^7.0.5",
     "lucide-react": "^0.575.0",
     "next-themes": "^0.4.6",
@@ -55,6 +65,10 @@
     "typescript": "^5.9.3"
   },
   "scripts": {
+    "git:add": "git add -A",
+    "git:commit": "git commit",
+    "git:push": "git push",
+    "precommit": "npm run validate:lockfile",
     "prepare": "echo 'skipping husky'",
     "build:shared": "cd apps/shared-logic && npm run build",
     "build:gateway": "cd apps/os-gateway && npm run build",
@@ -70,7 +84,8 @@
     "validate:shared": "cd apps/shared-logic && npm run build && npm run parity-check",
     "validate:simu": "cd apps/simu && npm run typecheck",
     "validate:web": "cd apps/triaiiag-web && npm run lint",
-    "validate": "npm run validate:shared && npm run validate:gateway && npm run validate:native && npm run validate:customer && npm run validate:simu && npm run validate:web",
+    "validate:lockfile": "bash scripts/validate-lockfile-complete.sh",
+    "validate": "npm run validate:lockfile && npm run validate:shared && npm run validate:gateway && npm run validate:native && npm run validate:customer && npm run validate:simu && npm run validate:web",
     "simulate:ci": "cd apps/simu && npm run simulate:ci",
     "postmortem:sync": "ts-node --transpileOnly scripts/meta-orchestrator/postmortem-parser.ts",
     "agent:eval": "ts-node --transpileOnly scripts/meta-orchestrator/eval-runner.ts",

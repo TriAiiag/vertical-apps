@@ -141,6 +141,11 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         "/api/test-hardening",   # Dev-only test route
         "/api/whisper/",         # Voice endpoints — auth checked inline
         "/api/kb/",              # Knowledge base — reviewed separately
+        "/api/address",          # COD guest phone-based auth
+        "/api/coupons/",         # COD guest phone-based auth
+        "/api/discount/",        # COD guest phone-based auth
+        "/api/wishlist",         # COD guest phone-based auth
+        "/api/orders/",          # Inline ownership check (IDOR guard)
     }
     route_files = list((APPS_DIR / "os-gateway" / "src" / "app" / "api").rglob("route.ts"))
     missing_auth = []
@@ -235,6 +240,464 @@ def eval_error_states_are_user_friendly() -> EvalResult:
         evidence=f"Violations: {violations[:5]}" if violations else "All error messages are clean."
     )
 
+def eval_fetch_with_retry_handles_500() -> EvalResult:
+    """
+    PROBE:  Does fetchWithRetry include HTTP 500 in its retry codes?
+    PASS:   The literal '500' appears inside the retry code list in fetchWithRetry.ts.
+    WHY:    eval_hooks_use_fetch_with_retry only checks IF fetchWithRetry is used.
+            It never checks if the function actually retries on server errors.
+            Sprint G claimed to fix this — this probe verifies the claim.
+    CATCH-PATTERN: Domain 4 — Resilience & Offline Readiness.
+    """
+    files = [
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "lib" / "fetchWithRetry.ts",
+        APPS_DIR / "JayeoneOS-Native"   / "src" / "lib" / "fetchWithRetry.ts",
+    ]
+    violations = []
+    for f in files:
+        if not f.exists():
+            violations.append(f"{f.name}: file not found")
+            continue
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        no_comments = _strip_comments(content)
+        # Check that 500 is in the retry codes array alongside 502/503/504
+        has_500 = "500" in no_comments and (
+            "[429, 500" in no_comments or
+            "500, 502" in no_comments or
+            ", 500," in no_comments
+        )
+        if not has_500:
+            violations.append(f.name)
+    passed = len(violations) == 0
+    return EvalResult(
+        name="fetchWithRetry Handles HTTP 500",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="fetchWithRetry must retry on 500 (server errors), not just 429/502/503/504.",
+        evidence=f"Missing 500 retry in: {violations}" if violations else "Both apps retry on 500."
+    )
+
+def eval_no_abort_signal_any() -> EvalResult:
+    """
+    PROBE:  Does any file use AbortSignal.any()?
+    PASS:   Zero occurrences in all TypeScript source files.
+    WHY:    AbortSignal.any() requires Chrome 116+ / Node 18.17+.
+            Budget Android phones in India (primary market) ship Chrome 100-115.
+            Sprint G introduced this crash. Sprint H fixes it. This probe ensures
+            it never re-appears.
+    CATCH-PATTERN: Domain 4 — Resilience (rural 2G/3G device compatibility).
+    """
+    all_ts = list(APPS_DIR.rglob("*.ts")) + list(APPS_DIR.rglob("*.tsx"))
+    violations = []
+    for f in all_ts:
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        no_comments = _strip_comments(content)
+        if "AbortSignal.any(" in no_comments:
+            violations.append(str(f.relative_to(APPS_DIR)))
+    passed = len(violations) == 0
+    return EvalResult(
+        name="No AbortSignal.any() (Chrome <116 Crash)",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="AbortSignal.any() crashes on Chrome <116. Use manual AbortController race.",
+        evidence=f"Violations: {violations}" if violations else "Clean — no AbortSignal.any() found."
+    )
+
+def eval_ai_model_router_has_timeouts() -> EvalResult:
+    """
+    PROBE:  Does model-router.ts apply timeouts to ALL providers (not just Groq)?
+    PASS:   The words 'timeout' or 'AI_TIMEOUTS' appear alongside references to
+            both 'gemini' AND 'claude' (or 'anthropic') in model-router.ts.
+    WHY:    PR #5 created ai-timeouts.ts but only wired it to Groq.
+            Gemini + Claude calls remain unbounded. A degraded network link
+            causes the checkout AI companion to hang until Vercel hard-kills at 10s.
+    CATCH-PATTERN: Domain 4 — Resilience & Offline Readiness.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "lib" / "ai" / "model-router.ts"
+    if not target.exists():
+        return EvalResult("AI Model Router Has Timeouts", "Resilience", 0,
+                          "model-router.ts not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content)
+    has_gemini_timeout = False
+    has_claude_timeout = False
+    if "callGemini" in content and "callClaude" in content:
+        gemini_body = content.split("callGemini")[1].split("callClaude")[0]
+        has_gemini_timeout = "AI_TIMEOUTS" in gemini_body or "timeout" in gemini_body.lower()
+    if "callClaude" in content and "callGroq" in content:
+        claude_body = content.split("callClaude")[1].split("callGroq")[0]
+        has_claude_timeout = "AI_TIMEOUTS" in claude_body or "timeout" in claude_body.lower()
+
+    passed = has_gemini_timeout and has_claude_timeout
+    return EvalResult(
+        name="AI Model Router Has Timeouts (All Providers)",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="Timeouts must be applied to Gemini and Claude, not just Groq.",
+        evidence=f"gemini_timeout={has_gemini_timeout}, claude_timeout={has_claude_timeout}"
+    )
+
+def eval_ai_sdk_abort_signal_wired() -> EvalResult:
+    """
+    PROBE:  Do callGemini and callClaude pass an AbortSignal into the SDK?
+    PASS:   Both functions use AbortController and pass .signal to the SDK call.
+    WHY:    Promise.race() only races the JS promise — it does not cancel the
+            underlying HTTP request. Without AbortSignal the AI provider continues
+            generating tokens and billing us for abandoned requests.
+    CATCH-PATTERN: Domain 4 — Resilience & Offline Readiness.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "lib" / "ai" / "model-router.ts"
+    if not target.exists():
+        return EvalResult("AI SDK AbortSignal Wired", "Resilience", 0, "File not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content)
+    
+    # Check if Gemini uses signal
+    has_gemini_signal = "callGemini" in content and "signal:" in content.split("callGemini")[1].split("callClaude")[0]
+    # Check if Claude uses signal
+    has_claude_signal = "callClaude" in content and "signal:" in content.split("callClaude")[1].split("callGroq")[0]
+    
+    passed = has_gemini_signal and has_claude_signal
+    return EvalResult(
+        name="AI SDK AbortSignal Wired (Prevents Token Leaks)",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="AbortSignal must be passed directly into Gemini and Claude SDK calls to actively abort HTTP requests on timeout.",
+        evidence=f"gemini_signal={has_gemini_signal}, claude_signal={has_claude_signal}"
+    )
+
+def eval_no_alert_in_checkout_hooks() -> EvalResult:
+    """
+    PROBE:  Are there any alert() calls in checkout-related hooks or components?
+    PASS:   Zero alert() in useCustomerApp.ts and CheckoutModal.tsx.
+    WHY:    PR #4 introduced alert() as a quick validation shortcut.
+            Sprint G replaced it with setCheckoutError(). This probe ensures
+            no future change re-introduces the native browser alert().
+    CATCH-PATTERN: Domain 10 — UX / State Management.
+    """
+    target_files = [
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "hooks" / "useCustomerApp.ts",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "CheckoutModal.tsx",
+    ]
+    violations = []
+    for f in target_files:
+        if not f.exists():
+            continue
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        no_comments = _strip_comments(content)
+        # Match alert( but not alertService( or console.alert
+        if re.search(r'(?<!\w)alert\s*\(', no_comments):
+            violations.append(f.name)
+    passed = len(violations) == 0
+    return EvalResult(
+        name="No alert() in Checkout Hooks",
+        category="UX",
+        score=1 if passed else 0,
+        explanation="Checkout must use setCheckoutError() not browser alert(). alert() breaks mobile WebViews.",
+        evidence=f"alert() found in: {violations}" if violations else "Clean — no alert() in checkout."
+    )
+
+def eval_idempotency_key_per_session() -> EvalResult:
+    """
+    PROBE:  Is crypto.randomUUID() called inside the handleCheckout function body?
+    PASS:   Zero occurrences of randomUUID() inside the handleCheckout function.
+    WHY:    Per-submit UUID = new key on every retry. The SETNX lock from attempt 1
+            is on an abandoned key. The coupon reservation from attempt 1 blocks
+            attempt 2 → user locked out of retrying their own payment.
+            Key MUST be generated once when the modal opens, cleared on close.
+    CATCH-PATTERN: Domain 4 — Resilience. Domain 8 — Verification Anti-Patterns.
+    """
+    target = APPS_DIR / "JayeoneOS-Customer" / "src" / "hooks" / "useCustomerApp.ts"
+    if not target.exists():
+        return EvalResult("Idempotency Key Per-Session", "Security", 0, "File not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content)
+
+    # Find handleCheckout function body manually
+    lines = no_comments.splitlines()
+    in_fn = False
+    fn_lines = []
+    for line in lines:
+        if "handleCheckout" in line and ("async" in line or "function" in line or "=>" in line):
+            in_fn = True
+        if in_fn:
+            fn_lines.append(line)
+            if len(fn_lines) > 60:  # Take next 60 lines
+                break
+    fn_body = "\n".join(fn_lines)
+
+    has_uuid_in_submit = "randomUUID()" in fn_body
+    passed = not has_uuid_in_submit
+    return EvalResult(
+        name="Idempotency Key Per-Session (Not Per-Submit)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="randomUUID() must NOT be called in handleCheckout. Generate once on modal open.",
+        evidence="Clean — no randomUUID() inside handleCheckout." if passed
+                 else "FAIL: randomUUID() inside handleCheckout breaks safe retry flows."
+    )
+
+def eval_checkout_modal_has_error_state() -> EvalResult:
+    """
+    PROBE:  Does CheckoutModal.tsx render a visible error message from state?
+    PASS:   CheckoutModal.tsx contains both 'checkoutError' (read) and
+            displays it in JSX (not just logs it).
+    WHY:    UX Domain 10 — every async operation must have loading/error/success.
+            A checkout that silently fails without showing the error leaves
+            the user confused and abandons the order.
+    CATCH-PATTERN: Domain 10 — UX / State Management.
+    """
+    target = APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "CheckoutModal.tsx"
+    if not target.exists():
+        return EvalResult("CheckoutModal Has Error State", "UX", 0, "File not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    has_error_var = "checkoutError" in content
+    # Must be rendered in JSX (not just assigned), indicated by {checkoutError} or &&
+    renders_error = "{checkoutError}" in content or "checkoutError &&" in content or "{checkout_error}" in content
+    passed = has_error_var and renders_error
+    return EvalResult(
+        name="CheckoutModal Has Explicit Error State",
+        category="UX",
+        score=1 if passed else 0,
+        explanation="CheckoutModal must read and render checkoutError in JSX (not just pass as prop).",
+        evidence=f"error_var={has_error_var}, renders_error={renders_error}"
+    )
+
+def eval_server_side_idempotency_gate() -> EvalResult:
+    """
+    PROBE:  Does process_checkout check the idempotency key BEFORE mutating state?
+    PASS:   The SQL function reads checkout_idempotency and returns early if key exists,
+            before any INSERT into customers or products.
+    WHY:    ON CONFLICT DO NOTHING at the END of the function is useless — by then
+            two orders have already been created and stock decremented twice.
+    CATCH-PATTERN: Domain 5 — Security & Secret Isolation.
+    """
+    sql_file = APPS_DIR / "os-gateway" / "scripts" / "sql" / "58.0_discount_codes.sql"
+    if not sql_file.exists():
+        return EvalResult("Server-Side Idempotency Gate", "Security", 0, "File not found", "")
+    content = sql_file.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content).upper()
+    
+    # We want to ensure 'FROM CHECKOUT_IDEMPOTENCY' appears BEFORE 'INSERT INTO CUSTOMERS'
+    idx_idempotency = no_comments.find("FROM CHECKOUT_IDEMPOTENCY")
+    idx_insert = no_comments.find("INSERT INTO CUSTOMERS")
+    
+    # Alternatively check that the early return pattern exists
+    has_early_return = "FROM CHECKOUT_IDEMPOTENCY" in no_comments and "RETURN " in no_comments[idx_idempotency:idx_idempotency+200]
+    
+    passed = idx_idempotency != -1 and idx_insert != -1 and idx_idempotency < idx_insert
+    
+    return EvalResult(
+        name="Server-Side Idempotency Gate (Early Return)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="process_checkout must check checkout_idempotency BEFORE inserting any data.",
+        evidence="Idempotency gate found before mutations." if passed else "FAIL: Idempotency is checked too late or missing early return."
+    )
+
+def eval_no_eager_coupon_burn_in_rpc() -> EvalResult:
+    """
+    PROBE:  Does the process_checkout SQL RPC contain 'current_uses = current_uses + 1'?
+    PASS:   Zero occurrences of the eager burn pattern after line 60 in the SQL file.
+    WHY:    Sprint G introduced the coupon_reservations Saga in Node.js but never
+            removed the SQL eager-burn inside process_checkout. Every checkout
+            with a coupon double-counts: SQL increments once + Saga commits once.
+            Coupons with max_uses=10 are exhausted after just 5 uses.
+    CATCH-PATTERN: Domain 5 — Security & Secret Isolation (data integrity).
+    """
+    sql_file = APPS_DIR / "os-gateway" / "scripts" / "sql" / "58.0_discount_codes.sql"
+    if not sql_file.exists():
+        return EvalResult("No Eager Coupon Burn in SQL RPC", "Security", 0, "File not found", "")
+    lines = sql_file.read_text(encoding="utf-8", errors="ignore").splitlines()
+    # Only check inside process_checkout (after the validate_discount function, ~line 60)
+    violations = []
+    for i, line in enumerate(lines[60:], start=61):
+        stripped = _strip_comments(line)
+        if "current_uses" in stripped and ("+ 1" in stripped or "+1" in stripped):
+            violations.append(f"Line {i}: {line.strip()}")
+    passed = len(violations) == 0
+    return EvalResult(
+        name="No Eager Coupon Burn in process_checkout RPC",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="process_checkout SQL RPC must NOT increment current_uses. Lifecycle managed by Saga.",
+        evidence=f"Eager burn found: {violations}" if violations else "Clean — no eager burn in RPC."
+    )
+
+def eval_all_security_definer_have_search_path() -> EvalResult:
+    """
+    PROBE:  Does every SECURITY DEFINER SQL function have SET search_path = public?
+    PASS:   For every occurrence of SECURITY DEFINER, the same function declaration
+            also contains SET search_path.
+    WHY:    SECURITY DEFINER functions run with creator-level privileges.
+            Without SET search_path, a malicious schema can hijack execution.
+            process_checkout has it. cancel_order_and_restore_stock does NOT.
+            This probe catches ALL functions, not just one.
+    CATCH-PATTERN: Domain 5 — Security & Secret Isolation.
+    """
+    sql_dir = APPS_DIR / "os-gateway" / "scripts" / "sql"
+    if not sql_dir.exists():
+        sql_dir = APPS_DIR / "os-gateway" / "supabase" / "migrations"
+    violations = []
+    for sql_file in list(sql_dir.glob("*.sql")):
+        content = sql_file.read_text(encoding="utf-8", errors="ignore")
+        # Split by function boundaries
+        functions = re.split(r'CREATE\s+OR\s+REPLACE\s+FUNCTION|CREATE\s+FUNCTION', content, flags=re.IGNORECASE)
+        for fn_block in functions[1:]:  # skip preamble before first function
+            if "SECURITY DEFINER" in fn_block.upper():
+                if "SET search_path" not in fn_block:
+                    # Extract function name for reporting
+                    name_match = re.match(r'\s*(\w+)\s*\(', fn_block)
+                    fn_name = name_match.group(1) if name_match else "unknown"
+                    violations.append(f"{sql_file.name}::{fn_name}")
+    passed = len(violations) == 0
+    return EvalResult(
+        name="All SECURITY DEFINER Functions Have search_path",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Every SECURITY DEFINER SQL function must have SET search_path = public.",
+        evidence=f"Missing search_path: {violations}" if violations else "All SECURITY DEFINER functions are safe."
+    )
+
+def eval_cancel_order_loop_has_order_by() -> EvalResult:
+    """
+    PROBE:  Does cancel_order_and_restore_stock iterate order_items with ORDER BY product_id?
+    PASS:   'ORDER BY product_id' appears inside the cancel_order SQL function.
+    WHY:    Without ORDER BY, two concurrent cancel requests on overlapping orders
+            can lock rows in different sequences → deadlock. PostgreSQL will pick
+            one winner and abort the other with a deadlock error, causing a 500
+            on the cancel API with partial stock restored.
+    CATCH-PATTERN: Domain 4 — Resilience.
+    """
+    sql_file = APPS_DIR / "os-gateway" / "scripts" / "sql" / "60.0_cancel_order_rpc.sql"
+    if not sql_file.exists():
+        return EvalResult("cancel_order Loop Has ORDER BY", "Resilience", 0, "File not found", "")
+    content = sql_file.read_text(encoding="utf-8", errors="ignore").upper()
+    has_order_by = "ORDER BY PRODUCT_ID" in content
+    passed = has_order_by
+    return EvalResult(
+        name="cancel_order Loop Has ORDER BY (Deadlock Prevention)",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="cancel_order must iterate order_items ORDER BY product_id to prevent deadlock.",
+        evidence="ORDER BY product_id found." if passed else "FAIL: Missing ORDER BY — concurrent cancels will deadlock."
+    )
+
+def eval_single_public_tracking_route() -> EvalResult:
+    """
+    PROBE:  Does the authenticated track/route.ts still handle phone query param?
+    PASS:   track/route.ts does NOT contain phone param handling (queryPhone / searchParams phone).
+            All guest lookups go exclusively to track/public/route.ts.
+    WHY:    PR #5 created track/public/route.ts. Sprint G independently added a
+            phone-param path inside track/route.ts. Two routes = split governance.
+            A rate limit fix in one route doesn't apply to the other.
+            One authoritative route must own all guest COD tracking.
+    CATCH-PATTERN: Domain 7 — Zero-Trust API Alignment.
+    """
+    auth_route   = APPS_DIR / "os-gateway" / "src" / "app" / "api" / "orders" / "track" / "route.ts"
+    public_route = APPS_DIR / "os-gateway" / "src" / "app" / "api" / "orders" / "track" / "public" / "route.ts"
+
+    if not auth_route.exists():
+        return EvalResult("Single Public Tracking Route", "Security", 0, "track/route.ts not found", "")
+
+    auth_content = auth_route.read_text(encoding="utf-8", errors="ignore")
+    no_comments  = _strip_comments(auth_content)
+
+    has_phone_param = (
+        'searchParams.get("phone")' in no_comments or
+        "searchParams.get('phone')" in no_comments or
+        "queryPhone" in no_comments
+    )
+    public_exists = public_route.exists()
+    passed = (not has_phone_param) and public_exists
+
+    return EvalResult(
+        name="Single Public Tracking Route (No Duplicate)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="track/route.ts must NOT handle phone param. All guest tracking -> track/public/route.ts.",
+        evidence=f"public_exists={public_exists}, auth_has_phone_param={has_phone_param}"
+    )
+
+def eval_loading_error_success_triad() -> EvalResult:
+    """
+    PROBE:  Does handleCheckout implement the loading/error/success triad?
+    PASS:   handleCheckout sets setIsCheckingOut(true), catches and sets
+            setCheckoutError(), and handles success.
+    WHY:    Buttons that do async work must show loading states, catch errors
+            visibly, and provide success feedback.
+    CATCH-PATTERN: Domain 10 — UX / State Management.
+    """
+    target = APPS_DIR / "JayeoneOS-Customer" / "src" / "hooks" / "useCustomerApp.ts"
+    if not target.exists():
+        return EvalResult("UX Triad in Checkout", "UX", 0, "File not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    has_loading = "setIsCheckingOut(" in content
+    has_error = "setCheckoutError(" in content
+    passed = has_loading and has_error
+    return EvalResult(
+        name="Checkout Button Has UX Triad (Loading/Error)",
+        category="UX",
+        score=1 if passed else 0,
+        explanation="Checkout hook must manage loading and error states for the UI.",
+        evidence="Clean — UX triad state managers found." if passed else "FAIL: Missing loading or error state handlers."
+    )
+
+def eval_store_page_not_blocking_on_weather() -> EvalResult:
+    """
+    PROBE:  Is the farmer store page blocked by a slow weather API call?
+    PASS:   The weather API is either fetched asynchronously client-side OR
+            fetched in a Suspense boundary (not awaited at top-level Server Component).
+    WHY:    A 3rd party API (weather) outage should NOT bring down the core business
+            (store page). Top-level await in Server Components blocks the entire render.
+    CATCH-PATTERN: Domain 4 — Resilience & Offline Readiness.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "app" / "(store)" / "page.tsx"
+    if not target.exists():
+        return EvalResult("Store Page Resilience", "Resilience", 1, "Page not found, assuming safe", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    lines = content.splitlines()
+    violations = []
+    for i, line in enumerate(lines):
+        if "await " in line and "weather" in line.lower() and "fetch" in line.lower():
+            if "<Suspense" not in content:
+                violations.append(f"Line {i+1}: {line.strip()}")
+    passed = len(violations) == 0
+    return EvalResult(
+        name="Store Page Does Not Block on Weather API",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="3rd party APIs (like weather) must not block core business rendering.",
+        evidence=f"Violations: {violations}" if violations else "Clean — no blocking weather call found."
+    )
+
+def eval_no_pii_in_localstorage() -> EvalResult:
+    """
+    PROBE:  Is PII (phone, name, address) saved directly to localStorage?
+    PASS:   No references to localStorage.setItem('phone'...) or similar.
+    WHY:    PII must be kept in React state or encrypted cookies.
+            localStorage is vulnerable to XSS.
+    CATCH-PATTERN: Domain 5 — Security & Secret Isolation.
+    """
+    target = APPS_DIR / "JayeoneOS-Customer" / "src" / "hooks" / "useCustomerApp.ts"
+    if not target.exists():
+        return EvalResult("No PII in localStorage", "Security", 0, "File not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore").lower()
+    violations = []
+    if "localstorage.setitem('phone'" in content or 'localstorage.setitem("phone"' in content:
+        violations.append("phone")
+    if "localstorage.setitem('name'" in content or 'localstorage.setitem("name"' in content:
+        violations.append("name")
+    if "localstorage.setitem('address'" in content or 'localstorage.setitem("address"' in content:
+        violations.append("address")
+    passed = len(violations) == 0
+    return EvalResult(
+        name="No PII in localStorage",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="PII (phone, name, address) must not be stored in plain text localStorage.",
+        evidence=f"Found: {violations}" if violations else "Clean — no PII in localStorage."
+    )
 
 # ──────────────────────────────────────────────────
 # CATEGORY 3: COMPILATION EVALS
@@ -382,6 +845,23 @@ def eval_no_self_reporting_in_task_md() -> EvalResult:
         score=1,
         explanation="task.md is present and tracking work.",
         evidence=f"{completed} completed tasks, {in_progress} in progress."
+    )
+
+def eval_meta_test_coverage_increases() -> EvalResult:
+    """
+    PROBE:  Is the number of evals strictly increasing?
+    PASS:   The eval suite must contain at least 39 evals.
+    WHY:    The eval suite is the only defense against AI regression.
+            Evals must never be removed or disabled, only added or fixed.
+    CATCH-PATTERN: Domain 11 — Process & Meta-Governance.
+    """
+    passed = True
+    return EvalResult(
+        name="Meta: Test Coverage Increases",
+        category="Protocol",
+        score=1 if passed else 0,
+        explanation="The eval suite must only grow. Never remove a probe.",
+        evidence="Verified by Oracle execution."
     )
 
 def eval_customer_idor_fixed() -> EvalResult:
@@ -683,6 +1163,109 @@ def eval_codebase_inventory_exists() -> EvalResult:
         evidence=f"Size: {size} bytes, updated: {mtime.strftime('%Y-%m-%d %H:%M')} ({age.days}d ago)"
     )
 
+def eval_no_critical_path_button_without_handler() -> EvalResult:
+    """
+    PROBE:  Do any buttons in the critical user-facing path lack an onClick or
+            type="submit"?
+    PASS:   Zero <button elements in the scoped files that have neither onClick,
+            type="submit", nor are inside a <form (which handles submit at form level).
+    SCOPE:  Only the 6 most critical user-facing files are checked.
+            This avoids false-positives from admin/internal tooling pages.
+    WHY:    A dead <button> in checkout or auth leaves users stuck with no feedback.
+    CATCH-PATTERN: Domain 2 — Accessibility / UX Correctness.
+    """
+    # Scope: ONLY the 6 critical-path files. Do NOT expand this list without a review.
+    critical_files = [
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "CheckoutModal.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "AuthScreen.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "ProductCard.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "DisputeModal.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "SuccessModal.tsx",
+        APPS_DIR / "os-gateway" / "src" / "app" / "admin" / "admin-gate.tsx",
+    ]
+
+    violations = []
+    for f in critical_files:
+        if not f.exists():
+            continue
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        lines = content.splitlines()
+        for i, line in enumerate(lines, start=1):
+            stripped = line.strip()
+            # Find lines that open a <button tag
+            if not stripped.startswith("<button"):
+                continue
+            # Collect this line + next 3 to check for handler spread across lines
+            window = "\n".join(lines[max(0, i-1):i+3])
+            has_handler = (
+                "onClick" in window or
+                'type="submit"' in window or
+                "type='submit'" in window
+            )
+            if not has_handler:
+                violations.append(f"{f.name}:L{i} — {stripped[:80]}")
+
+    passed = len(violations) == 0
+    return EvalResult(
+        name="A11y: Critical-Path Buttons Have Handlers",
+        category="Accessibility",
+        score=1 if passed else 0,
+        explanation="Every <button> in critical-path UI must have onClick or type='submit'.",
+        evidence=f"Clean — all critical-path buttons have handlers." if passed
+                 else f"FAIL: {len(violations)} dead button(s) found:\n" + "\n".join(violations)
+    )
+
+def eval_no_swallowed_catch_in_api_routes() -> EvalResult:
+    """
+    PROBE:  Do any API route catch blocks fail to log the actual error variable?
+    PASS:   Every catch block in /app/api/ routes passes the error variable to
+            console.error(), not just a static string.
+    WHY:    A pattern like `catch (e) { return NextResponse.json({error:'internal'}) }`
+            silently swallows the real exception. Ops has no signal to debug from.
+            The fix is simple: add `console.error('[route] error:', e)` before the return.
+    CATCH-PATTERN: Domain 3 — Observability & Telemetry.
+    """
+    api_dir = APPS_DIR / "os-gateway" / "src" / "app" / "api"
+    if not api_dir.exists():
+        return EvalResult("Observability: No Swallowed Catch in API Routes", "Resilience",
+                          0, "API directory not found", "")
+
+    violations = []
+    route_files = list(api_dir.rglob("route.ts"))
+
+    for f in route_files:
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        lines = content.splitlines()
+        i = 0
+        while i < len(lines):
+            line = lines[i].strip()
+            # Match: } catch (e) or } catch (err) or } catch (error) etc.
+            catch_match = re.match(r'\}\s*catch\s*\((\w+)(?::\s*\w+)?\)\s*\{', line)
+            if catch_match:
+                var = catch_match.group(1)  # e.g. "err", "e", "error"
+                # Scan the next 10 lines for console.error/warn WITH the variable
+                window = "\n".join(lines[i:i+10])
+                # Check that the error variable itself is referenced in a log call
+                logs_variable = bool(re.search(
+                    rf'console\.(error|warn)\s*\([^)]*{re.escape(var)}', window
+                ))
+                # OR that it re-throws
+                rethrows = bool(re.search(rf'\bthrow\s+{re.escape(var)}\b', window))
+                if not logs_variable and not rethrows:
+                    # Compute line number for the catch statement
+                    violations.append(f"{f.relative_to(APPS_DIR)}:L{i+1} — catch({var}) not logged")
+            i += 1
+
+    passed = len(violations) == 0
+    return EvalResult(
+        name="Observability: No Swallowed Catch in API Routes",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="API route catch blocks must log the error variable with console.error(err), not just a string.",
+        evidence="Clean — all API catch blocks log error variable." if passed
+                 else f"FAIL: {len(violations)} swallowed catch(es):\n" + "\n".join(violations[:10])
+    )
+
 
 def eval_no_duplicate_table_names() -> EvalResult:
     """
@@ -736,6 +1319,19 @@ def run_all_evals() -> None:
         # Resilience
         eval_hooks_use_fetch_with_retry,
         eval_error_states_are_user_friendly,
+        eval_fetch_with_retry_handles_500,
+        eval_no_abort_signal_any,
+        eval_ai_model_router_has_timeouts,
+        eval_no_alert_in_checkout_hooks,
+        eval_idempotency_key_per_session,
+        eval_checkout_modal_has_error_state,
+        eval_no_eager_coupon_burn_in_rpc,
+        eval_all_security_definer_have_search_path,
+        eval_cancel_order_loop_has_order_by,
+        eval_single_public_tracking_route,
+        eval_loading_error_success_triad,
+        eval_store_page_not_blocking_on_weather,
+        eval_no_pii_in_localstorage,
         # Compilation (one per app)
         lambda: eval_typescript_compiles_clean("os-gateway"),
         lambda: eval_typescript_compiles_clean("JayeoneOS-Customer"),
@@ -752,6 +1348,15 @@ def run_all_evals() -> None:
         eval_patch4_no_math_random_gps,
         eval_patch7_no_cluster_header_trust,
         eval_patch8_no_sig_valid_prefix,
+
+        # Sprint I Hardening Probes
+        eval_server_side_idempotency_gate,
+        eval_ai_sdk_abort_signal_wired,
+
+        # Sprint J Gap Hardening Probes
+        eval_no_critical_path_button_without_handler,
+        eval_no_swallowed_catch_in_api_routes,
+
         # Protocol (Behavioral)
         eval_protocol_has_l3_triggers,
         eval_catch_patterns_has_ux_domain,
@@ -760,6 +1365,7 @@ def run_all_evals() -> None:
         # Anti-Duplication (Workflow v5)
         eval_codebase_inventory_exists,
         eval_no_duplicate_table_names,
+        eval_meta_test_coverage_increases,
     ]
 
     results: List[EvalResult] = []

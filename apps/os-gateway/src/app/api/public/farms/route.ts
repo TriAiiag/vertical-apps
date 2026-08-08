@@ -1,13 +1,12 @@
-import { getSupabaseBrowserClient } from '@/lib/supabase';
+import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 
 export async function GET() {
   try {
-    // 🛡️ ELEVATION FIX: Use Browser Client (respects RLS) for public read endpoint
-    const supabase = getSupabaseBrowserClient();
+    // 🛡️ ELEVATION FIX: Use Server Admin Client to bypass RLS and allow cross-table join
+    const supabase = getSupabaseServerAdmin();
 
-    // Fetch active detections and join with customer data
-    // For the public map, we only need rough GPS and status
+    // Fetch active detections and join with farmer data
     const { data: detections, error } = await supabase
       .from('disease_detections')
       .select(`
@@ -17,7 +16,7 @@ export async function GET() {
         confidence,
         affected_area_pct,
         plant_vitality_score,
-        farmer:customers(name)
+        farmer:farmers!inner(name, lat, lng)
       `)
       .order('created_at', { ascending: false })
       .limit(30);
@@ -46,26 +45,19 @@ export async function GET() {
       .filter((d: DetectionRow) => d.farmer && typeof d.farmer === 'object')
       .map((d: DetectionRow) => {
         const f = d.farmer as { name: string; lat?: number; lng?: number };
-        return {
+      return {
           id: d.id,
-          name: f.name,
-          lat: f.lat || 14.7312, // Default to Narpala
-          lng: f.lng || 77.8183,
+          name: f.name ? f.name.charAt(0) + '***' : 'Farmer',  // Mask name: "Ramanathan" → "R***"
+          lat: f.lat ? Math.round((f.lat + Number.EPSILON) * 100) / 100 : 14.73,  // ~1km fuzz
+          lng: f.lng ? Math.round((f.lng + Number.EPSILON) * 100) / 100 : 77.82,  // ~1km fuzz
           disease: d.disease,
           vitality: d.plant_vitality_score || 80,
           date: d.created_at,
           status: d.affected_area_pct && d.affected_area_pct > 15 ? 'treating' : 'healing'
-        };
+      };
       });
 
-    // Provide some fallback mock pins if DB is empty for design purposes
-    if (mapPins.length === 0) {
-      mapPins.push(
-        { id: '1', name: 'Krishna', lat: 14.68, lng: 77.6, disease: 'Early Blight', vitality: 72, date: new Date().toISOString(), status: 'treating' },
-        { id: '2', name: 'Rani', lat: 15.2, lng: 78.1, disease: 'Leaf Curl', vitality: 88, date: new Date(Date.now() - 86400000).toISOString(), status: 'healing' },
-        { id: '3', name: 'Babu', lat: 13.9, lng: 77.4, disease: 'Healthy', vitality: 95, date: new Date().toISOString(), status: 'healing' }
-      );
-    }
+    // Removed fallback mock pins as per architectural constraints
 
     return apiSuccess({ pins: mapPins });
 

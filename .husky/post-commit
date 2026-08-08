@@ -1,0 +1,14 @@
+#!/bin/bash
+# post-commit: Async inventory regeneration
+# Fires AFTER the commit completes — never blocks version control.
+echo "🔄 Updating codebase inventory (post-commit)..."
+(
+  python3 .agents/evals/generate_inventory.py --quiet 2>/dev/null \
+    || python .agents/evals/generate_inventory.py --quiet 2>/dev/null
+  if [ -f ".agents/CODEBASE_INVENTORY.md" ]; then
+    git add .agents/CODEBASE_INVENTORY.md 2>/dev/null
+    git commit --amend --no-edit --no-verify 2>/dev/null || true
+    echo "✅ Inventory updated."
+  fi
+) &
+disown $! 2>/dev/null || true

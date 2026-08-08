@@ -163,6 +163,7 @@ Farmer voice note details: ${voiceNote || 'None'}
       diagnosis = diagnosisSchema.parse(parsed);
       modelUsed = 'gemini-1.5-flash';
     } catch (geminiErr: any) {
+        console.error("[route] Error:", geminiErr);
       console.error("[Diagnose API] Gemini failed or timed out, transitioning to Tier 2 (DeepSeek)...", geminiErr);
       
       // ─── TIER 2: DEEPSEEK (Fallback 1) ───
@@ -178,6 +179,7 @@ Farmer voice note details: ${voiceNote || 'None'}
         diagnosis = diagnosisSchema.parse(parsed);
         modelUsed = 'deepseek-r1';
       } catch (deepseekErr: any) {
+          console.error("[route] Error:", deepseekErr);
         console.error("[Diagnose API] DeepSeek failed or timed out, transitioning to Tier 3 (Qwen)...", deepseekErr);
 
         // ─── TIER 3: QWEN (Fallback 2) ───

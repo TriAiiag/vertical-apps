@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
         const supabase = getSupabaseServerAdmin();
         const { data: order, error: fetchError } = await supabase
             .from('orders')
-            .select('id, status, payment_status')
+            .select('id, status, payment_status, coupon_reservation_id')
             .eq('razorpay_order_id', razorpay_order_id)
             .single();
 
@@ -108,6 +108,23 @@ export async function POST(req: NextRequest) {
         if (updateError || !updated || updated.length === 0) {
             console.error('[PaymentVerify] Order update failed or order not PENDING:', updateError);
             return apiError('Failed to confirm order. Order may have expired or already been processed.', 409);
+        }
+
+        // SAGA MOVE 2: Commit the coupon reservation
+        if (order.coupon_reservation_id) {
+             const { data: res } = await supabase
+                 .from('coupon_reservations')
+                 .update({ status: 'used' })
+                 .eq('id', order.coupon_reservation_id)
+                 .select('coupon_id')
+                 .single();
+                 
+             if (res?.coupon_id) {
+                 const { data: coupon } = await supabase.from('coupons').select('current_uses').eq('id', res.coupon_id).single();
+                 if (coupon) {
+                     await supabase.from('coupons').update({ current_uses: (coupon.current_uses || 0) + 1 }).eq('id', res.coupon_id);
+                 }
+             }
         }
 
         return apiSuccess({ orderId: order.id });
