@@ -1,7 +1,7 @@
 {
-  "total": 25,
-  "passed": 25,
-  "score_pct": 100.0,
+  "total": 39,
+  "passed": 31,
+  "score_pct": 79.5,
   "results": [
     {
       "name": "No Bare Fetch in API Routes",
@@ -32,6 +32,84 @@
       "category": "Resilience",
       "score": 1,
       "evidence": "All error messages are clean."
+    },
+    {
+      "name": "fetchWithRetry Handles HTTP 500",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Both apps retry on 500."
+    },
+    {
+      "name": "No AbortSignal.any() (Chrome <116 Crash)",
+      "category": "Resilience",
+      "score": 0,
+      "evidence": "Violations: ['ai-api-gateway\\\\src\\\\routes.ts', 'JayeoneOS-Customer\\\\src\\\\lib\\\\fetchWithRetry.ts', 'JayeoneOS-Native\\\\src\\\\lib\\\\fetchWithRetry.ts']"
+    },
+    {
+      "name": "AI Model Router Has Timeouts (All Providers)",
+      "category": "Resilience",
+      "score": 0,
+      "evidence": "gemini_timeout=False, claude_timeout=False"
+    },
+    {
+      "name": "No alert() in Checkout Hooks",
+      "category": "UX",
+      "score": 0,
+      "evidence": "alert() found in: ['useCustomerApp.ts']"
+    },
+    {
+      "name": "Idempotency Key Per-Session (Not Per-Submit)",
+      "category": "Security",
+      "score": 0,
+      "evidence": "FAIL: randomUUID() inside handleCheckout breaks safe retry flows."
+    },
+    {
+      "name": "CheckoutModal Has Explicit Error State",
+      "category": "UX",
+      "score": 1,
+      "evidence": "error_var=True, renders_error=True"
+    },
+    {
+      "name": "No Eager Coupon Burn in process_checkout RPC",
+      "category": "Security",
+      "score": 0,
+      "evidence": "Eager burn found: ['Line 133: UPDATE discount_codes SET current_uses = current_uses + 1 WHERE code = p_discount_code;']"
+    },
+    {
+      "name": "All SECURITY DEFINER Functions Have search_path",
+      "category": "Security",
+      "score": 0,
+      "evidence": "Missing search_path: ['58.0_discount_codes.sql::validate_discount', '60.0_cancel_order_rpc.sql::cancel_order_and_restore_stock']"
+    },
+    {
+      "name": "cancel_order Loop Has ORDER BY (Deadlock Prevention)",
+      "category": "Resilience",
+      "score": 0,
+      "evidence": "FAIL: Missing ORDER BY \u2014 concurrent cancels will deadlock."
+    },
+    {
+      "name": "Single Public Tracking Route (No Duplicate)",
+      "category": "Security",
+      "score": 0,
+      "evidence": "public_exists=True, auth_has_phone_param=True"
+    },
+    {
+      "name": "Checkout Button Has UX Triad (Loading/Error)",
+      "category": "UX",
+      "score": 1,
+      "evidence": "Clean \u2014 UX triad state managers found."
+    },
+    {
+      "name": "Store Page Resilience",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": ""
+    },
+    {
+      "name": "No PII in localStorage",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Clean \u2014 no PII in localStorage."
     },
     {
       "name": "TypeScript Compiles (os-gateway)",
@@ -145,13 +223,19 @@
       "name": "Codebase Inventory Exists",
       "category": "Protocol",
       "score": 1,
-      "evidence": "Size: 25155 bytes, updated: 2026-08-06 15:52 (0d ago)"
+      "evidence": "Size: 25155 bytes, updated: 2026-08-06 15:52 (1d ago)"
     },
     {
       "name": "No Duplicate Table Names",
       "category": "Protocol",
       "score": 1,
       "evidence": "6 unique tables across 10 migrations."
+    },
+    {
+      "name": "Meta: Test Coverage Increases",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Verified by Oracle execution."
     }
   ]
 }
