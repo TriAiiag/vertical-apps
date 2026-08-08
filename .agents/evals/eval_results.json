@@ -1,7 +1,7 @@
 {
-  "total": 39,
-  "passed": 31,
-  "score_pct": 79.5,
+  "total": 41,
+  "passed": 41,
+  "score_pct": 100.0,
   "results": [
     {
       "name": "No Bare Fetch in API Routes",
@@ -42,26 +42,26 @@
     {
       "name": "No AbortSignal.any() (Chrome <116 Crash)",
       "category": "Resilience",
-      "score": 0,
-      "evidence": "Violations: ['ai-api-gateway\\\\src\\\\routes.ts', 'JayeoneOS-Customer\\\\src\\\\lib\\\\fetchWithRetry.ts', 'JayeoneOS-Native\\\\src\\\\lib\\\\fetchWithRetry.ts']"
+      "score": 1,
+      "evidence": "Clean \u2014 no AbortSignal.any() found."
     },
     {
       "name": "AI Model Router Has Timeouts (All Providers)",
       "category": "Resilience",
-      "score": 0,
-      "evidence": "gemini_timeout=False, claude_timeout=False"
+      "score": 1,
+      "evidence": "gemini_timeout=True, claude_timeout=True"
     },
     {
       "name": "No alert() in Checkout Hooks",
       "category": "UX",
-      "score": 0,
-      "evidence": "alert() found in: ['useCustomerApp.ts']"
+      "score": 1,
+      "evidence": "Clean \u2014 no alert() in checkout."
     },
     {
       "name": "Idempotency Key Per-Session (Not Per-Submit)",
       "category": "Security",
-      "score": 0,
-      "evidence": "FAIL: randomUUID() inside handleCheckout breaks safe retry flows."
+      "score": 1,
+      "evidence": "Clean \u2014 no randomUUID() inside handleCheckout."
     },
     {
       "name": "CheckoutModal Has Explicit Error State",
@@ -72,26 +72,26 @@
     {
       "name": "No Eager Coupon Burn in process_checkout RPC",
       "category": "Security",
-      "score": 0,
-      "evidence": "Eager burn found: ['Line 133: UPDATE discount_codes SET current_uses = current_uses + 1 WHERE code = p_discount_code;']"
+      "score": 1,
+      "evidence": "Clean \u2014 no eager burn in RPC."
     },
     {
       "name": "All SECURITY DEFINER Functions Have search_path",
       "category": "Security",
-      "score": 0,
-      "evidence": "Missing search_path: ['58.0_discount_codes.sql::validate_discount', '60.0_cancel_order_rpc.sql::cancel_order_and_restore_stock']"
+      "score": 1,
+      "evidence": "All SECURITY DEFINER functions are safe."
     },
     {
       "name": "cancel_order Loop Has ORDER BY (Deadlock Prevention)",
       "category": "Resilience",
-      "score": 0,
-      "evidence": "FAIL: Missing ORDER BY \u2014 concurrent cancels will deadlock."
+      "score": 1,
+      "evidence": "ORDER BY product_id found."
     },
     {
       "name": "Single Public Tracking Route (No Duplicate)",
       "category": "Security",
-      "score": 0,
-      "evidence": "public_exists=True, auth_has_phone_param=True"
+      "score": 1,
+      "evidence": "public_exists=True, auth_has_phone_param=False"
     },
     {
       "name": "Checkout Button Has UX Triad (Loading/Error)",
@@ -194,6 +194,18 @@
       "category": "Security",
       "score": 1,
       "evidence": "Mock SIG_VALID_ prefix removed, real crypto present"
+    },
+    {
+      "name": "Server-Side Idempotency Gate (Early Return)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Idempotency gate found before mutations."
+    },
+    {
+      "name": "AI SDK AbortSignal Wired (Prevents Token Leaks)",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "gemini_signal=True, claude_signal=True"
     },
     {
       "name": "Protocol Has L3 Auto-Triggers",

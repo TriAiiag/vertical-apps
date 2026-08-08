@@ -17,11 +17,11 @@ BEGIN
     
     UPDATE orders SET status = 'CANCELLED' WHERE id = p_order_id;
     
-    FOR v_item IN SELECT product_id, quantity FROM order_items WHERE order_id = p_order_id
+    FOR v_item IN SELECT product_id, quantity FROM order_items WHERE order_id = p_order_id ORDER BY product_id
     LOOP
         UPDATE products SET available_quantity = available_quantity + v_item.quantity WHERE id = v_item.product_id;
     END LOOP;
     
     RETURN jsonb_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;

@@ -42,6 +42,13 @@ export function useCustomerApp() {
   const [checkoutData, setCheckoutData] = useState({ name: '', phone: '', address: '' });
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+
+  useEffect(() => {
+    if (showCheckout) {
+      setIdempotencyKey(crypto.randomUUID());
+    }
+  }, [showCheckout]);
 
   const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
   if (!GATEWAY_URL && import.meta.env.PROD) throw new Error('VITE_GATEWAY_URL must be set in production');
@@ -174,9 +181,7 @@ export function useCustomerApp() {
     
     setIsCheckingOut(true);
     try {
-      // 🔒 C5 FIX: Generate idempotency key to prevent double-charge on retry
-      // Fallback for older WebView that doesn't support crypto.randomUUID
-      const idempotencyKey = crypto.randomUUID();
+      // 🔒 C5 FIX: Use session-level idempotency key to prevent double-charge on retry
       const response = await fetchWithRetry(`${GATEWAY}/api/orders/checkout`, {
         method: 'POST',
         headers: {
@@ -255,11 +260,11 @@ export function useCustomerApp() {
                 localStorage.setItem('jayeone_customer_phone', checkoutData.phone);
                 fetchOrderHistory(checkoutData.phone);
               } else {
-                alert("Payment verification failed. Please contact support if money was deducted.");
+                setCheckoutError("Payment verification failed. Please contact support if money was deducted.");
               }
             } catch (err) {
               console.error("Verification error:", err);
-              alert("Critical error during payment verification.");
+              setCheckoutError("Critical error during payment verification.");
             } finally {
               setIsCheckingOut(false);
             }

@@ -15,29 +15,17 @@ export async function GET(req: NextRequest) {
   const isLimited = await checkRateLimit(ip, "order_track", 3, 60 * 1000);
   if (isLimited) return apiError("Too many requests. Try again in a minute.", 429);
 
-  const { searchParams } = new URL(req.url);
-  const queryPhone = searchParams.get("phone");
+  // ── Path A: Authenticated (JWT session users)
+  const authResult = await requireCustomerSession(req as unknown as NextRequest);
+  if (authResult) return authResult;
 
-  if (!queryPhone) {
-    // ── Path A: Authenticated (JWT session users)
-    const authResult = await requireCustomerSession(req as unknown as NextRequest);
-    if (authResult) return authResult;
-
-    const supabaseAuth = await getSupabaseServerClient();
-    const { data: { user } } = await supabaseAuth.auth.getUser();
-    const rawPhone = user?.phone?.replace(/\D/g, "") ?? "";
-    if (!rawPhone || rawPhone.length < 10) {
-      return apiError("Please verify your phone number.", 400);
-    }
-    return fetchOrdersByPhone(rawPhone.slice(-10));
+  const supabaseAuth = await getSupabaseServerClient();
+  const { data: { user } } = await supabaseAuth.auth.getUser();
+  const rawPhone = user?.phone?.replace(/\D/g, "") ?? "";
+  if (!rawPhone || rawPhone.length < 10) {
+    return apiError("Please verify your phone number.", 400);
   }
-
-  // ── Path B: Phone-only (COD customers)
-  const cleanPhone = queryPhone.replace(/\D/g, "").slice(-10);
-  if (cleanPhone.length !== 10) {
-    return apiError("Invalid phone number. Please use 10 digits.", 400);
-  }
-  return fetchOrdersByPhone(cleanPhone);
+  return fetchOrdersByPhone(rawPhone.slice(-10));
 }
 
 async function fetchOrdersByPhone(phone10: string) {

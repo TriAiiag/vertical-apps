@@ -21,6 +21,19 @@ function safeParseResult(raw: string | null): any {
   try { return JSON.parse(raw); } catch { return raw; }
 }
 
+// Custom anySignal since AbortSignal.any crashes in older environments
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  const controller = new AbortController();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+      return controller.signal;
+    }
+    signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+  }
+  return controller.signal;
+}
+
 const supabase = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_KEY!
@@ -334,7 +347,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
           method: 'POST',
           headers: hmacHeaders,
           body,
-          signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(30 * 60 * 1000)])
+          signal: anySignal([abortController.signal, AbortSignal.timeout(30 * 60 * 1000)])
         });
       } catch (err: any) {
         await decrementActiveStreams(tenantId);

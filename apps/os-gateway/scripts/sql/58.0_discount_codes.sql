@@ -55,7 +55,7 @@ BEGIN
     
     RETURN jsonb_build_object('valid', true, 'discount_amount', v_discount_amount);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 
 CREATE OR REPLACE FUNCTION process_checkout(
@@ -86,7 +86,16 @@ DECLARE
     v_discount discount_codes%ROWTYPE;
     v_discount_amount NUMERIC := 0;
     v_final_total NUMERIC := p_total_amount;
+    v_cached_order_id UUID;
 BEGIN
+    IF p_idempotency_key IS NOT NULL THEN
+        SELECT (response_body->>'orderId')::UUID INTO v_cached_order_id
+        FROM checkout_idempotency WHERE key = p_idempotency_key;
+        IF FOUND THEN
+            RETURN v_cached_order_id;
+        END IF;
+    END IF;
+
     p_customer_phone := regexp_replace(p_customer_phone, '\s+', '', 'g');
     
     SELECT jsonb_agg(name) INTO v_usual_order 
@@ -130,7 +139,7 @@ BEGIN
         
         v_final_total := p_total_amount - v_discount_amount;
         
-        UPDATE discount_codes SET current_uses = current_uses + 1 WHERE code = p_discount_code;
+        -- current_uses increment removed (managed by Saga on payment success)
     END IF;
 
     PERFORM id FROM products
@@ -182,7 +191,7 @@ BEGIN
     IF p_idempotency_key IS NOT NULL THEN
         INSERT INTO checkout_idempotency (key, response_body, status_code) 
         VALUES (p_idempotency_key, jsonb_build_object('orderId', v_order_id), 200)
-        ON CONFLICT (key) DO NOTHING;
+        ON CONFLICT (key) DO UPDATE SET response_body = EXCLUDED.response_body;
     END IF;
 
     RETURN v_order_id;

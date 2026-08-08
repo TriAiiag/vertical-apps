@@ -1,4 +1,17 @@
 // Ensures Authorization headers are preserved during retries
+// Custom anySignal since AbortSignal.any crashes in older browsers (Chrome <116)
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  const controller = new AbortController();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+      return controller.signal;
+    }
+    signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+  }
+  return controller.signal;
+}
+
 export async function fetchWithRetry(
   url: string,
   options?: RequestInit,
@@ -13,7 +26,7 @@ export async function fetchWithRetry(
       const mergedOptions: RequestInit = {
         ...options,
         signal: options?.signal
-          ? AbortSignal.any([options.signal, attemptSignal])
+          ? anySignal([options.signal, attemptSignal])
           : attemptSignal,
       };
       const response = await fetch(url, mergedOptions);

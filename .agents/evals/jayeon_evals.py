@@ -337,6 +337,35 @@ def eval_ai_model_router_has_timeouts() -> EvalResult:
         evidence=f"gemini_timeout={has_gemini_timeout}, claude_timeout={has_claude_timeout}"
     )
 
+def eval_ai_sdk_abort_signal_wired() -> EvalResult:
+    """
+    PROBE:  Do callGemini and callClaude pass an AbortSignal into the SDK?
+    PASS:   Both functions use AbortController and pass .signal to the SDK call.
+    WHY:    Promise.race() only races the JS promise — it does not cancel the
+            underlying HTTP request. Without AbortSignal the AI provider continues
+            generating tokens and billing us for abandoned requests.
+    CATCH-PATTERN: Domain 4 — Resilience & Offline Readiness.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "lib" / "ai" / "model-router.ts"
+    if not target.exists():
+        return EvalResult("AI SDK AbortSignal Wired", "Resilience", 0, "File not found", "")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content)
+    
+    # Check if Gemini uses signal
+    has_gemini_signal = "callGemini" in content and "signal:" in content.split("callGemini")[1].split("callClaude")[0]
+    # Check if Claude uses signal
+    has_claude_signal = "callClaude" in content and "signal:" in content.split("callClaude")[1].split("callGroq")[0]
+    
+    passed = has_gemini_signal and has_claude_signal
+    return EvalResult(
+        name="AI SDK AbortSignal Wired (Prevents Token Leaks)",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="AbortSignal must be passed directly into Gemini and Claude SDK calls to actively abort HTTP requests on timeout.",
+        evidence=f"gemini_signal={has_gemini_signal}, claude_signal={has_claude_signal}"
+    )
+
 def eval_no_alert_in_checkout_hooks() -> EvalResult:
     """
     PROBE:  Are there any alert() calls in checkout-related hooks or components?
@@ -432,6 +461,38 @@ def eval_checkout_modal_has_error_state() -> EvalResult:
         score=1 if passed else 0,
         explanation="CheckoutModal must read and render checkoutError in JSX (not just pass as prop).",
         evidence=f"error_var={has_error_var}, renders_error={renders_error}"
+    )
+
+def eval_server_side_idempotency_gate() -> EvalResult:
+    """
+    PROBE:  Does process_checkout check the idempotency key BEFORE mutating state?
+    PASS:   The SQL function reads checkout_idempotency and returns early if key exists,
+            before any INSERT into customers or products.
+    WHY:    ON CONFLICT DO NOTHING at the END of the function is useless — by then
+            two orders have already been created and stock decremented twice.
+    CATCH-PATTERN: Domain 5 — Security & Secret Isolation.
+    """
+    sql_file = APPS_DIR / "os-gateway" / "scripts" / "sql" / "58.0_discount_codes.sql"
+    if not sql_file.exists():
+        return EvalResult("Server-Side Idempotency Gate", "Security", 0, "File not found", "")
+    content = sql_file.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content).upper()
+    
+    # We want to ensure 'FROM CHECKOUT_IDEMPOTENCY' appears BEFORE 'INSERT INTO CUSTOMERS'
+    idx_idempotency = no_comments.find("FROM CHECKOUT_IDEMPOTENCY")
+    idx_insert = no_comments.find("INSERT INTO CUSTOMERS")
+    
+    # Alternatively check that the early return pattern exists
+    has_early_return = "FROM CHECKOUT_IDEMPOTENCY" in no_comments and "RETURN " in no_comments[idx_idempotency:idx_idempotency+200]
+    
+    passed = idx_idempotency != -1 and idx_insert != -1 and idx_idempotency < idx_insert
+    
+    return EvalResult(
+        name="Server-Side Idempotency Gate (Early Return)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="process_checkout must check checkout_idempotency BEFORE inserting any data.",
+        evidence="Idempotency gate found before mutations." if passed else "FAIL: Idempotency is checked too late or missing early return."
     )
 
 def eval_no_eager_coupon_burn_in_rpc() -> EvalResult:
@@ -1184,6 +1245,11 @@ def run_all_evals() -> None:
         eval_patch4_no_math_random_gps,
         eval_patch7_no_cluster_header_trust,
         eval_patch8_no_sig_valid_prefix,
+
+        # Sprint I Hardening Probes
+        eval_server_side_idempotency_gate,
+        eval_ai_sdk_abort_signal_wired,
+
         # Protocol (Behavioral)
         eval_protocol_has_l3_triggers,
         eval_catch_patterns_has_ux_domain,
