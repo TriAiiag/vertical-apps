@@ -51,6 +51,7 @@ export async function POST(req: Request) {
         });
 
     } catch (error) {
+        console.error("[route] Error:", error);
         return NextResponse.json({ error: 'Failed to synthesize response' }, { status: 500 });
     }
 }

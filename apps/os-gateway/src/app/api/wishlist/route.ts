@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
         
         return NextResponse.json({ wishlists: data.map((d: any) => d.product_id) });
     } catch (e: any) {
+        console.error("[route] Error:", e);
         return NextResponse.json({ error: e.message }, { status: 500 });
     }
 }
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({ success: true });
     } catch (e: any) {
+        console.error("[route] Error:", e);
         return NextResponse.json({ error: e.message }, { status: 500 });
     }
 }

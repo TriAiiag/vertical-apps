@@ -59,6 +59,7 @@ export async function GET(req: NextRequest) {
             .eq('id', job.order_id);
             
     } catch (err: any) {
+        console.error("[route] Error:", err);
         const newCount = (job.retry_count ?? 0) + 1;
         const newStatus = newCount >= 3 ? 'FAILED' : 'PENDING';
         

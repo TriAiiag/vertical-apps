@@ -1163,6 +1163,109 @@ def eval_codebase_inventory_exists() -> EvalResult:
         evidence=f"Size: {size} bytes, updated: {mtime.strftime('%Y-%m-%d %H:%M')} ({age.days}d ago)"
     )
 
+def eval_no_critical_path_button_without_handler() -> EvalResult:
+    """
+    PROBE:  Do any buttons in the critical user-facing path lack an onClick or
+            type="submit"?
+    PASS:   Zero <button elements in the scoped files that have neither onClick,
+            type="submit", nor are inside a <form (which handles submit at form level).
+    SCOPE:  Only the 6 most critical user-facing files are checked.
+            This avoids false-positives from admin/internal tooling pages.
+    WHY:    A dead <button> in checkout or auth leaves users stuck with no feedback.
+    CATCH-PATTERN: Domain 2 — Accessibility / UX Correctness.
+    """
+    # Scope: ONLY the 6 critical-path files. Do NOT expand this list without a review.
+    critical_files = [
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "CheckoutModal.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "AuthScreen.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "ProductCard.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "DisputeModal.tsx",
+        APPS_DIR / "JayeoneOS-Customer" / "src" / "components" / "SuccessModal.tsx",
+        APPS_DIR / "os-gateway" / "src" / "app" / "admin" / "admin-gate.tsx",
+    ]
+
+    violations = []
+    for f in critical_files:
+        if not f.exists():
+            continue
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        lines = content.splitlines()
+        for i, line in enumerate(lines, start=1):
+            stripped = line.strip()
+            # Find lines that open a <button tag
+            if not stripped.startswith("<button"):
+                continue
+            # Collect this line + next 3 to check for handler spread across lines
+            window = "\n".join(lines[max(0, i-1):i+3])
+            has_handler = (
+                "onClick" in window or
+                'type="submit"' in window or
+                "type='submit'" in window
+            )
+            if not has_handler:
+                violations.append(f"{f.name}:L{i} — {stripped[:80]}")
+
+    passed = len(violations) == 0
+    return EvalResult(
+        name="A11y: Critical-Path Buttons Have Handlers",
+        category="Accessibility",
+        score=1 if passed else 0,
+        explanation="Every <button> in critical-path UI must have onClick or type='submit'.",
+        evidence=f"Clean — all critical-path buttons have handlers." if passed
+                 else f"FAIL: {len(violations)} dead button(s) found:\n" + "\n".join(violations)
+    )
+
+def eval_no_swallowed_catch_in_api_routes() -> EvalResult:
+    """
+    PROBE:  Do any API route catch blocks fail to log the actual error variable?
+    PASS:   Every catch block in /app/api/ routes passes the error variable to
+            console.error(), not just a static string.
+    WHY:    A pattern like `catch (e) { return NextResponse.json({error:'internal'}) }`
+            silently swallows the real exception. Ops has no signal to debug from.
+            The fix is simple: add `console.error('[route] error:', e)` before the return.
+    CATCH-PATTERN: Domain 3 — Observability & Telemetry.
+    """
+    api_dir = APPS_DIR / "os-gateway" / "src" / "app" / "api"
+    if not api_dir.exists():
+        return EvalResult("Observability: No Swallowed Catch in API Routes", "Resilience",
+                          0, "API directory not found", "")
+
+    violations = []
+    route_files = list(api_dir.rglob("route.ts"))
+
+    for f in route_files:
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        lines = content.splitlines()
+        i = 0
+        while i < len(lines):
+            line = lines[i].strip()
+            # Match: } catch (e) or } catch (err) or } catch (error) etc.
+            catch_match = re.match(r'\}\s*catch\s*\((\w+)(?::\s*\w+)?\)\s*\{', line)
+            if catch_match:
+                var = catch_match.group(1)  # e.g. "err", "e", "error"
+                # Scan the next 10 lines for console.error/warn WITH the variable
+                window = "\n".join(lines[i:i+10])
+                # Check that the error variable itself is referenced in a log call
+                logs_variable = bool(re.search(
+                    rf'console\.(error|warn)\s*\([^)]*{re.escape(var)}', window
+                ))
+                # OR that it re-throws
+                rethrows = bool(re.search(rf'\bthrow\s+{re.escape(var)}\b', window))
+                if not logs_variable and not rethrows:
+                    # Compute line number for the catch statement
+                    violations.append(f"{f.relative_to(APPS_DIR)}:L{i+1} — catch({var}) not logged")
+            i += 1
+
+    passed = len(violations) == 0
+    return EvalResult(
+        name="Observability: No Swallowed Catch in API Routes",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="API route catch blocks must log the error variable with console.error(err), not just a string.",
+        evidence="Clean — all API catch blocks log error variable." if passed
+                 else f"FAIL: {len(violations)} swallowed catch(es):\n" + "\n".join(violations[:10])
+    )
+
 
 def eval_no_duplicate_table_names() -> EvalResult:
     """
@@ -1249,6 +1352,10 @@ def run_all_evals() -> None:
         # Sprint I Hardening Probes
         eval_server_side_idempotency_gate,
         eval_ai_sdk_abort_signal_wired,
+
+        # Sprint J Gap Hardening Probes
+        eval_no_critical_path_button_without_handler,
+        eval_no_swallowed_catch_in_api_routes,
 
         # Protocol (Behavioral)
         eval_protocol_has_l3_triggers,

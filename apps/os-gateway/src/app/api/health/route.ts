@@ -33,6 +33,7 @@ async function checkDatabase(): Promise<HealthCheck> {
     }
     return { ok: true, latencyMs };
   } catch (err: any) {
+      console.error("[route] Error:", err);
     return { ok: false, error: err?.message || 'Unknown DB error' };
   }
 }

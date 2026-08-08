@@ -1,6 +1,6 @@
 {
-  "total": 41,
-  "passed": 41,
+  "total": 43,
+  "passed": 43,
   "score_pct": 100.0,
   "results": [
     {
@@ -206,6 +206,18 @@
       "category": "Resilience",
       "score": 1,
       "evidence": "gemini_signal=True, claude_signal=True"
+    },
+    {
+      "name": "A11y: Critical-Path Buttons Have Handlers",
+      "category": "Accessibility",
+      "score": 1,
+      "evidence": "Clean \u2014 all critical-path buttons have handlers."
+    },
+    {
+      "name": "Observability: No Swallowed Catch in API Routes",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Clean \u2014 all API catch blocks log error variable."
     },
     {
       "name": "Protocol Has L3 Auto-Triggers",
