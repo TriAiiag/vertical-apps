@@ -57,7 +57,7 @@ jobs:
 
       - name: Security Audit
         run: npm audit --audit-level=high
-        continue-on-error: true
+        # Removed continue-on-error: HIGH/CRITICAL vulnerabilities now block merge
 
       - name: TypeScript check (os-gateway)
         run: cd apps/os-gateway && npx tsc --noEmit
