@@ -11,6 +11,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secret-scan:
+    name: Secret Scan (TruffleHog)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # CRITICAL: fetch full history, not just HEAD
+
+      - name: Run TruffleHog (full branch history since fork from main)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            trufflesecurity/trufflehog:latest \
+            git file:///repo \
+            --since-commit origin/main \
+            --only-verified \
+            --fail
+
   test:
     name: Test & Lint
     runs-on: ubuntu-latest
