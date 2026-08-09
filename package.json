@@ -89,6 +89,7 @@
     "simulate:ci": "cd apps/simu && npm run simulate:ci",
     "postmortem:sync": "ts-node --transpileOnly scripts/meta-orchestrator/postmortem-parser.ts",
     "agent:eval": "ts-node --transpileOnly scripts/meta-orchestrator/eval-runner.ts",
+    "agent:preflight": "node scripts/agent-preflight.js",
     "agent:feedback": "ts-node --transpileOnly scripts/meta-orchestrator/feedback-logger.ts",
     "review": "ts-node scripts/meta-orchestrator/run-review.ts",
     "pipeline:run": "ts-node scripts/meta-orchestrator/v2-orchestrator.ts",
