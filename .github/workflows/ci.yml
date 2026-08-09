@@ -32,6 +32,20 @@ jobs:
             --only-verified \
             --fail
 
+  e2e:
+    name: E2E Smoke Tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: cd apps/os-gateway && npx playwright test tests/smoke/
+        env:
+          BASE_URL: ${{ secrets.STAGING_URL || 'http://localhost:3000' }}
+
   test:
     name: Test & Lint
     runs-on: ubuntu-latest
