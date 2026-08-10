@@ -8,7 +8,7 @@ const createProductSchema = z.object({
     farmer_id: z.string().min(3),
     name: z.string().min(2).max(120),
     price_per_unit: z.number().positive().max(50000),
-    unit: z.string().max(20).optional(),
+    unit_type: z.string().max(20).optional(),
     stock_available: z.number().positive().max(100000),
     image: z.string().nullable().optional(),
     category: z.string().max(60).optional(),
@@ -17,10 +17,10 @@ const createProductSchema = z.object({
 }).strict();
 
 import { getClientIP } from "@/lib/security/ip-utils";
-import { requireAdminSession } from "@/lib/security/route-guards";
+import { requireFarmerSession } from "@/lib/security/route-guards";
 
 export async function POST(req: NextRequest) {
-    const authResult = await requireAdminSession(req as unknown as NextRequest);
+    const authResult = await requireFarmerSession(req as unknown as NextRequest);
     if (authResult) return authResult;
 
     try {
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
             farmer_id,
             name,
             price_per_unit,
-            unit,
+            unit_type,
             stock_available,
             image,
             category,
@@ -109,8 +109,8 @@ export async function POST(req: NextRequest) {
                 name: name.trim(),
                 price_per_unit,
                 original_price: price_per_unit,
-                unit: unit || 'kg',
-                stock_available: stock_available,
+                unit_type: unit_type || 'kg',
+                stock_available: (stock_available ?? 0) > 0,
                 available_quantity: stock_available,
                 image,
                 category: category || 'Uncategorized',

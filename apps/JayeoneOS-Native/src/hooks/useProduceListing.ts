@@ -8,6 +8,7 @@ export function useProduceListing() {
     const [listingPrice, setListingPrice] = useState('');
     const [listingQuantity, setListingQuantity] = useState('');
     const [listingNotes, setListingNotes] = useState('');
+    const [listingUnit, setListingUnit] = useState('kg');
 
     const handleListProduct = useCallback(async (
         farmerId: string | null,
@@ -61,7 +62,7 @@ export function useProduceListing() {
                     farmer_id: farmerId,
                     name: currentCrop,
                     price_per_unit: parsedPrice,
-                    unit_type: 'kg',
+                    unit: listingUnit,
                     stock_available: parsedQuantity,
                     category: getCropCategory(currentCrop),
                     description: listingNotes || null,
@@ -97,6 +98,7 @@ export function useProduceListing() {
         listingPrice, setListingPrice,
         listingQuantity, setListingQuantity,
         listingNotes, setListingNotes,
+        listingUnit, setListingUnit,
         handleListProduct
     };
 }
