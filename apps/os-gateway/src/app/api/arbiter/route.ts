@@ -12,6 +12,13 @@ import { requireFarmerSession } from "@/lib/security/route-guards";
  * to the feature-level ArbiterService.
  */
 export async function POST(req: NextRequest) {
+    const ip = getClientIP(req);
+    const { checkRateLimit } = await import('@/lib/security/rate-limit');
+    const isLimited = await checkRateLimit(ip, 'ai_routes_ip', 10, 60);
+    if (isLimited) {
+      return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+    }
+
     const authResult = await requireFarmerSession(req as unknown as NextRequest);
     if (authResult) return authResult;
 

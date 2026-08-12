@@ -87,10 +87,20 @@ export async function middleware(request: NextRequest) {
 
   const isPublic = PUBLIC_ROUTES.some(route => pathname.startsWith(route));
   if (pathname.startsWith('/api/') && !isAdminApi && !isPublic) {
-    const hasAuthHeader = request.headers.has('Authorization') || request.headers.has('authorization');
     const hasCookie = request.cookies.has(ADMIN_SESSION_COOKIE);
     
-    if (!hasAuthHeader && !hasCookie) {
+    let isBearerValid = false;
+    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      // Import dynamically to avoid top-level issues in edge middleware if any
+      const { getAuthenticatedUser } = await import('@/lib/security/auth-utils');
+      const user = await getAuthenticatedUser(request);
+      if (user) {
+        isBearerValid = true;
+      }
+    }
+    
+    if (!isBearerValid && !hasCookie) {
       return NextResponse.json(
         { error: "Unauthorized Access Blocked by Zero-Trust Proxy" }, 
         { status: 401 }

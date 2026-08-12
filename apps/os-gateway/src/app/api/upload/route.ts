@@ -52,11 +52,23 @@ export async function POST(request: NextRequest) {
         // Convert the Base64 string from the Android App back into a raw binary buffer
         const imageBuffer = Buffer.from(base64Image, 'base64');
         const fileName = `${cropIdentifier}_${Date.now()}.jpg`;
+        
+        const exifr = require('exifr');
+        const gpsData = await exifr.gps(imageBuffer).catch(() => null);
+        if (gpsData) {
+            console.warn(`[GATEWAY INGESTION] EXIF GPS found: ${gpsData.latitude}, ${gpsData.longitude}`);
+        }
+        
+        const sharp = require('sharp');
+        const cleanBuffer = await sharp(imageBuffer)
+            .jpeg({ quality: 85 })
+            .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
+            .toBuffer();
 
         // Upload to the Supabase 'jayeone-vault' bucket
         const { error: uploadError } = await supabase.storage
             .from('jayeone-vault')
-            .upload(fileName, imageBuffer, {
+            .upload(fileName, cleanBuffer, {
                 contentType: 'image/jpeg',
                 cacheControl: '3600',
                 upsert: false

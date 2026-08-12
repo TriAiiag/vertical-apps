@@ -25,7 +25,7 @@ export const GET = withFarmerAuth(async (session, req) => {
     const supabase = getSupabaseServerAdmin();
     const { data: farmer, error } = await supabase
       .from("farmers")
-      .select("id, name, phone, payout_upi_id, bank_account_number, bank_ifsc_code, payout_kyc_status")
+      .select("id, name, phone, payout_upi_id, bank_account_number, bank_ifsc_code, payout_kyc_status, payout_upi_pending, payout_upi_change_requested_at")
       .eq("id", farmerId)
       .single();
 
@@ -36,6 +36,8 @@ export const GET = withFarmerAuth(async (session, req) => {
     return apiSuccess({
       farmer_id: farmer.id,
       payout_upi_id: farmer.payout_upi_id || null,
+      payout_upi_pending: farmer.payout_upi_pending || null,
+      payout_upi_change_requested_at: farmer.payout_upi_change_requested_at || null,
       bank_account_number: farmer.bank_account_number ? "••••••••" + farmer.bank_account_number.slice(-4) : null,
       bank_ifsc_code: farmer.bank_ifsc_code || null,
       payout_kyc_status: farmer.payout_kyc_status || "UNVERIFIED",
@@ -79,7 +81,10 @@ export const POST = withFarmerAuth(async (session, req) => {
       updated_at: new Date().toISOString(),
     };
 
-    if (body.payout_upi_id !== undefined) updatePayload.payout_upi_id = body.payout_upi_id;
+    if (body.payout_upi_id !== undefined) {
+        updatePayload.payout_upi_pending = body.payout_upi_id;
+        updatePayload.payout_upi_change_requested_at = new Date().toISOString();
+    }
     if (body.bank_account_number !== undefined) updatePayload.bank_account_number = body.bank_account_number;
     if (body.bank_ifsc_code !== undefined) updatePayload.bank_ifsc_code = body.bank_ifsc_code;
 
@@ -87,7 +92,7 @@ export const POST = withFarmerAuth(async (session, req) => {
       .from("farmers")
       .update(updatePayload)
       .eq("id", session.userId)
-      .select("id, payout_upi_id, bank_ifsc_code, payout_kyc_status")
+      .select("id, payout_upi_id, bank_ifsc_code, payout_kyc_status, payout_upi_pending, payout_upi_change_requested_at")
       .single();
 
     if (error) {
@@ -95,7 +100,9 @@ export const POST = withFarmerAuth(async (session, req) => {
     }
 
     return apiSuccess({
-      message: "Farmer payout receiving options successfully updated.",
+      message: body.payout_upi_id 
+        ? "UPI change staged. It will be activated after 24 hours for security."
+        : "Farmer payout receiving options successfully updated.",
       payout: updated,
     });
   } catch (err: unknown) {

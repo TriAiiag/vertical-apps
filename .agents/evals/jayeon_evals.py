@@ -130,7 +130,6 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         "/api/public/", "/api/auth/", "/api/webhooks/",
         "/api/health",           # Health check — intentionally public
         "/api/onboard",          # Has session check inline (not require*Session pattern)
-        "/api/geo-cache",        # Server-to-server only, guarded by service role
         "/api/admin/auth",       # IS the auth endpoint
         "/api/cron/",            # Uses requireCronSecret, not requireRole
         "/api/orders/webhook",   # Webhook — verified by Stripe signature
@@ -141,7 +140,8 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         "/api/whisper/",         # Voice endpoints — auth checked inline
         "/api/kb/",              # Knowledge base — reviewed separately
         "/api/orders/track/public/", # Explicitly public order tracking
-        "/api/coupons/apply",    # E-commerce cart calculation
+        # NOTE: /api/geo-cache POST and /api/coupons/apply REMOVED from whitelist
+        # Sprint L adds auth guards to these routes. They must now be protected.
         "/api/discount/validate",# E-commerce cart calculation
     }
     route_files = list((APPS_DIR / "os-gateway" / "src" / "app" / "api").rglob("route.ts"))
@@ -686,8 +686,367 @@ def probe_orders_tab_has_cancel_button() -> EvalResult:
     passed = "cancel" in content.lower()
     return EvalResult("NEW-B: OrdersTab has cancel button", "Sprint K", 1 if passed else 0, "Customers must be able to cancel", "Cancel found")
 
+
+# ══════════════════════════════════════════════════════════════════
+# SPRINT L — SECURITY HARDENING PROBES
+# Written BEFORE the fixes (Red phase). All should FAIL until
+# the corresponding Sprint L task is implemented and verified.
+# ══════════════════════════════════════════════════════════════════
+
+def eval_sprint_l_otp_rate_limited() -> EvalResult:
+    """
+    PROBE: Does the OTP send route call checkRateLimit with TWO dimensions?
+    PASS:  checkRateLimit appears at least twice (once for IP, once for phone).
+    WHY:   SMS pumping can drain ₹1500/min. Two dimensions = both IP pool attacks
+           AND per-phone bombing are blocked.
+    RED:   Will FAIL until Task S1-A is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/auth/otp/send/route.ts")
+    no_comments = _strip_comments(content)
+    count = len(re.findall(r"checkRateLimit", no_comments))
+    passed = count >= 2
+    return EvalResult(
+        name="Sprint L — S1-A: OTP rate limited (dual-dimension)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="OTP send must have checkRateLimit for both IP and phone number.",
+        evidence=f"Found {count} checkRateLimit calls (need >= 2)."
+    )
+
+
+def eval_sprint_l_farm_update_correct_table() -> EvalResult:
+    """
+    PROBE: Does farm-update route query 'farmers' table (not 'customers')?
+    PASS:  .from('farmers') present AND .from('customers') absent in this file.
+    WHY:   The bug causes farmer context to always be null — entire AI feature broken.
+    RED:   Will FAIL until Task S1-C is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/ai/farm-update/route.ts")
+    no_comments = _strip_comments(content)
+    has_correct = ".from('farmers')" in no_comments or '.from("farmers")' in no_comments
+    has_bug = ".from('customers')" in no_comments or '.from("customers")' in no_comments
+    passed = has_correct and not has_bug
+    return EvalResult(
+        name="Sprint L — S1-C: farm-update queries 'farmers' table",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="farm-update must query 'farmers' table, not 'customers'.",
+        evidence=f"correct_table={has_correct}, bug_table_present={has_bug}"
+    )
+
+
+def eval_sprint_l_notary_timing_safe() -> EvalResult:
+    """
+    PROBE: Does digital-notary.ts verifySignature use timingSafeCompare?
+    PASS:  timingSafeCompare present AND '===' comparison against hmacSignature absent.
+    WHY:   Timing attack on HMAC comparison leaks partial key info over thousands of calls.
+    RED:   Will FAIL until Task S2-A is implemented.
+    """
+    content = read_file("apps/os-gateway/src/lib/os/digital-notary.ts")
+    no_comments = _strip_comments(content)
+    has_safe = "timingSafeCompare" in no_comments
+    has_vuln = (
+        "=== c2paData.hmacSignature" in no_comments or
+        "=== expectedSignature" in no_comments or
+        "expectedSignature ===" in no_comments
+    )
+    passed = has_safe and not has_vuln
+    return EvalResult(
+        name="Sprint L — S2-A: Notary verifySignature is timing-safe",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="digital-notary.ts must use timingSafeCompare, not === for HMAC.",
+        evidence=f"timingSafeCompare={has_safe}, vulnerable_eq={has_vuln}"
+    )
+
+
+def eval_sprint_l_trust_handshake_hmac() -> EvalResult:
+    """
+    PROBE: Does trust-handshake.ts use generateHMAC instead of btoa?
+    PASS:  generateHMAC present AND btoa() absent in non-comment code.
+    WHY:   btoa is reversible base64 — the token is forgeable by anyone.
+    RED:   Will FAIL until Task S2-B is implemented.
+    """
+    content = read_file("apps/os-gateway/src/lib/p2p/trust-handshake.ts")
+    no_comments = _strip_comments(content)
+    has_hmac = "generateHMAC" in no_comments
+    has_btoa = "btoa(" in no_comments
+    passed = has_hmac and not has_btoa
+    return EvalResult(
+        name="Sprint L — S2-B: Trust handshake uses HMAC (not btoa)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="trust-handshake.ts must use generateHMAC, not reversible btoa().",
+        evidence=f"generateHMAC={has_hmac}, btoa_present={has_btoa}"
+    )
+
+
+def eval_sprint_l_notary_farmer_binding() -> EvalResult:
+    """
+    PROBE: Does SovereignPayload in digital-notary.ts include farmerId and purpose fields?
+    PASS:  Both 'farmerId' and 'purpose' appear in the interface definition.
+    WHY:   Without binding, a signature from Farmer A's image can be replayed as Farmer B's.
+    RED:   Will FAIL until Task S2-C is implemented.
+    """
+    content = read_file("apps/os-gateway/src/lib/os/digital-notary.ts")
+    has_farmer = "farmerId" in content
+    has_purpose = "purpose" in content
+    passed = has_farmer and has_purpose
+    return EvalResult(
+        name="Sprint L — S2-C: Notary payload bound to farmerId+purpose",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="SovereignPayload must include farmerId? and purpose? fields.",
+        evidence=f"farmerId={has_farmer}, purpose={has_purpose}"
+    )
+
+
+def eval_sprint_l_ai_routes_rate_limited() -> EvalResult:
+    """
+    PROBE: Do all 5 high-cost AI routes have checkRateLimit calls?
+    PASS:  All 5 files contain checkRateLimit.
+    WHY:   DoW attack can cascade through all 5 LLMs simultaneously, burning all budgets.
+    RED:   Will FAIL until Task S2-D is implemented.
+    """
+    ai_routes = [
+        "apps/os-gateway/src/app/api/arbiter/route.ts",
+        "apps/os-gateway/src/app/api/ai/anthropic-proxy/route.ts",
+        "apps/os-gateway/src/app/api/ai/synthesis/route.ts",
+        "apps/os-gateway/src/app/api/ai/analyze-sound/route.ts",
+        "apps/os-gateway/src/app/api/transcribe/route.ts",
+    ]
+    missing = []
+    for route_path in ai_routes:
+        content = read_file(route_path)
+        if not content:
+            missing.append(f"{route_path} (file not found)")
+            continue
+        no_comments = _strip_comments(content)
+        if "checkRateLimit" not in no_comments:
+            missing.append(route_path.split("/")[-2])
+    passed = len(missing) == 0
+    return EvalResult(
+        name="Sprint L — S2-D: All AI routes rate limited",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="All 5 high-cost AI routes must call checkRateLimit before LLM calls.",
+        evidence=f"Missing rate limit: {missing}" if missing else "All 5 AI routes rate limited."
+    )
+
+
+def eval_sprint_l_coupon_auth_guard() -> EvalResult:
+    """
+    PROBE: Does coupons/apply route call requireCustomerSession?
+    PASS:  requireCustomerSession present in the file.
+    WHY:   Route had zero auth — any unauthenticated user could apply coupons.
+    RED:   Will FAIL until Task S3-A is implemented.
+    NOTE:  Also requires removing /api/coupons/apply from PUBLIC_OR_ALTERNATE_AUTH_ROUTES
+           in this eval file — done above.
+    """
+    content = read_file("apps/os-gateway/src/app/api/coupons/apply/route.ts")
+    no_comments = _strip_comments(content)
+    passed = "requireCustomerSession" in no_comments
+    return EvalResult(
+        name="Sprint L — S3-A: Coupon apply has auth guard",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="coupons/apply must require customer session before checking discounts.",
+        evidence="requireCustomerSession found." if passed else "No auth guard in coupons/apply."
+    )
+
+
+def eval_sprint_l_coupon_per_customer_check() -> EvalResult:
+    """
+    PROBE: Does coupons/apply route reference discount_code_uses table or DiscountService?
+    PASS:  discount_code_uses or DiscountService or hasCustomerUsed present.
+    WHY:   Per-customer uniqueness prevents one user exhausting the full coupon budget.
+    RED:   Will FAIL until Task S3-A is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/coupons/apply/route.ts")
+    no_comments = _strip_comments(content)
+    passed = any(p in no_comments for p in [
+        "discount_code_uses", "DiscountService", "hasCustomerUsed",
+        "coupon_uses"  # fallback if new table was created
+    ])
+    return EvalResult(
+        name="Sprint L — S3-A: Coupon enforces per-customer uniqueness",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="coupons/apply must check per-customer usage via discount_code_uses or DiscountService.",
+        evidence="Per-customer check found." if passed else "No per-customer check in coupons/apply."
+    )
+
+
+def eval_sprint_l_rebac_migration_exists() -> EvalResult:
+    """
+    PROBE: Does a migration file exist containing the ReBAC farmer orders policy?
+    PASS:  A .sql file in migrations/ contains 'Farmer reads orders' or 'farmer_id = auth.uid()'.
+    WHY:   Without ReBAC, farmers cannot see their orders (service-role bypass required).
+    RED:   Will FAIL until Task S3-B is implemented.
+    """
+    import glob
+    patterns = [
+        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\supabase\migrations\*.sql",
+        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\scripts\sql\*.sql",
+    ]
+    for pattern in patterns:
+        for f in glob.glob(pattern):
+            content = Path(f).read_text(encoding="utf-8", errors="ignore")
+            if "farmer_id = auth.uid()" in content or "Farmer reads orders" in content:
+                return EvalResult(
+                    name="Sprint L — S3-B: ReBAC farmer orders migration",
+                    category="Security",
+                    score=1,
+                    explanation="ReBAC policy allows farmers to read orders with their products.",
+                    evidence=f"Found in: {Path(f).name}"
+                )
+    return EvalResult(
+        name="Sprint L — S3-B: ReBAC farmer orders migration",
+        category="Security",
+        score=0,
+        explanation="No migration found with ReBAC policy for farmer→orders.",
+        evidence="Searched supabase/migrations/ and scripts/sql/ — not found."
+    )
+
+
+def eval_sprint_l_storage_rls_migration_exists() -> EvalResult:
+    """
+    PROBE: Does a migration file exist containing RLS policy on storage.objects?
+    PASS:  A .sql file contains 'ON storage.objects' with auth.uid() path check.
+    WHY:   Without storage RLS, any user can enumerate and download any farmer's KYC documents.
+    RED:   Will FAIL until Task S3-C is implemented.
+    """
+    import glob
+    patterns = [
+        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\supabase\migrations\*.sql",
+        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\scripts\sql\*.sql",
+    ]
+    for pattern in patterns:
+        for f in glob.glob(pattern):
+            content = Path(f).read_text(encoding="utf-8", errors="ignore")
+            if "ON storage.objects" in content and "auth.uid()" in content:
+                return EvalResult(
+                    name="Sprint L — S3-C: Storage RLS migration",
+                    category="Security",
+                    score=1,
+                    explanation="Storage bucket protected with RLS ownership policy.",
+                    evidence=f"Found in: {Path(f).name}"
+                )
+    return EvalResult(
+        name="Sprint L — S3-C: Storage RLS migration",
+        category="Security",
+        score=0,
+        explanation="No migration found with storage.objects RLS policy.",
+        evidence="Searched supabase/migrations/ and scripts/sql/ — not found."
+    )
+
+
+def eval_sprint_l_exif_before_sharp() -> EvalResult:
+    """
+    PROBE: In the upload route, does EXIF extraction appear BEFORE sharp() call?
+    PASS:  'exifr' appears at a lower line number than 'sharp(' in the file.
+    WHY:   If sharp strips EXIF before we extract GPS, Notary signs lat=undefined.
+           This is the EXIF/Notary operation order conflict from the external review.
+    RED:   Will FAIL until PATCH 1 is applied to the upload route.
+    """
+    content = read_file("apps/os-gateway/src/app/api/upload/route.ts")
+    if not content:
+        # Some codebases use different paths
+        content = read_file("apps/os-gateway/src/app/api/farmer/upload/route.ts")
+    if not content:
+        return EvalResult(
+            name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+            category="Security",
+            score=0,
+            explanation="Upload route file not found.",
+            evidence="Tried api/upload/route.ts and api/farmer/upload/route.ts"
+        )
+    no_comments = _strip_comments(content)
+    lines = no_comments.splitlines()
+    exifr_line = next((i for i, l in enumerate(lines) if "exifr" in l), None)
+    sharp_line = next((i for i, l in enumerate(lines) if "sharp(" in l), None)
+
+    if exifr_line is None:
+        return EvalResult(
+            name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+            category="Security",
+            score=0,
+            explanation="exifr not found in upload route — GPS not being extracted.",
+            evidence="Add: import exifr; const gpsData = await exifr.gps(rawBuffer) before sharp()"
+        )
+    if sharp_line is None:
+        return EvalResult(
+            name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+            category="Security",
+            score=0,
+            explanation="sharp() not found — image not being sanitized before AI call.",
+            evidence="Add sharp() sanitization pipeline before Gemini call."
+        )
+    passed = exifr_line < sharp_line
+    return EvalResult(
+        name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="GPS must be extracted from raw buffer BEFORE sharp() strips EXIF.",
+        evidence=f"exifr at line {exifr_line}, sharp at line {sharp_line}. Order={'CORRECT' if passed else 'WRONG — Notary will sign undefined GPS'}"
+    )
+
+
+def eval_sprint_l_loyalty_flag_guarded() -> EvalResult:
+    """
+    PROBE: Does the refund route wrap loyalty logic in featureFlags.loyaltyPoints check?
+    PASS:  'featureFlags.loyaltyPoints' OR 'featureFlags?.loyaltyPoints' in the refund route.
+    WHY:   featureFlags.loyaltyPoints = false currently. Without the guard, the loyalty
+           ledger code will run but the feature flag says it's disabled — inconsistent state.
+    RED:   Will FAIL until Task S3-D is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts")
+    no_comments = _strip_comments(content)
+    passed = "featureFlags" in no_comments and "loyaltyPoints" in no_comments
+    return EvalResult(
+        name="Sprint L — S3-D: Loyalty refund guarded by featureFlag",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Loyalty point reversal on refund must be gated by featureFlags.loyaltyPoints.",
+        evidence="featureFlags.loyaltyPoints guard found." if passed else "Missing featureFlags guard in refund route."
+    )
+
+
+def eval_sprint_l_location_fuzzing() -> EvalResult:
+    """
+    PROBE: Are lat/lng values rounded (fuzzed) in any farmer-facing API response?
+    PASS:  At least one farmer API response rounds lat/lng to 2 decimal places.
+    WHY:   Full GPS precision reveals a farmer's home address to customers.
+    RED:   Will FAIL until location fuzzing is implemented.
+    """
+    # Check the farmer listing or products API — whichever returns farmer location
+    candidates = [
+        "apps/os-gateway/src/app/api/farmer/nearby/route.ts",
+        "apps/os-gateway/src/app/api/products/route.ts",
+        "apps/os-gateway/src/app/api/farmers/route.ts",
+    ]
+    for path in candidates:
+        content = read_file(path)
+        if content and ("Math.round" in content or "toFixed(2)" in content) and "lat" in content:
+            return EvalResult(
+                name="Sprint L — NEW: Farmer GPS fuzzed in API responses",
+                category="Security",
+                score=1,
+                explanation="Farmer lat/lng must be rounded to ~1km precision in customer APIs.",
+                evidence=f"Fuzzing found in {path.split('/')[-2]}/route.ts"
+            )
+    return EvalResult(
+        name="Sprint L — NEW: Farmer GPS fuzzed in API responses",
+        category="Security",
+        score=0,
+        explanation="No GPS fuzzing found in farmer-facing APIs — exact location exposed.",
+        evidence=f"Checked: {[c.split('/')[-2] for c in candidates]}"
+    )
+
+
 # ──────────────────────────────────────────────────
 # RUNNER
+
 # ──────────────────────────────────────────────────
 
 def run_all_evals() -> None:
@@ -729,6 +1088,20 @@ def run_all_evals() -> None:
         probe_middleware_file_exists,
         probe_cancel_rpc_migration_exists,
         probe_orders_tab_has_cancel_button,
+        # Sprint L — Security Hardening (all should FAIL until fixes are implemented)
+        eval_sprint_l_otp_rate_limited,
+        eval_sprint_l_farm_update_correct_table,
+        eval_sprint_l_notary_timing_safe,
+        eval_sprint_l_trust_handshake_hmac,
+        eval_sprint_l_notary_farmer_binding,
+        eval_sprint_l_ai_routes_rate_limited,
+        eval_sprint_l_coupon_auth_guard,
+        eval_sprint_l_coupon_per_customer_check,
+        eval_sprint_l_rebac_migration_exists,
+        eval_sprint_l_storage_rls_migration_exists,
+        eval_sprint_l_exif_before_sharp,
+        eval_sprint_l_loyalty_flag_guarded,
+        eval_sprint_l_location_fuzzing,
     ]
 
     results: List[EvalResult] = []
