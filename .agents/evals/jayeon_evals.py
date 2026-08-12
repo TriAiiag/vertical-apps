@@ -36,6 +36,7 @@ from typing import List, Callable
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 APPS_DIR = _REPO_ROOT / "apps"
 AGENTS_DIR = _REPO_ROOT / ".agents"
+ROOT_DIR = _REPO_ROOT
 
 
 @dataclass
@@ -360,17 +361,31 @@ def eval_no_self_reporting_in_task_md() -> EvalResult:
     """
     task_file = _REPO_ROOT / "task.md"
     if not task_file.exists():
-        task_candidates = list(_REPO_ROOT.glob("**/task.md"))
-        if task_candidates:
-            task_file = task_candidates[0]
+        app_data_dir = os.environ.get("GEMINI_APP_DATA_DIR", "")
+        conv_id = os.environ.get("GEMINI_CONVERSATION_ID", "")
+        if app_data_dir and conv_id:
+            task_file = Path(app_data_dir) / "brain" / conv_id / "task.md"
         else:
-            return EvalResult(
-                name="Task.md Exists and Is Active",
-                category="Protocol",
-                score=1,
-                explanation="task.md skipped in CI environment.",
-                evidence="Skipped in CI (no task.md)."
-            )
+            task_candidates = list(_REPO_ROOT.glob("**/task.md"))
+            if task_candidates:
+                task_file = task_candidates[0]
+            elif "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
+                return EvalResult(
+                    name="Task.md Exists and Is Active",
+                    category="Protocol",
+                    score=1,
+                    explanation="task.md skipped in CI environment.",
+                    evidence="Skipped in CI (no task.md)."
+                )
+            else:
+                return EvalResult(
+                    name="Task.md Exists and Is Active",
+                    category="Protocol",
+                    score=0,
+                    explanation="task.md not found.",
+                    evidence="Missing task file."
+                )
+
     content = task_file.read_text(encoding="utf-8", errors="ignore")
     # A healthy task.md has at least one completed task
     completed = content.count("[x]")
@@ -1154,8 +1169,13 @@ def run_all_evals() -> None:
         ]
     }
     out_path = _REPO_ROOT / "eval_results.json"
-    out_path.write_text(json.dumps(out, indent=2))
-    print(f"  JSON results written to: {out_path}\n")
+    try:
+        out_path.write_text(json.dumps(out, indent=2))
+        print(f"  JSON results written to: {out_path}
+")
+    except Exception as e:
+        print(f"  Could not write JSON results: {e}
+")
 
 
 if __name__ == "__main__":
