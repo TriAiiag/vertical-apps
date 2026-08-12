@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { requireAdminSession } from "@/lib/security/route-guards";
 import { apiError } from '@/lib/api-utils';
+import exifr from 'exifr';
+import sharp from 'sharp';
 
 export const dynamic = 'force-dynamic'; // Prevent Next.js from prerendering this API route at build time
 

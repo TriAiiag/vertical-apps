@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { z, parseAndValidateJson } from "@/lib/security/validation";
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getClientIP } from '@/lib/security/ip-utils';
 
 const SendOtpSchema = z.object({
     phone: z.string().min(10)
