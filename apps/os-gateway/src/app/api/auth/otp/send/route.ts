@@ -18,8 +18,6 @@ export async function POST(req: NextRequest) {
     const { phone } = validated.data;
     
     try {
-        const { checkRateLimit } = require('@/lib/security/rate-limit');
-        const { getClientIP } = require('@/lib/security/ip-utils');
         const ip = getClientIP(req);
         
         const [ipLimited, phoneLimited] = await Promise.all([

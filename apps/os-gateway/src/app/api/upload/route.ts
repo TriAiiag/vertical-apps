@@ -53,13 +53,11 @@ export async function POST(request: NextRequest) {
         const imageBuffer = Buffer.from(base64Image, 'base64');
         const fileName = `${cropIdentifier}_${Date.now()}.jpg`;
         
-        const exifr = require('exifr');
         const gpsData = await exifr.gps(imageBuffer).catch(() => null);
         if (gpsData) {
             console.warn(`[GATEWAY INGESTION] EXIF GPS found: ${gpsData.latitude}, ${gpsData.longitude}`);
         }
         
-        const sharp = require('sharp');
         const cleanBuffer = await sharp(imageBuffer)
             .jpeg({ quality: 85 })
             .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
