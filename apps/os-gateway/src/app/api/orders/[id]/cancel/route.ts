@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireCustomerSession, getSupabaseServerClient } from '@/lib/security/route-guards';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
 export async function POST(
     req: NextRequest,
@@ -13,6 +14,12 @@ export async function POST(
         const supabaseUserClient = await getSupabaseServerClient();
         const { data: { user } } = await supabaseUserClient.auth.getUser();
         if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+        // Rate limit: max 5 cancel attempts per minute per user (not IP due to CGNAT)
+        const isLimited = await checkRateLimit(user.id, 'order_cancel', 5, 60 * 1000);
+        if (isLimited) {
+            return NextResponse.json({ error: 'Rate limit exceeded. Please wait before retrying.' }, { status: 429 });
+        }
 
         const orderId = params.id;
         const supabase = getSupabaseServerAdmin();

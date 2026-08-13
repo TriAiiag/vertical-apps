@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseBrowserClient, getSupabaseServerAdmin } from '@/lib/supabase';
+import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { getSupabaseServerClient } from '@/lib/security/route-guards';
 import { multiSigAuth } from '@/lib/ai/sov-stack/multi-sig-auth';
 import { headers } from 'next/headers';
 import { getClientIP } from "@/lib/security/ip-utils";
@@ -16,7 +17,6 @@ export async function POST(req: NextRequest) {
   try {
     const supabase = getSupabaseServerAdmin();
     const body = await req.json();
-    const head = await headers();
     const ip = getClientIP(req);
     
     const { 
@@ -112,14 +112,14 @@ export async function GET(req: Request) {
     if (authResult) return authResult;
 
   try {
-    // 🛡️ ELEVATION FIX: Use Browser Client (respects RLS) instead of Admin
-    const supabase = getSupabaseBrowserClient();
+    // 🛡️ ELEVATION FIX: Use Server Client (respects RLS based on cookies) instead of Admin
+    const supabase = await getSupabaseServerClient();
     const { searchParams } = new URL(req.url);
     const zoneId = searchParams.get('zoneId');
 
     let query = supabase
       .from('shield_alerts')
-      .select('*')
+      .select('id, origin_zone_id, discovery_farmer_id, disease_label, verified_cure_text, ai_verification_score, broadcast_radius_km, active, created_at')
       .eq('active', true);
 
     if (zoneId) {

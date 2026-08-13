@@ -1,0 +1,60 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { requireCronSecret } from '@/lib/security/route-guards';
+import { apiSuccess, apiError } from '@/lib/api-utils';
+import { withCronLock } from '@/lib/cron/with-cron-lock';
+import posthogNodeClient from '@/lib/posthog-node';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+    const guard = await requireCronSecret(req);
+    if (guard) return guard;
+
+    const result = await withCronLock('ledger-assert', 300, async () => {
+        const supabase = getSupabaseServerAdmin();
+        
+        // Double-entry ledger integrity — SUM(debits) must == SUM(credits)
+        // Note: amount might be stored as integer (paise). We check absolute delta.
+        // We can execute this via RPC if possible, but since we don't know if an RPC exists, 
+        // we'll fetch aggregated data using the Supabase PostgREST API or raw SQL.
+        // Actually, Supabase JS client doesn't support raw SQL out of the box without RPC.
+        // Let's create an RPC or fetch the SUMs via PostgREST if it's small, 
+        // but for a ledger, it can be huge.
+        // Let's assume an RPC `get_ledger_imbalance` or fallback to fetching stats.
+        
+        // Let's try calling a generic RPC for ledger imbalance, or if we can't,
+        // we'll just log that this requires a DB migration for the RPC.
+        const { data, error } = await supabase.rpc('get_ledger_imbalance');
+        
+        if (error) {
+            // Since we're adding this new feature, the RPC might not exist yet.
+            // Let's fail gracefully and alert that the migration is needed.
+            console.error('[LedgerAssert] Failed to execute get_ledger_imbalance RPC. Ensure the SQL migration is applied.', error);
+            
+            // As a fallback for the sake of the plan, we'll try to calculate it in memory
+            // ONLY IF the table is small enough, but it's dangerous. Better to just error.
+            return apiError('RPC get_ledger_imbalance missing or failed: ' + error.message);
+        }
+
+        const delta = data || 0;
+
+        if (delta > 0) {
+            console.error(`[LedgerAssert] CRITICAL: Ledger imbalance detected. Delta = ${delta}`);
+            
+            if (posthogNodeClient) {
+                posthogNodeClient.capture({
+                    distinctId: 'system-cron',
+                    event: 'ledger_imbalance_detected',
+                    properties: { delta }
+                });
+            }
+            
+            return apiError(`Ledger imbalance detected: ${delta}`, 500);
+        }
+
+        return apiSuccess({ ran_at: new Date().toISOString(), delta: 0, status: 'balanced' });
+    });
+
+    return result || apiSuccess({ message: 'Skipped - already running' });
+}

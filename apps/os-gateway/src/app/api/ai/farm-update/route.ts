@@ -8,15 +8,8 @@ import { getClientIP } from "@/lib/security/ip-utils";
 
 export async function POST(req: NextRequest) {
   try {
-    // Accept admin session OR cron-originated internal calls (rate-limited)
-    const isAdmin = !(await requireAdminSession(req));
-    if (!isAdmin) {
-      const ip = getClientIP(req as any);
-      const isLimited = await checkRateLimit(ip, 'farm_update', 30, 60 * 1000);
-      if (isLimited) {
-        return apiError('Rate limit exceeded.', 429);
-      }
-    }
+    const authError = await requireAdminSession(req);
+    if (authError) return authError;
 
     const { farmer_id, crop_name, lat, lng, current_affected_pct } = await req.json();
 
@@ -109,7 +102,7 @@ export async function POST(req: NextRequest) {
     });
 
   } catch (err: any) {
-    console.error("Farm Update Error:", err);
-    return apiError(err.message);
+    console.error("[Farm Update] Internal error:", err);
+    return apiError("Internal server error", 500);
   }
 }

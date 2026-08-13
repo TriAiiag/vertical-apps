@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireFarmerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
 export async function POST(req: NextRequest) {
     // Single auth path: farmer session (bearer token or cookie)
@@ -12,6 +13,12 @@ export async function POST(req: NextRequest) {
         const { data: { user }, error: authError } = await supabaseUserClient.auth.getUser();
         if (authError || !user) {
             return NextResponse.json({ error: "Invalid or expired session." }, { status: 401 });
+        }
+
+        // Rate limit: max 10 activations per minute per user (not IP due to CGNAT)
+        const isLimited = await checkRateLimit(user.id, 'product_activate', 10, 60 * 1000);
+        if (isLimited) {
+            return NextResponse.json({ error: 'Rate limit exceeded. Please wait before retrying.' }, { status: 429 });
         }
 
         const { product_id, scan_id } = await req.json();
