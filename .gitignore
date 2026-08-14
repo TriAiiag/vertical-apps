@@ -48,3 +48,6 @@ __pycache__/
 **/node_modules/
 .venv/
 *.pyc
+eval_results.json
+test-results/
+
