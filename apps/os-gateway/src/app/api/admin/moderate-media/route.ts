@@ -1,3 +1,4 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { requireAdminSession } from "@/lib/security/route-guards";
@@ -9,7 +10,7 @@ import { genAI } from "@/lib/ai/ai-clients";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
   try {
     const unauthorized = await requireAdminSession(req);
     if (unauthorized) return unauthorized;
@@ -81,4 +82,4 @@ export async function POST(req: NextRequest) {
     console.error("[moderate-media] Error:", err);
     return apiError("Internal server error processing media moderation.", 500);
   }
-}
+}, { route: '//api/admin/moderate-media', method: 'POST' });

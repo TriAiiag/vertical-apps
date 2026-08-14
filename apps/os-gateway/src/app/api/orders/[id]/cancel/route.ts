@@ -1,12 +1,13 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireCustomerSession, getSupabaseServerClient } from '@/lib/security/route-guards';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 
-export async function POST(
+export const POST = withErrorMonitoring(async (
     req: NextRequest,
     { params }: { params: { id: string } }
-) {
+) => {
     try {
         const authResult = await requireCustomerSession(req);
         if (authResult instanceof NextResponse) return authResult;
@@ -66,4 +67,4 @@ export async function POST(
         console.error('[Cancel Order] Error:', e);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
-}
+}, { route: '/api/orders/[id]/cancel', method: 'POST' });

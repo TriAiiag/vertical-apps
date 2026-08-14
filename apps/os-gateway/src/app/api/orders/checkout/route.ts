@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withErrorMonitoring } from "@/lib/sentry/error-monitor";
 import { headers } from 'next/headers';
 import { parseAndValidateJson, z } from "@/lib/security/validation";
 import { CheckoutService } from "@/features/checkout/checkout-service";
@@ -51,7 +52,7 @@ function isAllowedCheckoutOrigin(origin: string, host: string | null): boolean {
 import { getClientIP } from "@/lib/security/ip-utils";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
-export async function POST(req: NextRequest) {
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
     // 🔧 BATCH 2 FIX: Removed requireCustomerSession — the web storefront uses COD
     // (Pay on Harvest) model where customers provide name+phone+address in the form.
     // Phone-based identity is sufficient for vegetable delivery. Auth is still
@@ -126,4 +127,4 @@ export async function POST(req: NextRequest) {
             isClientError ? 400 : 500
         );
     }
-}
+}, { route: '/api/orders/checkout', method: 'POST' });

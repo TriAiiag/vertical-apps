@@ -1,9 +1,10 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireFarmerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
 import { checkRateLimit } from '@/lib/security/rate-limit';
 
-export async function POST(req: NextRequest) {
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
     // Single auth path: farmer session (bearer token or cookie)
     const authResult = await requireFarmerSession(req);
     if (authResult) return authResult;
@@ -112,4 +113,4 @@ export async function POST(req: NextRequest) {
         console.error('[Product Activate] Unexpected Error:', err);
         return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
     }
-}
+}, { route: '//api/products/activate', method: 'POST' });

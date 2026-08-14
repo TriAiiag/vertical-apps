@@ -1,10 +1,11 @@
 import { NextResponse, NextRequest } from "next/server";
+import { withErrorMonitoring } from "@/lib/sentry/error-monitor";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIP } from '@/lib/security/ip-utils';
 import { requireCustomerOrBearerSession } from '@/lib/security/route-guards';
 
-export async function GET(req: NextRequest) {
+export const GET = withErrorMonitoring(async (req: NextRequest) => {
     try {
         const ip = getClientIP(req);
         if (await checkRateLimit(ip, 'address_read', 20, 60_000)) {
@@ -46,9 +47,9 @@ export async function GET(req: NextRequest) {
         console.error("[route] Error:", e);
         return NextResponse.json({ error: e.message }, { status: 500 });
     }
-}
+}, { route: '/api/address', method: 'GET' });
 
-export async function POST(req: NextRequest) {
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
     try {
         const ip = getClientIP(req);
         if (await checkRateLimit(ip, 'address_write', 10, 60_000)) {
@@ -94,9 +95,9 @@ export async function POST(req: NextRequest) {
         console.error("[route] Error:", e);
         return NextResponse.json({ error: e.message }, { status: 500 });
     }
-}
+}, { route: '/api/address', method: 'POST' });
 
-export async function DELETE(req: NextRequest) {
+export const DELETE = withErrorMonitoring(async (req: NextRequest) => {
     try {
         const ip = getClientIP(req);
         if (await checkRateLimit(ip, 'address_write', 10, 60_000)) {
@@ -133,4 +134,4 @@ export async function DELETE(req: NextRequest) {
         console.error("[route] Error:", e);
         return NextResponse.json({ error: e.message }, { status: 500 });
     }
-}
+}, { route: '/api/address', method: 'DELETE' });
