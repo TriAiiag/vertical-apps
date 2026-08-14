@@ -892,34 +892,41 @@ def eval_sprint_l_coupon_per_customer_check() -> EvalResult:
     )
 
 
+def get_sql_files():
+    search_dirs = [
+        APPS_DIR / "os-gateway" / "supabase" / "migrations",
+        APPS_DIR / "os-gateway" / "scripts" / "sql",
+    ]
+    sql_files = []
+    for d in search_dirs:
+        if d.is_dir():
+            sql_files.extend(d.glob("*.sql"))
+    return sql_files
+
 def eval_sprint_l_rebac_migration_exists() -> EvalResult:
     """
     PROBE: Does a migration file exist containing the ReBAC farmer orders policy?
-    PASS:  A .sql file in migrations/ contains 'Farmer reads orders' or 'farmer_id = auth.uid()'.
+    PASS:  A .sql file in migrations/ contains 'Farmer reads orders' ON orders.
     WHY:   Without ReBAC, farmers cannot see their orders (service-role bypass required).
     RED:   Will FAIL until Task S3-B is implemented.
     """
-    import glob
-    patterns = [
-        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\supabase\migrations\*.sql",
-        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\scripts\sql\*.sql",
-    ]
-    for pattern in patterns:
-        for f in glob.glob(pattern):
-            content = Path(f).read_text(encoding="utf-8", errors="ignore")
-            if "farmer_id = auth.uid()" in content or "Farmer reads orders" in content:
-                return EvalResult(
-                    name="Sprint L — S3-B: ReBAC farmer orders migration",
-                    category="Security",
-                    score=1,
-                    explanation="ReBAC policy allows farmers to read orders with their products.",
-                    evidence=f"Found in: {Path(f).name}"
-                )
+    sql_files = get_sql_files()
+    pattern = re.compile(r'CREATE\s+POLICY.*Farmer\s+reads\s+orders.*ON\s+orders', re.IGNORECASE | re.DOTALL)
+    for f in sql_files:
+        if pattern.search(f.read_text(encoding="utf-8", errors="ignore")):
+            return EvalResult(
+                name="Sprint L — S3-B: ReBAC farmer orders migration",
+                category="Security",
+                score=1,
+                explanation="ReBAC policy allows farmers to read orders with their products.",
+                evidence=f"Found in: {f.name}"
+            )
+    
     return EvalResult(
         name="Sprint L — S3-B: ReBAC farmer orders migration",
         category="Security",
         score=0,
-        explanation="No migration found with ReBAC policy for farmer→orders.",
+        explanation="No migration found with ReBAC policy for farmer->orders.",
         evidence="Searched supabase/migrations/ and scripts/sql/ — not found."
     )
 
@@ -931,22 +938,18 @@ def eval_sprint_l_storage_rls_migration_exists() -> EvalResult:
     WHY:   Without storage RLS, any user can enumerate and download any farmer's KYC documents.
     RED:   Will FAIL until Task S3-C is implemented.
     """
-    import glob
-    patterns = [
-        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\supabase\migrations\*.sql",
-        r"c:\Users\srami\TriAiiag_Jayeon_oS\sample\apps\os-gateway\scripts\sql\*.sql",
-    ]
-    for pattern in patterns:
-        for f in glob.glob(pattern):
-            content = Path(f).read_text(encoding="utf-8", errors="ignore")
-            if "ON storage.objects" in content and "auth.uid()" in content:
-                return EvalResult(
-                    name="Sprint L — S3-C: Storage RLS migration",
-                    category="Security",
-                    score=1,
-                    explanation="Storage bucket protected with RLS ownership policy.",
-                    evidence=f"Found in: {Path(f).name}"
-                )
+    sql_files = get_sql_files()
+    pattern = re.compile(r'CREATE\s+POLICY.*Users\s+access\s+own\s+uploads.*ON\s+storage\.objects', re.IGNORECASE | re.DOTALL)
+    for f in sql_files:
+        if pattern.search(f.read_text(encoding="utf-8", errors="ignore")):
+            return EvalResult(
+                name="Sprint L — S3-C: Storage RLS migration",
+                category="Security",
+                score=1,
+                explanation="Storage bucket protected with RLS ownership policy.",
+                evidence=f"Found in: {f.name}"
+            )
+            
     return EvalResult(
         name="Sprint L — S3-C: Storage RLS migration",
         category="Security",
