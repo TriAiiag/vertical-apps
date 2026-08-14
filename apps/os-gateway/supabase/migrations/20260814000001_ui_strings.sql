@@ -27,3 +27,12 @@ INSERT INTO public.ui_strings (key, lang, value) VALUES
 ('home.title', 'te', 'జయన్ ఓఎస్'),
 ('settings.language', 'te', 'భాష')
 ON CONFLICT (key, lang) DO UPDATE SET value = EXCLUDED.value;
+
+-- Insert English fallback strings
+INSERT INTO public.ui_strings (key, lang, value) VALUES
+('common.ok',          'en', 'OK'),
+('common.cancel',      'en', 'Cancel'),
+('common.loading',     'en', 'Loading...'),
+('home.title',         'en', 'Jayeone OS'),
+('settings.language',  'en', 'Language')
+ON CONFLICT (key, lang) DO UPDATE SET value = EXCLUDED.value;
