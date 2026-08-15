@@ -122,7 +122,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     });
 
     return (
-        <div className="flex flex-col gap-0 w-full">
+        <div className="flex flex-col gap-0 w-full" data-testid="product-grid">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 w-full space-y-10 mt-10">
                 <DiscoveryFeed />
 
