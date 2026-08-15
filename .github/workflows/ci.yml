@@ -44,7 +44,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: cd apps/os-gateway && npx playwright test tests/smoke/
         env:
+          CI: 'true'
           BASE_URL: ${{ secrets.STAGING_URL || 'http://localhost:3000' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-url.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key' }}
+          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET || 'ci-admin-secret-at-least-32-chars-long' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || 'ci-cron-secret' }}
 
   test:
     name: Test & Lint

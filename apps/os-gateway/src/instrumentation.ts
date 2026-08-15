@@ -16,6 +16,15 @@
  *   - SYSTEM_AUDIT_SECRET: Separate secret for internal audit log calls (falls back to CRON_SECRET if unset)
  */
 export async function register() {
+    // In CI or test environments, supply safe dummy defaults if unset so webserver smoke tests can boot
+    if (process.env.CI || process.env.NODE_ENV === 'test') {
+        process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-url.supabase.co';
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
+        process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key';
+        process.env.ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || 'ci-admin-secret-at-least-32-chars-long';
+        process.env.CRON_SECRET = process.env.CRON_SECRET || 'ci-cron-secret';
+    }
+
     const required: string[] = [
         'NEXT_PUBLIC_SUPABASE_URL',
         'NEXT_PUBLIC_SUPABASE_ANON_KEY',
