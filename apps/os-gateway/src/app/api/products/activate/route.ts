@@ -60,20 +60,24 @@ export async function POST(req: NextRequest) {
         }
 
         // 🛡️ Phase 6: Media Promotion & Grade Logic
-        const newPurityScore = Math.round(decision.confidence);
-        const shouldUpdateImage = !product.image || (newPurityScore > (product.purity_score || 0));
+        const rawScore = decision.confidence;
+        const newPurityScore = Number.isFinite(Number(rawScore))
+            ? Math.round(Number(rawScore))
+            : null;
+        const shouldUpdateImage = !product.image || (newPurityScore !== null && newPurityScore > (product.purity_score || 0));
         
         // Re-calculate grade if not stored in decision (Arbiter calculates it in withTrust but maybe didn't persist it yet)
-        const affectedArea = decision.affected_area_pct || 0;
+        const affectedArea = Number.isFinite(Number(decision.affected_area_pct)) ? Number(decision.affected_area_pct) : 0;
+        const confidenceVal = Number.isFinite(Number(decision.confidence)) ? Number(decision.confidence) : 0;
         let marketGrade = 'C';
-        if (decision.confidence >= 90 && affectedArea < 5) marketGrade = 'A';
-        else if (decision.confidence >= 80 && affectedArea < 15) marketGrade = 'B';
+        if (confidenceVal >= 90 && affectedArea < 5) marketGrade = 'A';
+        else if (confidenceVal >= 80 && affectedArea < 15) marketGrade = 'B';
 
         // 2. Activate and Promote
         const updates: any = { 
             is_active: true,
             arbiter_status: decision.final_status,
-            purity_score: newPurityScore,
+            ...(newPurityScore !== null && { purity_score: newPurityScore }),
             market_grade: marketGrade,
             last_scan_at: new Date().toISOString()
         };

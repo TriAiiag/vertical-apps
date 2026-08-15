@@ -1,22 +1,18 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { apiSuccess, apiError } from "@/lib/api-utils";
+import { requireCronSecret } from "@/lib/security/route-guards";
 
 // S4-D: Cron job for escalating stale tickets
-// This route should be triggered periodically by Vercel Cron or another scheduler.
+// Triggered periodically by Vercel Cron or scheduled runners.
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
-  try {
-    // Basic verification that this is an internal cron request.
-    // In production, you would check `req.headers.get('Authorization') === process.env.CRON_SECRET`
-    const cronSecret = process.env.CRON_SECRET;
-    const authHeader = req.headers.get('authorization');
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-      return apiError("Unauthorized cron request", 401);
-    }
+async function handleEscalation(req: NextRequest) {
+  const guard = await requireCronSecret(req);
+  if (guard) return guard;
 
+  try {
     const supabase = getSupabaseServerAdmin();
 
     // Call the Postgres RPC function to escalate stale tickets
@@ -31,4 +27,12 @@ export async function POST(req: NextRequest) {
     console.error("[escalate-tickets] Error:", err);
     return apiError("Internal server error during ticket escalation.", 500);
   }
+}
+
+export async function GET(req: NextRequest) {
+  return handleEscalation(req);
+}
+
+export async function POST(req: NextRequest) {
+  return handleEscalation(req);
 }

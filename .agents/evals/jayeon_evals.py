@@ -1171,11 +1171,9 @@ def run_all_evals() -> None:
     out_path = _REPO_ROOT / "eval_results.json"
     try:
         out_path.write_text(json.dumps(out, indent=2))
-        print(f"  JSON results written to: {out_path}
-")
+        print(f"  JSON results written to: {out_path}\n")
     except Exception as e:
-        print(f"  Could not write JSON results: {e}
-")
+        print(f"  Could not write JSON results: {e}\n")
 
 
 if __name__ == "__main__":

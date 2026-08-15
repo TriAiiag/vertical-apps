@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     const { checkRateLimit } = await import('@/lib/security/rate-limit');
     const isLimited = await checkRateLimit(ip, 'ai_routes_ip', 10, 60);
     if (isLimited) {
-      return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+      return NextResponse.json({ error: "Too many scans (max 10/hr). Try again later." }, { status: 429 });
     }
 
     const authResult = await requireFarmerSession(req as unknown as NextRequest);
