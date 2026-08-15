@@ -41,6 +41,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20', cache: 'npm' }
       - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+      - run: npm install lightningcss-linux-x64-gnu --legacy-peer-deps --no-audit --no-fund || true
       - run: npx playwright install --with-deps chromium
       - run: cd apps/os-gateway && npx playwright test tests/smoke/
         env:
