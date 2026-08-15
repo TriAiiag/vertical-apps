@@ -1,34 +1,39 @@
--- Migration: family_members table
--- Used by: /api/family-members/* routes (to be wired in T2)
--- Purpose: Track family members per customer for nutrition planning.
+-- Migration: 20260810000001_family_members.sql
+-- Unified migration supporting both user_id (auth.users) and customer_phone associations
+-- Purpose: Track family members per customer for nutrition planning and account profile.
 
 CREATE TABLE IF NOT EXISTS family_members (
   id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_phone        TEXT NOT NULL,
-  name                  TEXT NOT NULL,
-  age                   INT  CHECK (age >= 0 AND age <= 120),
-  dietary_restrictions  TEXT[] DEFAULT '{}',
-  health_conditions     TEXT[] DEFAULT '{}',
-  created_at            TIMESTAMPTZ DEFAULT NOW(),
-  updated_at            TIMESTAMPTZ DEFAULT NOW()
+  user_id               UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  customer_phone        TEXT,
+  name                  TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  age                   INT CHECK (age >= 0 AND age <= 150),
+  conditions            TEXT[] NOT NULL DEFAULT '{}',
+  health_conditions     TEXT[] NOT NULL DEFAULT '{}',
+  dietary               TEXT[] NOT NULL DEFAULT '{}',
+  dietary_restrictions  TEXT[] NOT NULL DEFAULT '{}',
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- RLS: Each customer can only see and modify their own family
+-- RLS: Enable row-level security
 ALTER TABLE family_members ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "customer_own_family_read" ON family_members
-  FOR SELECT USING (
-    customer_phone = (
-      SELECT phone FROM customers WHERE user_id = auth.uid() LIMIT 1
-    )
-  );
-
-CREATE POLICY "customer_own_family_write" ON family_members
+-- Allow users to manage their own family records via auth.uid() or linked customer phone
+CREATE POLICY "family_members_user_access" ON family_members
   FOR ALL USING (
-    customer_phone = (
+    (user_id IS NOT NULL AND auth.uid() = user_id) OR
+    (customer_phone IS NOT NULL AND customer_phone = (
       SELECT phone FROM customers WHERE user_id = auth.uid() LIMIT 1
-    )
+    ))
+  )
+  WITH CHECK (
+    (user_id IS NOT NULL AND auth.uid() = user_id) OR
+    (customer_phone IS NOT NULL AND customer_phone = (
+      SELECT phone FROM customers WHERE user_id = auth.uid() LIMIT 1
+    ))
   );
 
--- Index for fast lookup by phone
+-- Indexes for fast queries
+CREATE INDEX IF NOT EXISTS idx_family_members_user ON family_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_family_members_phone ON family_members(customer_phone);
