@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Smartphone, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
-import { fetchWithRetry } from '../lib/fetchWithRetry';
 
 interface AuthScreenProps {
     onLoginSuccess: (farmerId: string, accessToken: string) => void;
@@ -19,7 +18,7 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetchWithRetry(`${GATEWAY}/api/auth/otp/send`, {
+            const res = await fetch(`${GATEWAY}/api/auth/otp/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone })
@@ -42,7 +41,7 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetchWithRetry(`${GATEWAY}/api/auth/otp/verify`, {
+            const res = await fetch(`${GATEWAY}/api/auth/otp/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone, token: otp })
@@ -73,7 +72,7 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                 <p className="text-white/50 text-sm mb-12 text-center">Secure authentication required for offline storage and AI arbitration.</p>
 
                 {error && (
-                    <div role="alert" className="w-full bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-4 rounded-xl mb-6 text-center">
+                    <div className="w-full bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-4 rounded-xl mb-6 text-center">
                         {error}
                     </div>
                 )}
@@ -84,8 +83,6 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                             <Smartphone className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 w-5 h-5" />
                             <input
                                 type="tel"
-                                aria-label="Phone Number"
-                                autoComplete="tel"
                                 placeholder="+91 99999 99999"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
@@ -95,7 +92,6 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                         <button
                             onClick={handleSendOtp}
                             disabled={loading || phone.length < 10}
-                            aria-label="Get Secure PIN"
                             className="w-full bg-green-500 hover:bg-green-400 text-black font-black text-lg py-4 rounded-2xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Get Secure PIN'}
@@ -106,8 +102,6 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                     <div className="w-full flex flex-col gap-4">
                         <input
                             type="text"
-                            aria-label="6-digit PIN"
-                            autoComplete="one-time-code"
                             placeholder="6-digit PIN"
                             maxLength={6}
                             value={otp}
@@ -117,14 +111,12 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                         <button
                             onClick={handleVerifyOtp}
                             disabled={loading || otp.length < 6}
-                            aria-label="Verify Identity"
                             className="w-full bg-green-500 hover:bg-green-400 text-black font-black text-lg py-4 rounded-2xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Verify Identity'}
                         </button>
                         <button 
                             onClick={() => setStep('PHONE')}
-                            aria-label="Change Phone Number"
                             className="text-white/40 text-xs font-bold uppercase tracking-widest mt-4 hover:text-white transition-colors"
                         >
                             Change Number
