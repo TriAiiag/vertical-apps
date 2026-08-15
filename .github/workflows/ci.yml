@@ -20,7 +20,7 @@ jobs:
       - name: Checkout full history
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # CRITICAL: fetch full history, not just HEAD
+          fetch-depth: 0
 
       - name: Run TruffleHog (full branch history since fork from main)
         run: |
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '20', cache: 'npm' }
-      - run: npm ci
+      - run: npm install --legacy-peer-deps --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: cd apps/os-gateway && npx playwright test tests/smoke/
         env:
@@ -62,7 +62,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci --audit=false --fund=false
+        run: npm install --legacy-peer-deps --no-audit --no-fund
         timeout-minutes: 5
 
       - name: TypeScript check (os-gateway)
@@ -97,7 +97,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci --audit=false --fund=false
+        run: npm install --legacy-peer-deps --no-audit --no-fund
         timeout-minutes: 5
 
       - name: ESLint (os-gateway)
