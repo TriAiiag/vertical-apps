@@ -107,21 +107,8 @@ function saveRoute(areaName: string, orderIds: string[]): void {
  * 🔧 L1-GRAD: This is the v9 #2 graduation candidate. If we later add OSRM
  * optimization (v9.3), the OSRM output should be validated against the same
  * invariants — it's still a permutation of activeOrders.
- */
-export function mergeSavedRouteWithActive(
-    savedRoute: string[] | null,
-    activeOrders: string[]
-): string[] {
-    if (!savedRoute || savedRoute.length === 0) {
-        return [...activeOrders];
-    }
-
-    const activeSet = new Set(activeOrders);
-    const validSaved = savedRoute.filter(id => activeSet.has(id));
-    const savedSet = new Set(validSaved);
-    const newIds = activeOrders.filter(id => !savedSet.has(id));
-    return [...validSaved, ...newIds];
-}
+import { mergeSavedRouteWithActive } from "@/lib/delivery/route-merge";
+export { mergeSavedRouteWithActive };
 
 export function DeliveryListBuilder({ areaName, orders, onMarkDelivered }: DeliveryListBuilderProps) {
     // activeOrders = orders not yet COMPLETED. Delivered orders stay visible
