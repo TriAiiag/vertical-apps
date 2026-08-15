@@ -42,12 +42,17 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
-  silent: true,
-  org: "jayeone",
-  project: "os-gateway",
-  disableLogger: true,
-  autoInstrumentMiddleware: false,
-});
+const isProduction = process.env.NODE_ENV === "production";
+const hasSentry = Boolean(process.env.SENTRY_AUTH_TOKEN);
+
+export default (isProduction && hasSentry)
+  ? withSentryConfig(nextConfig, {
+      silent: true,
+      org: "jayeone",
+      project: "os-gateway",
+      disableLogger: true,
+      autoInstrumentMiddleware: false,
+    })
+  : nextConfig;
 
 
