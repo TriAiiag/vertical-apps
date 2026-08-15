@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   // Proxy handles: Supabase session refresh, admin auth, edge rate limiting.
-  // experimental: { proxyPrefetch: 'strict' }, // removed: not supported by current Next types
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [390, 640, 750, 828, 1080, 1200],
@@ -42,17 +40,21 @@ const nextConfig: NextConfig = {
   },
 };
 
-const isProduction = process.env.NODE_ENV === "production";
-const hasSentry = Boolean(process.env.SENTRY_AUTH_TOKEN);
-
-export default (isProduction && hasSentry)
-  ? withSentryConfig(nextConfig, {
+let finalConfig = nextConfig;
+if (process.env.NODE_ENV === "production" && process.env.SENTRY_AUTH_TOKEN) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { withSentryConfig } = require("@sentry/nextjs");
+    finalConfig = withSentryConfig(nextConfig, {
       silent: true,
       org: "jayeone",
       project: "os-gateway",
       disableLogger: true,
       autoInstrumentMiddleware: false,
-    })
-  : nextConfig;
+    });
+  } catch {
+    finalConfig = nextConfig;
+  }
+}
 
-
+export default finalConfig;
