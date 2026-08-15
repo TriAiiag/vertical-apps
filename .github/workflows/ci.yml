@@ -45,6 +45,7 @@ jobs:
       - run: cd apps/os-gateway && npx playwright test tests/smoke/
         env:
           CI: 'true'
+          NODE_PATH: ./node_modules:../../node_modules
           BASE_URL: ${{ secrets.STAGING_URL || 'http://localhost:3000' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-url.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}

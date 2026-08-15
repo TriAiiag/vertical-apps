@@ -38,6 +38,8 @@
     "lucide-react": "^0.575.0",
     "next-themes": "^0.4.6",
     "proper-lockfile": "^4.1.2",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
     "react-hot-toast": "^2.6.0",
     "recharts": "^3.8.1",
     "write-file-atomic": "^7.0.1",
