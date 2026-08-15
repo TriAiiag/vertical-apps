@@ -16,7 +16,7 @@ export function CartNavButton() {
             className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-xl rounded-full transition-all relative group"
         >
             <ShoppingCart size={16} className="text-neutral-300 group-hover:text-white transition-colors" />
-            <span className="text-sm font-medium text-neutral-300 group-hover:text-white tracking-wide transition-colors">
+            <span data-testid="cart-count" className="text-sm font-medium text-neutral-300 group-hover:text-white tracking-wide transition-colors">
                 Cart ({totalItems})
             </span>
 

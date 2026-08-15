@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
-import { requireAdminSession } from "@/lib/security/route-guards";
+import { requireFarmerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
 
 export async function POST(req: NextRequest) {
-    const authResult = await requireAdminSession(req as unknown as NextRequest);
+    // Single auth path: farmer session (bearer token or cookie)
+    const authResult = await requireFarmerSession(req);
     if (authResult) return authResult;
 
     try {
-        // 🛡️ AUTH GUARD: Require a valid Supabase session
-        const authHeader = req.headers.get('Authorization');
-        const token = authHeader?.replace('Bearer ', '');
-        if (!token) {
-            return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-        }
-
-        const supabase = getSupabaseServerAdmin();
-        const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+        const supabaseUserClient = await getSupabaseServerClient();
+        const { data: { user }, error: authError } = await supabaseUserClient.auth.getUser();
         if (authError || !user) {
             return NextResponse.json({ error: "Invalid or expired session." }, { status: 401 });
         }
@@ -25,6 +19,8 @@ export async function POST(req: NextRequest) {
         if (!product_id || !scan_id) {
             return NextResponse.json({ error: "Product ID and Scan ID are required" }, { status: 400 });
         }
+
+        const supabase = getSupabaseServerAdmin();
 
         // 1. Fetch current product state and scan decision
         const [productRes, decisionRes] = await Promise.all([
@@ -55,9 +51,12 @@ export async function POST(req: NextRequest) {
             }, { status: 403 });
         }
 
-        // Security: ensure farmer owns the product
-        if (product.farmer_id !== decision.farmer_id) {
-            return NextResponse.json({ error: "Unauthorized: Farmer ownership mismatch." }, { status: 403 });
+        // Security: ensure the authenticated farmer owns the product
+        if (product.farmer_id !== user.id) {
+            return NextResponse.json({ error: "Unauthorized: You do not own this product." }, { status: 403 });
+        }
+        if (decision.farmer_id && decision.farmer_id !== user.id) {
+            return NextResponse.json({ error: "Unauthorized: Scan belongs to a different farmer." }, { status: 403 });
         }
 
         // 🛡️ Phase 6: Media Promotion & Grade Logic

@@ -73,3 +73,20 @@ npx tsc --noEmit
 ```
 
 All Pull Requests trigger the GitHub Actions workflow (`.github/workflows/eval.yml`), which validates code quality before merging.
+
+---
+
+## 5. How to Know the Workflow is Working
+
+We measure workflow health by outcomes, not by whether documents exist.
+
+| Metric | How to Measure | Target |
+|--------|---------------|--------|
+| Bugs found in review not caught by CI | Count per PR | Trending ↓ |
+| PRs that pass CI on first push | % of PRs | > 80% |
+| Time from bug found → eval probe added | Days | < 1 day |
+| `five_moves.md` written per task | Count in PR | 1 per task |
+| Concurrent test failures in last 10 PRs | CI results | 0 |
+| Oracle score | `python .agents/evals/jayeon_evals.py` | 43/43 always |
+
+If these numbers are not improving, the workflow documents are not being followed — not because agents are bad, but because the enforcement mechanism is missing. Fix the enforcement, not the document.

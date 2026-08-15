@@ -1,6 +1,15 @@
 import React from 'react';
 import { ShoppingBag } from 'lucide-react';
 
+const CROP_UNITS = [
+    { value: 'kg',    label: 'kg — Kilogram' },
+    { value: 'litre', label: 'ℓ — Litre' },
+    { value: 'bunch', label: 'Bunch (Guchha)' },
+    { value: 'dozen', label: 'Dozen (12 pcs)' },
+    { value: 'piece', label: 'Piece / Fruit' },
+    { value: '100g',  label: '100g (Spices)' },
+];
+
 interface ListingPortalProps {
     isVisible: boolean;
     onClose: () => void;
@@ -11,6 +20,8 @@ interface ListingPortalProps {
     setListingQuantity: (quantity: string) => void;
     listingNotes: string;
     setListingNotes: (notes: string) => void;
+    listingUnit: string;
+    setListingUnit: (unit: string) => void;
     onPublish: () => void;
 }
 
@@ -24,6 +35,8 @@ export const ListingPortal: React.FC<ListingPortalProps> = ({
     setListingQuantity,
     listingNotes,
     setListingNotes,
+    listingUnit,
+    setListingUnit,
     onPublish
 }) => {
     if (!isVisible) return null;
@@ -50,7 +63,7 @@ export const ListingPortal: React.FC<ListingPortalProps> = ({
                     </div>
 
                     <div className="bg-white/5 p-6 rounded-3xl border border-white/5 relative group focus-within:border-amber-500/50 transition-colors">
-                        <p className="text-amber-500 text-[10px] uppercase font-bold tracking-widest mb-1">Price per KG (₹)</p>
+                        <p className="text-amber-500 text-[10px] uppercase font-bold tracking-widest mb-1">Price per {listingUnit.toUpperCase()} (₹)</p>
                         <div className="flex items-center gap-3">
                             <span className="text-3xl font-bold text-white/20">₹</span>
                             <input 
@@ -64,8 +77,27 @@ export const ListingPortal: React.FC<ListingPortalProps> = ({
                         </div>
                     </div>
 
+                    <div className="bg-white/5 p-4 rounded-3xl border border-white/5 mb-6">
+                        <p className="text-white/40 text-[10px] uppercase font-bold tracking-widest mb-3">Unit of Measure</p>
+                        <div className="flex flex-wrap gap-2">
+                            {CROP_UNITS.map(u => (
+                                <button
+                                    key={u.value}
+                                    onClick={() => setListingUnit(u.value)}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                                        listingUnit === u.value
+                                            ? 'bg-amber-500 text-black'
+                                            : 'bg-white/5 text-white/40 hover:bg-white/10'
+                                    }`}
+                                >
+                                    {u.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
                     <div className="bg-white/5 p-6 rounded-3xl border border-white/5 relative group focus-within:border-emerald-500/50 transition-colors">
-                        <p className="text-emerald-500 text-[10px] uppercase font-bold tracking-widest mb-1">Quantity Available (KG)</p>
+                        <p className="text-emerald-500 text-[10px] uppercase font-bold tracking-widest mb-1">Quantity Available ({listingUnit.toUpperCase()})</p>
                         <div className="flex items-center gap-3">
                             <input 
                                 type="number" 
@@ -76,7 +108,7 @@ export const ListingPortal: React.FC<ListingPortalProps> = ({
                                 value={listingQuantity}
                                 onChange={(e) => setListingQuantity(e.target.value)}
                             />
-                            <span className="text-xl font-bold text-white/20">KG</span>
+                            <span className="text-xl font-bold text-white/20">{listingUnit.toUpperCase()}</span>
                         </div>
                     </div>
 

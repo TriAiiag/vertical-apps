@@ -15,9 +15,13 @@ interface OrdersTabProps {
   isLoading: boolean;
   onTrack: (id: string) => void;
   onBrowse: () => void;
+  GATEWAY: string;
+  authToken: string | null;
+  userPhone: string;
+  fetchOrderHistory: (phone: string) => void;
 }
 
-export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, onTrack, onBrowse }) => {
+export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, onTrack, onBrowse, GATEWAY, authToken, userPhone, fetchOrderHistory }) => {
   return (
     <section className="space-y-4 animate-fade-in">
       <h2 className="text-lg font-bold flex items-center gap-2">
@@ -60,6 +64,34 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, o
                 <button onClick={() => onTrack(order.id)} className="text-[9px] font-black uppercase tracking-widest text-emerald-600 flex items-center gap-1">
                     Track <ChevronRight size={10} />
                 </button>
+                {(order.status === 'PENDING' || order.status === 'CONFIRMED') && (
+                    <button
+                        onClick={async () => {
+                            if (!confirm('Cancel this order?')) return;
+                            try {
+                                const res = await fetch(`${GATEWAY}/api/orders/${order.id}/cancel`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {}),
+                                    },
+                                });
+                                const data = await res.json();
+                                if (data.success) {
+                                    alert('Order cancelled.');
+                                    fetchOrderHistory(userPhone);
+                                } else {
+                                    alert(data.error || 'Could not cancel order.');
+                                }
+                            } catch {
+                                alert('Network error. Try again.');
+                            }
+                        }}
+                        className="text-[9px] font-black uppercase tracking-widest text-red-400 hover:text-red-300 transition-colors"
+                    >
+                        Cancel
+                    </button>
+                )}
               </div>
             </div>
           );

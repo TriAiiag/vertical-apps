@@ -24,6 +24,22 @@ export async function register() {
         'CRON_SECRET',
     ];
 
+    // In CI or test environments, supply safe dummy defaults via bracket indexing to avoid Webpack DefinePlugin rewriting
+    if (process.env.CI || process.env.NODE_ENV === 'test') {
+        const dummyDefaults: Record<string, string> = {
+            NEXT_PUBLIC_SUPABASE_URL: 'https://placeholder-url.supabase.co',
+            NEXT_PUBLIC_SUPABASE_ANON_KEY: 'placeholder-anon-key',
+            SUPABASE_SERVICE_ROLE_KEY: 'placeholder-service-key',
+            ADMIN_SESSION_SECRET: 'ci-admin-secret-at-least-32-chars-long',
+            CRON_SECRET: 'ci-cron-secret',
+        };
+        for (const key of required) {
+            if (!process.env[key]) {
+                process.env[key] = dummyDefaults[key] || `dummy-${key}`;
+            }
+        }
+    }
+
     const missing = required.filter(k => !process.env[k]);
     if (missing.length > 0) {
         throw new Error(

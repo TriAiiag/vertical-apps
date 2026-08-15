@@ -38,10 +38,20 @@
     "lucide-react": "^0.575.0",
     "next-themes": "^0.4.6",
     "proper-lockfile": "^4.1.2",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
     "react-hot-toast": "^2.6.0",
     "recharts": "^3.8.1",
     "write-file-atomic": "^7.0.1",
     "zustand": "^5.0.14"
+  },
+  "optionalDependencies": {
+    "@next/swc-linux-x64-gnu": "^15.5.22",
+    "@tailwindcss/oxide-linux-x64-gnu": "^4.3.0",
+    "@tailwindcss/oxide-linux-x64-musl": "^4.3.0",
+    "lightningcss": "^1.30.0",
+    "lightningcss-linux-x64-gnu": "^1.30.0",
+    "lightningcss-linux-x64-musl": "^1.30.0"
   },
   "devDependencies": {
     "@mediapipe/tasks-vision": "^0.10.33",
@@ -89,6 +99,7 @@
     "simulate:ci": "cd apps/simu && npm run simulate:ci",
     "postmortem:sync": "ts-node --transpileOnly scripts/meta-orchestrator/postmortem-parser.ts",
     "agent:eval": "ts-node --transpileOnly scripts/meta-orchestrator/eval-runner.ts",
+    "agent:preflight": "node scripts/agent-preflight.js",
     "agent:feedback": "ts-node --transpileOnly scripts/meta-orchestrator/feedback-logger.ts",
     "review": "ts-node scripts/meta-orchestrator/run-review.ts",
     "pipeline:run": "ts-node scripts/meta-orchestrator/v2-orchestrator.ts",

@@ -26,10 +26,25 @@ jobs:
           cache: 'npm'
 
       - name: Install Node Dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Run TypeScript Check
-        run: npx tsc --noEmit --project apps/os-gateway/tsconfig.json || true
+      - name: Run TypeScript Check (os-gateway)
+        run: cd apps/os-gateway && npx tsc --noEmit
+
+      - name: Run TypeScript Check (JayeoneOS-Customer)
+        run: cd apps/JayeoneOS-Customer && npx tsc --noEmit
+
+      - name: Run TypeScript Check (JayeoneOS-Native)
+        run: cd apps/JayeoneOS-Native && npx tsc --noEmit
+
+      - name: Run TypeScript Check (triaiiag-web)
+        run: cd apps/triaiiag-web && npx tsc --noEmit
 
       - name: Run Jayeon OS Behavioral Evals
-        run: python .agents/evals/jayeon_evals.py
+        run: |
+          python .agents/evals/jayeon_evals.py
+          EXIT=$?
+          if [ $EXIT -ne 0 ]; then
+            echo "ORACLE FAILED: Evals failed. Merge blocked."
+            exit 1
+          fi

@@ -27,7 +27,7 @@
 
 import { describe, expect, test } from '@jest/globals';
 import fc from 'fast-check';
-import { mergeSavedRouteWithActive } from '@/app/admin/delivery-list-builder';
+import { mergeSavedRouteWithActive } from '@/lib/delivery/route-merge';
 
 describe('L1 Property: Delivery Route Merge Invariants (v9 #2 graduation)', () => {
 

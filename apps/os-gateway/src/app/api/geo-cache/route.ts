@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { checkRateLimit } from '@/lib/security/rate-limit';
-import { ARBITER_THRESHOLDS } from '@/lib/config/arbiter-thresholds';
 
 // ─── GET /api/geo-cache?lat=14.6&lng=77.8&crop=Cotton ────────────────────────
 // Returns the nearest cached diagnosis within 5km, if not expired.
@@ -53,8 +52,12 @@ export async function GET(req: NextRequest) {
 // Saves a new diagnosis to the shared neighborhood cache.
 // Only accepts confidence >= 0.88 (enforced at DB level too via CHECK constraint).
 import { getClientIP } from "@/lib/security/ip-utils";
+import { requireFarmerSession } from "@/lib/security/route-guards";
 
 export async function POST(req: NextRequest) {
+    const authResult = await requireFarmerSession(req);
+    if (authResult) return authResult;
+
     try {
         const ip = getClientIP(req);
         const isLimited = await checkRateLimit(ip, 'geo_cache_write', 30, 60 * 1000);
@@ -75,10 +78,10 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
 
-        if (typeof confidence !== 'number' || confidence < ARBITER_THRESHOLDS.GEOCACHE_MIN_CONFIDENCE) {
-            return NextResponse.json({ 
-                success: false, 
-                reason: `Confidence ${confidence} below ${ARBITER_THRESHOLDS.GEOCACHE_MIN_CONFIDENCE} threshold — not cached`
+        if (typeof confidence !== 'number' || confidence < 0.88) {
+            return NextResponse.json({
+                saved: false,
+                reason: `Confidence ${confidence} below 0.88 threshold — not cached`
             });
         }
 
