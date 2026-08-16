@@ -4,6 +4,7 @@
  * Drop into: apps/JayeoneOS-Native/components/screens/FarmToolsScreen.tsx
  */
 import { ArrowLeft, MoreHorizontal, FlaskConical, BookOpen, Radio, Book, RefreshCw } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { PhoneShell, StatusBar, PhoneBody } from "../ui/PhoneShell";
 import { FloatingMic } from "../ui/FloatingMic";
 import { Card } from "../ui/Card";
@@ -19,12 +20,12 @@ interface FarmToolsScreenProps {
 }
 
 const TOOLS = [
-  { id: "khatabook", icon: "🌾", name: "Khatabook P&L", comingSoon: false },
-  { id: "payment", icon: "💳", name: "Payment Setup", comingSoon: false },
-  { id: "golive", icon: "🔴", name: "Go Live", comingSoon: false },
-  { id: "profile", icon: "👤", name: "Profile & Medals", comingSoon: false },
-  { id: "farm_shed", icon: "🧰", name: "Farm Shed", comingSoon: true },
-  { id: "ask_ai", icon: "🤖", name: "Ask AI", comingSoon: true },
+  { id: "khatabook", icon: "🌾", nameKey: "tools.khatabook", defaultName: "Khatabook P&L", comingSoon: false },
+  { id: "payment", icon: "💳", nameKey: "tools.payment", defaultName: "Payment Setup", comingSoon: false },
+  { id: "golive", icon: "🔴", nameKey: "tools.golive", defaultName: "Go Live", comingSoon: false },
+  { id: "profile", icon: "👤", nameKey: "tools.profile", defaultName: "Profile & Medals", comingSoon: false },
+  { id: "farm_shed", icon: "🧰", nameKey: "tools.farm_shed", defaultName: "Farm Shed", comingSoon: true },
+  { id: "ask_ai", icon: "🤖", nameKey: "tools.ask_ai", defaultName: "Ask AI", comingSoon: true },
 ];
 
 export function FarmToolsScreen({
@@ -34,15 +35,16 @@ export function FarmToolsScreen({
   onSyncNow,
   onOpenTool,
 }: FarmToolsScreenProps) {
+  const { t } = useTranslation();
   return (
     <PhoneShell>
       <StatusBar />
       <div className="px-4 pt-3.5">
         <div className="flex items-center justify-between">
-          <button onClick={onBack} aria-label="Back">
+          <button onClick={onBack} aria-label={t('common.back', 'Back')}>
             <ArrowLeft className="h-5 w-5 text-ink" />
           </button>
-          <span className="text-[11px] font-bold text-ink">🧰 Farm Tools</span>
+          <span className="text-[11px] font-bold text-ink">🧰 {t('nav.tools', 'Farm Tools')}</span>
           <MoreHorizontal className="h-4 w-4 text-ink-muted" />
         </div>
       </div>
@@ -62,9 +64,9 @@ export function FarmToolsScreen({
             >
               <span className="mb-1 block text-2xl">{tool.icon}</span>
               <span className="text-[9px] font-bold leading-[1.2] text-ink">
-                {tool.name}
+                {t(tool.nameKey, tool.defaultName)}
                 {tool.comingSoon && (
-                  <span className="text-[8px] text-ink-muted"> (soon)</span>
+                  <span className="text-[8px] text-ink-muted"> ({t('common.soon', 'soon')})</span>
                 )}
               </span>
             </button>
@@ -74,7 +76,7 @@ export function FarmToolsScreen({
         {/* Offline queue status */}
         <div className="mb-2.5 rounded-card bg-[#1f2937] p-3 font-mono text-[10px] text-[#d1d5db]">
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-bold text-amber">📴 OFFLINE QUEUE</span>
+            <span className="font-bold text-amber">📴 {t('common.offline_queue', 'OFFLINE QUEUE')}</span>
             <span className="text-amber">{offlineQueue.length} PENDING</span>
           </div>
           {offlineQueue.map((evt) => (
@@ -99,9 +101,10 @@ export function FarmToolsScreen({
           </div>
           <button
             onClick={onSyncNow}
-            className="mt-2 block w-full rounded-lg bg-emerald px-3 py-1.5 text-center text-[10px] font-bold text-white"
+            className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-button bg-emerald py-2 font-sans text-[11px] font-bold text-white shadow-button transition-transform active:scale-[0.98]"
           >
-            📡 SYNC NOW
+            <RefreshCw className="h-3.5 w-3.5" />
+            {t('common.sync_now', 'Sync Now · వెంటనే సింక్ చేయండి')}
           </button>
         </div>
 

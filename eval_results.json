@@ -1,8 +1,80 @@
 {
-  "total": 59,
-  "passed": 59,
+  "total": 71,
+  "passed": 71,
   "score_pct": 100.0,
   "results": [
+    {
+      "name": "Sprint M \u00f9 Payout UPI Cooling",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint M \u00f9 Payout KYC",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint M \u00f9 Media Moderation AI",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint K \u00f9 Product Activate Ownership",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint K \u00f9 Product Activate Safety Gate",
+      "category": "Data Integrity",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint C \u00f9 Fetch Retry Timeout",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint C \u00f9 Checkout Redis Lock",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint C \u00f9 AI Model Timeout",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint D \u00f9 Address IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint D \u00f9 Cancel Order IDOR",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint D \u00f9 Order Track IDOR",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found."
+    },
+    {
+      "name": "Sprint D \u00f9 Rate Limit L1 Cache",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Found."
+    },
     {
       "name": "No Bare Fetch in API Routes",
       "category": "Security",
@@ -19,7 +91,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 87 routes protected."
+      "evidence": "All 91 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -145,7 +217,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "9 completed tasks, 0 in progress."
+      "evidence": "22 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -235,13 +307,13 @@
       "name": "Sprint L \u2014 S3-B: ReBAC farmer orders migration",
       "category": "Security",
       "score": 1,
-      "evidence": "Found in: 36.0_reviewer_workflow.sql"
+      "evidence": "Found in: 20260814000005_rebac_and_storage_rls.sql"
     },
     {
       "name": "Sprint L \u2014 S3-C: Storage RLS migration",
       "category": "Security",
       "score": 1,
-      "evidence": "Found in: 61.0_storage_rls.sql"
+      "evidence": "Found in: 20260814000005_rebac_and_storage_rls.sql"
     },
     {
       "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
@@ -286,40 +358,40 @@
       "evidence": "name_in_select=True, id_only_regression=False"
     },
     {
-      "name": "Sprint M \u2014 Payout UPI Cooling",
+      "name": "Sprint M \u00f9 Payout UPI Cooling",
       "category": "Financial Safety",
       "score": 1,
-      "evidence": "pending=True, timestamp=True"
+      "evidence": "Found."
     },
     {
-      "name": "Sprint M \u2014 Payout KYC Gate",
+      "name": "Sprint M \u00f9 Payout KYC",
       "category": "Security",
       "score": 1,
-      "evidence": "KYC gate found."
+      "evidence": "Found."
     },
     {
-      "name": "Sprint M \u2014 Media Moderation AI",
+      "name": "Sprint M \u00f9 Media Moderation AI",
       "category": "Protocol",
       "score": 1,
-      "evidence": "model=True, states=True"
+      "evidence": "Found."
     },
     {
-      "name": "Sprint K \u2014 Product Activate Ownership IDOR",
+      "name": "Sprint K \u00f9 Product Activate Ownership",
       "category": "Security",
       "score": 1,
-      "evidence": "Ownership check found."
+      "evidence": "Found."
     },
     {
-      "name": "Sprint K \u2014 Product Activate Safety Gate",
+      "name": "Sprint K \u00f9 Product Activate Safety Gate",
       "category": "Data Integrity",
       "score": 1,
-      "evidence": "status_check=True, confidence_check=True"
+      "evidence": "Found."
     },
     {
-      "name": "Sprint C \u2014 fetchWithRetry Per-Attempt Timeout",
+      "name": "Sprint C \u00f9 Fetch Retry Timeout",
       "category": "Resilience",
       "score": 1,
-      "evidence": "AbortSignal.timeout found."
+      "evidence": "Found."
     },
     {
       "name": "Sprint C \u2014 Checkout Idempotency Redis Lock",
@@ -334,16 +406,16 @@
       "evidence": "abort=True, timeout=True"
     },
     {
-      "name": "Sprint D \u2014 Address IDOR Fixed",
+      "name": "Sprint D \u00f9 Address IDOR Fixed",
       "category": "Security",
       "score": 1,
-      "evidence": "Ownership check found."
+      "evidence": "Found."
     },
     {
-      "name": "Sprint D \u2014 Cancel Order IDOR Fixed",
+      "name": "Sprint D \u00f9 Cancel Order IDOR",
       "category": "Security",
       "score": 1,
-      "evidence": "Ownership check found."
+      "evidence": "Found."
     },
     {
       "name": "Sprint D \u2014 Order Track Auth Required",
@@ -352,10 +424,10 @@
       "evidence": "session_auth=True"
     },
     {
-      "name": "Sprint D \u2014 Rate Limit L1 Cache",
+      "name": "Sprint D \u00f9 Rate Limit L1 Cache",
       "category": "Resilience",
       "score": 1,
-      "evidence": "cache_get=True, cache_set=True"
+      "evidence": "Found."
     }
   ]
 }
