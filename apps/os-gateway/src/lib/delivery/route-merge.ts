@@ -17,7 +17,7 @@ export function mergeSavedRouteWithActive(
     }
 
     const activeSet = new Set(activeOrders);
-    const validSaved = savedRoute.filter(id => activeSet.has(id));
+    const validSaved = Array.from(new Set(savedRoute.filter(id => activeSet.has(id))));
     const savedSet = new Set(validSaved);
     const newIds = activeOrders.filter(id => !savedSet.has(id));
     return [...validSaved, ...newIds];
