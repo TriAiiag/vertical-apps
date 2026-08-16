@@ -27,3 +27,10 @@
 - [x] Task 5: Implement deterministic `.order('created_at', { ascending: false }).limit(24)` cursor pagination in `store/page.tsx`
 - [x] Task 6: Implement `/api/cron/payout-reconciliation` with `requireCronSecret`, `withCronLock`, and `idempotency_key`
 - [x] Task 7: Run all 6 machine ground-truth oracles (TS, Jest, Evals 71/71, Audit)
+
+## Sprint N+ — SCA/SAST Infrastructure & Adversarial Review Fixes
+- [x] Task 8: Create `sca_v2.py` — professional Semgrep-based SAST scanner with native fallback engine
+- [x] Task 9: Create `.semgrep/jayeon-rules.yaml` — custom AST rules for SEC, A11Y, RESILIENCE domains
+- [x] Task 10: Fix HIGH — Remove `withCronLock` from native scanner auth check (mutex ≠ authentication)
+- [x] Task 11: Fix MEDIUM — Tighten a11y rule exclusions (remove CSS class-based bypasses, keep only `role=|aria-label=|aria-hidden`)
+- [x] Task 12: Verify all fixes pass oracles (TS compile, Semgrep re-scan, 71/71 evals)

@@ -17,6 +17,8 @@ export function Card({ children, className, tight = false, onClick }: CardProps)
   return (
     <div
       onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
       className={cn("card", tight && "card-tight", className)}
     >
       {children}
