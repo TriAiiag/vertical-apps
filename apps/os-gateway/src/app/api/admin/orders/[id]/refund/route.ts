@@ -3,6 +3,8 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import { FEATURE_FLAGS as featureFlags } from "@/lib/feature-flags";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getClientIP } from "@/lib/security/ip-utils";
 const SESSION_COOKIE = "jayeone_admin_session";
 
 export async function POST(
@@ -14,6 +16,13 @@ export async function POST(
 
     if (!await verifyAdminSession(sessionCookie)) {
         return apiError("Unauthorized", 401);
+    }
+
+    // Rate limit: max 3 refund attempts per minute per IP
+    const ip = getClientIP(req as any);
+    const isLimited = await checkRateLimit(ip, 'admin_refund', 3, 60 * 1000);
+    if (isLimited) {
+        return apiError("Rate limit exceeded. Please wait before retrying.", 429);
     }
 
     let originalStatus = 'PAID';

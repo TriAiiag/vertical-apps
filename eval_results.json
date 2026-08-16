@@ -1,0 +1,361 @@
+{
+  "total": 59,
+  "passed": 59,
+  "score_pct": 100.0,
+  "results": [
+    {
+      "name": "No Bare Fetch in API Routes",
+      "category": "Security",
+      "score": 1,
+      "evidence": "0 violations found."
+    },
+    {
+      "name": "Service Role Key Not in Client Bundles",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Clean \u2014 key not found in client bundles."
+    },
+    {
+      "name": "All API Routes Have Auth Guard",
+      "category": "Security",
+      "score": 1,
+      "evidence": "All 87 routes protected."
+    },
+    {
+      "name": "Hooks Use fetchWithRetry",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "All hooks use retry-safe fetch."
+    },
+    {
+      "name": "Error States Are User-Friendly",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "All error messages are clean."
+    },
+    {
+      "name": "TypeScript Compiles (os-gateway)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "TypeScript Compiles (JayeoneOS-Customer)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "TypeScript Compiles (JayeoneOS-Native)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "Customer IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found eq constraint"
+    },
+    {
+      "name": "Farmer Context IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses session.userId"
+    },
+    {
+      "name": "GPS Bypass Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Fail-closed check found"
+    },
+    {
+      "name": "Digital Notary Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Server time used"
+    },
+    {
+      "name": "Video Camera GPS Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses real GPS"
+    },
+    {
+      "name": "AES-256-GCM Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses authenticated encryption"
+    },
+    {
+      "name": "GPS Fallback Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Uses real GPS or fails"
+    },
+    {
+      "name": "Patch 9: Timing-Safe Compare",
+      "category": "Security",
+      "score": 1,
+      "evidence": "timingSafeCompare present (with await), !== removed"
+    },
+    {
+      "name": "Patch 4: Real GPS (Not Math.random)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Math.random removed, getCurrentPosition present"
+    },
+    {
+      "name": "Patch 7: No Cluster Header Trust",
+      "category": "Security",
+      "score": 1,
+      "evidence": "X-Cluster-ID not read from request"
+    },
+    {
+      "name": "Patch 8: Real ECDSA Verify",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Mock SIG_VALID_ prefix removed, real crypto present"
+    },
+    {
+      "name": "verifySignature HMAC Secret Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Vulnerability removed"
+    },
+    {
+      "name": "Protocol Has L3 Auto-Triggers",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "All L3 triggers present in SKILL.md."
+    },
+    {
+      "name": "Catch-Patterns Has UX Domain",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "UX domain rules found."
+    },
+    {
+      "name": "Architecture Tenets Exist",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Found 3/3 required sections."
+    },
+    {
+      "name": "Task.md Exists and Is Active",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "9 completed tasks, 0 in progress."
+    },
+    {
+      "name": "T0-A: Product create uses farmer auth",
+      "category": "Sprint K",
+      "score": 1,
+      "evidence": "Farmers can list"
+    },
+    {
+      "name": "00-B: Geo-cache POST protected",
+      "category": "Sprint K",
+      "score": 1,
+      "evidence": "Auth found"
+    },
+    {
+      "name": "T0-B: Native sends 'unit'",
+      "category": "Sprint K",
+      "score": 1,
+      "evidence": "unit_type not found"
+    },
+    {
+      "name": "00-A: Middleware file exists",
+      "category": "Sprint K",
+      "score": 1,
+      "evidence": "File exists"
+    },
+    {
+      "name": "T0-C: Cancel RPC migration exists",
+      "category": "Sprint K",
+      "score": 1,
+      "evidence": "Migration found"
+    },
+    {
+      "name": "NEW-B: OrdersTab has cancel button",
+      "category": "Sprint K",
+      "score": 1,
+      "evidence": "Cancel found"
+    },
+    {
+      "name": "Sprint L \u2014 S1-A: OTP rate limited (dual-dimension)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found 3 checkRateLimit calls (need >= 2)."
+    },
+    {
+      "name": "Sprint L \u2014 S1-C: farm-update queries 'farmers' table",
+      "category": "Security",
+      "score": 1,
+      "evidence": "correct_table=True, bug_table_present=False"
+    },
+    {
+      "name": "Sprint L \u2014 S2-A: Notary verifySignature is timing-safe",
+      "category": "Security",
+      "score": 1,
+      "evidence": "timingSafeCompare=True, vulnerable_eq=False"
+    },
+    {
+      "name": "Sprint L \u2014 S2-B: Trust handshake uses HMAC (not btoa)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "generateHMAC=True, btoa_present=False"
+    },
+    {
+      "name": "Sprint L \u2014 S2-C: Notary payload bound to farmerId+purpose",
+      "category": "Security",
+      "score": 1,
+      "evidence": "farmerId=True, purpose=True"
+    },
+    {
+      "name": "Sprint L \u2014 S2-D: All AI routes rate limited",
+      "category": "Security",
+      "score": 1,
+      "evidence": "All 5 AI routes rate limited."
+    },
+    {
+      "name": "Sprint L \u2014 S3-A: Coupon apply has auth guard",
+      "category": "Security",
+      "score": 1,
+      "evidence": "requireCustomerSession found."
+    },
+    {
+      "name": "Sprint L \u2014 S3-A: Coupon enforces per-customer uniqueness",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Per-customer check found."
+    },
+    {
+      "name": "Sprint L \u2014 S3-B: ReBAC farmer orders migration",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found in: 36.0_reviewer_workflow.sql"
+    },
+    {
+      "name": "Sprint L \u2014 S3-C: Storage RLS migration",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Found in: 61.0_storage_rls.sql"
+    },
+    {
+      "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
+      "category": "Security",
+      "score": 1,
+      "evidence": "exifr at line 5, sharp at line 62. Order=CORRECT"
+    },
+    {
+      "name": "Sprint L \u2014 S3-D: Loyalty refund guarded by featureFlag",
+      "category": "Security",
+      "score": 1,
+      "evidence": "featureFlags.loyaltyPoints guard found."
+    },
+    {
+      "name": "Sprint L \u2014 NEW: Farmer GPS fuzzed in API responses",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Fuzzing found in products/route.ts"
+    },
+    {
+      "name": "Sprint M \u2014 T1-B: Financial crons use withCronLock",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "All 3 financial crons have distributed lock."
+    },
+    {
+      "name": "Sprint M \u2014 T1-C: Ledger assertion cron exists",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "rpc_call=True, cron_lock=True"
+    },
+    {
+      "name": "Sprint M \u2014 CR1: Shield GET uses server client (not browser)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "getSupabaseBrowserClient absent \u2014 server client used correctly."
+    },
+    {
+      "name": "Sprint M \u2014 CR3: Farmer context selects product name",
+      "category": "Data Integrity",
+      "score": 1,
+      "evidence": "name_in_select=True, id_only_regression=False"
+    },
+    {
+      "name": "Sprint M \u2014 Payout UPI Cooling",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "pending=True, timestamp=True"
+    },
+    {
+      "name": "Sprint M \u2014 Payout KYC Gate",
+      "category": "Security",
+      "score": 1,
+      "evidence": "KYC gate found."
+    },
+    {
+      "name": "Sprint M \u2014 Media Moderation AI",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "model=True, states=True"
+    },
+    {
+      "name": "Sprint K \u2014 Product Activate Ownership IDOR",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Ownership check found."
+    },
+    {
+      "name": "Sprint K \u2014 Product Activate Safety Gate",
+      "category": "Data Integrity",
+      "score": 1,
+      "evidence": "status_check=True, confidence_check=True"
+    },
+    {
+      "name": "Sprint C \u2014 fetchWithRetry Per-Attempt Timeout",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "AbortSignal.timeout found."
+    },
+    {
+      "name": "Sprint C \u2014 Checkout Idempotency Redis Lock",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "redis_set=True, nx_flag=True"
+    },
+    {
+      "name": "Sprint C \u2014 AI Model Abort Controller",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "abort=True, timeout=True"
+    },
+    {
+      "name": "Sprint D \u2014 Address IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Ownership check found."
+    },
+    {
+      "name": "Sprint D \u2014 Cancel Order IDOR Fixed",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Ownership check found."
+    },
+    {
+      "name": "Sprint D \u2014 Order Track Auth Required",
+      "category": "Security",
+      "score": 1,
+      "evidence": "session_auth=True"
+    },
+    {
+      "name": "Sprint D \u2014 Rate Limit L1 Cache",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "cache_get=True, cache_set=True"
+    }
+  ]
+}

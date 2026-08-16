@@ -8,14 +8,14 @@ import { getClientIP } from "@/lib/security/ip-utils";
 
 export async function POST(req: NextRequest) {
   try {
+    const unauthorized = await requireAdminSession(req);
+    if (unauthorized) return unauthorized;
+
     const ip = getClientIP(req);
-    const isLimited = await checkRateLimit(ip, 'ai_routes_ip', 10, 60);
+    const isLimited = await checkRateLimit(ip, 'ai_routes_ip', 10, 60 * 1000);
     if (isLimited) {
       return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
     }
-
-    const unauthorized = await requireAdminSession(req);
-    if (unauthorized) return unauthorized;
 
     const { diag, weather, lat, lng, images, cropName, farmer_id } = await req.json();
 

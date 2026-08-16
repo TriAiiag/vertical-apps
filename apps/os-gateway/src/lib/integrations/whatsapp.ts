@@ -119,3 +119,10 @@ export async function sendFarmerFollowup(phone: string, farmerName: string, crop
 
     return sendWhatsAppMessage({ to: phone, text: messageText });
 }
+
+/**
+ * Higher-level helper for Security Alerts
+ */
+export async function sendWhatsAppAlert(phone: string, text: string) {
+    return sendWhatsAppMessage({ to: phone, text });
+}

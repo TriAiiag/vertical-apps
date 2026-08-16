@@ -1,9 +1,11 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { apiSuccess, apiError } from "@/lib/api-utils";
 import { getClientIP } from "@/lib/security/ip-utils";
 import { withFarmerAuth } from "@/lib/security/with-auth";
+import { sendWhatsAppAlert } from "@/lib/integrations/whatsapp";
 
 interface PayoutSetupRequest {
   farmer_id: string;
@@ -12,7 +14,7 @@ interface PayoutSetupRequest {
   bank_ifsc_code?: string;
 }
 
-export const GET = withFarmerAuth(async (session, req) => {
+export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
   try {
     const ip = getClientIP(req as any);
     const isLimited = await checkRateLimit(ip, "farmer_payout_get", 20, 60 * 1000);
@@ -47,9 +49,9 @@ export const GET = withFarmerAuth(async (session, req) => {
     const message = err instanceof Error ? err.message : "Internal server error reading payout details.";
     return apiError(message, 500);
   }
-});
+}), { route: '/api/farmer/payout-setup', method: 'GET' });
 
-export const POST = withFarmerAuth(async (session, req) => {
+export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
   try {
     const ip = getClientIP(req as any);
     const isLimited = await checkRateLimit(ip, "farmer_payout_post", 10, 60 * 1000);
@@ -72,7 +74,7 @@ export const POST = withFarmerAuth(async (session, req) => {
     const supabase = getSupabaseServerAdmin();
     
     // Domain: Payout UPI Requires KYC Verified
-    const { data: farmerCheck } = await supabase.from("farmers").select("kyc_status").eq("id", session.userId).single();
+    const { data: farmerCheck } = await supabase.from("farmers").select("kyc_status, phone").eq("id", session.userId).single();
     if (!farmerCheck || farmerCheck.kyc_status !== 'verified') {
         return apiError("KYC must be verified before configuring payout methods.", 403);
     }
@@ -82,6 +84,9 @@ export const POST = withFarmerAuth(async (session, req) => {
     };
 
     if (body.payout_upi_id !== undefined) {
+        if (farmerCheck.phone) {
+          await sendWhatsAppAlert(farmerCheck.phone, "SECURITY ALERT: Your Jayeon OS payout UPI ID change has been initiated. If you did not request this, contact support immediately.");
+        }
         updatePayload.payout_upi_pending = body.payout_upi_id;
         updatePayload.payout_upi_change_requested_at = new Date().toISOString();
     }
@@ -110,5 +115,5 @@ export const POST = withFarmerAuth(async (session, req) => {
     const message = err instanceof Error ? err.message : "Internal server error updating payout details.";
     return apiError(message, 500);
   }
-});
+}), { route: '/api/farmer/payout-setup', method: 'POST' });
 

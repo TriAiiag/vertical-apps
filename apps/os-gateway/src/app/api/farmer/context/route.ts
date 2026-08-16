@@ -17,7 +17,7 @@ export const GET = withFarmerAuth(async (session, req) => {
 
     const { data: farmer, error } = await supabase
       .from('farmers')
-      .select('*')
+      .select('id, name, name_te, farm_name, location, preferred_language, crop_planting_dates')
       .eq('id', session.userId)
       .single();
 
@@ -41,7 +41,7 @@ export const GET = withFarmerAuth(async (session, req) => {
     // Total revenue scoped to this farmer's products
     const { data: farmerProducts } = await supabase
       .from('products')
-      .select('id')
+      .select('id, name')
       .eq('farmer_id', farmer.id);
 
     const farmerProductIds = farmerProducts?.map((p: any) => p.id) || [];
@@ -74,7 +74,7 @@ export const GET = withFarmerAuth(async (session, req) => {
     return apiSuccess({ farmer: context });
 
   } catch (error: any) {
-    console.error('[Farmer Context API]', error);
-    return apiError(error.message);
+    console.error('[Farmer Context API] Internal error:', error);
+    return apiError('Internal server error', 500);
   }
 });
