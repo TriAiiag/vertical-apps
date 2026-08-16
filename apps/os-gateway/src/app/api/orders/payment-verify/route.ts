@@ -1,3 +1,4 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest } from 'next/server';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
@@ -35,7 +36,7 @@ function isAllowedOrigin(origin: string, host: string | null): boolean {
     }
 }
 
-export async function POST(req: NextRequest) {
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
     try {
         const head = await headers();
         const origin = head.get('origin');
@@ -133,4 +134,4 @@ export async function POST(req: NextRequest) {
         console.error('[PaymentVerify] Unexpected error:', err);
         return apiError('Internal error.');
     }
-}
+}, { route: '//api/orders/payment-verify', method: 'POST' });

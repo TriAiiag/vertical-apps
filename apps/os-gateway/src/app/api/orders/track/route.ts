@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { withErrorMonitoring } from "@/lib/sentry/error-monitor";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { apiSuccess, apiError } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -10,7 +11,7 @@ import { requireCustomerSession, getSupabaseServerClient } from "@/lib/security/
  * GET /api/orders/track?phone=X  → Phone-based (COD / unauthenticated)
  * Rate limited: 3 requests/min per IP.
  */
-export async function GET(req: NextRequest) {
+export const GET = withErrorMonitoring(async (req: NextRequest) => {
   const ip = getClientIP(req);
   const isLimited = await checkRateLimit(ip, "order_track", 3, 60 * 1000);
   if (isLimited) return apiError("Too many requests. Try again in a minute.", 429);
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
     return apiError("Please verify your phone number.", 400);
   }
   return fetchOrdersByPhone(rawPhone.slice(-10));
-}
+}, { route: '/api/orders/track', method: 'GET' });
 
 async function fetchOrdersByPhone(phone10: string) {
   const supabase = getSupabaseServerAdmin();

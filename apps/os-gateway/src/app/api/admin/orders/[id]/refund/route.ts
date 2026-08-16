@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
@@ -7,10 +8,10 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIP } from "@/lib/security/ip-utils";
 const SESSION_COOKIE = "jayeone_admin_session";
 
-export async function POST(
+export const POST = withErrorMonitoring(async (
     req: NextRequest,
     { params }: { params: Promise<{ id: string }> }
-) {
+) => {
     const { id: orderId } = await params;
     const sessionCookie = req.cookies.get(SESSION_COOKIE)?.value;
 
@@ -111,4 +112,4 @@ export async function POST(
 
         return apiError("Refund failed due to an internal error", 500);
     }
-}
+}, { route: '/api/admin/orders/[id]/refund', method: 'POST' });

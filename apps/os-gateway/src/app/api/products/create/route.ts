@@ -1,3 +1,4 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -19,7 +20,7 @@ const createProductSchema = z.object({
 import { getClientIP } from "@/lib/security/ip-utils";
 import { requireFarmerSession, getSupabaseServerClient, hasAdminSession } from "@/lib/security/route-guards";
 
-export async function POST(req: NextRequest) {
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
     const authResult = await requireFarmerSession(req as unknown as NextRequest);
     if (authResult) return authResult;
 
@@ -145,4 +146,4 @@ export async function POST(req: NextRequest) {
         console.error('[Product Create API] Unexpected Error:', err);
         return apiError('An unexpected error occurred.');
     }
-}
+}, { route: '//api/products/create', method: 'POST' });
