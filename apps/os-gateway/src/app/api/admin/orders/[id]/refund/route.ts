@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { FEATURE_FLAGS as featureFlags } from "@/lib/feature-flags";
 const SESSION_COOKIE = "jayeone_admin_session";
 
 export async function POST(
@@ -67,6 +68,28 @@ export async function POST(
                 status: 'PENDING',
                 metadata: { razorpay_order_id: order.razorpay_order_id }
             });
+
+        // 4. Loyalty points reversal
+        if (featureFlags.loyaltyPoints) {
+            const { data: orderDetails } = await supabaseAdmin
+                .from('orders')
+                .select('customer_id')
+                .eq('id', orderId)
+                .single();
+                
+            if (orderDetails && orderDetails.customer_id) {
+                const pointsToReverse = Math.floor(refundAmount / 10); // Example rule: 1 point per ₹10
+                await supabaseAdmin
+                    .from('loyalty_ledger')
+                    .insert({
+                        customer_id: orderDetails.customer_id,
+                        order_id: orderId,
+                        points: -pointsToReverse,
+                        type: 'REFUND_REVERSAL',
+                        description: `Points reversed for refund of order ${orderId}`
+                    });
+            }
+        }
 
         return apiSuccess({ queued: true });
 

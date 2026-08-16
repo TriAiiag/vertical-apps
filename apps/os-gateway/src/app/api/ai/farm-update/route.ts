@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     // 1. Fetch Farmer & Previous Detections (Temporal Comparison)
     const { data: farmer } = await supabaseAdmin
-      .from('customers')
+      .from('farmers')
       .select('name, phone, language')
       .eq('id', farmer_id)
       .single();

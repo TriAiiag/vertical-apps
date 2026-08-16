@@ -3,9 +3,17 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { genAI } from "@/lib/ai/ai-clients";
 import { PHYTOCHEM_DB } from "@/lib/ai/phytochem-db";
 import { requireAdminSession } from "@/lib/security/route-guards";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getClientIP } from "@/lib/security/ip-utils";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIP(req);
+    const isLimited = await checkRateLimit(ip, 'ai_routes_ip', 10, 60);
+    if (isLimited) {
+      return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+    }
+
     const unauthorized = await requireAdminSession(req);
     if (unauthorized) return unauthorized;
 

@@ -123,6 +123,8 @@ export interface SovereignPayload {
     gpsAccuracy?: number;
     deviceUID: string;
     mediaHash: string;
+    farmerId?: string;
+    purpose?: string;
 }
 
 export interface C2PASignature {
@@ -131,7 +133,7 @@ export interface C2PASignature {
     status: 'VALID' | 'FRAUD_DETECTED' | 'NOTARY_FAILED';
 }
 
-export async function signSovereignMedia(mockMediaBuffer: string = "dummy_pixel_data"): Promise<C2PASignature> {
+export async function signSovereignMedia(mockMediaBuffer: string = "dummy_pixel_data", farmerId?: string, purpose?: string): Promise<C2PASignature> {
     const timestamp = new Date().toISOString();
 
     try {
@@ -169,7 +171,9 @@ export async function signSovereignMedia(mockMediaBuffer: string = "dummy_pixel_
             gpsStatus: 'LOCKED',
             gpsAccuracy,
             deviceUID,
-            mediaHash
+            mediaHash,
+            ...(farmerId ? { farmerId } : {}),
+            ...(purpose ? { purpose } : {})
         };
 
         const payloadString = JSON.stringify(payload);
@@ -203,6 +207,8 @@ export async function signSovereignMedia(mockMediaBuffer: string = "dummy_pixel_
     }
 }
 
+import { timingSafeCompare } from '../security/timing-safe-compare';
+
 export async function verifySignature(c2paData: C2PASignature): Promise<boolean> {
     if (c2paData.status !== 'VALID') return false;
 
@@ -215,5 +221,5 @@ export async function verifySignature(c2paData: C2PASignature): Promise<boolean>
     }
 
     const expectedSignature = await generateHMAC(secret, payloadString);
-    return expectedSignature === c2paData.hmacSignature;
+    return await timingSafeCompare(expectedSignature, c2paData.hmacSignature);
 }

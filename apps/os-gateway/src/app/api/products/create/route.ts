@@ -17,16 +17,13 @@ const createProductSchema = z.object({
 }).strict();
 
 import { getClientIP } from "@/lib/security/ip-utils";
-import { requireFarmerSession } from "@/lib/security/route-guards";
+import { requireFarmerSession, getSupabaseServerClient, hasAdminSession } from "@/lib/security/route-guards";
 
 export async function POST(req: NextRequest) {
     const authResult = await requireFarmerSession(req as unknown as NextRequest);
     if (authResult) return authResult;
 
     try {
-        // Farmer identity is verified by farmer_id in the payload + DB lookup below.
-        // Admin-only operations are guarded separately. Native app farmers do not carry admin sessions.
-
         const ip = getClientIP(req);
         
         // 🛡️ Persistent Rate Limit: 10 manual listings per hour
@@ -48,6 +45,16 @@ export async function POST(req: NextRequest) {
             description,
             last_scan_id
         } = validation.data;
+
+        // 🛡️ IDOR Check: Ensure caller session user owns the farmer profile (unless admin)
+        const supabaseUserClient = await getSupabaseServerClient();
+        const { data: { user } } = await supabaseUserClient.auth.getUser();
+        if (user && user.id !== farmer_id) {
+            const isAdmin = await hasAdminSession(req);
+            if (!isAdmin) {
+                return apiError('Forbidden: You can only list products for your own farm profile.', 403);
+            }
+        }
 
         const supabase = getSupabaseServerAdmin();
 

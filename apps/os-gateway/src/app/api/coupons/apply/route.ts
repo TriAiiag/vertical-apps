@@ -2,6 +2,8 @@ import { NextResponse, NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIP } from '@/lib/security/ip-utils';
+import { requireCustomerSession } from '@/lib/security/route-guards';
+import { getSupabaseServerClient } from '@/lib/security/route-guards';
 
 export async function POST(req: NextRequest) {
     try {
@@ -13,6 +15,17 @@ export async function POST(req: NextRequest) {
         const { code, cartTotal } = await req.json();
         if (!code) {
             return NextResponse.json({ error: "Missing coupon code" }, { status: 400 });
+        }
+
+        const authResult = await requireCustomerSession(req);
+        if (authResult) {
+            return authResult; 
+        }
+        // Since requireCustomerSession returns NextResponse | null, we need to get user differently
+        // But for per-customer usage, we need a user id. 
+        const { data: { user } } = await (await getSupabaseServerClient()).auth.getUser();
+        if (!user) {
+             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
         const supabase = getSupabaseServerAdmin();
@@ -36,6 +49,22 @@ export async function POST(req: NextRequest) {
 
         if (coupon.max_uses !== null && coupon.current_uses >= coupon.max_uses) {
             return NextResponse.json({ error: "This coupon has reached its usage limit" }, { status: 400 });
+        }
+
+        // Per-customer uniqueness check (Security Sprint L)
+        const { count: userUses, error: usesError } = await supabase
+            .from("discount_code_uses")
+            .select("*", { count: 'exact', head: true })
+            .eq("code", code.toUpperCase())
+            .eq("customer_phone", user.phone || user.id);
+
+        if (usesError) {
+            console.error('[CouponApply] Error checking discount_code_uses:', usesError);
+            return NextResponse.json({ error: "Error verifying coupon status" }, { status: 500 });
+        }
+
+        if (userUses && userUses > 0) {
+            return NextResponse.json({ error: "You have already used this coupon" }, { status: 400 });
         }
 
         if (cartTotal < (coupon.min_order_value || 0)) {

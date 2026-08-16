@@ -33,7 +33,7 @@ async function runLogisticsStressTest() {
 
     // 2. Trust Handshake Proof
     console.warn(`\n🤝 Testing P2P Trust Handshake...`);
-    const token = generateHandshakeToken("farmer-verified", "batch-alpha-99");
+    const token = await generateHandshakeToken("farmer-verified", "batch-alpha-99");
     console.warn(`Token Generated: ${token.signature}`);
 
     // Simulate verification (Mocking Supabase check in test environment)

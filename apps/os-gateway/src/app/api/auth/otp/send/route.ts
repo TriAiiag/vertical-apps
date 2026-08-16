@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { z, parseAndValidateJson } from "@/lib/security/validation";
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getClientIP } from '@/lib/security/ip-utils';
 
 const SendOtpSchema = z.object({
     phone: z.string().min(10)
@@ -16,6 +18,22 @@ export async function POST(req: NextRequest) {
     if ('response' in validated) return validated.response;
 
     const { phone } = validated.data;
+    
+    try {
+        const ip = getClientIP(req);
+        
+        const [ipLimited, phoneLimited] = await Promise.all([
+            checkRateLimit(ip, 'otp_send_ip', 5, 60 * 60 * 1000),
+            checkRateLimit(`phone:${phone}`, 'otp_send_phone', 3, 10 * 60 * 1000)
+        ]);
+        
+        if (ipLimited || phoneLimited) {
+            return apiError('Too many OTP requests. Please wait before trying again.', 429);
+        }
+    } catch (e) {
+        console.error('[OTP] Rate limit check failed:', e);
+        // Fail open
+    }
     const supabase = getSupabaseServerAdmin();
 
     const { error } = await supabase.auth.signInWithOtp({
