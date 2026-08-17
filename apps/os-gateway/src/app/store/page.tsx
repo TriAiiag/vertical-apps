@@ -58,8 +58,11 @@ export default async function Storefront() {
             purity_score, market_grade, last_scan_at, arbiter_status,
             is_active, category, video_url, stock_available,
             available_quantity, acoustic_note, last_decision_id,
-            is_price_surged, surge_reason, farmers(id, name)
-        `).eq('is_active', true),
+            is_price_surged, surge_reason, created_at, farmers(id, name)
+        `)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+        .limit(24),
 
         (async () => {
             try {

@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { ArrowLeft, MoreHorizontal, Lock } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { PhoneShell, StatusBar, PhoneBody } from "../ui/PhoneShell";
 import { FloatingMic } from "../ui/FloatingMic";
 import { Button } from "../ui/Button";
@@ -27,6 +28,7 @@ export function PaymentSetupScreen({
   onBack,
   onSaveAndLock,
 }: PaymentSetupScreenProps) {
+  const { t } = useTranslation();
   const [upiVerified, setUpiVerified] = useState(true);
   const [ifscVerified, setIfscVerified] = useState(true);
 
@@ -37,10 +39,10 @@ export function PaymentSetupScreen({
       <StatusBar />
       <div className="px-4 pt-3.5">
         <div className="flex items-center justify-between">
-          <button onClick={onBack} aria-label="Back">
+          <button onClick={onBack} aria-label={t('common.back', 'Back')}>
             <ArrowLeft className="h-5 w-5 text-ink" />
           </button>
-          <span className="text-[11px] font-bold text-ink">💳 Payment Setup</span>
+          <span className="text-[11px] font-bold text-ink">💳 {t('payment.setup_title', 'Payment Setup')}</span>
           <MoreHorizontal className="h-4 w-4 text-ink-muted" />
         </div>
       </div>
@@ -92,12 +94,12 @@ export function PaymentSetupScreen({
         />
 
         <Button variant="primary" block className="mt-4" onClick={onSaveAndLock}>
-          <Lock className="h-3 w-3" /> SAVE &amp; LOCK VERIFIED ACCOUNT
+          <Lock className="h-3 w-3" /> {t('payment.save_and_lock', 'SAVE & LOCK VERIFIED ACCOUNT')}
         </Button>
         <div className="mt-1.5 text-center text-[9px] leading-[1.4] text-ink-muted">
-          Requires SMS OTP / Auth Guard
+          {t('payment.otp_required', 'Requires SMS OTP / Auth Guard')}
           <br />
-          Locked accounts cannot be changed without 24-hr cooling-off
+          {t('payment.cooling_off_notice', 'Locked accounts cannot be changed without 24-hr cooling-off')}
         </div>
       </PhoneBody>
 

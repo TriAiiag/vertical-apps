@@ -15,7 +15,9 @@
  *   - BottomNav + FloatingMic
  */
 import { useState } from "react";
-import { Plus, BookOpen, FlaskConical, ChevronRight } from "lucide-react";
+import { Plus, BookOpen, FlaskConical, ChevronRight, WifiOff, Activity } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useConnectionQuality } from "../../hooks/useConnectionQuality";
 import { PhoneShell, StatusBar, PhoneBody } from "../ui/PhoneShell";
 import { AppHeader } from "../ui/AppHeader";
 import { BottomNav } from "../ui/BottomNav";
@@ -57,6 +59,8 @@ export function HomeScreen({
   onMarkReady,
   onGoLive,
 }: HomeScreenProps) {
+  const { t } = useTranslation();
+  const { quality, isLowBandwidth } = useConnectionQuality();
   const [dayMode, setDayMode] = useState<DayMode>("harvest");
 
   const checklist = [
@@ -91,6 +95,20 @@ export function HomeScreen({
         onBellPress={() => onNavigate("profile")}
       />
       <PhoneBody>
+        {/* Network Quality Banner (2G Low Bandwidth / Offline) */}
+        {quality === 'offline' && (
+          <div role="status" aria-live="assertive" className="mb-2 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-bold text-amber-400">
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>{t('common.offline', 'Offline Mode — Changes will sync when connected')}</span>
+          </div>
+        )}
+        {quality === '2g' && isLowBandwidth && (
+          <div role="status" aria-live="polite" className="mb-2 flex items-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-[11px] font-bold text-blue-400">
+            <Activity className="h-4 w-4 shrink-0" />
+            <span>2G Edge Mode — Low Bandwidth Optimized</span>
+          </div>
+        )}
+
         {/* Rain Alert banner */}
         <CardBanner icon="🌧️" title="Rain Alert · 36 hrs">
           Delay spraying Neem Oil until Friday morning.
@@ -158,7 +176,7 @@ export function HomeScreen({
               dayMode === "harvest" ? "bg-white text-emerald shadow-card" : "text-ink-muted"
             )}
           >
-            🌾 Harvest Day
+            🌾 {t('harvest.harvest_day', 'Harvest Day')}
           </button>
           <button
             onClick={() => setDayMode("prep")}
@@ -167,7 +185,7 @@ export function HomeScreen({
               dayMode === "prep" ? "bg-white text-emerald shadow-card" : "text-ink-muted"
             )}
           >
-            🧪 Prep Day
+            🧪 {t('harvest.prep_day', 'Prep Day')}
           </button>
         </div>
 

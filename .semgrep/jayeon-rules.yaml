@@ -1,0 +1,122 @@
+rules:
+  # ==============================================================================
+  # DOMAIN 1: SECURITY & SECRET ISOLATION [SEC-*]
+  # ==============================================================================
+  - id: sec-service-role-key-leak
+    patterns:
+      - pattern-regex: 'SUPABASE_SERVICE_ROLE_KEY|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+'
+      - pattern-not-regex: 'process\.env\.(NEXT_PUBLIC_|SUPABASE_SERVICE_ROLE_KEY)'
+    paths:
+      include:
+        - "apps/JayeoneOS-Customer/**"
+        - "apps/JayeoneOS-Native/**"
+        - "**/JayeoneOS-Customer/**"
+        - "**/JayeoneOS-Native/**"
+    message: "Service role key or hardcoded JWT detected in client application bundle."
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      rule_id: "[SEC-001]"
+      domain: "Security & Secret Isolation"
+
+  - id: sec-cron-route-unprotected
+    patterns:
+      - pattern: |
+          export async function $FUNC($REQ: NextRequest, ...) {
+            ...
+          }
+      - pattern-not: |
+          export async function $FUNC($REQ: NextRequest, ...) {
+            ...
+            await requireCronSecret(...);
+            ...
+          }
+      - pattern-not: |
+          export async function $FUNC($REQ: NextRequest, ...) {
+            ...
+            const $GUARD = await requireCronSecret(...);
+            ...
+          }
+      - pattern-not: |
+          export async function $FUNC($REQ: NextRequest, ...) {
+            ...
+            return $DELEGATE($REQ);
+            ...
+          }
+      - pattern-not: |
+          export async function $FUNC($REQ: NextRequest, ...) {
+            ...
+            const $GUARD = await checkSimulationAuth(...);
+            ...
+          }
+      - pattern-not: |
+          export async function $FUNC($REQ: NextRequest, ...) {
+            ...
+            await checkSimulationAuth(...);
+            ...
+          }
+    paths:
+      include:
+        - "apps/os-gateway/src/app/api/cron/**"
+        - "**/src/app/api/cron/**"
+    message: "Cron route must implement requireCronSecret authentication guard."
+    languages: [typescript]
+    severity: ERROR
+    metadata:
+      rule_id: "[SEC-003]"
+      domain: "Zero-Trust API Alignment"
+
+  # ==============================================================================
+  # DOMAIN 2: ACCESSIBILITY [A11Y-*]
+  # ==============================================================================
+  - id: a11y-interactive-role-missing
+    patterns:
+      - pattern-regex: '<div\s+[^>]*onClick=[^>]*>'
+      - pattern-not-regex: 'role=|aria-label=|aria-hidden'
+    paths:
+      include:
+        - "apps/**/src/components/**/*.tsx"
+        - "apps/**/src/components/**/*.jsx"
+    message: "Interactive div with onClick must specify role='button' and accessibility attributes."
+    languages: [generic]
+    severity: WARNING
+    metadata:
+      rule_id: "[A11Y-001]"
+      domain: "Accessibility"
+
+  # ==============================================================================
+  # DOMAIN 3: RESILIENCE & OFFLINE READINESS [RESILIENCE-*]
+  # ==============================================================================
+  - id: resilience-bare-fetch-in-hooks
+    patterns:
+      - pattern: "fetch($URL, ...)"
+      - pattern-not: "fetchWithRetry(...)"
+      - pattern-not: "fetch($URL, { signal: $SIG, ... })"
+    paths:
+      include:
+        - "apps/**/src/hooks/**"
+    message: "Bare fetch call in React hook without retry mechanism or AbortController signal."
+    languages: [typescript, javascript]
+    severity: WARNING
+    metadata:
+      rule_id: "[RESILIENCE-001]"
+      domain: "Resilience & Offline Readiness"
+
+  # ==============================================================================
+  # DOMAIN 4: PRIVACY & PII PROTECTION [PRIVACY-*]
+  # ==============================================================================
+  - id: privacy-unencrypted-auth-localstorage
+    patterns:
+      - pattern: "localStorage.setItem($KEY, $VAL)"
+      - metavariable-regex:
+          metavariable: "$KEY"
+          regex: ".*(token|password|secret|bearer).*"
+    paths:
+      include:
+        - "apps/**/src/**"
+    message: "Storing raw credentials or tokens directly in localStorage. Use HTTP-only cookies or encrypted store."
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      rule_id: "[PRIVACY-001]"
+      domain: "Privacy & GDPR / PII Protection"

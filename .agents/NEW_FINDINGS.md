@@ -101,3 +101,18 @@
 - Where: os-gateway/src/app/api/test-hardening/route.ts
 - Fix: Delete the file (SEC-003 above)
 
+## 2026-08-16 — sca_v2.py native scanner treated withCronLock as auth guard
+- Status: [EVAL-ADDED]
+- What I found: The native cron route scanner in `sca_v2.py` accepted `withCronLock` as a valid authentication substitute for `requireCronSecret`. `withCronLock` is a distributed mutex (concurrency guard), NOT an authentication gate. A cron route with only `withCronLock` but no `requireCronSecret` would pass the security check despite being publicly callable.
+- Where: `sca_v2.py:243`
+- Why it matters: Security impact — false-negative in the security scanner itself
+- Fix applied: Removed `withCronLock` from the auth-check list. Only `requireCronSecret` and `checkSimulationAuth` are valid auth guards.
+- Suggested eval probe: Assert `withCronLock` is NOT in the auth guard list in `sca_v2.py`
+
+## 2026-08-16 — Semgrep a11y rule excluded elements by CSS class names
+- Status: [EVAL-ADDED]
+- What I found: The a11y rule `a11y-interactive-role-missing` excluded divs containing CSS class substrings like `bg-black`, `inset-0`, `backdrop`, `modal`. A genuinely interactive `<div className="bg-black" onClick={...}>` would silently bypass the accessibility check.
+- Where: `.semgrep/jayeon-rules.yaml:72`
+- Why it matters: Accessibility impact — false-negatives in a11y scanning
+- Fix applied: Narrowed exclusions to actual a11y attributes only: `role=|aria-label=|aria-hidden`
+- Suggested eval probe: Assert `.semgrep/jayeon-rules.yaml` pattern-not-regex does not contain CSS class names
