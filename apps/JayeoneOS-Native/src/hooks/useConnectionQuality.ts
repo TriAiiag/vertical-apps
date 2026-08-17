@@ -36,6 +36,8 @@ export function useConnectionQuality(): ConnectionQualityState {
     const appHandle = useRef<PluginListenerHandle | null>(null);
     const pingTimerRef = useRef<NodeJS.Timeout | null>(null);
     const isAppActiveRef = useRef<boolean>(true);
+    const connChangeHandlerRef = useRef<(() => void) | null>(null);
+    const navConnRef = useRef<EventTarget | null>(null);
 
     const evaluateNetwork = useCallback(async () => {
         try {
@@ -139,6 +141,8 @@ export function useConnectionQuality(): ConnectionQualityState {
                 const onConnChange = () => {
                     if (!cancelled) evaluateNetwork();
                 };
+                connChangeHandlerRef.current = onConnChange;
+                navConnRef.current = navConn;
                 navConn.addEventListener('change', onConnChange);
             }
         };
@@ -152,6 +156,12 @@ export function useConnectionQuality(): ConnectionQualityState {
             if (pingTimerRef.current) {
                 clearInterval(pingTimerRef.current);
                 pingTimerRef.current = null;
+            }
+            // Remove navigator.connection listener to prevent memory leak
+            if (navConnRef.current && connChangeHandlerRef.current) {
+                navConnRef.current.removeEventListener('change', connChangeHandlerRef.current);
+                connChangeHandlerRef.current = null;
+                navConnRef.current = null;
             }
         };
     }, [evaluateNetwork]);

@@ -43,12 +43,15 @@ async function handlePayoutReconciliation(req: NextRequest) {
         if (flaggedCount > 0 && stalePayouts) {
             console.warn(`[PayoutReconciliation] Found ${flaggedCount} stale payout transactions requiring reconciliation.`);
 
-            // Record reconciliation audit trail with DB-level idempotency
+            // Record reconciliation audit trail with DB-level idempotency.
+            // Key is scoped to payout.id + UTC date so re-runs within the
+            // same cron cycle produce the same key and remain idempotent.
+            const runDate = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
             for (const payout of stalePayouts) {
-                const idempotencyKey = `rec_${payout.id}_${Date.now()}`;
+                const idempotencyKey = `rec_${payout.id}_${runDate}`;
                 const existingMeta = (payout.metadata && typeof payout.metadata === 'object') ? payout.metadata : {};
 
-                await supabase
+                const { error: updateError } = await supabase
                     .from("escrow_ledger")
                     .update({
                         metadata: {
@@ -59,6 +62,10 @@ async function handlePayoutReconciliation(req: NextRequest) {
                         }
                     })
                     .eq("id", payout.id);
+
+                if (updateError) {
+                    console.error(`[PayoutReconciliation] Failed to update payout ${payout.id}:`, updateError);
+                }
             }
 
             if (posthogNodeClient) {
