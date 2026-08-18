@@ -217,7 +217,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "27 completed tasks, 0 in progress."
+      "evidence": "33 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -319,7 +319,7 @@
       "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
       "category": "Security",
       "score": 1,
-      "evidence": "exifr at line 5, sharp at line 62. Order=CORRECT"
+      "evidence": "exifr at line 5, sharp at line 63. Order=CORRECT"
     },
     {
       "name": "Sprint L \u2014 S3-D: Loyalty refund guarded by featureFlag",

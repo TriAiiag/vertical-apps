@@ -6,14 +6,15 @@ import { parseAndValidateJson, z } from '@/lib/security/validation';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 
 const createProductSchema = z.object({
-    farmer_id: z.string().min(3),
+    farmer_id: z.string().min(3).optional(),
     name: z.string().min(2).max(120),
     price_per_unit: z.number().positive().max(50000),
+    unit: z.string().max(20).optional(),
     unit_type: z.string().max(20).optional(),
     stock_available: z.number().positive().max(100000),
     image: z.string().nullable().optional(),
     category: z.string().max(60).optional(),
-    description: z.string().max(500).optional(),
+    description: z.string().max(500).nullable().optional(),
     last_scan_id: z.string().optional(),
 }).strict();
 
@@ -39,6 +40,7 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             farmer_id,
             name,
             price_per_unit,
+            unit,
             unit_type,
             stock_available,
             image,
@@ -50,24 +52,33 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         // 🛡️ IDOR Check: Ensure caller session user owns the farmer profile (unless admin)
         const supabaseUserClient = await getSupabaseServerClient();
         const { data: { user } } = await supabaseUserClient.auth.getUser();
-        if (user && user.id !== farmer_id) {
+        const sessionUserId = user?.id;
+
+        const supabase = getSupabaseServerAdmin();
+
+        // 1. Resolve farmer record by ID or user_id
+        let farmerQuery = supabase.from('farmers').select('id, user_id');
+        if (farmer_id?.trim()) {
+            farmerQuery = farmerQuery.eq('id', farmer_id.trim());
+        } else if (sessionUserId) {
+            farmerQuery = farmerQuery.eq('user_id', sessionUserId);
+        } else {
+            return apiError('Farmer identity missing', 400);
+        }
+
+        const { data: farmer, error: farmerError } = await farmerQuery.single();
+
+        if (farmerError || !farmer) {
+            return apiError('Invalid farmer identity', 403);
+        }
+
+        // Strictly ensure session user owns this farmer record (must match user_id or id) if not admin
+        const isOwner = sessionUserId && (farmer.user_id === sessionUserId || farmer.id === sessionUserId);
+        if (!isOwner) {
             const isAdmin = await hasAdminSession(req);
             if (!isAdmin) {
                 return apiError('Forbidden: You can only list products for your own farm profile.', 403);
             }
-        }
-
-        const supabase = getSupabaseServerAdmin();
-
-        // Verify farmer exists
-        const { data: farmer, error: farmerError } = await supabase
-            .from('farmers')
-            .select('id')
-            .eq('id', farmer_id)
-            .single();
-
-        if (farmerError || !farmer) {
-            return apiError('Invalid farmer identity', 403);
         }
 
         // 🛡️ TRUST ENVELOPE VERIFICATION & MEDIA PROMOTION
@@ -80,11 +91,12 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         if (last_scan_id) {
             const { data: scan } = await supabase
                 .from('arbiter_decisions')
-                .select('final_status, confidence, affected_area_pct, scouting_images, disease')
+                .select('final_status, confidence, affected_area_pct, scouting_images, disease, farmer_id')
                 .eq('id', last_scan_id)
                 .single();
 
-            if (scan) {
+            // Verify scan belongs to this farmer if farmer_id exists
+            if (scan && (!scan.farmer_id || scan.farmer_id === farmer.id)) {
                 const isSafe = (scan.final_status === 'SAFE' || scan.final_status === 'MONITOR') && (scan.confidence || 0) >= 82;
                 const areaLow = (scan.affected_area_pct || 0) < 10;
                 
@@ -113,11 +125,11 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         const { data: product, error: insertError } = await supabase
             .from('products')
             .insert([{
-                farmer_id: farmer_id.trim(),
+                farmer_id: farmer.id,
                 name: name.trim(),
                 price_per_unit,
                 original_price: price_per_unit,
-                unit_type: unit_type || 'kg',
+                unit_type: unit || unit_type || 'kg',
                 stock_available: (stock_available ?? 0) > 0,
                 available_quantity: stock_available,
                 image,

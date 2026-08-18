@@ -29,7 +29,8 @@ describe("Auth OTP API Endpoints", () => {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
             single: jest.fn(),
-            insert: jest.fn().mockResolvedValue({})
+            insert: jest.fn().mockResolvedValue({}),
+            upsert: jest.fn().mockResolvedValue({})
         };
         mockGetSupabaseServerAdmin.mockReturnValue(mockSupabase);
     });
@@ -97,7 +98,7 @@ describe("Auth OTP API Endpoints", () => {
             expect(data.farmer_id).toBe("user_123");
             
             // Should NOT try to provision new farmer
-            expect(mockSupabase.insert).not.toHaveBeenCalled();
+            expect(mockSupabase.upsert).not.toHaveBeenCalled();
         });
 
         it("should provision a new farmer if they do not exist after verifying OTP", async () => {
@@ -118,8 +119,8 @@ describe("Auth OTP API Endpoints", () => {
             expect(response.status).toBe(200);
             expect(data.farmer_id).toBe("new_user_123");
 
-            // Should insert into farmers and user_roles
-            expect(mockSupabase.insert).toHaveBeenCalledTimes(2);
+            // Should upsert into farmers and user_roles
+            expect(mockSupabase.upsert).toHaveBeenCalledTimes(2);
         });
 
         it("should return a 401 error for an invalid OTP token", async () => {
