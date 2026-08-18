@@ -243,6 +243,9 @@ BEGIN
 END;
 $$;
 
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS phone_number TEXT;
+
 -- 7. Production Hardened Atomic Checkout Transaction
 CREATE OR REPLACE FUNCTION public.process_checkout(
     p_customer_id UUID,

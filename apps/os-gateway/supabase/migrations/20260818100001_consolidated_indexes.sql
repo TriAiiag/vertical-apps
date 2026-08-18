@@ -22,7 +22,9 @@ CREATE INDEX IF NOT EXISTS idx_disputes_buyer_id ON public.disputes(buyer_id);
 CREATE INDEX IF NOT EXISTS idx_disputes_status ON public.disputes(status);
 
 -- 3. Farm Plot & Family Member Indexes (from 51.0, 55.0)
+ALTER TABLE public.family_members ADD COLUMN IF NOT EXISTS user_id UUID;
 CREATE INDEX IF NOT EXISTS idx_farm_plots_farmer_id ON public.farm_plots(farmer_id);
+CREATE INDEX IF NOT EXISTS idx_family_members_farmer_id ON public.family_members(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_family_members_user_id ON public.family_members(user_id);
 
 -- 4. Rate Limiting & Webhook Idempotency Indexes (from 15.0, 15.1)

@@ -18,6 +18,13 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- 2. Regional Clusters & Multi-Tenancy (from 41.0)
+ALTER TABLE public.clusters
+    ADD COLUMN IF NOT EXISTS country_code VARCHAR(2) NOT NULL DEFAULT 'IN',
+    ADD COLUMN IF NOT EXISTS currency_code VARCHAR(3) NOT NULL DEFAULT 'INR',
+    ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+    ADD COLUMN IF NOT EXISTS language_tier TEXT NOT NULL DEFAULT 'en',
+    ADD COLUMN IF NOT EXISTS payment_provider TEXT NOT NULL DEFAULT 'razorpay';
+
 CREATE TABLE IF NOT EXISTS public.cluster_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     cluster_id UUID REFERENCES public.clusters(id) ON DELETE CASCADE,
