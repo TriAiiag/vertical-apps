@@ -42,6 +42,7 @@ BEGIN
     IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'wishlists') THEN
         ALTER TABLE public.wishlists ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id);
         DROP POLICY IF EXISTS "wishlists_service_role" ON public.wishlists;
-        DROP POLICY IF EXISTS "User owns wishlist" ON public.wishlists FOR ALL USING (auth.uid() = user_id)';
+        DROP POLICY IF EXISTS "User owns wishlist" ON public.wishlists;
+        EXECUTE 'CREATE POLICY "User owns wishlist" ON public.wishlists FOR ALL USING (auth.uid() = user_id)';
     END IF;
 END $$;
