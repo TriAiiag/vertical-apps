@@ -85,53 +85,76 @@ BEGIN
     END LOOP;
 END $$;
 
--- ─── 5. TIGHTEN PERMISSIVE RLS POLICIES (SERVICE_ROLE ONLY) ──────────────
--- Farmers
-DROP POLICY IF EXISTS "Enable insert for all" ON public.farmers;
-DROP POLICY IF EXISTS "Enable update for self" ON public.farmers;
-CREATE POLICY "farmers_update_self" ON public.farmers 
-    FOR UPDATE TO authenticated 
-    USING (auth.uid() = user_id) 
-    WITH CHECK (auth.uid() = user_id);
+-- ─── 5. TIGHTEN PERMISSIVE RLS POLICIES (DYNAMIC SCHEMA-AWARE) ───────────
+DO $$
+BEGIN
+    -- Farmers
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'farmers') THEN
+        DROP POLICY IF EXISTS "Enable insert for all" ON public.farmers;
+        DROP POLICY IF EXISTS "Enable update for self" ON public.farmers;
+        CREATE POLICY "farmers_update_self" ON public.farmers 
+            FOR UPDATE TO authenticated 
+            USING (auth.uid() = user_id) 
+            WITH CHECK (auth.uid() = user_id);
+    END IF;
 
--- Wallets
-DROP POLICY IF EXISTS "System full transaction access" ON public.wallet_transactions;
-CREATE POLICY "wallet_tx_service" ON public.wallet_transactions 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    -- Wallets
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'wallet_transactions') THEN
+        DROP POLICY IF EXISTS "System full transaction access" ON public.wallet_transactions;
+        CREATE POLICY "wallet_tx_service" ON public.wallet_transactions 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
-DROP POLICY IF EXISTS "System full access" ON public.wallets;
-CREATE POLICY "wallets_service" ON public.wallets 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'wallets') THEN
+        DROP POLICY IF EXISTS "System full access" ON public.wallets;
+        CREATE POLICY "wallets_service" ON public.wallets 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
--- Knowledge Base & Training Lake
-DROP POLICY IF EXISTS "Allow authed insert kb" ON public.knowledge_vault;
-CREATE POLICY "kb_service_insert" ON public.knowledge_vault 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    -- Knowledge Base & Training Lake
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'knowledge_vault') THEN
+        DROP POLICY IF EXISTS "Allow authed insert kb" ON public.knowledge_vault;
+        CREATE POLICY "kb_service_insert" ON public.knowledge_vault 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
-DROP POLICY IF EXISTS "training_data_lake_insert_policy" ON public.training_data_lake;
-CREATE POLICY "training_data_lake_service_insert" ON public.training_data_lake 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'training_data_lake') THEN
+        DROP POLICY IF EXISTS "training_data_lake_insert_policy" ON public.training_data_lake;
+        CREATE POLICY "training_data_lake_service_insert" ON public.training_data_lake 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
--- Disease Detections & Field Observations
-DROP POLICY IF EXISTS "Enable all for service key" ON public.disease_detections;
-DROP POLICY IF EXISTS "Enable insert for all" ON public.disease_detections;
-CREATE POLICY "disease_detections_service" ON public.disease_detections 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    -- Disease Detections & Field Observations
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'disease_detections') THEN
+        DROP POLICY IF EXISTS "Enable all for service key" ON public.disease_detections;
+        DROP POLICY IF EXISTS "Enable insert for all" ON public.disease_detections;
+        CREATE POLICY "disease_detections_service" ON public.disease_detections 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
-DROP POLICY IF EXISTS "field_observations: Service role full access" ON public.field_observations;
-CREATE POLICY "field_observations_service" ON public.field_observations 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'field_observations') THEN
+        DROP POLICY IF EXISTS "field_observations: Service role full access" ON public.field_observations;
+        CREATE POLICY "field_observations_service" ON public.field_observations 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
--- Addresses & Wishlists (Service Role Backend)
-DROP POLICY IF EXISTS "Addresses write based on phone" ON public.saved_addresses;
-CREATE POLICY "saved_addresses_service" ON public.saved_addresses 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    -- Addresses & Wishlists
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'saved_addresses') THEN
+        DROP POLICY IF EXISTS "Addresses write based on phone" ON public.saved_addresses;
+        CREATE POLICY "saved_addresses_service" ON public.saved_addresses 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
-DROP POLICY IF EXISTS "Wishlist write based on phone" ON public.wishlist_items;
-CREATE POLICY "wishlist_items_service" ON public.wishlist_items 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'wishlist_items') THEN
+        DROP POLICY IF EXISTS "Wishlist write based on phone" ON public.wishlist_items;
+        CREATE POLICY "wishlist_items_service" ON public.wishlist_items 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
 
--- Reviews
-DROP POLICY IF EXISTS "Allow authenticated users to insert reviews" ON public.product_reviews;
-CREATE POLICY "product_reviews_service" ON public.product_reviews 
-    FOR ALL TO service_role USING (true) WITH CHECK (true);
+    -- Product Reviews
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'product_reviews') THEN
+        DROP POLICY IF EXISTS "Allow authenticated users to insert reviews" ON public.product_reviews;
+        CREATE POLICY "product_reviews_service" ON public.product_reviews 
+            FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
+END $$;
