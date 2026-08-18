@@ -1,14 +1,17 @@
 -- Migration to create the ledger imbalance RPC for the daily cron assertion
 
-CREATE OR REPLACE FUNCTION get_ledger_imbalance()
+CREATE OR REPLACE FUNCTION public.get_ledger_imbalance()
 RETURNS numeric
 LANGUAGE sql
 SECURITY DEFINER
+SET search_path = public
 AS $$
   SELECT COALESCE(
-    ABS(SUM(CASE WHEN type = 'CREDIT' THEN amount ELSE 0 END) -
-        SUM(CASE WHEN type = 'DEBIT' THEN amount ELSE 0 END)),
+    ABS(SUM(credit) - SUM(debit)),
     0
   )
-  FROM wallet_ledgers;
+  FROM public.wallet_ledgers;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.get_ledger_imbalance() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_ledger_imbalance() TO authenticated, service_role;
