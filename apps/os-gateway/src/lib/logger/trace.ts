@@ -10,7 +10,7 @@ export interface TraceLogger {
 export function createTraceLogger(req: NextRequest): TraceLogger {
     const traceId = req.headers.get('x-trace-id') ?? crypto.randomUUID();
     const log = (level: string, msg: string, data?: object) =>
-        console.log(JSON.stringify({ traceId, level, msg, ts: Date.now(), ...data }));
+        console.warn(JSON.stringify({ traceId, level, msg, ts: Date.now(), ...data }));
     return {
         traceId,
         info:  (msg, data) => log('INFO',  msg, data),

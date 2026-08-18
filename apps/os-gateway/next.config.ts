@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
           { key: "X-XSS-Protection", value: "1; mode=block" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(self), payment=(self https://checkout.razorpay.com)"
+          },
           { 
             key: "Content-Security-Policy", 
             value: "default-src 'self'; script-src 'self' https://checkout.razorpay.com 'unsafe-inline'; connect-src 'self' https://*.supabase.co https://api.anthropic.com https://api.groq.com https://generativelanguage.googleapis.com https://us.i.posthog.com https://api.together.xyz https://*.ingest.sentry.io https://*.ingest.us.sentry.io wss://*.supabase.co; img-src 'self' data: blob: https://*.supabase.co https://images.unsplash.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https://checkout.razorpay.com; font-src 'self' data: https://fonts.gstatic.com;" 

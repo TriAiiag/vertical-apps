@@ -1,0 +1,78 @@
+name: Database Security & Types Lint
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/types/**'
+      - 'apps/**/supabase/migrations/**'
+      - 'apps/**/scripts/sql/**'
+      - 'supabase/config.toml'
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  supabase-lint:
+    name: Supabase DB Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase
+        run: supabase start
+
+      - name: Apply migrations to local
+        run: supabase db reset
+
+      - name: Run DB lint (error level only)
+        run: supabase db lint --level error
+
+  types-check:
+    name: TypeScript Types Sync Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: supabase-lint
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase
+        run: supabase start
+
+      - name: Reset DB to latest migrations
+        run: supabase db reset
+
+      - name: Generate fresh types from local DB
+        run: supabase gen types typescript --local > /tmp/generated-types.ts
+
+      - name: Compare against committed types (if tracked)
+        run: |
+          if [ -f supabase/types/database.types.ts ]; then
+            if ! diff -q supabase/types/database.types.ts /tmp/generated-types.ts > /dev/null; then
+              echo "::error::Database types are out of sync with schema."
+              echo "::error::Run locally: supabase gen types typescript --local > supabase/types/database.types.ts"
+              diff supabase/types/database.types.ts /tmp/generated-types.ts || true
+              exit 1
+            fi
+            echo "✅ Types are in sync with schema."
+          else
+            echo "ℹ️ supabase/types/database.types.ts not present. Skipping diff."
+          fi

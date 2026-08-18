@@ -125,3 +125,39 @@ When you find a bug or anti-pattern NOT in the eval suite:
 2. Write to `.agents/NEW_FINDINGS.md` using the template at the bottom of that file
 3. Tell the user what you found and ask if they want it added as a permanent eval
 4. Reference `.agents/evals/eval_writer_guide.py` to write the eval probe
+
+---
+
+# Database Engineering & Supabase Migration Protocol
+
+These rules apply to ALL AI agents creating, modifying, or reviewing PostgreSQL / Supabase code in Jayeon OS.
+
+## 1. Ground Truth Over Speculation
+- Never assume database schema or missing tables from partial file reads.
+- Ground all recommendations on live catalog exports (`pg_proc`, `information_schema.tables`, `pg_views`) or linter error outputs.
+
+## 2. Dynamic Catalog Introspection (Prevent 42725)
+- For all FUNCTION modifications: Always use dynamic `DO $$` blocks iterating `pg_proc` with `pg_get_function_identity_arguments(p.oid)`. Never hardcode static function signatures to prevent Postgres Error 42725 (overload collision).
+- For all TABLE/POLICY modifications: Wrap in `IF EXISTS` and query `information_schema.tables`.
+
+## 3. PostgreSQL Privilege Inheritance Law
+- Remember that `anon` and `authenticated` inherit EXECUTE permissions from `PUBLIC`.
+- When revoking function access, always execute:
+  `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;`
+
+## 4. Financial Integrity (Zero FLOAT)
+- Never use `FLOAT` or `REAL` for financial balances, ledger entries, or amounts.
+- Always use `INTEGER` (in paise) or `NUMERIC(19,4)`.
+
+## 5. Performance & Concurrency
+- Every Foreign Key must have an accompanying index (`CREATE INDEX idx_<table>_<fk>`).
+- Use `CREATE INDEX CONCURRENTLY` in live production where supported.
+- For large tables, add constraints with `NOT VALID` followed by `VALIDATE CONSTRAINT`.
+
+## 6. Views Invoker Rule
+- All public schema views must be created/altered with `SET (security_invoker = true)`.
+
+## 7. Forward-Only Migrations
+- Always write idempotent, forward-fixing migrations (`IF NOT EXISTS` / `IF EXISTS`). Never write data-destroying rollbacks in production.
+- Never use `service_role` in client components or export it via `NEXT_PUBLIC_*`.
+

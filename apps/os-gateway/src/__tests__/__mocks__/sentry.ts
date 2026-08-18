@@ -6,7 +6,7 @@ export const setTag = jest.fn();
 export const setContext = jest.fn();
 export const withScope = jest.fn((cb: any) => cb({ setTag, setContext, setUser, setExtra: jest.fn() }));
 
-export default {
+const sentryMock = {
   captureException,
   captureMessage,
   init,
@@ -15,3 +15,5 @@ export default {
   setContext,
   withScope,
 };
+
+export default sentryMock;

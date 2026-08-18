@@ -1,0 +1,32 @@
+# sqlfluff configuration — Stage 1 (minimal ruleset, expand later)
+# Docs: https://docs.sqlfluff.com/en/stable/configuration.html
+
+[sqlfluff]
+dialect = postgres
+templater = raw
+rules = L001,L002,L003,L010,L019,L040
+
+[sqlfluff:rules:L010]
+capitalisation.keywords = upper
+capitalisation.functions = upper
+
+[sqlfluff:rules:L019]
+comma_style = trailing
+
+[sqlfluff:rules:L040]
+capitalisation.identifiers = lowercase
+capitalisation.table = lowercase
+capitalisation.column = lowercase
+
+[sqlfluff:rules:L001]
+indent_unit = space
+tab_space_size = 2
+
+[sqlfluff:rules:L002]
+indent_unit = space
+tab_space_size = 2
+
+[sqlfluff:indent]
+indented_joins = false
+indented_cte = true
+indented_using_on = true

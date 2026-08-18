@@ -23,7 +23,8 @@ function getLimiter(max: number, windowMs: number): Ratelimit {
     return limiters.get(key)!;
 }
 
-// L1 cache — in-process, 1s TTL
+// L1 cache — in-process, 1s TTL (bounded LRU)
+const MAX_LOCAL_CACHE_ENTRIES = 5000;
 const _localCache = new Map<string, { allowed: boolean; expiry: number }>();
 
 export async function checkRateLimit(
@@ -31,13 +32,23 @@ export async function checkRateLimit(
 ): Promise<boolean> {
     const cacheKey = `${ip}:${endpoint}`;
     const cached = _localCache.get(cacheKey);
-    if (cached && cached.expiry > Date.now()) {
-        return !cached.allowed; // return isRateLimited
+    if (cached) {
+        if (cached.expiry > Date.now()) {
+            return !cached.allowed; // return isRateLimited
+        }
+        _localCache.delete(cacheKey); // Evict stale expired entry
     }
 
     try {
         const { success } = await getLimiter(max, windowMs).limit(cacheKey);
         if (success) {
+            if (_localCache.size >= MAX_LOCAL_CACHE_ENTRIES) {
+                // Evict oldest 20% of keys to maintain memory bounds
+                const keysToEvict = Array.from(_localCache.keys()).slice(0, 1000);
+                for (const key of keysToEvict) {
+                    _localCache.delete(key);
+                }
+            }
             _localCache.set(cacheKey, { allowed: true, expiry: Date.now() + 1000 });
         }
         return !success;
