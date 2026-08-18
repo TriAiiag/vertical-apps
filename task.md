@@ -35,11 +35,13 @@
 - [x] Task 11: Fix MEDIUM — Tighten a11y rule exclusions (remove CSS class-based bypasses, keep only `role=|aria-label=|aria-hidden`)
 - [x] Task 12: Verify all fixes pass oracles (TS compile, Semgrep re-scan, 71/71 evals)
 
-## Sprint O — Group A Architectural & Security Fixes
+## Sprint O — Group A Architectural & Security Fixes (PR #17)
 - [x] Task 1: OTP Verify Idempotency & Schema alignment (`apps/os-gateway/src/app/api/auth/otp/verify/route.ts`)
 - [x] Task 2: Products Create IDOR & Schema cleanup (`apps/os-gateway/src/app/api/products/create/route.ts`)
 - [x] Task 3: CORS Hardening against dev origins in prod (`apps/os-gateway/src/app/api/upload/route.ts`)
 - [x] Task 4: Atomic Inventory Stock Guard (`apps/os-gateway/scripts/sql/21.0_atomic_checkout_transaction.sql` and migration tracking)
 - [x] Task 5: Verify tracked migrations for `wallet_ledgers` and `search_vector` column
 - [x] Task 6: Run machine ground-truth oracles (Evals 71/71, SCA v2, TS compile 0 errors)
+- [x] PR #17: Opened on GitHub (`feat/group-a-fixes` -> `main`) with complete migration risk assessment and oracle logs
+
 
