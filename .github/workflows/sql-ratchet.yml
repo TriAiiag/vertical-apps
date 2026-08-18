@@ -1,0 +1,70 @@
+name: SQL Format Ratchet
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'apps/**/supabase/migrations/**'
+      - 'apps/**/scripts/sql/**'
+      - '**/*.sql'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlfluff-ratchet:
+    name: SQLFluff (Ratchet Mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install sqlfluff
+        run: pip install sqlfluff==3.0.0
+
+      - name: Get list of changed SQL files
+        id: changed
+        run: |
+          CHANGED_FILES=$(git diff --name-only --diff-filter=AM \
+            origin/${{ github.base_ref }} HEAD -- '*.sql' \
+            | grep -v '^$' \
+            | tr '\n' ' ')
+
+          echo "Changed SQL files: $CHANGED_FILES"
+          echo "files=$CHANGED_FILES" >> $GITHUB_OUTPUT
+
+      - name: Run sqlfluff on changed files
+        if: steps.changed.outputs.files != ''
+        run: |
+          read -ra FILES <<< "${{ steps.changed.outputs.files }}"
+
+          echo "Linting ${#FILES[@]} file(s)..."
+          sqlfluff lint \
+            --rules L001,L002,L003,L010,L019,L040 \
+            --dialect postgres \
+            --nofail \
+            "${FILES[@]}" \
+            > lint-output.txt || true
+
+          if grep -q "Linting.*FAIL" lint-output.txt; then
+            echo "::error::sqlfluff found violations in changed SQL files."
+            cat lint-output.txt
+            exit 1
+          fi
+
+          echo "✅ sqlfluff passed on all changed SQL files."
+          cat lint-output.txt
+
+      - name: No SQL files changed
+        if: steps.changed.outputs.files == ''
+        run: echo "No SQL files changed in this PR. Skipping sqlfluff."

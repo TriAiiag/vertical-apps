@@ -1,0 +1,64 @@
+name: Production Schema Drift Monitor & Auto-PR
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # Runs daily at 03:00 UTC
+  workflow_dispatch: # Allows manual run anytime
+
+jobs:
+  check-drift:
+    name: Detect Live Database Drift vs Git
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Ephemeral Local Database
+        run: supabase start
+
+      - name: Detect Drift Against Production
+        id: drift_check
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "SUPABASE_DB_URL secret is not set. Skipping live diff."
+            exit 0
+          fi
+
+          TIMESTAMP=$(date +'%Y%m%d%H%M%S')
+          DRIFT_FILE="supabase/migrations/${TIMESTAMP}_auto_drift_sync.sql"
+          
+          echo "Comparing Live Production DB against Git migrations..."
+          supabase db diff --db-url "$SUPABASE_DB_URL" --use-migra > drift_output.sql
+
+          if [ -s drift_output.sql ] && grep -q -v '^\s*$' drift_output.sql; then
+            echo "drift_found=true" >> $GITHUB_OUTPUT
+            mv drift_output.sql "$DRIFT_FILE"
+            echo "Drift detected and written to $DRIFT_FILE"
+          else
+            echo "drift_found=false" >> $GITHUB_OUTPUT
+            echo "No schema drift detected. Production matches Git 100%."
+          fi
+
+      - name: Create Pull Request for Detected Drift
+        if: steps.drift_check.outputs.drift_found == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(db): auto-sync schema drift from production"
+          title: "🚨 Automated Schema Drift Sync from Production"
+          body: |
+            ## Automated Database Drift Detected
+            
+            Changes were made directly to the live Supabase database without corresponding Git migrations.
+            This PR contains the extracted DDL diff to bring the repository back into synchronization.
+            
+            Please review the generated migration file and merge if intentional.
+          branch: "auto-db-drift-sync"
+          delete-branch: true

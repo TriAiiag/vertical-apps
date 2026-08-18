@@ -1,0 +1,31 @@
+---
+description: PostgreSQL and Supabase Database Engineering Rules
+globs: supabase/migrations/*.sql, apps/**/supabase/migrations/*.sql, apps/**/scripts/sql/*.sql, *.sql
+alwaysApply: true
+---
+
+# PostgreSQL & Supabase Database Engineering Standards
+
+1. DYNAMIC CATALOG INTROSPECTION
+   - For all FUNCTION modifications: Use dynamic `DO $$` blocks querying `pg_proc` with `pg_get_function_identity_arguments(p.oid)`. Never hardcode static function signatures (prevents Error 42725).
+   - For all TABLE/POLICY modifications: Wrap in `IF EXISTS` and query `information_schema.tables`.
+
+2. POSTGRES PRIVILEGE INHERITANCE
+   - Remember `anon` and `authenticated` inherit EXECUTE permissions from `PUBLIC`.
+   - When revoking function access, always execute:
+     `REVOKE EXECUTE ON ... FROM PUBLIC, anon, authenticated;`
+
+3. FINANCIAL INTEGRITY
+   - Never use `FLOAT` or `REAL` for financial balances, ledger entries, or amounts.
+   - Always use `INTEGER` (in paise/cents) or `NUMERIC(19,4)`.
+
+4. PERFORMANCE & CONCURRENCY
+   - Every Foreign Key must have an accompanying index (`CREATE INDEX idx_<table>_<fk>`).
+   - Use `CREATE INDEX CONCURRENTLY` in live environments where supported.
+   - For large tables, add constraints with `NOT VALID` followed by `VALIDATE CONSTRAINT`.
+
+5. SECURITY INVOKER ON VIEWS
+   - All public schema views must be created/altered with `SET (security_invoker = true)`.
+
+6. FORWARD-ONLY MIGRATIONS
+   - Always write idempotent, forward-fixing migrations. Never write data-destroying rollbacks.

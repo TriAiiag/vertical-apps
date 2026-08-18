@@ -1,0 +1,13 @@
+# Code Owners for Jayeon OS
+# Enforces mandatory review on database migrations and security-sensitive files
+
+# Database migrations and SQL scripts require DBA / Tech Lead sign-off
+supabase/migrations/            @sramineni
+apps/**/supabase/migrations/    @sramineni
+apps/**/scripts/sql/            @sramineni
+*.sql                           @sramineni
+
+# Security protocols and evaluators
+.github/workflows/              @sramineni
+.agents/                        @sramineni
+sca_v2.py                       @sramineni
