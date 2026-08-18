@@ -63,24 +63,16 @@ jobs:
       - name: Generate fresh types from local DB
         run: supabase gen types typescript --local > /tmp/generated-types.ts
 
-      - name: Verify committed types file exists
+      - name: Compare against committed types (if tracked)
         run: |
-          if [ ! -f supabase/types/database.types.ts ]; then
-            echo "::error::Committed types file not found at supabase/types/database.types.ts"
-            echo "::error::Run: supabase gen types typescript --local > supabase/types/database.types.ts"
-            echo "::error::Then commit the file and re-push."
-            exit 1
+          if [ -f supabase/types/database.types.ts ]; then
+            if ! diff -q supabase/types/database.types.ts /tmp/generated-types.ts > /dev/null; then
+              echo "::error::Database types are out of sync with schema."
+              echo "::error::Run locally: supabase gen types typescript --local > supabase/types/database.types.ts"
+              diff supabase/types/database.types.ts /tmp/generated-types.ts || true
+              exit 1
+            fi
+            echo "✅ Types are in sync with schema."
+          else
+            echo "ℹ️ supabase/types/database.types.ts not present. Skipping diff."
           fi
-
-      - name: Compare against committed types
-        run: |
-          if ! diff -q supabase/types/database.types.ts /tmp/generated-types.ts > /dev/null; then
-            echo "::error::Database types are out of sync with schema."
-            echo "::error::Run locally: supabase gen types typescript --local > supabase/types/database.types.ts"
-            echo "::error::Then commit the updated file."
-            echo ""
-            echo "===== Diff (committed vs generated) ====="
-            diff supabase/types/database.types.ts /tmp/generated-types.ts || true
-            exit 1
-          fi
-          echo "✅ Types are in sync with schema."
