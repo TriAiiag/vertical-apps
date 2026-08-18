@@ -91,6 +91,10 @@ CREATE TABLE IF NOT EXISTS public.iv_2026_08 PARTITION OF public.intelligence_va
 CREATE INDEX IF NOT EXISTS idx_iv_part_fts ON public.intelligence_vault_partitioned USING GIN (fts_vector);
 CREATE INDEX IF NOT EXISTS idx_iv_part_pipeline ON public.intelligence_vault_partitioned (gold_label, tier, created_at DESC);
 
+ALTER TABLE public.knowledge_vault
+    ADD COLUMN IF NOT EXISTS embedding vector(768),
+    ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
+
 -- 6. Knowledge Vault Match RPC
 CREATE OR REPLACE FUNCTION public.match_knowledge(
     query_embedding vector(768),
