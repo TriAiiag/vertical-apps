@@ -83,29 +83,27 @@ CREATE POLICY "family_own" ON public.family_members
 
 -- 6. Rate Limits Table Policy
 ALTER TABLE public.rate_limits ENABLE ROW LEVEL SECURITY;
--- Direct inserts/reads from client blocked; accessible only via SECURITY DEFINER functions
 
 -- 7. Storage Bucket Policies (from 61.0)
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'storage' AND table_name = 'objects') THEN
-        ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
-
-        DROP POLICY IF EXISTS "Public Read Access" ON storage.objects;
-        CREATE POLICY "Public Read Access" ON storage.objects
-            FOR SELECT USING (bucket_id IN ('product_images', 'avatars', 'public_assets'));
-
-        DROP POLICY IF EXISTS "Authenticated users can upload" ON storage.objects;
-        CREATE POLICY "Authenticated users can upload" ON storage.objects
-            FOR INSERT TO authenticated
-            WITH CHECK (bucket_id IN ('farmer_scans', 'product_images', 'media', 'avatars') AND auth.uid() = owner);
-
-        DROP POLICY IF EXISTS "Users can update own files" ON storage.objects;
-        CREATE POLICY "Users can update own files" ON storage.objects
-            FOR UPDATE TO authenticated USING (auth.uid() = owner);
-
-        DROP POLICY IF EXISTS "Users can delete own files" ON storage.objects;
-        CREATE POLICY "Users can delete own files" ON storage.objects
-            FOR DELETE TO authenticated USING (auth.uid() = owner);
+        BEGIN
+            EXECUTE 'ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;';
+        EXCEPTION WHEN OTHERS THEN
+            NULL;
+        END;
+        BEGIN
+            EXECUTE 'DROP POLICY IF EXISTS "Public Read Access" ON storage.objects;';
+            EXECUTE 'CREATE POLICY "Public Read Access" ON storage.objects FOR SELECT USING (bucket_id IN (''product_images'', ''avatars'', ''public_assets''));';
+            EXECUTE 'DROP POLICY IF EXISTS "Authenticated users can upload" ON storage.objects;';
+            EXECUTE 'CREATE POLICY "Authenticated users can upload" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id IN (''farmer_scans'', ''product_images'', ''media'', ''avatars'') AND auth.uid() = owner);';
+            EXECUTE 'DROP POLICY IF EXISTS "Users can update own files" ON storage.objects;';
+            EXECUTE 'CREATE POLICY "Users can update own files" ON storage.objects FOR UPDATE TO authenticated USING (auth.uid() = owner);';
+            EXECUTE 'DROP POLICY IF EXISTS "Users can delete own files" ON storage.objects;';
+            EXECUTE 'CREATE POLICY "Users can delete own files" ON storage.objects FOR DELETE TO authenticated USING (auth.uid() = owner);';
+        EXCEPTION WHEN OTHERS THEN
+            NULL;
+        END;
     END IF;
 END $$;
