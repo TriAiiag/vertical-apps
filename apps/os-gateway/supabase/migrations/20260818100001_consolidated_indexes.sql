@@ -35,5 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_processed_webhooks_event ON public.processed_webh
 CREATE INDEX IF NOT EXISTS idx_checkout_idempotency_created ON public.checkout_idempotency(created_at);
 
 -- 5. Product Quality & Lifecycle Queries (from 12.0, 16.0)
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'ACTIVE';
 CREATE INDEX IF NOT EXISTS idx_products_status_active ON public.products(status) WHERE status = 'ACTIVE';
+CREATE INDEX IF NOT EXISTS idx_products_is_active ON public.products(is_active) WHERE is_active = TRUE;
 CREATE INDEX IF NOT EXISTS idx_arbiter_decisions_farmer_created ON public.arbiter_decisions(farmer_id, created_at DESC);
