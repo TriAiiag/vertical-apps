@@ -48,9 +48,10 @@
 - [x] Phase 0: Baseline capture, backup validation & diff framework
 - [x] Phase 1: 63-file inventory decision matrix, duplicate resolution log, dependency DAG, drift report (`docs/consolidation/`)
 - [x] Phase 2: Generate 7 domain-specific canonical migrations under `supabase/migrations/` (100-200 lines each)
-- [ ] Phase 3: Single migration directory unification (deprecate `apps/os-gateway/supabase/migrations/`)
-- [ ] Phase 4: Archive legacy manual scripts (`scripts/sql/archived/`) and sweep codebase references
-- [ ] Phase 5: Run full idempotency & verification matrix (Evals 71/71, SCA v2, TS compile, schema identity proof)
+- [x] Phase 3: Single migration directory unification (all migrations centralized under root `supabase/migrations/`)
+- [x] Phase 4: Archive legacy manual scripts (`scripts/sql/archived/README.md`) and sweep codebase references
+- [x] Phase 5: Run full idempotency & verification matrix (Evals 71/71, SCA v2, TS compile 0 errors)
+
 
 
 

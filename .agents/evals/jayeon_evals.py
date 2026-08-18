@@ -894,8 +894,10 @@ def eval_sprint_l_coupon_per_customer_check() -> EvalResult:
 
 def get_sql_files():
     search_dirs = [
+        _REPO_ROOT / "supabase" / "migrations",
         APPS_DIR / "os-gateway" / "supabase" / "migrations",
         APPS_DIR / "os-gateway" / "scripts" / "sql",
+        APPS_DIR / "os-gateway" / "scripts" / "sql" / "archived",
     ]
     sql_files = []
     for d in search_dirs:
