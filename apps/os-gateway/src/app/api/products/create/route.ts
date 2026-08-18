@@ -1,3 +1,4 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -8,7 +9,7 @@ const createProductSchema = z.object({
     farmer_id: z.string().min(3),
     name: z.string().min(2).max(120),
     price_per_unit: z.number().positive().max(50000),
-    unit: z.string().max(20).optional(),
+    unit_type: z.string().max(20).optional(),
     stock_available: z.number().positive().max(100000),
     image: z.string().nullable().optional(),
     category: z.string().max(60).optional(),
@@ -17,16 +18,13 @@ const createProductSchema = z.object({
 }).strict();
 
 import { getClientIP } from "@/lib/security/ip-utils";
-import { requireAdminSession } from "@/lib/security/route-guards";
+import { requireFarmerSession, getSupabaseServerClient, hasAdminSession } from "@/lib/security/route-guards";
 
-export async function POST(req: NextRequest) {
-    const authResult = await requireAdminSession(req as unknown as NextRequest);
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
+    const authResult = await requireFarmerSession(req as unknown as NextRequest);
     if (authResult) return authResult;
 
     try {
-        // Farmer identity is verified by farmer_id in the payload + DB lookup below.
-        // Admin-only operations are guarded separately. Native app farmers do not carry admin sessions.
-
         const ip = getClientIP(req);
         
         // 🛡️ Persistent Rate Limit: 10 manual listings per hour
@@ -41,13 +39,23 @@ export async function POST(req: NextRequest) {
             farmer_id,
             name,
             price_per_unit,
-            unit,
+            unit_type,
             stock_available,
             image,
             category,
             description,
             last_scan_id
         } = validation.data;
+
+        // 🛡️ IDOR Check: Ensure caller session user owns the farmer profile (unless admin)
+        const supabaseUserClient = await getSupabaseServerClient();
+        const { data: { user } } = await supabaseUserClient.auth.getUser();
+        if (user && user.id !== farmer_id) {
+            const isAdmin = await hasAdminSession(req);
+            if (!isAdmin) {
+                return apiError('Forbidden: You can only list products for your own farm profile.', 403);
+            }
+        }
 
         const supabase = getSupabaseServerAdmin();
 
@@ -109,8 +117,8 @@ export async function POST(req: NextRequest) {
                 name: name.trim(),
                 price_per_unit,
                 original_price: price_per_unit,
-                unit: unit || 'kg',
-                stock_available: stock_available,
+                unit_type: unit_type || 'kg',
+                stock_available: (stock_available ?? 0) > 0,
                 available_quantity: stock_available,
                 image,
                 category: category || 'Uncategorized',
@@ -138,4 +146,4 @@ export async function POST(req: NextRequest) {
         console.error('[Product Create API] Unexpected Error:', err);
         return apiError('An unexpected error occurred.');
     }
-}
+}, { route: '//api/products/create', method: 'POST' });

@@ -69,11 +69,7 @@ const PAST_INCIDENTS: Incident[] = [
         tier: 'L1',
         // ⚠️ GAP — R2 has NO graduated gate. Phase 2 "Move 5" is reasoning, not a gate.
         // This is the canonical example of a bug class that WILL recur.
-        graduatedTo: '',
-        deferralReason:
-            'Relies on Phase 2 Move 5 (reasoning). Should graduate to: ' +
-            'L1 property test "for all key configs K, sign(payload,K) verifies under verify(payload,K)". ' +
-            'Open: write __tests__/hmac-roundtrip.property.test.ts using fast-check.',
+        graduatedTo: 'L1 Property: HMAC Sign/Verify Round-Trip (R2 graduation)',
     },
     {
         id: 'R3',

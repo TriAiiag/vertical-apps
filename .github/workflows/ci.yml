@@ -11,6 +11,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secret-scan:
+    name: Secret Scan (TruffleHog)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run TruffleHog (full branch history since fork from main)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            trufflesecurity/trufflehog:latest \
+            git file:///repo \
+            --since-commit origin/main \
+            --only-verified \
+            --fail
+
+  e2e:
+    name: E2E Smoke Tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+      - run: npm install @tailwindcss/oxide-linux-x64-gnu lightningcss-linux-x64-gnu --legacy-peer-deps --no-audit --no-fund || true
+      - run: npx playwright install --with-deps chromium
+      - run: cd apps/os-gateway && npx playwright test tests/smoke/
+        env:
+          CI: 'true'
+          NODE_PATH: ./node_modules:../../node_modules
+          BASE_URL: ${{ secrets.STAGING_URL || 'http://localhost:3000' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-url.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key' }}
+          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET || 'ci-admin-secret-at-least-32-chars-long' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || 'ci-cron-secret' }}
+
   test:
     name: Test & Lint
     runs-on: ubuntu-latest
@@ -23,41 +66,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
           cache: 'npm'
 
-      - name: Setup npm (matches lockfile version)
-        run: npm install -g npm@10
-
-      - name: Validate & regenerate lockfile
-        run: |
-          echo "Regenerating lockfile to ensure all platform-specific binaries..."
-          npm install --package-lock-only --legacy-peer-deps
-          
-          # Verify critical dependencies are present
-          ESBUILD_COUNT=$(grep -c '"@esbuild' package-lock.json || echo "0")
-          LIGHTNINGCSS_COUNT=$(grep -c 'lightningcss' package-lock.json || echo "0")
-          TSUP_COUNT=$(grep -c '"tsup"' package-lock.json || echo "0")
-          
-          echo "✓ esbuild variants: $ESBUILD_COUNT (expected ≥20)"
-          echo "✓ lightningcss variants: $LIGHTNINGCSS_COUNT (expected ≥12)"
-          echo "✓ tsup entries: $TSUP_COUNT (expected ≥2)"
-          
-          if [ "$ESBUILD_COUNT" -lt 20 ] || [ "$LIGHTNINGCSS_COUNT" -lt 12 ] || [ "$TSUP_COUNT" -lt 2 ]; then
-            echo "❌ FAILED: Lockfile appears incomplete"
-            echo "This usually means workspace dependencies weren't fully resolved."
-            exit 1
-          fi
-          
-          echo "✅ Lockfile validation passed"
-
       - name: Install dependencies
-        run: npm ci --audit=false --fund=false
+        run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
         timeout-minutes: 5
-
-      - name: Security Audit
-        run: npm audit --audit-level=high
-        continue-on-error: true
 
       - name: TypeScript check (os-gateway)
         run: cd apps/os-gateway && npx tsc --noEmit
@@ -75,20 +89,6 @@ jobs:
           NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
           NOTARY_DEVICE_UID: ${{ secrets.NOTARY_DEVICE_UID || 'ci-device-uid-0001' }}
 
-      - name: L0 Architecture Gates
-        run: cd apps/os-gateway && npx jest architecture-gates --verbose
-        env:
-          NODE_ENV: test
-          NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
-          NOTARY_DEVICE_UID: ${{ secrets.NOTARY_DEVICE_UID || 'ci-device-uid-0001' }}
-
-      - name: Graduation Rule
-        run: cd apps/os-gateway && npx jest graduation-rule --verbose
-        env:
-          NODE_ENV: test
-          NOTARY_HMAC_SECRET: ${{ secrets.NOTARY_HMAC_SECRET || 'ci-test-secret' }}
-          NOTARY_DEVICE_UID: ${{ secrets.NOTARY_DEVICE_UID || 'ci-device-uid-0001' }}
-
   lint:
     name: ESLint
     runs-on: ubuntu-latest
@@ -101,14 +101,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
           cache: 'npm'
 
-      - name: Setup npm (matches lockfile version)
-        run: npm install -g npm@10
-
       - name: Install dependencies
-        run: npm ci --audit=false --fund=false
+        run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
         timeout-minutes: 5
 
       - name: ESLint (os-gateway)

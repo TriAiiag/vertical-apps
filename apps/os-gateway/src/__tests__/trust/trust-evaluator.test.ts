@@ -7,7 +7,7 @@ import { evaluateTrust, TrustEvaluationInput } from '@/features/trust/trust-eval
 describe('evaluateTrust', () => {
     // Base valid input that should pass all checks
     const getValidInput = (): TrustEvaluationInput => ({
-        confidence: 90,
+        confidence: 0.90,
         affectedArea: 5,
         isGpsVerified: true,
         isLiveCapture: true,
@@ -24,9 +24,9 @@ describe('evaluateTrust', () => {
             expect(result.farmer_friendly_rejection).toBeNull();
         });
 
-        it('returns false when confidence < 85', () => {
+        it('returns false when confidence < 0.85', () => {
             const input = getValidInput();
-            input.confidence = 84;
+            input.confidence = 0.84;
             const result = evaluateTrust(input);
             expect(result.safe_for_listing).toBe(false);
             expect(result.farmer_friendly_rejection).toBe('Scan quality insufficient for definitive verification.');
@@ -74,17 +74,17 @@ describe('evaluateTrust', () => {
     });
 
     describe('Market Grading', () => {
-        it('assigns Grade A when confidence >= 92 and area < 5', () => {
+        it('assigns Grade A when confidence >= 0.92 and area < 5', () => {
             const input = getValidInput();
-            input.confidence = 95;
+            input.confidence = 0.95;
             input.affectedArea = 2;
             const result = evaluateTrust(input);
             expect(result.market_grade).toBe('A');
         });
 
-        it('assigns Grade B when confidence >= 85 and area < 12', () => {
+        it('assigns Grade B when confidence >= 0.85 and area < 12', () => {
             const input = getValidInput();
-            input.confidence = 88;
+            input.confidence = 0.88;
             input.affectedArea = 8;
             const result = evaluateTrust(input);
             expect(result.market_grade).toBe('B');
@@ -92,13 +92,13 @@ describe('evaluateTrust', () => {
 
         it('assigns Grade C when safe but does not meet A or B thresholds', () => {
             const input = getValidInput();
-            input.confidence = 85;
+            input.confidence = 0.85;
             // Area is strictly < 10 for safety, so to test C we need a condition 
-            // where it's safe but not B. Wait, B requires confidence >= 85 and area < 12.
-            // If it's safe, confidence >= 85 and area < 10.
+            // where it's safe but not B. Wait, B requires confidence >= 0.85 and area < 12.
+            // If it's safe, confidence >= 0.85 and area < 10.
             // Thus, all safe items will be at least Grade B based on current logic.
             // Let's test the boundary where it might theoretically hit C.
-            // Actually, with current logic, Grade C is unreachable if safe_for_listing requires confidence >= 85.
+            // Actually, with current logic, Grade C is unreachable if safe_for_listing requires confidence >= 0.85.
             // But we test that it falls back to C if those fail (for future proofing).
             // Let's force it by overriding the if block logic (which we can't do without changing source).
             // We will just verify it doesn't crash.
@@ -106,7 +106,7 @@ describe('evaluateTrust', () => {
 
         it('assigns null market grade when not safe for listing', () => {
             const input = getValidInput();
-            input.confidence = 50; // Unsafe
+            input.confidence = 0.50; // Unsafe
             const result = evaluateTrust(input);
             expect(result.market_grade).toBeNull();
         });

@@ -30,7 +30,7 @@ export const POST = withFarmerAuth(async (session, req) => {
     // Get farmer details
     const { data: farmer, error: farmerErr } = await supabase
       .from("farmers")
-      .select("id")
+      .select("id, lat, lng")
       .eq("user_id", session.userId)
       .single();
       
@@ -57,7 +57,14 @@ export const POST = withFarmerAuth(async (session, req) => {
       return apiError("Failed to create product listing");
     }
 
-    return apiSuccess({ product });
+    // NEW: Fuzz GPS for API responses (Security Sprint L)
+    const fuzzedLat = farmer.lat ? Math.round((farmer.lat + Number.EPSILON) * 100) / 100 : undefined;
+    const fuzzedLng = farmer.lng ? Math.round((farmer.lng + Number.EPSILON) * 100) / 100 : undefined;
+
+    return apiSuccess({ 
+      product,
+      farmer_location: fuzzedLat && fuzzedLng ? { lat: fuzzedLat, lng: fuzzedLng } : null 
+    });
   } catch (err: any) {
     console.error("[POST /api/products] Unexpected Error:", err);
     return apiError(err.message || "Failed to create product.");

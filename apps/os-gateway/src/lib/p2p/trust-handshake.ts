@@ -13,13 +13,16 @@ export interface TrustToken {
     signature: string;
 }
 
+import { generateHMAC } from "../os/digital-notary";
+
 /**
  * Generates a non-transferable P2P trust token.
  */
-export function generateHandshakeToken(senderId: string, batchId: string): TrustToken {
+export async function generateHandshakeToken(senderId: string, batchId: string): Promise<TrustToken> {
     const timestamp = Date.now();
-    // Simplified signature logic - in production, this would use a sovereign private key
-    const signature = btoa(`${senderId}:${batchId}:${timestamp}`);
+    const payload = `${senderId}:${batchId}:${timestamp}`;
+    const secret = process.env.NOTARY_HMAC_SECRET || 'fallback_secret_only_for_tests';
+    const signature = await generateHMAC(secret, payload);
 
     return {
         id: Math.random().toString(36).substring(2, 9),

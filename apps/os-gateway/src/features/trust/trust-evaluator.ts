@@ -61,6 +61,6 @@ function buildRejectionReason(input: TrustEvaluationInput): string {
     if (!input.isGpsVerified) return "GPS mismatch. Scan must be taken within your farm boundary.";
     if (!input.isLiveCapture) return "Gallery uploads are not allowed for market verification.";
     if (input.affectedArea >= 10) return "Detected crop issues exceed marketplace safety thresholds.";
-    if (input.confidence < 85) return "Scan quality insufficient for definitive verification.";
+    if (input.confidence < ARBITER_THRESHOLDS.MIN_LISTING_CONFIDENCE) return "Scan quality insufficient for definitive verification.";
     return "Verification failed. Please ensure clear lighting and focus.";
 }

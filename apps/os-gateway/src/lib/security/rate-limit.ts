@@ -1,14 +1,21 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
-const redis = Redis.fromEnv();
+let _redis: Redis | null = null;
+function getRedis(): Redis {
+    if (!_redis) {
+        _redis = Redis.fromEnv();
+    }
+    return _redis;
+}
+
 const limiters = new Map<string, Ratelimit>();
 
 function getLimiter(max: number, windowMs: number): Ratelimit {
     const key = `${max}:${windowMs}`;
     if (!limiters.has(key)) {
         limiters.set(key, new Ratelimit({
-            redis,
+            redis: getRedis(),
             limiter: Ratelimit.slidingWindow(max, `${windowMs}ms`),
             analytics: false,
         }));
@@ -16,11 +23,23 @@ function getLimiter(max: number, windowMs: number): Ratelimit {
     return limiters.get(key)!;
 }
 
+// L1 cache — in-process, 1s TTL
+const _localCache = new Map<string, { allowed: boolean; expiry: number }>();
+
 export async function checkRateLimit(
     ip: string, endpoint: string, max: number, windowMs: number
 ): Promise<boolean> {
+    const cacheKey = `${ip}:${endpoint}`;
+    const cached = _localCache.get(cacheKey);
+    if (cached && cached.expiry > Date.now()) {
+        return !cached.allowed; // return isRateLimited
+    }
+
     try {
-        const { success } = await getLimiter(max, windowMs).limit(`${ip}:${endpoint}`);
+        const { success } = await getLimiter(max, windowMs).limit(cacheKey);
+        if (success) {
+            _localCache.set(cacheKey, { allowed: true, expiry: Date.now() + 1000 });
+        }
         return !success;
     } catch {
         console.error('[RateLimit] Upstash unavailable — failing open');
@@ -30,6 +49,7 @@ export async function checkRateLimit(
 
 export async function refundRateLimit(id: string, endpoint: string): Promise<void> {
     // Upstash sliding window doesn't natively support token refunds in a single call.
-    // We stub it here to maintain the interface without breaking compilation.
+    // Known limitation — documented in NEW_FINDINGS.md.
+    console.warn(`[RateLimit] refundRateLimit(${endpoint}, ${id}) called but is a no-op with Upstash. Token not refunded.`);
     return Promise.resolve();
 }

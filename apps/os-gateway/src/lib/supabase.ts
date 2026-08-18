@@ -73,18 +73,19 @@ export async function verifyOtp(phone: string, token: string) {
     const { data, error } = await supabase.auth.verifyOtp({
         phone,
         token,
-        type: 'sms'
+        type: "sms",
     });
     return { data, error };
 }
 
-export async function signInWithGoogle(redirectTo: string = `${window.location.origin}/auth/callback`) {
+export async function signInWithGoogle(redirectTo?: string) {
+    const safeRedirect = redirectTo ?? (typeof window !== 'undefined' ? `${window.location.origin}/account` : undefined);
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
+        provider: "google",
         options: {
-            redirectTo,
-        }
+            redirectTo: safeRedirect,
+        },
     });
     return { data, error };
 }

@@ -34,6 +34,9 @@ export const FEATURE_FLAGS = {
     weeklyHealthScore: false,  // 📊 Track family nutrition over weeks
     smartCropPlanning: false,  // 🌱 Tell farmers what to plant based on demand
     familyOnboarding: false,  // 👨‍👩‍👧‍👦 "How many people in your home?" setup
+
+    // --- Phase 3: Legal Compliance ---
+    TCS_REMITTANCE_ENABLED: process.env.ENABLE_TCS === 'true',
 } as const;
 
 // Minimum order value in INR

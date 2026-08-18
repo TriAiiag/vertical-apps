@@ -41,6 +41,14 @@ export function useCustomerApp() {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ name: '', phone: '', address: '' });
   const [orderSuccess, setOrderSuccess] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+
+  useEffect(() => {
+    if (showCheckout) {
+      setIdempotencyKey(crypto.randomUUID());
+    }
+  }, [showCheckout]);
 
   const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
   if (!GATEWAY_URL && import.meta.env.PROD) throw new Error('VITE_GATEWAY_URL must be set in production');
@@ -165,17 +173,15 @@ export function useCustomerApp() {
   };
 
   const handleCheckout = async () => {
+    setCheckoutError(null); // ← clear stale errors on retry
     if (!checkoutData.name || !checkoutData.phone || !checkoutData.address) {
-      alert("Please fill in all details");
+      setCheckoutError("Please fill in your name, WhatsApp number, and delivery address.");
       return;
     }
     
     setIsCheckingOut(true);
     try {
-      // 🔒 C5 FIX: Generate idempotency key to prevent double-charge on retry
-      // Fallback for older WebView that doesn't support crypto.randomUUID
-      const idempotencyKey = crypto?.randomUUID?.()
-        ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      // 🔒 C5 FIX: Use session-level idempotency key to prevent double-charge on retry
       const response = await fetchWithRetry(`${GATEWAY}/api/orders/checkout`, {
         method: 'POST',
         headers: {
@@ -201,7 +207,7 @@ export function useCustomerApp() {
       const data = await response.json();
 
       if (!data.success) {
-        console.warn(data.error || "Checkout failed");
+        setCheckoutError(data.error || 'Checkout failed. Please try again.');
         setIsCheckingOut(false);
         return;
       }
@@ -209,7 +215,7 @@ export function useCustomerApp() {
       if (data.razorpayOrderId && !data.razorpayOrderId.startsWith('rzp_test_')) {
         const scriptLoaded = await loadRazorpayScript();
         if (!scriptLoaded) {
-          console.error('Payment gateway could not load.');
+          setCheckoutError('Payment gateway failed to load. Please refresh and try again.');
           setIsCheckingOut(false);
           return;
         }
@@ -254,11 +260,11 @@ export function useCustomerApp() {
                 localStorage.setItem('jayeone_customer_phone', checkoutData.phone);
                 fetchOrderHistory(checkoutData.phone);
               } else {
-                alert("Payment verification failed. Please contact support if money was deducted.");
+                setCheckoutError("Payment verification failed. Please contact support if money was deducted.");
               }
             } catch (err) {
               console.error("Verification error:", err);
-              alert("Critical error during payment verification.");
+              setCheckoutError("Critical error during payment verification.");
             } finally {
               setIsCheckingOut(false);
             }
@@ -280,7 +286,8 @@ export function useCustomerApp() {
         setIsCheckingOut(false);
       }
     } catch (err) {
-      console.error(err);
+      console.error('[Checkout] Unhandled error:', err);
+      setCheckoutError('A network error occurred. Please check your connection and try again.');
       setIsCheckingOut(false);
     }
   };
@@ -288,6 +295,7 @@ export function useCustomerApp() {
   return {
     activeTab, setActiveTab,
     searchQuery, setSearchQuery,
+    checkoutError, setCheckoutError,
     newHarvest,
     activeOrder,
     loading,

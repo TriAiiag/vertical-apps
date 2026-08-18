@@ -1,0 +1,3 @@
+apps/os-gateway/src/__tests__/*
+apps/os-gateway/tests/*
+apps/os-gateway/.env.example

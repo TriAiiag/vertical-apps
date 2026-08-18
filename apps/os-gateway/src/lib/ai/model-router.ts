@@ -22,6 +22,14 @@ import { AI_TIMEOUTS } from "../config/ai-timeouts";
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || "" });
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    let timer: NodeJS.Timeout;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 // Model controlled by env var — change without a code deploy.
 // WHY: 'claude-3-5-sonnet-20241022' was hardcoded across multiple files.
 // Updating models requires a PR + deployment. With env vars, it's an instant
@@ -103,23 +111,44 @@ async function saveToKnowledgeVault(payload: TextPayload, responseText: string) 
 
 // ─── Tier 1: Gemini Flash ────────────────────────────────────────────────────
 async function callGemini(payload: TextPayload): Promise<string> {
-    const model = genAI.getGenerativeModel({ model: MODEL_CONFIG.GEMINI_PRIMARY });
-    const chat = model.startChat({ systemInstruction: payload.systemPrompt });
-    const result = await chat.sendMessage(payload.userMessage);
-    return result.response.text();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_TIMEOUTS.GEMINI_API_MS);
+    try {
+        const model = genAI.getGenerativeModel({ model: MODEL_CONFIG.GEMINI_PRIMARY });
+        const chat = model.startChat({ systemInstruction: payload.systemPrompt });
+        const result = await chat.sendMessage(payload.userMessage, {
+            signal: controller.signal
+        });
+        return result.response.text();
+    } catch (e: any) {
+        if (e.name === 'AbortError') throw new Error(`Gemini timed out after ${AI_TIMEOUTS.GEMINI_API_MS}ms`);
+        throw e;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // ─── Tier 2: Claude ───────────────────────────────────────────────────────────
 async function callClaude(payload: TextPayload): Promise<string> {
-    const message = await anthropic.messages.create({
-        model: CLAUDE_MODEL,
-        max_tokens: 2048,
-        system: payload.systemPrompt,
-        messages: [{ role: "user", content: payload.userMessage }],
-    });
-    const block = message.content[0];
-    if (block.type !== "text") throw new Error("Claude returned non-text block");
-    return block.text;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_TIMEOUTS.CLAUDE_API_MS);
+    try {
+        const message = await anthropic.messages.create({
+            model: CLAUDE_MODEL,
+            max_tokens: 2048,
+            system: payload.systemPrompt,
+            messages: [{ role: "user", content: payload.userMessage }],
+        }, { signal: controller.signal });
+        
+        const block = message.content[0];
+        if (block.type !== "text") throw new Error("Claude returned non-text block");
+        return block.text;
+    } catch (e: any) {
+        if (e.name === 'AbortError') throw new Error(`Claude timed out after ${AI_TIMEOUTS.CLAUDE_API_MS}ms`);
+        throw e;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // ─── Tier 3: Groq + Llama ─────────────────────────────────────────────────────

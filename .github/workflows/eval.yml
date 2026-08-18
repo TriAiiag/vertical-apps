@@ -1,0 +1,50 @@
+name: Jayeon OS Evals & Quality Gates
+
+on:
+  push:
+    branches: [main, feat/*, fix/*]
+  pull_request:
+    branches: [main]
+
+jobs:
+  evals:
+    name: Run Behavioral Evals & Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Node Dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Run TypeScript Check (os-gateway)
+        run: cd apps/os-gateway && npx tsc --noEmit
+
+      - name: Run TypeScript Check (JayeoneOS-Customer)
+        run: cd apps/JayeoneOS-Customer && npx tsc --noEmit
+
+      - name: Run TypeScript Check (JayeoneOS-Native)
+        run: cd apps/JayeoneOS-Native && npx tsc --noEmit
+
+      - name: Run TypeScript Check (triaiiag-web)
+        run: cd apps/triaiiag-web && npx tsc --noEmit
+
+      - name: Run Jayeon OS Behavioral Evals
+        run: |
+          python .agents/evals/jayeon_evals.py
+          EXIT=$?
+          if [ $EXIT -ne 0 ]; then
+            echo "ORACLE FAILED: Evals failed. Merge blocked."
+            exit 1
+          fi

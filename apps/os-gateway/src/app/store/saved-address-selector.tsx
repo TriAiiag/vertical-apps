@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { MapPin, Loader2, CheckCircle2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { getSession } from "@/lib/supabase";
 
 interface Address {
     id: string;
@@ -32,20 +33,26 @@ export function SavedAddressSelector({ onSelect }: Props) {
             setLoading(false);
             return;
         }
-        fetch(`/api/address?phone=${phone}`)
-            .then(r => r.json())
-            .then(data => {
-                if (data.addresses) {
-                    setAddresses(data.addresses);
-                    const def = data.addresses.find((a: Address) => a.is_default);
-                    if (def) {
-                        setSelectedId(def.id);
-                        onSelect(def);
-                    }
+        
+        getSession().then(({ session }) => {
+            const token = session?.access_token;
+            return fetch(`/api/address?phone=${phone}`, {
+                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            });
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.addresses) {
+                setAddresses(data.addresses);
+                const def = data.addresses.find((a: Address) => a.is_default);
+                if (def) {
+                    setSelectedId(def.id);
+                    onSelect(def);
                 }
-            })
-            .catch(console.error)
-            .finally(() => setLoading(false));
+            }
+        })
+        .catch(console.error)
+        .finally(() => setLoading(false));
     }, []);
 
     if (loading) return <div className="flex justify-center p-4"><Loader2 className="animate-spin text-neutral-500" size={20} /></div>;
@@ -94,9 +101,14 @@ export async function saveAddress(name: string, phone: string, address: string, 
             toast.error("Please enter your phone number in checkout first to save an address.");
             return;
         }
+        const { session } = await getSession();
+        const token = session?.access_token;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        
         await fetch('/api/address', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ customer_phone: phoneStr, name, phone, address, is_default })
         });
     } catch (e) {

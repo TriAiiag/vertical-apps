@@ -25,6 +25,7 @@ const config = {
   // Map the @/ path alias to src/
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@sentry/nextjs$': '<rootDir>/src/__tests__/__mocks__/sentry.ts',
     // Stub external packages that don't work in test env
     '^@jayeone/shared-logic$': '<rootDir>/src/__tests__/__mocks__/shared-logic.ts',
   },

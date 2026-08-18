@@ -28,7 +28,13 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Failed to validate discount' }, { status: 500 });
         }
 
-        return NextResponse.json(data);
+        // Normalize RPC output to canonical shape the frontend expects
+        const normalized = {
+            is_valid: data?.valid ?? data?.is_valid ?? false,
+            discount_amount: data?.discount_amount ?? 0,
+            reason: data?.reason ?? null,
+        };
+        return NextResponse.json(normalized);
     } catch (e: any) {
         console.error('[Discount Validate] Error:', e);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

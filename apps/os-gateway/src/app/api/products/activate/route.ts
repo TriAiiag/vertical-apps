@@ -1,23 +1,25 @@
+import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
-import { requireAdminSession } from "@/lib/security/route-guards";
+import { requireFarmerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
-export async function POST(req: NextRequest) {
-    const authResult = await requireAdminSession(req as unknown as NextRequest);
+export const POST = withErrorMonitoring(async (req: NextRequest) => {
+    // Single auth path: farmer session (bearer token or cookie)
+    const authResult = await requireFarmerSession(req);
     if (authResult) return authResult;
 
     try {
-        // 🛡️ AUTH GUARD: Require a valid Supabase session
-        const authHeader = req.headers.get('Authorization');
-        const token = authHeader?.replace('Bearer ', '');
-        if (!token) {
-            return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-        }
-
-        const supabase = getSupabaseServerAdmin();
-        const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+        const supabaseUserClient = await getSupabaseServerClient();
+        const { data: { user }, error: authError } = await supabaseUserClient.auth.getUser();
         if (authError || !user) {
             return NextResponse.json({ error: "Invalid or expired session." }, { status: 401 });
+        }
+
+        // Rate limit: max 10 activations per minute per user (not IP due to CGNAT)
+        const isLimited = await checkRateLimit(user.id, 'product_activate', 10, 60 * 1000);
+        if (isLimited) {
+            return NextResponse.json({ error: 'Rate limit exceeded. Please wait before retrying.' }, { status: 429 });
         }
 
         const { product_id, scan_id } = await req.json();
@@ -25,6 +27,8 @@ export async function POST(req: NextRequest) {
         if (!product_id || !scan_id) {
             return NextResponse.json({ error: "Product ID and Scan ID are required" }, { status: 400 });
         }
+
+        const supabase = getSupabaseServerAdmin();
 
         // 1. Fetch current product state and scan decision
         const [productRes, decisionRes] = await Promise.all([
@@ -55,26 +59,33 @@ export async function POST(req: NextRequest) {
             }, { status: 403 });
         }
 
-        // Security: ensure farmer owns the product
-        if (product.farmer_id !== decision.farmer_id) {
-            return NextResponse.json({ error: "Unauthorized: Farmer ownership mismatch." }, { status: 403 });
+        // Security: ensure the authenticated farmer owns the product
+        if (product.farmer_id !== user.id) {
+            return NextResponse.json({ error: "Unauthorized: You do not own this product." }, { status: 403 });
+        }
+        if (decision.farmer_id && decision.farmer_id !== user.id) {
+            return NextResponse.json({ error: "Unauthorized: Scan belongs to a different farmer." }, { status: 403 });
         }
 
         // 🛡️ Phase 6: Media Promotion & Grade Logic
-        const newPurityScore = Math.round(decision.confidence);
-        const shouldUpdateImage = !product.image || (newPurityScore > (product.purity_score || 0));
+        const rawScore = decision.confidence;
+        const newPurityScore = Number.isFinite(Number(rawScore))
+            ? Math.round(Number(rawScore))
+            : null;
+        const shouldUpdateImage = !product.image || (newPurityScore !== null && newPurityScore > (product.purity_score || 0));
         
         // Re-calculate grade if not stored in decision (Arbiter calculates it in withTrust but maybe didn't persist it yet)
-        const affectedArea = decision.affected_area_pct || 0;
+        const affectedArea = Number.isFinite(Number(decision.affected_area_pct)) ? Number(decision.affected_area_pct) : 0;
+        const confidenceVal = Number.isFinite(Number(decision.confidence)) ? Number(decision.confidence) : 0;
         let marketGrade = 'C';
-        if (decision.confidence >= 90 && affectedArea < 5) marketGrade = 'A';
-        else if (decision.confidence >= 80 && affectedArea < 15) marketGrade = 'B';
+        if (confidenceVal >= 90 && affectedArea < 5) marketGrade = 'A';
+        else if (confidenceVal >= 80 && affectedArea < 15) marketGrade = 'B';
 
         // 2. Activate and Promote
         const updates: any = { 
             is_active: true,
             arbiter_status: decision.final_status,
-            purity_score: newPurityScore,
+            ...(newPurityScore !== null && { purity_score: newPurityScore }),
             market_grade: marketGrade,
             last_scan_at: new Date().toISOString()
         };
@@ -102,4 +113,4 @@ export async function POST(req: NextRequest) {
         console.error('[Product Activate] Unexpected Error:', err);
         return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
     }
-}
+}, { route: '//api/products/activate', method: 'POST' });

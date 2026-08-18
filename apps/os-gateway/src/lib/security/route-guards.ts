@@ -226,3 +226,30 @@ export async function requireFarmerSession(req: NextRequest): Promise<NextRespon
 export async function requireCustomerSession(req: NextRequest): Promise<NextResponse | null> {
   return requireRole(req, ['customer']);
 }
+
+export async function requireCustomerOrBearerSession(
+    req: NextRequest
+): Promise<{ user: User } | NextResponse> {
+    // 1. Try cookie-based session (web)
+    const supabase = await getSupabaseServerClient();
+    const { data: { user: cookieUser } } = await supabase.auth.getUser();
+    if (cookieUser) {
+        const profile = await supabase.from('profiles').select('role').eq('id', cookieUser.id).single();
+        if (profile.data?.role === 'customer') return { user: cookieUser };
+    }
+    
+    // 2. Fall back to Bearer token (React Native)
+    const token = req.headers.get('Authorization')?.replace('Bearer ', '');
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    
+    const adminClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        { global: { headers: { Authorization: `Bearer ${token}` } } }
+    );
+    
+    const { data: { user }, error } = await adminClient.auth.getUser();
+    if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    
+    return { user };
+}

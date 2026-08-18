@@ -12,11 +12,13 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const GATEWAY = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:3000';
+
     const handleSendOtp = async () => {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetch(`${import.meta.env.VITE_GATEWAY_URL}/api/auth/otp/send`, {
+            const res = await fetch(`${GATEWAY}/api/auth/otp/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone })
@@ -39,7 +41,7 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetch(`${import.meta.env.VITE_GATEWAY_URL}/api/auth/otp/verify`, {
+            const res = await fetch(`${GATEWAY}/api/auth/otp/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone, token: otp })

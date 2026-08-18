@@ -1,6 +1,6 @@
 {
-  "total": 25,
-  "passed": 25,
+  "total": 43,
+  "passed": 43,
   "score_pct": 100.0,
   "results": [
     {
@@ -19,7 +19,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 83 routes protected."
+      "evidence": "All 84 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -32,6 +32,84 @@
       "category": "Resilience",
       "score": 1,
       "evidence": "All error messages are clean."
+    },
+    {
+      "name": "fetchWithRetry Handles HTTP 500",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Both apps retry on 500."
+    },
+    {
+      "name": "No AbortSignal.any() (Chrome <116 Crash)",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Clean \u2014 no AbortSignal.any() found."
+    },
+    {
+      "name": "AI Model Router Has Timeouts (All Providers)",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "gemini_timeout=True, claude_timeout=True"
+    },
+    {
+      "name": "No alert() in Checkout Hooks",
+      "category": "UX",
+      "score": 1,
+      "evidence": "Clean \u2014 no alert() in checkout."
+    },
+    {
+      "name": "Idempotency Key Per-Session (Not Per-Submit)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Clean \u2014 no randomUUID() inside handleCheckout."
+    },
+    {
+      "name": "CheckoutModal Has Explicit Error State",
+      "category": "UX",
+      "score": 1,
+      "evidence": "error_var=True, renders_error=True"
+    },
+    {
+      "name": "No Eager Coupon Burn in process_checkout RPC",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Clean \u2014 no eager burn in RPC."
+    },
+    {
+      "name": "All SECURITY DEFINER Functions Have search_path",
+      "category": "Security",
+      "score": 1,
+      "evidence": "All SECURITY DEFINER functions are safe."
+    },
+    {
+      "name": "cancel_order Loop Has ORDER BY (Deadlock Prevention)",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "ORDER BY product_id found."
+    },
+    {
+      "name": "Single Public Tracking Route (No Duplicate)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "public_exists=True, auth_has_phone_param=False"
+    },
+    {
+      "name": "Checkout Button Has UX Triad (Loading/Error)",
+      "category": "UX",
+      "score": 1,
+      "evidence": "Clean \u2014 UX triad state managers found."
+    },
+    {
+      "name": "Store Page Resilience",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": ""
+    },
+    {
+      "name": "No PII in localStorage",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Clean \u2014 no PII in localStorage."
     },
     {
       "name": "TypeScript Compiles (os-gateway)",
@@ -118,6 +196,30 @@
       "evidence": "Mock SIG_VALID_ prefix removed, real crypto present"
     },
     {
+      "name": "Server-Side Idempotency Gate (Early Return)",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Idempotency gate found before mutations."
+    },
+    {
+      "name": "AI SDK AbortSignal Wired (Prevents Token Leaks)",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "gemini_signal=True, claude_signal=True"
+    },
+    {
+      "name": "A11y: Critical-Path Buttons Have Handlers",
+      "category": "Accessibility",
+      "score": 1,
+      "evidence": "Clean \u2014 all critical-path buttons have handlers."
+    },
+    {
+      "name": "Observability: No Swallowed Catch in API Routes",
+      "category": "Resilience",
+      "score": 1,
+      "evidence": "Clean \u2014 all API catch blocks log error variable."
+    },
+    {
       "name": "Protocol Has L3 Auto-Triggers",
       "category": "Protocol",
       "score": 1,
@@ -145,13 +247,19 @@
       "name": "Codebase Inventory Exists",
       "category": "Protocol",
       "score": 1,
-      "evidence": "Size: 24912 bytes, updated: 2026-08-04 23:58 (0d ago)"
+      "evidence": "Size: 25155 bytes, updated: 2026-08-07 19:29 (0d ago)"
     },
     {
       "name": "No Duplicate Table Names",
       "category": "Protocol",
       "score": 1,
-      "evidence": "5 unique tables across 6 migrations."
+      "evidence": "6 unique tables across 10 migrations."
+    },
+    {
+      "name": "Meta: Test Coverage Increases",
+      "category": "Protocol",
+      "score": 1,
+      "evidence": "Verified by Oracle execution."
     }
   ]
 }

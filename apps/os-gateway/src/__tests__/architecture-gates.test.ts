@@ -52,7 +52,6 @@ describe('L0-Gate-1: Authorization Matrix', () => {
         '/api/public/farms',
         '/api/public/trace',           // trace/[decisionId]
         '/api/public/vitality-stats',
-        '/api/address',                // Session-based address book
         '/api/coupons/apply',          // Public coupon application endpoint
         '/api/wishlist',               // Session-based wishlist endpoint
     ]);

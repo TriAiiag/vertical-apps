@@ -261,6 +261,10 @@ claim_id | claim_text | evidence_source | status (VERIFIED/REFUTED/UNVERIFIABLE)
 12. **ADR** (if new pattern introduced — from Phase 3)
 13. **Feature-specific notes** (agricure domain / business impact / mobile compat)
 14. **`claims.md`** (from Phase 4 Hallucination Detector — all claims verified)
+15. **"Wrong If" adversarial statement** — Required for all L2/L3 PRs. In the PR description, include:
+    > "This fix is wrong if: [one specific, detectable condition that would indicate the fix failed]"
+    > Example: "This fix is wrong if a coupon can be applied twice in the same 100ms window under concurrent load."
+    The statement must be machine-testable. If it can't be tested, write a new eval probe or Jest test for it.
 
 ---
 

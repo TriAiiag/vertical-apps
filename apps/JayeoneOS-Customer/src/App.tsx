@@ -47,7 +47,8 @@ function App() {
     fetchProducts,
     addToCart,
     calculateTotal,
-    handleCheckout
+    handleCheckout,
+    fetchOrderHistory
   } = useCustomerApp();
 
   return (
@@ -88,6 +89,10 @@ function App() {
               isLoading={ordersLoading}
               onTrack={(id) => window.open(`${GATEWAY}/track/${id}`, '_blank')}
               onBrowse={() => setActiveTab('market')}
+              GATEWAY={GATEWAY}
+              authToken={authToken}
+              userPhone={checkoutData.phone}
+              fetchOrderHistory={fetchOrderHistory}
             />
             {activeOrder && (
               <div className="space-y-4">

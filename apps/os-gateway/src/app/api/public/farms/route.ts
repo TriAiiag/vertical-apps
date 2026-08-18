@@ -45,16 +45,16 @@ export async function GET() {
       .filter((d: DetectionRow) => d.farmer && typeof d.farmer === 'object')
       .map((d: DetectionRow) => {
         const f = d.farmer as { name: string; lat?: number; lng?: number };
-        return {
+      return {
           id: d.id,
-          name: f.name,
-          lat: f.lat || 14.7312, // Default to Narpala
-          lng: f.lng || 77.8183,
+          name: f.name ? f.name.charAt(0) + '***' : 'Farmer',  // Mask name: "Ramanathan" → "R***"
+          lat: f.lat ? Math.round((f.lat + Number.EPSILON) * 100) / 100 : 14.73,  // ~1km fuzz
+          lng: f.lng ? Math.round((f.lng + Number.EPSILON) * 100) / 100 : 77.82,  // ~1km fuzz
           disease: d.disease,
           vitality: d.plant_vitality_score || 80,
           date: d.created_at,
           status: d.affected_area_pct && d.affected_area_pct > 15 ? 'treating' : 'healing'
-        };
+      };
       });
 
     // Removed fallback mock pins as per architectural constraints

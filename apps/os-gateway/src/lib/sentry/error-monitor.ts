@@ -66,14 +66,14 @@ export interface ErrorMonitoringOptions {
  *   - Simple handlers: (req: NextRequest) => Promise<NextResponse>
  *   - Parameterized handlers: (req, { params }) => Promise<NextResponse>
  */
-export function withErrorMonitoring<TArgs extends Record<string, unknown> = Record<string, never>>(
-    handler: (req: NextRequest, ctx?: { params: Promise<TArgs> }) => Promise<NextResponse>,
+export function withErrorMonitoring<TArgs = any>(
+    handler: (req: NextRequest, ctx: any) => Promise<NextResponse | Response>,
     options: ErrorMonitoringOptions
 ) {
     return async (
         req: NextRequest,
-        ctx?: { params: Promise<TArgs> }
-    ): Promise<NextResponse> => {
+        ctx?: any
+    ): Promise<NextResponse | Response> => {
         try {
             return await handler(req, ctx);
         } catch (err: any) {

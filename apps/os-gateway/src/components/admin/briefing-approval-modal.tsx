@@ -43,6 +43,14 @@ export function BriefingApprovalModal({ isOpen, onClose, onApprove, brief }: Bri
             <div
                 className="absolute inset-0 bg-black/90 backdrop-blur-2xl"
                 onClick={onClose}
+                role="button"
+                tabIndex={0}
+                aria-label="Close modal backdrop"
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        onClose();
+                    }
+                }}
             />
 
             {/* Modal */}

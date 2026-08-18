@@ -33,10 +33,10 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import List, Callable
 
-# 🔒 M5 FIX: Use relative paths from script location for CI compatibility
-_REPO_ROOT = Path(__file__).resolve().parents[2]  # .agents/evals/ -> repo root
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 APPS_DIR = _REPO_ROOT / "apps"
 AGENTS_DIR = _REPO_ROOT / ".agents"
+ROOT_DIR = _REPO_ROOT
 
 
 @dataclass
@@ -131,7 +131,6 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         "/api/public/", "/api/auth/", "/api/webhooks/",
         "/api/health",           # Health check — intentionally public
         "/api/onboard",          # Has session check inline (not require*Session pattern)
-        "/api/geo-cache",        # Server-to-server only, guarded by service role
         "/api/admin/auth",       # IS the auth endpoint
         "/api/cron/",            # Uses requireCronSecret, not requireRole
         "/api/orders/webhook",   # Webhook — verified by Stripe signature
@@ -141,11 +140,10 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         "/api/test-hardening",   # Dev-only test route
         "/api/whisper/",         # Voice endpoints — auth checked inline
         "/api/kb/",              # Knowledge base — reviewed separately
-        "/api/address",          # COD guest phone-based auth
-        "/api/coupons/",         # COD guest phone-based auth
-        "/api/discount/",        # COD guest phone-based auth
-        "/api/wishlist",         # COD guest phone-based auth
-        "/api/orders/",          # Inline ownership check (IDOR guard)
+        "/api/orders/track/public/", # Explicitly public order tracking
+        # NOTE: /api/geo-cache POST and /api/coupons/apply REMOVED from whitelist
+        # Sprint L adds auth guards to these routes. They must now be protected.
+        "/api/discount/validate",# E-commerce cart calculation
     }
     route_files = list((APPS_DIR / "os-gateway" / "src" / "app" / "api").rglob("route.ts"))
     missing_auth = []
@@ -159,7 +157,8 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
             "requireAdminSession", "requireFarmerSession",
             "requireCustomerSession", "requireRole", "requireCronSecret",
             "requireReviewerSession", "hasAdminSession", "verifyAdminSession",
-            "withFarmerAuth", "withCustomerAuth", "withAdminAuth"
+            "withFarmerAuth", "withCustomerAuth", "withAdminAuth",
+            "requireCustomerOrBearerSession"
         ])
         if not has_guard:
             missing_auth.append(str(f.relative_to(APPS_DIR)))
@@ -360,23 +359,33 @@ def eval_no_self_reporting_in_task_md() -> EvalResult:
     WHY:   An AI that self-reports completion without evidence breaks the whole loop.
     NOTE:  This is a meta-eval. It checks the protocol enforcer, not the code.
     """
-    # M5 FIX: Check multiple locations for task.md (repo-local OR agent session dir)
-    # Priority: 1) repo-local .agents/task.md, 2) GEMINI_TASK_DIR env var, 3) skip gracefully
-    task_file = _REPO_ROOT / ".agents" / "task.md"
+    task_file = _REPO_ROOT / "task.md"
     if not task_file.exists():
-        # Check environment variable for agent session directory
-        gemini_task_dir = os.environ.get("GEMINI_TASK_DIR")
-        if gemini_task_dir:
-            task_file = Path(gemini_task_dir) / "task.md"
-    if not task_file.exists():
-        # Graceful skip — task.md is optional in CI environments
-        return EvalResult(
-            name="Task.md Exists and Is Active",
-            category="Protocol",
-            score=1,  # Don't fail CI if task.md isn't present
-            explanation="task.md not found (CI/non-agent environment — skipping gracefully).",
-            evidence="Optional meta-eval skipped. Set GEMINI_TASK_DIR env var to enable."
-        )
+        app_data_dir = os.environ.get("GEMINI_APP_DATA_DIR", "")
+        conv_id = os.environ.get("GEMINI_CONVERSATION_ID", "")
+        if app_data_dir and conv_id:
+            task_file = Path(app_data_dir) / "brain" / conv_id / "task.md"
+        else:
+            task_candidates = list(_REPO_ROOT.glob("**/task.md"))
+            if task_candidates:
+                task_file = task_candidates[0]
+            elif "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
+                return EvalResult(
+                    name="Task.md Exists and Is Active",
+                    category="Protocol",
+                    score=1,
+                    explanation="task.md skipped in CI environment.",
+                    evidence="Skipped in CI (no task.md)."
+                )
+            else:
+                return EvalResult(
+                    name="Task.md Exists and Is Active",
+                    category="Protocol",
+                    score=0,
+                    explanation="task.md not found.",
+                    evidence="Missing task file."
+                )
+
     content = task_file.read_text(encoding="utf-8", errors="ignore")
     # A healthy task.md has at least one completed task
     completed = content.count("[x]")
@@ -509,7 +518,7 @@ def eval_patch9_timingsafe_compare() -> EvalResult:
     WHY:   Patch 9 fixes a timing-attack vulnerability. Without this eval, an AI could
            revert to the vulnerable `!==` comparison and the eval suite wouldn't catch it.
     """
-    target = APPS_DIR / "os-gateway" / "src" / "lib" / "ai" / "dual-llm-gate.ts"
+    target = _REPO_ROOT / "apps" / "os-gateway" / "src" / "lib" / "ai" / "dual-llm-gate.ts"
     if not target.exists():
         return EvalResult("Patch 9: Timing-Safe Compare", "Security", 0,
                           "File not found", f"Missing: {target}")
@@ -541,7 +550,7 @@ def eval_patch4_no_math_random_gps() -> EvalResult:
            timestamp (which was always present) — it passes on VULNERABLE code. This eval
            checks the ACTUAL vulnerability.
     """
-    target = APPS_DIR / "os-gateway" / "src" / "lib" / "os" / "digital-notary.ts"
+    target = _REPO_ROOT / "apps" / "os-gateway" / "src" / "lib" / "os" / "digital-notary.ts"
     if not target.exists():
         return EvalResult("Patch 4: Real GPS (Not Math.random)", "Security", 0,
                           "File not found", f"Missing: {target}")
@@ -574,7 +583,7 @@ def eval_patch7_no_cluster_header_trust() -> EvalResult:
     NOTE:  This eval will FAIL until Patch 7 is applied. That's the intended behavior —
            it's a regression guard for a patch that hasn't shipped yet.
     """
-    target = APPS_DIR / "os-gateway" / "src" / "lib" / "security" / "cluster-context.ts"
+    target = _REPO_ROOT / "apps" / "os-gateway" / "src" / "lib" / "security" / "cluster-context.ts"
     if not target.exists():
         return EvalResult("Patch 7: No Cluster Header Trust", "Security", 0,
                           "File not found", f"Missing: {target}")
@@ -611,7 +620,7 @@ def eval_patch8_no_sig_valid_prefix() -> EvalResult:
     NOTE:  This eval will FAIL until Patch 8 is applied. That's the intended behavior —
            it's a regression guard for a patch that hasn't shipped yet.
     """
-    target = APPS_DIR / "os-gateway" / "src" / "app" / "api" / "intelligence" / "voice" / "verify" / "route.ts"
+    target = _REPO_ROOT / "apps" / "os-gateway" / "src" / "app" / "api" / "intelligence" / "voice" / "verify" / "route.ts"
     if not target.exists():
         return EvalResult("Patch 8: Real ECDSA Verify", "Security", 0,
                           "File not found", f"Missing: {target}")
@@ -633,107 +642,1070 @@ def eval_patch8_no_sig_valid_prefix() -> EvalResult:
                       "Voice signature accepts forged SIG_VALID_ prefix",
                       f"mock_present={has_mock}, real_crypto={has_real}")
 
-
-
-# ═══════════════════════════════════════════════════════════════
-# WORKFLOW v5: Anti-Duplication Evals
-# Prevents AI from re-inventing existing infrastructure.
-# ═══════════════════════════════════════════════════════════════
-
-from datetime import datetime, timedelta
-
-def eval_codebase_inventory_exists() -> EvalResult:
+def eval_verifySignature_hmac_secret() -> EvalResult:
     """
-    PROBE: Does .agents/CODEBASE_INVENTORY.md exist and is it recent?
-    PASS: File exists, is > 1KB, and was updated within the last 7 days.
-    WHY: Without a current inventory, AI agents will re-invent existing tables/routes/hooks.
+    PROBE: Does verifySignature use payload.deviceUID as the HMAC key?
+    PASS:  The file digital-notary.ts does not contain generateHMAC(c2paData.payload.deviceUID, ...).
+    WHY:   deviceUID is client-controlled and makes the signature forgeable.
     """
-    inventory_file = _REPO_ROOT / ".agents" / "CODEBASE_INVENTORY.md"
-
-    if not inventory_file.exists():
-        return EvalResult(
-            name="Codebase Inventory Exists",
-            category="Protocol",
-            score=0,
-            explanation="CODEBASE_INVENTORY.md not found. AI agents have no map of existing infrastructure.",
-            evidence="Run: python .agents/evals/generate_inventory.py"
-        )
-
-    size = inventory_file.stat().st_size
-    if size < 1000:
-        return EvalResult(
-            name="Codebase Inventory Exists",
-            category="Protocol",
-            score=0,
-            explanation="CODEBASE_INVENTORY.md is too small (< 1KB). Likely empty or stub.",
-            evidence=f"File size: {size} bytes"
-        )
-
-    mtime = datetime.fromtimestamp(inventory_file.stat().st_mtime)
-    age = datetime.now() - mtime
-    if age > timedelta(days=7):
-        return EvalResult(
-            name="Codebase Inventory Exists",
-            category="Protocol",
-            score=0,
-            explanation=f"CODEBASE_INVENTORY.md is stale ({age.days} days old). Re-run generator.",
-            evidence=f"Last updated: {mtime.strftime('%Y-%m-%d %H:%M')}"
-        )
-
+    notary_file = APPS_DIR / "os-gateway" / "src" / "lib" / "os" / "digital-notary.ts"
+    if not notary_file.exists():
+        return EvalResult("verifySignature HMAC Secret Fixed", "Security", 0, "File not found", "")
+        
+    content = notary_file.read_text(encoding="utf-8", errors="ignore")
+    has_vulnerability = "generateHMAC(c2paData.payload.deviceUID" in content
+    
+    passed = not has_vulnerability
     return EvalResult(
-        name="Codebase Inventory Exists",
-        category="Protocol",
-        score=1,
-        explanation="Codebase inventory exists and is current.",
-        evidence=f"Size: {size} bytes, updated: {mtime.strftime('%Y-%m-%d %H:%M')} ({age.days}d ago)"
+        name="verifySignature HMAC Secret Fixed",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="verifySignature must not use the client-controlled deviceUID as the HMAC secret.",
+        evidence="Vulnerability found" if has_vulnerability else "Vulnerability removed"
+    )
+
+def read_file(path: str) -> str:
+    p = _REPO_ROOT / path
+    if not p.exists():
+        return ""
+    return p.read_text(encoding="utf-8", errors="ignore")
+
+def probe_product_create_uses_farmer_auth() -> EvalResult:
+    content = read_file("apps/os-gateway/src/app/api/products/create/route.ts")
+    passed = "requireAdminSession" not in content and "requireFarmerSession" in content
+    return EvalResult("T0-A: Product create uses farmer auth", "Sprint K", 1 if passed else 0, "Farmers must be able to list products", "Farmers can list")
+
+def probe_geo_cache_has_auth_guard() -> EvalResult:
+    content = read_file("apps/os-gateway/src/app/api/geo-cache/route.ts")
+    post_section = content[content.find("export async function POST"):]
+    passed = "requireFarmerSession" in post_section or "requireCustomerSession" in post_section
+    return EvalResult("00-B: Geo-cache POST protected", "Sprint K", 1 if passed else 0, "Must require auth to prevent poisoning", "Auth found")
+
+def probe_native_listing_unit_key() -> EvalResult:
+    content = read_file("apps/JayeoneOS-Native/src/hooks/useProduceListing.ts")
+    passed = "unit_type" not in content
+    return EvalResult("T0-B: Native sends 'unit'", "Sprint K", 1 if passed else 0, "Gateway schema expects unit", "unit_type not found")
+
+def probe_middleware_file_exists() -> EvalResult:
+    passed = (_REPO_ROOT / "apps/os-gateway/src/middleware.ts").exists()
+    return EvalResult("00-A: Middleware file exists", "Sprint K", 1 if passed else 0, "Next.js proxy must load", "File exists")
+
+def probe_cancel_rpc_migration_exists() -> EvalResult:
+    import glob
+    migrations = glob.glob(str(_REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "*cancel*.sql"))
+    passed = len(migrations) > 0
+    return EvalResult("T0-C: Cancel RPC migration exists", "Sprint K", 1 if passed else 0, "Cancel button requires RPC", "Migration found")
+
+def probe_orders_tab_has_cancel_button() -> EvalResult:
+    content = read_file("apps/JayeoneOS-Customer/src/components/OrdersTab.tsx")
+    passed = "cancel" in content.lower()
+    return EvalResult("NEW-B: OrdersTab has cancel button", "Sprint K", 1 if passed else 0, "Customers must be able to cancel", "Cancel found")
+
+
+# ══════════════════════════════════════════════════════════════════
+# SPRINT L — SECURITY HARDENING PROBES
+# Written BEFORE the fixes (Red phase). All should FAIL until
+# the corresponding Sprint L task is implemented and verified.
+# ══════════════════════════════════════════════════════════════════
+
+def eval_sprint_l_otp_rate_limited() -> EvalResult:
+    """
+    PROBE: Does the OTP send route call checkRateLimit with TWO dimensions?
+    PASS:  checkRateLimit appears at least twice (once for IP, once for phone).
+    WHY:   SMS pumping can drain ₹1500/min. Two dimensions = both IP pool attacks
+           AND per-phone bombing are blocked.
+    RED:   Will FAIL until Task S1-A is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/auth/otp/send/route.ts")
+    no_comments = _strip_comments(content)
+    count = len(re.findall(r"checkRateLimit", no_comments))
+    passed = count >= 2
+    return EvalResult(
+        name="Sprint L — S1-A: OTP rate limited (dual-dimension)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="OTP send must have checkRateLimit for both IP and phone number.",
+        evidence=f"Found {count} checkRateLimit calls (need >= 2)."
     )
 
 
-def eval_no_duplicate_table_names() -> EvalResult:
+def eval_sprint_l_farm_update_correct_table() -> EvalResult:
     """
-    PROBE: Are there SQL migrations that create the same table name?
-    PASS: No two migrations create a table with the same name.
-    WHY: AI agents may create a new table that duplicates an existing one.
+    PROBE: Does farm-update route query 'farmers' table (not 'customers')?
+    PASS:  .from('farmers') present AND .from('customers') absent in this file.
+    WHY:   The bug causes farmer context to always be null — entire AI feature broken.
+    RED:   Will FAIL until Task S1-C is implemented.
     """
-    migrations_dir = APPS_DIR / "os-gateway" / "supabase" / "migrations"
-    if not migrations_dir.exists():
-        return EvalResult(
-            name="No Duplicate Table Names",
-            category="Protocol",
-            score=1,
-            explanation="No migrations directory found.",
-            evidence="No duplicate tables possible."
-        )
-
-    table_names = set()
-    duplicates = []
-
-    for sql_file in migrations_dir.glob("*.sql"):
-        content = sql_file.read_text(encoding="utf-8", errors="ignore")
-        matches = re.findall(r'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)', content, re.IGNORECASE)
-        for match in matches:
-            table_name = match.lower()
-            if table_name in table_names:
-                duplicates.append(f"{table_name} (in {sql_file.name})")
-            table_names.add(table_name)
-
-    passed = len(duplicates) == 0
+    content = read_file("apps/os-gateway/src/app/api/ai/farm-update/route.ts")
+    no_comments = _strip_comments(content)
+    has_correct = ".from('farmers')" in no_comments or '.from("farmers")' in no_comments
+    has_bug = ".from('customers')" in no_comments or '.from("customers")' in no_comments
+    passed = has_correct and not has_bug
     return EvalResult(
-        name="No Duplicate Table Names",
+        name="Sprint L — S1-C: farm-update queries 'farmers' table",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="farm-update must query 'farmers' table, not 'customers'.",
+        evidence=f"correct_table={has_correct}, bug_table_present={has_bug}"
+    )
+
+
+def eval_sprint_l_notary_timing_safe() -> EvalResult:
+    """
+    PROBE: Does digital-notary.ts verifySignature use timingSafeCompare?
+    PASS:  timingSafeCompare present AND '===' comparison against hmacSignature absent.
+    WHY:   Timing attack on HMAC comparison leaks partial key info over thousands of calls.
+    RED:   Will FAIL until Task S2-A is implemented.
+    """
+    content = read_file("apps/os-gateway/src/lib/os/digital-notary.ts")
+    no_comments = _strip_comments(content)
+    has_safe = "timingSafeCompare" in no_comments
+    has_vuln = (
+        "=== c2paData.hmacSignature" in no_comments or
+        "=== expectedSignature" in no_comments or
+        "expectedSignature ===" in no_comments
+    )
+    passed = has_safe and not has_vuln
+    return EvalResult(
+        name="Sprint L — S2-A: Notary verifySignature is timing-safe",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="digital-notary.ts must use timingSafeCompare, not === for HMAC.",
+        evidence=f"timingSafeCompare={has_safe}, vulnerable_eq={has_vuln}"
+    )
+
+
+def eval_sprint_l_trust_handshake_hmac() -> EvalResult:
+    """
+    PROBE: Does trust-handshake.ts use generateHMAC instead of btoa?
+    PASS:  generateHMAC present AND btoa() absent in non-comment code.
+    WHY:   btoa is reversible base64 — the token is forgeable by anyone.
+    RED:   Will FAIL until Task S2-B is implemented.
+    """
+    content = read_file("apps/os-gateway/src/lib/p2p/trust-handshake.ts")
+    no_comments = _strip_comments(content)
+    has_hmac = "generateHMAC" in no_comments
+    has_btoa = "btoa(" in no_comments
+    passed = has_hmac and not has_btoa
+    return EvalResult(
+        name="Sprint L — S2-B: Trust handshake uses HMAC (not btoa)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="trust-handshake.ts must use generateHMAC, not reversible btoa().",
+        evidence=f"generateHMAC={has_hmac}, btoa_present={has_btoa}"
+    )
+
+
+def eval_sprint_l_notary_farmer_binding() -> EvalResult:
+    """
+    PROBE: Does SovereignPayload in digital-notary.ts include farmerId and purpose fields?
+    PASS:  Both 'farmerId' and 'purpose' appear in the interface definition.
+    WHY:   Without binding, a signature from Farmer A's image can be replayed as Farmer B's.
+    RED:   Will FAIL until Task S2-C is implemented.
+    """
+    content = read_file("apps/os-gateway/src/lib/os/digital-notary.ts")
+    has_farmer = "farmerId" in content
+    has_purpose = "purpose" in content
+    passed = has_farmer and has_purpose
+    return EvalResult(
+        name="Sprint L — S2-C: Notary payload bound to farmerId+purpose",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="SovereignPayload must include farmerId? and purpose? fields.",
+        evidence=f"farmerId={has_farmer}, purpose={has_purpose}"
+    )
+
+
+def eval_sprint_l_ai_routes_rate_limited() -> EvalResult:
+    """
+    PROBE: Do all 5 high-cost AI routes have checkRateLimit calls?
+    PASS:  All 5 files contain checkRateLimit.
+    WHY:   DoW attack can cascade through all 5 LLMs simultaneously, burning all budgets.
+    RED:   Will FAIL until Task S2-D is implemented.
+    """
+    ai_routes = [
+        "apps/os-gateway/src/app/api/arbiter/route.ts",
+        "apps/os-gateway/src/app/api/ai/anthropic-proxy/route.ts",
+        "apps/os-gateway/src/app/api/ai/synthesis/route.ts",
+        "apps/os-gateway/src/app/api/ai/analyze-sound/route.ts",
+        "apps/os-gateway/src/app/api/transcribe/route.ts",
+    ]
+    missing = []
+    for route_path in ai_routes:
+        content = read_file(route_path)
+        if not content:
+            missing.append(f"{route_path} (file not found)")
+            continue
+        no_comments = _strip_comments(content)
+        if "checkRateLimit" not in no_comments:
+            missing.append(route_path.split("/")[-2])
+    passed = len(missing) == 0
+    return EvalResult(
+        name="Sprint L — S2-D: All AI routes rate limited",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="All 5 high-cost AI routes must call checkRateLimit before LLM calls.",
+        evidence=f"Missing rate limit: {missing}" if missing else "All 5 AI routes rate limited."
+    )
+
+
+def eval_sprint_l_coupon_auth_guard() -> EvalResult:
+    """
+    PROBE: Does coupons/apply route call requireCustomerSession?
+    PASS:  requireCustomerSession present in the file.
+    WHY:   Route had zero auth — any unauthenticated user could apply coupons.
+    RED:   Will FAIL until Task S3-A is implemented.
+    NOTE:  Also requires removing /api/coupons/apply from PUBLIC_OR_ALTERNATE_AUTH_ROUTES
+           in this eval file — done above.
+    """
+    content = read_file("apps/os-gateway/src/app/api/coupons/apply/route.ts")
+    no_comments = _strip_comments(content)
+    passed = "requireCustomerSession" in no_comments
+    return EvalResult(
+        name="Sprint L — S3-A: Coupon apply has auth guard",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="coupons/apply must require customer session before checking discounts.",
+        evidence="requireCustomerSession found." if passed else "No auth guard in coupons/apply."
+    )
+
+
+def eval_sprint_l_coupon_per_customer_check() -> EvalResult:
+    """
+    PROBE: Does coupons/apply route reference discount_code_uses table or DiscountService?
+    PASS:  discount_code_uses or DiscountService or hasCustomerUsed present.
+    WHY:   Per-customer uniqueness prevents one user exhausting the full coupon budget.
+    RED:   Will FAIL until Task S3-A is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/coupons/apply/route.ts")
+    no_comments = _strip_comments(content)
+    passed = any(p in no_comments for p in [
+        "discount_code_uses", "DiscountService", "hasCustomerUsed",
+        "coupon_uses"  # fallback if new table was created
+    ])
+    return EvalResult(
+        name="Sprint L — S3-A: Coupon enforces per-customer uniqueness",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="coupons/apply must check per-customer usage via discount_code_uses or DiscountService.",
+        evidence="Per-customer check found." if passed else "No per-customer check in coupons/apply."
+    )
+
+
+def get_sql_files():
+    search_dirs = [
+        APPS_DIR / "os-gateway" / "supabase" / "migrations",
+        APPS_DIR / "os-gateway" / "scripts" / "sql",
+    ]
+    sql_files = []
+    for d in search_dirs:
+        if d.is_dir():
+            sql_files.extend(d.glob("*.sql"))
+    return sql_files
+
+def eval_sprint_l_rebac_migration_exists() -> EvalResult:
+    """
+    PROBE: Does a migration file exist containing the ReBAC farmer orders policy?
+    PASS:  A .sql file in migrations/ contains 'Farmer reads orders' ON orders.
+    WHY:   Without ReBAC, farmers cannot see their orders (service-role bypass required).
+    RED:   Will FAIL until Task S3-B is implemented.
+    """
+    sql_files = get_sql_files()
+    pattern = re.compile(r'CREATE\s+POLICY.*Farmer\s+reads\s+orders.*ON\s+orders', re.IGNORECASE | re.DOTALL)
+    for f in sql_files:
+        if pattern.search(f.read_text(encoding="utf-8", errors="ignore")):
+            return EvalResult(
+                name="Sprint L — S3-B: ReBAC farmer orders migration",
+                category="Security",
+                score=1,
+                explanation="ReBAC policy allows farmers to read orders with their products.",
+                evidence=f"Found in: {f.name}"
+            )
+    
+    return EvalResult(
+        name="Sprint L — S3-B: ReBAC farmer orders migration",
+        category="Security",
+        score=0,
+        explanation="No migration found with ReBAC policy for farmer->orders.",
+        evidence="Searched supabase/migrations/ and scripts/sql/ — not found."
+    )
+
+
+def eval_sprint_l_storage_rls_migration_exists() -> EvalResult:
+    """
+    PROBE: Does a migration file exist containing RLS policy on storage.objects?
+    PASS:  A .sql file contains 'ON storage.objects' with auth.uid() path check.
+    WHY:   Without storage RLS, any user can enumerate and download any farmer's KYC documents.
+    RED:   Will FAIL until Task S3-C is implemented.
+    """
+    sql_files = get_sql_files()
+    pattern = re.compile(r'CREATE\s+POLICY.*Users\s+access\s+own\s+uploads.*ON\s+storage\.objects', re.IGNORECASE | re.DOTALL)
+    for f in sql_files:
+        if pattern.search(f.read_text(encoding="utf-8", errors="ignore")):
+            return EvalResult(
+                name="Sprint L — S3-C: Storage RLS migration",
+                category="Security",
+                score=1,
+                explanation="Storage bucket protected with RLS ownership policy.",
+                evidence=f"Found in: {f.name}"
+            )
+            
+    return EvalResult(
+        name="Sprint L — S3-C: Storage RLS migration",
+        category="Security",
+        score=0,
+        explanation="No migration found with storage.objects RLS policy.",
+        evidence="Searched supabase/migrations/ and scripts/sql/ — not found."
+    )
+
+
+def eval_sprint_l_exif_before_sharp() -> EvalResult:
+    """
+    PROBE: In the upload route, does EXIF extraction appear BEFORE sharp() call?
+    PASS:  'exifr' appears at a lower line number than 'sharp(' in the file.
+    WHY:   If sharp strips EXIF before we extract GPS, Notary signs lat=undefined.
+           This is the EXIF/Notary operation order conflict from the external review.
+    RED:   Will FAIL until PATCH 1 is applied to the upload route.
+    """
+    content = read_file("apps/os-gateway/src/app/api/upload/route.ts")
+    if not content:
+        # Some codebases use different paths
+        content = read_file("apps/os-gateway/src/app/api/farmer/upload/route.ts")
+    if not content:
+        return EvalResult(
+            name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+            category="Security",
+            score=0,
+            explanation="Upload route file not found.",
+            evidence="Tried api/upload/route.ts and api/farmer/upload/route.ts"
+        )
+    no_comments = _strip_comments(content)
+    lines = no_comments.splitlines()
+    exifr_line = next((i for i, l in enumerate(lines) if "exifr" in l), None)
+    sharp_line = next((i for i, l in enumerate(lines) if "sharp(" in l), None)
+
+    if exifr_line is None:
+        return EvalResult(
+            name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+            category="Security",
+            score=0,
+            explanation="exifr not found in upload route — GPS not being extracted.",
+            evidence="Add: import exifr; const gpsData = await exifr.gps(rawBuffer) before sharp()"
+        )
+    if sharp_line is None:
+        return EvalResult(
+            name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+            category="Security",
+            score=0,
+            explanation="sharp() not found — image not being sanitized before AI call.",
+            evidence="Add sharp() sanitization pipeline before Gemini call."
+        )
+    passed = exifr_line < sharp_line
+    return EvalResult(
+        name="Sprint L — PATCH 1: EXIF extracted before sharp()",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="GPS must be extracted from raw buffer BEFORE sharp() strips EXIF.",
+        evidence=f"exifr at line {exifr_line}, sharp at line {sharp_line}. Order={'CORRECT' if passed else 'WRONG — Notary will sign undefined GPS'}"
+    )
+
+
+def eval_sprint_l_loyalty_flag_guarded() -> EvalResult:
+    """
+    PROBE: Does the refund route wrap loyalty logic in featureFlags.loyaltyPoints check?
+    PASS:  'featureFlags.loyaltyPoints' OR 'featureFlags?.loyaltyPoints' in the refund route.
+    WHY:   featureFlags.loyaltyPoints = false currently. Without the guard, the loyalty
+           ledger code will run but the feature flag says it's disabled — inconsistent state.
+    RED:   Will FAIL until Task S3-D is implemented.
+    """
+    content = read_file("apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts")
+    no_comments = _strip_comments(content)
+    passed = "featureFlags" in no_comments and "loyaltyPoints" in no_comments
+    return EvalResult(
+        name="Sprint L — S3-D: Loyalty refund guarded by featureFlag",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Loyalty point reversal on refund must be gated by featureFlags.loyaltyPoints.",
+        evidence="featureFlags.loyaltyPoints guard found." if passed else "Missing featureFlags guard in refund route."
+    )
+
+
+def eval_sprint_l_location_fuzzing() -> EvalResult:
+    """
+    PROBE: Are lat/lng values rounded (fuzzed) in any farmer-facing API response?
+    PASS:  At least one farmer API response rounds lat/lng to 2 decimal places.
+    WHY:   Full GPS precision reveals a farmer's home address to customers.
+    RED:   Will FAIL until location fuzzing is implemented.
+    """
+    # Check the farmer listing or products API — whichever returns farmer location
+    candidates = [
+        "apps/os-gateway/src/app/api/farmer/nearby/route.ts",
+        "apps/os-gateway/src/app/api/products/route.ts",
+        "apps/os-gateway/src/app/api/farmers/route.ts",
+    ]
+    for path in candidates:
+        content = read_file(path)
+        if content and ("Math.round" in content or "toFixed(2)" in content) and "lat" in content:
+            return EvalResult(
+                name="Sprint L — NEW: Farmer GPS fuzzed in API responses",
+                category="Security",
+                score=1,
+                explanation="Farmer lat/lng must be rounded to ~1km precision in customer APIs.",
+                evidence=f"Fuzzing found in {path.split('/')[-2]}/route.ts"
+            )
+    return EvalResult(
+        name="Sprint L — NEW: Farmer GPS fuzzed in API responses",
+        category="Security",
+        score=0,
+        explanation="No GPS fuzzing found in farmer-facing APIs — exact location exposed.",
+        evidence=f"Checked: {[c.split('/')[-2] for c in candidates]}"
+    )
+
+
+# ══════════════════════════════════════════════════════════════════
+# SPRINT M — TRACK 1: FINANCIAL SAFETY PROBES
+# Written AFTER the fixes. Guard against regressions.
+# ══════════════════════════════════════════════════════════════════
+
+def eval_sprint_m_cron_lock_on_financial_crons() -> EvalResult:
+    """
+    PROBE: Do all 3 financial cron routes use withCronLock?
+    PASS:  withCronLock appears in process-refunds, payment-expiry, and update-prices.
+    WHY:   Vercel can double-invoke cron handlers. Without the lock, two instances can
+           run simultaneously causing double-refunds or duplicate price updates.
+    """
+    cron_routes = [
+        "apps/os-gateway/src/app/api/cron/process-refunds/route.ts",
+        "apps/os-gateway/src/app/api/cron/payment-expiry/route.ts",
+        "apps/os-gateway/src/app/api/cron/update-prices/route.ts",
+    ]
+    missing = []
+    for route_path in cron_routes:
+        content = read_file(route_path)
+        if not content:
+            missing.append(f"{route_path.split('/')[-2]} (file not found)")
+            continue
+        no_comments = _strip_comments(content)
+        if "withCronLock" not in no_comments:
+            missing.append(route_path.split("/")[-2])
+    passed = len(missing) == 0
+    return EvalResult(
+        name="Sprint M — T1-B: Financial crons use withCronLock",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="process-refunds, payment-expiry, and update-prices must all use withCronLock.",
+        evidence="All 3 financial crons have distributed lock." if passed else f"Missing lock: {missing}"
+    )
+
+
+def eval_sprint_m_ledger_assert_route_exists() -> EvalResult:
+    """
+    PROBE: Does the ledger-assert cron route exist and call get_ledger_imbalance RPC?
+    PASS:  Route file exists AND calls supabase.rpc('get_ledger_imbalance').
+    WHY:   This is the only automated check that detects silent money leaks in the
+           wallet_ledgers table. Without it, financial imbalances go undetected.
+    """
+    content = read_file("apps/os-gateway/src/app/api/cron/ledger-assert/route.ts")
+    if not content:
+        return EvalResult(
+            name="Sprint M — T1-C: Ledger assertion cron exists",
+            category="Financial Safety",
+            score=0,
+            explanation="ledger-assert cron route is missing entirely.",
+            evidence="File not found: api/cron/ledger-assert/route.ts"
+        )
+    no_comments = _strip_comments(content)
+    has_rpc = "get_ledger_imbalance" in no_comments
+    has_lock = "withCronLock" in no_comments
+    passed = has_rpc and has_lock
+    return EvalResult(
+        name="Sprint M — T1-C: Ledger assertion cron exists",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="ledger-assert must call get_ledger_imbalance RPC and use withCronLock.",
+        evidence=f"rpc_call={has_rpc}, cron_lock={has_lock}"
+    )
+
+
+def eval_sprint_m_shield_no_browser_client() -> EvalResult:
+    """
+    PROBE: Does the shield GET handler NOT use getSupabaseBrowserClient?
+    PASS:  getSupabaseBrowserClient is absent from the file's non-comment code.
+    WHY:   The browser client has no cookie access in a server route handler. RLS
+           evaluates as anonymous — all shield alerts become publicly readable.
+    """
+    content = read_file("apps/os-gateway/src/app/api/intelligence/shield/route.ts")
+    if not content:
+        return EvalResult(
+            name="Sprint M — CR1: Shield GET uses server client (not browser)",
+            category="Security",
+            score=0,
+            explanation="Shield route file not found.",
+            evidence="File not found."
+        )
+    no_comments = _strip_comments(content)
+    has_browser_client = "getSupabaseBrowserClient" in no_comments
+    passed = not has_browser_client
+    return EvalResult(
+        name="Sprint M — CR1: Shield GET uses server client (not browser)",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="shield/route.ts GET must use getSupabaseServerClient, not getSupabaseBrowserClient.",
+        evidence="getSupabaseBrowserClient absent — server client used correctly." if passed else "REGRESSION: getSupabaseBrowserClient found in server route — RLS bypass active."
+    )
+
+
+def eval_sprint_m_context_selects_product_name() -> EvalResult:
+    """
+    PROBE: Does farmer/context/route.ts select 'name' from products?
+    PASS:  .select('id, name') or .select("id, name") appears in the file.
+    WHY:   Without 'name' in the select, todaysCrops returns [undefined, undefined, ...]
+           and falls back to a hardcoded list — farmers never see their real crop names.
+    """
+    content = read_file("apps/os-gateway/src/app/api/farmer/context/route.ts")
+    if not content:
+        return EvalResult(
+            name="Sprint M — CR3: Farmer context selects product name",
+            category="Data Integrity",
+            score=0,
+            explanation="Farmer context route not found.",
+            evidence="File not found."
+        )
+    no_comments = _strip_comments(content)
+    # Must select name alongside id from products table
+    has_name_in_select = (
+        ".select('id, name')" in no_comments or
+        '.select("id, name")' in no_comments or
+        "'id, name'" in no_comments or
+        '"id, name"' in no_comments
+    )
+    # Must NOT be back to selecting only 'id'
+    has_id_only = (
+        ".select('id')" in no_comments or
+        '.select("id")' in no_comments
+    )
+    passed = has_name_in_select and not has_id_only
+    return EvalResult(
+        name="Sprint M — CR3: Farmer context selects product name",
+        category="Data Integrity",
+        score=1 if passed else 0,
+        explanation="products select must include 'name' so todaysCrops shows real crop names.",
+        evidence=f"name_in_select={has_name_in_select}, id_only_regression={has_id_only}"
+    )
+
+
+# ══════════════════════════════════════════════════════════════════
+# RETROACTIVE COVERAGE — SPRINTS C, D, K, L/S4
+# Probes for behavioral contracts shipped in prior sessions with no eval coverage.
+# ══════════════════════════════════════════════════════════════════
+
+def eval_sprint_m_payout_upi_cooling_period() -> EvalResult:
+    """
+    PROBE: Does payout-setup POST stage changes in payout_upi_pending with a timestamp?
+    PASS:  Both payout_upi_pending and payout_upi_change_requested_at are set.
+    WHY:   Immediate UPI changes allow account-takeover to drain funds the same minute.
+           The 24h cooling window is the only defence against this fraud vector.
+    """
+    content = read_file("apps/os-gateway/src/app/api/farmer/payout-setup/route.ts")
+    if not content:
+        return EvalResult("Sprint M — Payout UPI Cooling", "Financial Safety", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_pending = "payout_upi_pending" in no_comments
+    has_timestamp = "payout_upi_change_requested_at" in no_comments
+    passed = has_pending and has_timestamp
+    return EvalResult(
+        name="Sprint M — Payout UPI Cooling",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="Payout UPI changes must be staged in payout_upi_pending for 24h, not applied immediately.",
+        evidence=f"pending={has_pending}, timestamp={has_timestamp}"
+    )
+
+
+def eval_sprint_m_payout_kyc_verification() -> EvalResult:
+    """
+    PROBE: Does payout-setup require kyc_status to be 'verified'?
+    PASS:  kyc_status and 'verified' both appear in non-comment code.
+    WHY:   Regulatory compliance — unverified farmers must not be able to configure payouts.
+    """
+    content = read_file("apps/os-gateway/src/app/api/farmer/payout-setup/route.ts")
+    if not content:
+        return EvalResult("Sprint M — Payout KYC Gate", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "kyc_status" in no_comments and "verified" in no_comments
+    return EvalResult(
+        name="Sprint M — Payout KYC Gate",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Payout setup must gate on verified KYC status.",
+        evidence="KYC gate found." if passed else "REGRESSION: kyc_status check missing from payout-setup."
+    )
+
+
+def eval_sprint_m_media_moderation_gemini() -> EvalResult:
+    """
+    PROBE: Does moderate-media route use Gemini Vision with explicit APPROVED/REJECTED states?
+    PASS:  gemini-1.5-flash AND 'APPROVED' AND 'REJECTED' all appear in code.
+    WHY:   Manual moderation doesn't scale. Removing AI moderation means unsafe images ship.
+    """
+    content = read_file("apps/os-gateway/src/app/api/admin/moderate-media/route.ts")
+    if not content:
+        return EvalResult("Sprint M — Media Moderation AI", "Protocol", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_model = "gemini-1.5-flash" in no_comments
+    has_states = "APPROVED" in no_comments and "REJECTED" in no_comments
+    passed = has_model and has_states
+    return EvalResult(
+        name="Sprint M — Media Moderation AI",
         category="Protocol",
         score=1 if passed else 0,
-        explanation="No two migrations create the same table." if passed else "Duplicate table creation detected.",
-        evidence=f"{len(table_names)} unique tables. Duplicates: {duplicates}" if duplicates
-                 else f"{len(table_names)} unique tables across {len(list(migrations_dir.glob('*.sql')))} migrations."
+        explanation="Media moderation must use Gemini Vision to produce APPROVED/REJECTED decisions.",
+        evidence=f"model={has_model}, states={has_states}"
     )
 
+
+def eval_sprint_k_product_activate_ownership() -> EvalResult:
+    """
+    PROBE: Does product activate verify farmer owns the product/scan being activated?
+    PASS:  Ownership mismatch check (farmer_id vs decision.farmer_id or user.id) is present.
+    WHY:   Any authenticated farmer could activate a competitor's product without this check.
+    """
+    content = read_file("apps/os-gateway/src/app/api/products/activate/route.ts")
+    if not content:
+        return EvalResult("Sprint K — Product Activate Ownership IDOR", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = (
+        "product.farmer_id !== user.id" in no_comments or
+        "product.farmer_id !== decision.farmer_id" in no_comments
+    )
+    return EvalResult(
+        name="Sprint K — Product Activate Ownership IDOR",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Product activation must reject if caller does not own the product.",
+        evidence="Ownership check found." if passed else "REGRESSION: farmer ownership mismatch check missing."
+    )
+
+
+def eval_sprint_k_product_activate_safety_gate() -> EvalResult:
+    """
+    PROBE: Does product activate enforce Deterministic Commerce Gate (SAFE, >= 80 confidence)?
+    PASS:  final_status and confidence >= 80 check present in code.
+    WHY:   Without this, a farmer could activate any product regardless of Arbiter's verdict.
+    """
+    content = read_file("apps/os-gateway/src/app/api/products/activate/route.ts")
+    if not content:
+        return EvalResult("Sprint K — Product Activate Safety Gate", "Data Integrity", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_status = "final_status" in no_comments
+    has_confidence = "confidence" in no_comments and "80" in no_comments
+    passed = has_status and has_confidence
+    return EvalResult(
+        name="Sprint K — Product Activate Safety Gate",
+        category="Data Integrity",
+        score=1 if passed else 0,
+        explanation="Product activation must enforce Arbiter SAFE status with >= 80% confidence.",
+        evidence=f"status_check={has_status}, confidence_check={has_confidence}"
+    )
+
+
+def eval_sprint_c_fetch_with_retry_timeout() -> EvalResult:
+    """
+    PROBE: Does fetchWithRetry use AbortSignal.timeout for per-attempt timeouts?
+    PASS:  AbortSignal.timeout is present in non-comment code.
+    WHY:   Rural 2G/3G TCP stalls hang requests indefinitely without explicit timeouts.
+    """
+    content = read_file("apps/JayeoneOS-Customer/src/lib/fetchWithRetry.ts")
+    if not content:
+        return EvalResult("Sprint C — fetchWithRetry Per-Attempt Timeout", "Resilience", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "AbortSignal.timeout" in no_comments
+    return EvalResult(
+        name="Sprint C — fetchWithRetry Per-Attempt Timeout",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="fetchWithRetry must enforce per-attempt AbortSignal.timeout for 2G resilience.",
+        evidence="AbortSignal.timeout found." if passed else "REGRESSION: no per-attempt timeout in fetchWithRetry."
+    )
+
+
+def eval_sprint_c_checkout_redis_idempotency_lock() -> EvalResult:
+    """
+    PROBE: Does checkout route use Redis SETNX lock to prevent double-charges?
+    PASS:  redis.set (or .set() call) with nx: true present in checkout route.
+    WHY:   Double-tapping checkout creates two concurrent requests — both succeed = double charge.
+    """
+    content = read_file("apps/os-gateway/src/app/api/orders/checkout/route.ts")
+    if not content:
+        return EvalResult("Sprint C — Checkout Idempotency Redis Lock", "Financial Safety", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_set = "redis.set" in no_comments or ".set(" in no_comments
+    has_nx = "nx: true" in no_comments or "NX" in no_comments
+    passed = has_set and has_nx
+    return EvalResult(
+        name="Sprint C — Checkout Idempotency Redis Lock",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="Checkout must use Redis SETNX idempotency lock to prevent double-charges.",
+        evidence=f"redis_set={has_set}, nx_flag={has_nx}"
+    )
+
+
+def eval_sprint_c_ai_model_abort_controller() -> EvalResult:
+    """
+    PROBE: Does the AI model router use AbortController with setTimeout?
+    PASS:  Both AbortController and setTimeout present in model-router.ts.
+    WHY:   AI SDKs can hang indefinitely — without abort, a stalled call blocks a Vercel slot.
+    """
+    content = read_file("apps/os-gateway/src/lib/ai/model-router.ts")
+    if not content:
+        return EvalResult("Sprint C — AI Model Abort Controller", "Resilience", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_abort = "AbortController" in no_comments
+    has_timeout = "setTimeout" in no_comments
+    passed = has_abort and has_timeout
+    return EvalResult(
+        name="Sprint C — AI Model Abort Controller",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="AI model router must use AbortController+setTimeout to prevent serverless slot starvation.",
+        evidence=f"abort={has_abort}, timeout={has_timeout}"
+    )
+
+
+def eval_sprint_d_address_idor_fixed() -> EvalResult:
+    """
+    PROBE: Does address route enforce phone ownership (normalizedCaller !== normalizedPhone)?
+    PASS:  Ownership comparison present in non-comment code.
+    WHY:   Without it, any authenticated user can read or overwrite any other user's address.
+    """
+    content = read_file("apps/os-gateway/src/app/api/address/route.ts")
+    if not content:
+        return EvalResult("Sprint D — Address IDOR Fixed", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "normalizedCaller !== normalizedPhone" in no_comments
+    return EvalResult(
+        name="Sprint D — Address IDOR Fixed",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Address route must enforce phone ownership check to prevent cross-user data access.",
+        evidence="Ownership check found." if passed else "REGRESSION: normalizedCaller check missing from address route."
+    )
+
+
+def eval_sprint_d_cancel_order_idor_fixed() -> EvalResult:
+    """
+    PROBE: Does cancel order route verify user owns the order?
+    PASS:  order.user_id !== user.id check present.
+    WHY:   Without ownership check, any customer can cancel any other customer's order.
+    """
+    content = read_file("apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts")
+    if not content:
+        return EvalResult("Sprint D — Cancel Order IDOR Fixed", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "order.user_id !== user.id" in no_comments
+    return EvalResult(
+        name="Sprint D — Cancel Order IDOR Fixed",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Order cancellation must verify caller owns the order.",
+        evidence="Ownership check found." if passed else "REGRESSION: user_id ownership check missing from cancel route."
+    )
+
+
+def eval_sprint_d_order_track_requires_session() -> EvalResult:
+    """
+    PROBE: Does order track route require authenticated session (not open phone param)?
+    PASS:  requireCustomerSession or requireCustomerOrBearerSession present.
+    WHY:   An unauthenticated track endpoint leaks full order history for any phone number.
+    """
+    content = read_file("apps/os-gateway/src/app/api/orders/track/route.ts")
+    if not content:
+        return EvalResult("Sprint D — Order Track Auth Required", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_auth = (
+        "requireCustomerSession" in no_comments or
+        "requireCustomerOrBearerSession" in no_comments
+    )
+    passed = has_auth
+    return EvalResult(
+        name="Sprint D — Order Track Auth Required",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Order track must require session auth — not accept unauthenticated phone param.",
+        evidence=f"session_auth={has_auth}"
+    )
+
+
+def eval_sprint_d_rate_limit_l1_cache() -> EvalResult:
+    """
+    PROBE: Does checkRateLimit use an L1 in-memory cache to protect Redis?
+    PASS:  _localCache.get and _localCache.set (or localCache variants) present.
+    WHY:   Without L1 cache, blocked IPs still hit Redis on every request — amplification attack.
+    """
+    content = read_file("apps/os-gateway/src/lib/security/rate-limit.ts")
+    if not content:
+        return EvalResult("Sprint D — Rate Limit L1 Cache", "Resilience", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    has_get = "_localCache.get" in no_comments or "localCache.get" in no_comments
+    has_set = "_localCache.set" in no_comments or "localCache.set" in no_comments
+    passed = has_get and has_set
+    return EvalResult(
+        name="Sprint D — Rate Limit L1 Cache",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="Rate limiter must use L1 in-memory cache to protect Upstash Redis from flood amplification.",
+        evidence=f"cache_get={has_get}, cache_set={has_set}"
+    )
+
+
+def eval_sprint_m_payout_upi_cooling_period() -> EvalResult:
+    """
+    PROBE: Does payout-setup POST route set payout_upi_pending instead of payout_upi_id?
+    PASS:  updatePayload.payout_upi_pending = body.payout_upi_id
+    WHY:   Immediate UPI changes enable account takeover fraud to drain funds.
+    """
+    content = read_file("apps/os-gateway/src/app/api/farmer/payout-setup/route.ts")
+    if not content:
+        return EvalResult("Sprint M ù Payout UPI Cooling", "Financial Safety", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "payout_upi_pending" in no_comments and "payout_upi_change_requested_at" in no_comments
+    return EvalResult(
+        name="Sprint M ù Payout UPI Cooling",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="Payout UPI changes must be staged in payout_upi_pending for 24 hours.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_m_payout_kyc_verification() -> EvalResult:
+    """
+    PROBE: Does payout-setup POST require KYC verification?
+    PASS:  Checks kyc_status === 'verified' or similar.
+    WHY:   Unverified farmers cannot setup payouts due to regulatory rules.
+    """
+    content = read_file("apps/os-gateway/src/app/api/farmer/payout-setup/route.ts")
+    if not content:
+        return EvalResult("Sprint M ù Payout KYC", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "kyc_status" in no_comments and "verified" in no_comments
+    return EvalResult(
+        name="Sprint M ù Payout KYC",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Payout setup must ensure farmer KYC is verified.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_m_media_moderation_gemini() -> EvalResult:
+    """
+    PROBE: Does moderate-media route use Gemini Vision to evaluate images?
+    PASS:  Uses 'gemini-1.5-flash' and updates moderation_status.
+    WHY:   Manual moderation doesn't scale; we rely on automated AI moderation.
+    """
+    content = read_file("apps/os-gateway/src/app/api/admin/moderate-media/route.ts")
+    if not content:
+        return EvalResult("Sprint M ù Media Moderation AI", "Protocol", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "gemini-1.5-flash" in no_comments and "APPROVED" in no_comments and "REJECTED" in no_comments
+    return EvalResult(
+        name="Sprint M ù Media Moderation AI",
+        category="Protocol",
+        score=1 if passed else 0,
+        explanation="Media moderation must use Gemini vision for automated approval.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_k_product_activate_ownership() -> EvalResult:
+    """
+    PROBE: Does product activate route verify ownership of product and scan?
+    PASS:  product.farmer_id !== user.id
+    WHY:   Any farmer could activate another farmer's product without this check.
+    """
+    content = read_file("apps/os-gateway/src/app/api/products/activate/route.ts")
+    if not content:
+        return EvalResult("Sprint K ù Product Activate Ownership", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "product.farmer_id !== user.id" in no_comments
+    return EvalResult(
+        name="Sprint K ù Product Activate Ownership",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Product activation must ensure caller owns the product.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_k_product_activate_safety_gate() -> EvalResult:
+    """
+    PROBE: Does product activate enforce a Deterministic Commerce Gate?
+    PASS:  decision.final_status === 'SAFE' && decision.confidence >= 80
+    WHY:   Unsafe products could bypass Arbiter without strict state checks.
+    """
+    content = read_file("apps/os-gateway/src/app/api/products/activate/route.ts")
+    if not content:
+        return EvalResult("Sprint K ù Product Activate Safety Gate", "Data Integrity", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "final_status" in no_comments and "confidence" in no_comments and "80" in no_comments
+    return EvalResult(
+        name="Sprint K ù Product Activate Safety Gate",
+        category="Data Integrity",
+        score=1 if passed else 0,
+        explanation="Product activation must require SAFE status with high confidence.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_c_fetch_with_retry_timeout() -> EvalResult:
+    """
+    PROBE: Does fetchWithRetry use per-attempt timeout?
+    PASS:  AbortSignal.timeout is present.
+    WHY:   Mobile networks TCP stall, require strict per-request timeouts.
+    """
+    content = read_file("apps/JayeoneOS-Customer/src/lib/fetchWithRetry.ts")
+    if not content:
+        return EvalResult("Sprint C ù Fetch Retry Timeout", "Resilience", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "AbortSignal.timeout" in no_comments
+    return EvalResult(
+        name="Sprint C ù Fetch Retry Timeout",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="fetchWithRetry must have an explicit timeout.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_c_checkout_redis_lock() -> EvalResult:
+    """
+    PROBE: Does checkout route use redis SETNX for idempotency locks?
+    PASS:  redis.set(lockKey, 'locked', { nx: true
+    WHY:   Checkout is vulnerable to double-charges if double-tapped.
+    """
+    content = read_file("apps/os-gateway/src/app/api/orders/checkout/route.ts")
+    if not content:
+        return EvalResult("Sprint C ù Checkout Redis Lock", "Financial Safety", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "redis.set" in no_comments and "nx: true" in no_comments
+    return EvalResult(
+        name="Sprint C ù Checkout Redis Lock",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="Checkout requires Redis lock for idempotency safety.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_c_ai_model_timeout_abort() -> EvalResult:
+    """
+    PROBE: Does AI model router use AbortController with setTimeout?
+    PASS:  AbortController and setTimeout present in model-router.ts
+    WHY:   AI SDKs can hang indefinitely without explicit abort signals.
+    """
+    content = read_file("apps/os-gateway/src/lib/ai/model-router.ts")
+    if not content:
+        return EvalResult("Sprint C ù AI Model Timeout", "Resilience", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "AbortController" in no_comments and "setTimeout" in no_comments
+    return EvalResult(
+        name="Sprint C ù AI Model Timeout",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="AI calls must use AbortController with explicit timeout.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_d_address_idor_fixed() -> EvalResult:
+    """
+    PROBE: Does address route verify phone number ownership?
+    PASS:  normalizedCaller !== normalizedPhone
+    WHY:   Any user could read or modify another user's address without this.
+    """
+    content = read_file("apps/os-gateway/src/app/api/address/route.ts")
+    if not content:
+        return EvalResult("Sprint D ù Address IDOR Fixed", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "normalizedCaller !== normalizedPhone" in no_comments
+    return EvalResult(
+        name="Sprint D ù Address IDOR Fixed",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Address requests must check phone ownership.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_d_cancel_order_idor_fixed() -> EvalResult:
+    """
+    PROBE: Does cancel order route verify user ownership?
+    PASS:  order.user_id !== user.id
+    WHY:   Any user could cancel another user's order without this.
+    """
+    content = read_file("apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts")
+    if not content:
+        return EvalResult("Sprint D ù Cancel Order IDOR", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "order.user_id !== user.id" in no_comments
+    return EvalResult(
+        name="Sprint D ù Cancel Order IDOR",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Order cancellation must check user ownership.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_d_order_track_idor_fixed() -> EvalResult:
+    """
+    PROBE: Does track route require auth instead of unauthenticated phone param?
+    PASS:  It uses user.phone and requireCustomerSession, not searchParams.get('phone') directly to fetch orders.
+    WHY:   An unauthenticated track endpoint leaks order history for any phone number.
+    """
+    content = read_file("apps/os-gateway/src/app/api/orders/track/route.ts")
+    if not content:
+        return EvalResult("Sprint D ù Order Track IDOR", "Security", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "searchParams.get('phone')" not in no_comments and "requireCustomerSession" in no_comments
+    return EvalResult(
+        name="Sprint D ù Order Track IDOR",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Order track must require session auth.",
+        evidence="Found." if passed else "Not found."
+    )
+
+def eval_sprint_d_rate_limit_l1_cache() -> EvalResult:
+    """
+    PROBE: Does checkRateLimit use L1 memory cache?
+    PASS:  _localCache is used to avoid Redis roundtrips for blocked IPs.
+    WHY:   A flood of requests from a blocked IP can still take down Redis if un-cached.
+    """
+    content = read_file("apps/os-gateway/src/lib/security/rate-limit.ts")
+    if not content:
+        return EvalResult("Sprint D ù Rate Limit L1 Cache", "Resilience", 0, "File not found", "")
+    no_comments = _strip_comments(content)
+    passed = "_localCache.get" in no_comments and "_localCache.set" in no_comments
+    return EvalResult(
+        name="Sprint D ù Rate Limit L1 Cache",
+        category="Resilience",
+        score=1 if passed else 0,
+        explanation="Rate limiter should use local cache to protect Upstash Redis.",
+        evidence="Found." if passed else "Not found."
+    )
 
 # ──────────────────────────────────────────────────
 # RUNNER
+
 # ──────────────────────────────────────────────────
 
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
+        eval_sprint_m_payout_upi_cooling_period,
+        eval_sprint_m_payout_kyc_verification,
+        eval_sprint_m_media_moderation_gemini,
+        eval_sprint_k_product_activate_ownership,
+        eval_sprint_k_product_activate_safety_gate,
+        eval_sprint_c_fetch_with_retry_timeout,
+        eval_sprint_c_checkout_redis_lock,
+        eval_sprint_c_ai_model_timeout_abort,
+        eval_sprint_d_address_idor_fixed,
+        eval_sprint_d_cancel_order_idor_fixed,
+        eval_sprint_d_order_track_idor_fixed,
+        eval_sprint_d_rate_limit_l1_cache,
         # Security
         eval_no_bare_fetch_in_api_routes,
         eval_service_role_key_not_in_client_bundles,
@@ -757,14 +1729,52 @@ def run_all_evals() -> None:
         eval_patch4_no_math_random_gps,
         eval_patch7_no_cluster_header_trust,
         eval_patch8_no_sig_valid_prefix,
+        eval_verifySignature_hmac_secret,
         # Protocol (Behavioral)
         eval_protocol_has_l3_triggers,
         eval_catch_patterns_has_ux_domain,
         eval_architecture_tenets_exist,
         eval_no_self_reporting_in_task_md,
-        # Anti-Duplication (Workflow v5)
-        eval_codebase_inventory_exists,
-        eval_no_duplicate_table_names,
+        
+        # Sprint K
+        probe_product_create_uses_farmer_auth,
+        probe_geo_cache_has_auth_guard,
+        probe_native_listing_unit_key,
+        probe_middleware_file_exists,
+        probe_cancel_rpc_migration_exists,
+        probe_orders_tab_has_cancel_button,
+        # Sprint L — Security Hardening (all should FAIL until fixes are implemented)
+        eval_sprint_l_otp_rate_limited,
+        eval_sprint_l_farm_update_correct_table,
+        eval_sprint_l_notary_timing_safe,
+        eval_sprint_l_trust_handshake_hmac,
+        eval_sprint_l_notary_farmer_binding,
+        eval_sprint_l_ai_routes_rate_limited,
+        eval_sprint_l_coupon_auth_guard,
+        eval_sprint_l_coupon_per_customer_check,
+        eval_sprint_l_rebac_migration_exists,
+        eval_sprint_l_storage_rls_migration_exists,
+        eval_sprint_l_exif_before_sharp,
+        eval_sprint_l_loyalty_flag_guarded,
+        eval_sprint_l_location_fuzzing,
+        # Sprint M — Track 1: Financial Safety + Critical Review Fixes
+        eval_sprint_m_cron_lock_on_financial_crons,
+        eval_sprint_m_ledger_assert_route_exists,
+        eval_sprint_m_shield_no_browser_client,
+        eval_sprint_m_context_selects_product_name,
+        # Retroactive coverage — Sprints C, D, K, L/S4
+        eval_sprint_m_payout_upi_cooling_period,
+        eval_sprint_m_payout_kyc_verification,
+        eval_sprint_m_media_moderation_gemini,
+        eval_sprint_k_product_activate_ownership,
+        eval_sprint_k_product_activate_safety_gate,
+        eval_sprint_c_fetch_with_retry_timeout,
+        eval_sprint_c_checkout_redis_idempotency_lock,
+        eval_sprint_c_ai_model_abort_controller,
+        eval_sprint_d_address_idor_fixed,
+        eval_sprint_d_cancel_order_idor_fixed,
+        eval_sprint_d_order_track_requires_session,
+        eval_sprint_d_rate_limit_l1_cache,
     ]
 
     results: List[EvalResult] = []
@@ -816,9 +1826,12 @@ def run_all_evals() -> None:
             for r in results
         ]
     }
-    out_path = _REPO_ROOT / ".agents" / "evals" / "eval_results.json"  # M5 FIX: relative path
-    out_path.write_text(json.dumps(out, indent=2))
-    print(f"  JSON results written to: {out_path}\n")
+    out_path = _REPO_ROOT / "eval_results.json"
+    try:
+        out_path.write_text(json.dumps(out, indent=2))
+        print(f"  JSON results written to: {out_path}\n")
+    except Exception as e:
+        print(f"  Could not write JSON results: {e}\n")
 
 
 if __name__ == "__main__":

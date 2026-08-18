@@ -83,11 +83,24 @@ export async function sendWhatsAppMessage(payload: WhatsAppMessage): Promise<boo
  * Higher-level helper for the Sunday Blast (Customer Outreach)
  */
 export async function sendSundayBlast(phone: string, customerName: string, lastOrderSummary: string | null) {
-    const messageText = lastOrderSummary
-        ? `🌿 జయవన్ OS — వారపు ఆర్డర్\n\nనమస్కారం ${customerName} గారూ,\n\nమీ మునుపటి ఆర్డర్: ${lastOrderSummary}\n\nఈ వారం కావాలా? మీకు కావలసినవి చెప్పండి.\n\n✅ అవును — అదే కావాలి\n✏️ మార్పు చేయాలి — details చెప్పండి`
-        : `🌿 జయవన్ OS — వారపు ఆర్డర్\n\nనమస్కారం ${customerName} గారూ,\n\nఈ వారం రైతు farm నుండి fresh vegetables కావాలా?\n\nమీకు కావలసినవి చెప్పండి — మంగళవారం delivery చేస్తాం.`;
-
-    return sendWhatsAppMessage({ to: phone, text: messageText });
+    // Meta requires pre-approved templates for outbound messages outside the 24h session window.
+    // Template: jayeon_sunday_order — register in Meta Business Manager before enabling.
+    // Variables: {{1}} = customer name, {{2}} = last order or 'fresh vegetables'
+    const orderText = lastOrderSummary || 'fresh vegetables';
+    return sendWhatsAppMessage({
+        to: phone,
+        template: {
+            name: 'jayeon_sunday_order',
+            language: { code: 'te' },
+            components: [{
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: customerName },
+                    { type: 'text', text: orderText },
+                ]
+            }]
+        }
+    });
 }
 
 /**
@@ -105,4 +118,11 @@ export async function sendFarmerFollowup(phone: string, farmerName: string, crop
     }
 
     return sendWhatsAppMessage({ to: phone, text: messageText });
+}
+
+/**
+ * Higher-level helper for Security Alerts
+ */
+export async function sendWhatsAppAlert(phone: string, text: string) {
+    return sendWhatsAppMessage({ to: phone, text });
 }
