@@ -1,4 +1,33 @@
 -- 20260814000003_trust_signals_rpc.sql
+
+CREATE TABLE IF NOT EXISTS public.reviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    farmer_id UUID REFERENCES public.farmers(id) ON DELETE CASCADE,
+    customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+    order_id UUID REFERENCES public.orders(id) ON DELETE SET NULL,
+    rating NUMERIC(2,1) NOT NULL CHECK (rating >= 1.0 AND rating <= 5.0),
+    comment TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Anyone can read reviews" ON public.reviews;
+CREATE POLICY "Anyone can read reviews" ON public.reviews FOR SELECT USING (true);
+
+CREATE TABLE IF NOT EXISTS public.farm_plots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    farmer_id UUID NOT NULL REFERENCES public.farmers(id) ON DELETE CASCADE,
+    plot_name TEXT NOT NULL,
+    crop_type TEXT,
+    acreage NUMERIC(6,2),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.farm_plots ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Enable read for self farm plots" ON public.farm_plots;
+CREATE POLICY "Enable read for self farm plots" ON public.farm_plots FOR ALL USING (auth.uid() = farmer_id);
+
 CREATE OR REPLACE FUNCTION public.get_farmer_trust_signals(p_farmer_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
