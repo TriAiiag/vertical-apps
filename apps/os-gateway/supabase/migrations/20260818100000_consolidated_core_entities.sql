@@ -128,3 +128,8 @@ CREATE TABLE IF NOT EXISTS public.processed_webhooks (
     provider TEXT NOT NULL,
     processed_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- 7. Rate Limits & Infrastructure Enrichments
+ALTER TABLE public.rate_limits
+    ADD COLUMN IF NOT EXISTS ip TEXT,
+    ADD COLUMN IF NOT EXISTS endpoint TEXT;

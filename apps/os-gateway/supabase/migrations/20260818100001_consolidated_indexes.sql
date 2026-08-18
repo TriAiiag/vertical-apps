@@ -28,6 +28,8 @@ CREATE INDEX IF NOT EXISTS idx_family_members_farmer_id ON public.family_members
 CREATE INDEX IF NOT EXISTS idx_family_members_user_id ON public.family_members(user_id);
 
 -- 4. Rate Limiting & Webhook Idempotency Indexes (from 15.0, 15.1)
+ALTER TABLE public.rate_limits ADD COLUMN IF NOT EXISTS ip TEXT;
+ALTER TABLE public.rate_limits ADD COLUMN IF NOT EXISTS endpoint TEXT;
 CREATE INDEX IF NOT EXISTS idx_rate_limits_ip_endpoint ON public.rate_limits(ip, endpoint);
 CREATE INDEX IF NOT EXISTS idx_processed_webhooks_event ON public.processed_webhooks(event_id);
 CREATE INDEX IF NOT EXISTS idx_checkout_idempotency_created ON public.checkout_idempotency(created_at);
