@@ -91,17 +91,7 @@ CREATE TABLE IF NOT EXISTS public.iv_2026_08 PARTITION OF public.intelligence_va
 CREATE INDEX IF NOT EXISTS idx_iv_part_fts ON public.intelligence_vault_partitioned USING GIN (fts_vector);
 CREATE INDEX IF NOT EXISTS idx_iv_part_pipeline ON public.intelligence_vault_partitioned (gold_label, tier, created_at DESC);
 
--- 6. Knowledge Vault Semantic Similarity (from 9.2, 50.0)
-CREATE TABLE IF NOT EXISTS public.knowledge_vault (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title TEXT NOT NULL,
-    category TEXT,
-    content TEXT NOT NULL,
-    embedding vector(768),
-    metadata JSONB DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
+-- 6. Knowledge Vault Match RPC
 CREATE OR REPLACE FUNCTION public.match_knowledge(
     query_embedding vector(768),
     match_threshold NUMERIC DEFAULT 0.70,

@@ -23,21 +23,7 @@ CREATE TABLE IF NOT EXISTS public.farm_expenses (
 
 CREATE INDEX IF NOT EXISTS idx_farm_expenses_farmer ON public.farm_expenses(farmer_id);
 
--- 3. Platform Daily P&L Expenses (from 53.0)
-CREATE TABLE IF NOT EXISTS public.platform_expenses (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    category TEXT NOT NULL CHECK (category IN ('PROCUREMENT', 'FUEL', 'PACKAGING', 'OTHER')),
-    amount BIGINT NOT NULL CHECK (amount > 0 AND amount < 10000000),
-    description TEXT,
-    expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    created_by TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_platform_expenses_date ON public.platform_expenses(expense_date);
-CREATE INDEX IF NOT EXISTS idx_platform_expenses_category ON public.platform_expenses(category);
-
--- 4. Discount Codes & Usage Tracking (from 58.0)
+-- 3. Discount Codes & Usage Tracking (from 58.0)
 CREATE TABLE IF NOT EXISTS public.discount_codes (
     code TEXT PRIMARY KEY,
     discount_type TEXT NOT NULL CHECK (discount_type IN ('percentage', 'fixed')),
@@ -61,7 +47,7 @@ CREATE TABLE IF NOT EXISTS public.discount_code_uses (
 CREATE INDEX IF NOT EXISTS idx_discount_code_uses_order ON public.discount_code_uses(order_id);
 CREATE INDEX IF NOT EXISTS idx_discount_code_uses_phone ON public.discount_code_uses(customer_phone);
 
--- 5. Escrow Refund Queue Support (from 62.0)
+-- 4. Escrow Refund Queue Support (from 62.0)
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'escrow_ledger') THEN

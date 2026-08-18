@@ -1,4 +1,5 @@
 -- ReBAC and Storage Objects RLS Policies
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS farmer_id UUID REFERENCES public.farmers(id);
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Farmer reads orders" ON orders;

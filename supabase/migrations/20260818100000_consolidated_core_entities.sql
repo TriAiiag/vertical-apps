@@ -18,19 +18,6 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- 2. Regional Clusters & Multi-Tenancy (from 41.0)
-CREATE TABLE IF NOT EXISTS public.clusters (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name TEXT NOT NULL,
-    country_code VARCHAR(2) NOT NULL,
-    currency_code VARCHAR(3) NOT NULL DEFAULT 'INR',
-    timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
-    language_tier TEXT NOT NULL DEFAULT 'en',
-    payment_provider TEXT NOT NULL DEFAULT 'razorpay',
-    is_active BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
 CREATE TABLE IF NOT EXISTS public.cluster_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     cluster_id UUID REFERENCES public.clusters(id) ON DELETE CASCADE,
@@ -111,19 +98,7 @@ VALUES
     ('LOW_CONFIDENCE_GATE', 0.0, 100.0, 'PENDING_REVIEW', 40)
 ON CONFLICT (rule_name) DO NOTHING;
 
--- 5. Human Review Workflow (from 36.0)
-CREATE TABLE IF NOT EXISTS public.scan_reviews (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    scan_id UUID NOT NULL,
-    reviewer_id UUID NOT NULL,
-    decision reviewer_decision NOT NULL,
-    reason_code TEXT,
-    comment TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    metadata JSONB DEFAULT '{}'::jsonb
-);
-
--- 6. Dispute Resolution (from 37.0, 40.0)
+-- 5. Dispute Resolution (from 37.0, 40.0)
 CREATE TABLE IF NOT EXISTS public.disputes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     order_id UUID NOT NULL REFERENCES public.orders(id),
@@ -139,48 +114,10 @@ CREATE TABLE IF NOT EXISTS public.disputes (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 7. Farm Plots (from 51.0)
-CREATE TABLE IF NOT EXISTS public.farm_plots (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    farmer_id UUID REFERENCES public.farmers(id) ON DELETE CASCADE,
-    nickname TEXT NOT NULL,
-    gps_status TEXT DEFAULT 'pending' CHECK (gps_status IN ('pending', 'pin_only', 'traced')),
-    area_acres NUMERIC(8, 2),
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 8. Customer Family Members & Dietary Profiles (from 55.0)
-CREATE TABLE IF NOT EXISTS public.family_members (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    name TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
-    age INTEGER NOT NULL CHECK (age > 0 AND age < 150),
-    conditions TEXT[] NOT NULL DEFAULT '{}',
-    dietary TEXT[] NOT NULL DEFAULT '{}',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- 9. Security & Idempotency Infrastructure (from 15.0, 15.1, 22.0)
+-- 6. Webhook Processing Infrastructure (from 15.0)
 CREATE TABLE IF NOT EXISTS public.processed_webhooks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id TEXT NOT NULL UNIQUE,
     provider TEXT NOT NULL,
     processed_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS public.rate_limits (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    ip TEXT NOT NULL,
-    endpoint TEXT NOT NULL,
-    count INT DEFAULT 1,
-    window_start TIMESTAMPTZ DEFAULT NOW(),
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS public.checkout_idempotency (
-    idempotency_key TEXT PRIMARY KEY,
-    order_id UUID REFERENCES public.orders(id),
-    response_payload JSONB NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
 );
