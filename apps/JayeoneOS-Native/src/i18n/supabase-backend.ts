@@ -2,7 +2,7 @@ import { BackendModule, ReadCallback, MultiReadCallback } from 'i18next';
 import { fetchWithRetry } from '../lib/fetchWithRetry';
 
 export class SupabaseBackend implements BackendModule {
-    type: 'backend' = 'backend';
+    type = 'backend' as const;
 
     init(_services: any, _backendOptions: any, _i18nextOptions: any): void {
         // initialization if needed
