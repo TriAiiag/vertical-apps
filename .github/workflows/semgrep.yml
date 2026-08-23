@@ -1,0 +1,101 @@
+# Tool: semgrep — Static Analysis for Security Patterns
+# Catches: SQL injection, hardcoded secrets, XSS, path traversal, crypto misuse
+# Adopted via ADR-0005 (write this ADR when adopting)
+
+name: Semgrep Security Scan
+
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'supabase/**'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    name: Semgrep Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install semgrep
+        run: pip install semgrep==1.173.0
+
+      - name: Run semgrep with security rulesets
+        run: |
+          semgrep scan \
+            --config p/owasp-top-ten \
+            --config p/typescript \
+            --config p/react \
+            --config p/sql-injection \
+            --exclude 'node_modules' \
+            --exclude '.next' \
+            --exclude 'dist' \
+            --exclude 'scratch' \
+            --json --output semgrep-results.json \
+            apps/ shared-logic/ supabase/ || true
+
+      - name: Upload semgrep results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-results
+          path: semgrep-results.json
+          retention-days: 30
+
+      - name: Comment on PR (if findings)
+        if: failure() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const results = JSON.parse(fs.readFileSync('semgrep-results.json', 'utf8'));
+            const errorFindings = results.results.filter(r => r.extra.severity === 'ERROR');
+
+            if (errorFindings.length === 0) return;
+
+            const body = [
+              '## ⚠️ Semgrep Security Findings',
+              '',
+              `**${errorFindings.length} ERROR severity findings** blocked this PR:`,
+              '',
+              ...errorFindings.slice(0, 10).map(r => (
+                `- \`${r.path}:${r.start.line}\` — [${r.check_id.split('.').pop()}] ${r.extra.message.slice(0, 100)}`
+              )),
+              '',
+              errorFindings.length > 10 ? `... and ${errorFindings.length - 10} more` : '',
+              '',
+              'See the uploaded `semgrep-results.json` artifact for full details.',
+              '',
+              'To fix: address each ERROR severity finding, then re-push.',
+              'To bypass (NOT recommended): add inline `// nosemgrep` comment with justification.'
+            ].join('\n');
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });

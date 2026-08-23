@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['sharp', 'exifr'],
   // Proxy handles: Supabase session refresh, admin auth, edge rate limiting.
   images: {
     formats: ['image/avif', 'image/webp'],

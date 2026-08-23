@@ -2,6 +2,20 @@
 -- This migration wraps the entire checkout flow into a single database-side transaction.
 -- It ensures that inventory reservation, order creation, and line items are all-or-nothing.
 
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN (
+        SELECT p.oid, pg_get_function_identity_arguments(p.oid) AS args
+        FROM pg_proc p
+        JOIN pg_namespace n ON p.pronamespace = n.oid
+        WHERE n.nspname = 'public' AND p.proname = 'process_checkout'
+    ) LOOP
+        EXECUTE 'DROP FUNCTION IF EXISTS public.process_checkout(' || r.args || ') CASCADE;';
+    END LOOP;
+END $$;
+
 CREATE OR REPLACE FUNCTION process_checkout(
     p_customer_name TEXT,
     p_customer_phone TEXT,
@@ -23,6 +37,7 @@ DECLARE
     v_item RECORD;
     v_available INTEGER;
     v_usual_order JSONB;
+    v_rows_updated INTEGER;
 BEGIN
     -- 1. UPSERT CUSTOMER
     p_customer_phone := regexp_replace(p_customer_phone, '\s+', '', 'g');
@@ -73,18 +88,21 @@ BEGIN
     FOR v_item IN SELECT * FROM jsonb_to_recordset(p_items) AS x(product_id UUID, quantity NUMERIC, price_locked NUMERIC)
     LOOP
         IF v_item.product_id IS NOT NULL THEN
-            SELECT available_quantity INTO v_available
-            FROM products
-            WHERE id = v_item.product_id; -- Already locked above
-
-            IF v_available IS NULL OR v_available < v_item.quantity THEN
-                RAISE EXCEPTION 'Insufficient stock for product %', v_item.product_id 
-                USING ERRCODE = 'P0001', DETAIL = 'OOS01', HINT = v_item.product_id::text;
+            IF v_item.quantity IS NULL OR v_item.quantity <= 0 THEN
+                RAISE EXCEPTION 'Invalid item quantity: %', v_item.quantity
+                USING ERRCODE = 'P0001', DETAIL = 'INVALID_QTY';
             END IF;
 
             UPDATE products
             SET available_quantity = available_quantity - v_item.quantity
-            WHERE id = v_item.product_id;
+            WHERE id = v_item.product_id
+              AND available_quantity >= v_item.quantity;
+
+            GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+            IF v_rows_updated = 0 THEN
+                RAISE EXCEPTION 'Insufficient stock for product %', v_item.product_id 
+                USING ERRCODE = 'P0001', DETAIL = 'OOS01', HINT = v_item.product_id::text;
+            END IF;
         END IF;
     END LOOP;
 
@@ -155,3 +173,7 @@ EXCEPTION
         RAISE;
 END;
 $$;
+
+-- Security Hardening: Revoke execute from public/anon and grant to authenticated & service_role
+REVOKE EXECUTE ON FUNCTION process_checkout(TEXT, TEXT, TEXT, NUMERIC, NUMERIC, TEXT, TEXT, JSONB, UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION process_checkout(TEXT, TEXT, TEXT, NUMERIC, NUMERIC, TEXT, TEXT, JSONB, UUID) TO authenticated, service_role;

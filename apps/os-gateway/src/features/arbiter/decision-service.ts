@@ -18,11 +18,41 @@ export interface TriageResult {
     resolvedVision?: any;
 }
 
+const ARBITER_MESSAGES: Record<string, Record<string, string>> = {
+    te: {
+        critical_conflict: 'మా సిస్టమ్ నిపుణుడి పరిశీలన అవసరమైన సంకేతాలను గుర్తించింది. వ్యవసాయ శాస్త్రవేత్తకు సమాచారం అందించబడింది.',
+        hard_conflict: 'పరస్పర విరుద్ధ సంకేతాలు గుర్తించబడ్డాయి. దయచేసి కొనసాగడానికి ప్రశ్నలకు సమాధానం ఇవ్వండి.',
+        no_match: 'మేము మా నిపుణులతో తనిఖీ చేస్తున్నాము. దయచేసి వేచి ఉండండి.',
+        monitor: 'సహజ రక్షక కీటకాలు క్రియాశీలంగా ఉన్నాయి. వీటికి 72 గంటల సమయం ఇవ్వండి.',
+        severe: 'తీవ్రమైన తెగులు వ్యాప్తి గుర్తించబడింది. సేంద్రీయ నివారణ సరిపోకపోవచ్చు. దయచేసి వెంటనే వ్యవసాయ శాస్త్రవేత్తను సంప్రదించండి.'
+    },
+    hi: {
+        critical_conflict: 'हमारे सिस्टम ने ऐसे परस्पर विरोधी संकेत पाए हैं जिनकी विशेषज्ञ द्वारा समीक्षा आवश्यक है। कृषि विशेषज्ञ को सूचित कर दिया गया है।',
+        hard_conflict: 'विरोधाभासी संकेत मिले हैं। कृपया आगे बढ़ने के लिए प्रश्नों के उत्तर दें।',
+        no_match: 'हम विशेषज्ञों से जांच करवा रहे हैं। कृपया प्रतीक्षा करें।',
+        monitor: 'प्राकृतिक रक्षक सक्रिय हैं। उन्हें 72 घंटे का समय दें।',
+        severe: 'गंभीर संक्रमण का पता चला है। फसल को बचाने के लिए कृपया तुरंत कृषि वैज्ञानिक से संपर्क करें।'
+    },
+    en: {
+        critical_conflict: 'Our system detected conflicting signals that need an expert eye. An agronomist has been notified.',
+        hard_conflict: 'Conflicting signals detected. Please answer the questions to proceed.',
+        no_match: 'We are checking something with our experts. Please wait.',
+        monitor: 'Natural defenders are active. Give them 72 hours.',
+        severe: 'Severe infestation detected. Our automated organic remedies may not be sufficient to save your crop. Please escalate to a human agronomist immediately.'
+    }
+};
+
+function getLocalizedMessage(lang: string | undefined, key: string, fallback: string): string {
+    const primaryLang = (lang || 'te').split('-')[0].toLowerCase();
+    const dict = ARBITER_MESSAGES[primaryLang] || ARBITER_MESSAGES.te || ARBITER_MESSAGES.en;
+    return dict[key] || fallback;
+}
+
 export class DecisionService {
     /**
      * Checks for critical conflicts that require immediate human escalation.
      */
-    static checkCriticalConflict(conflict: any, vision: any, startTime: number): TriageResult | null {
+    static checkCriticalConflict(conflict: any, vision: any, startTime: number, lang?: string): TriageResult | null {
         if (conflict.conflict_level === 'CRITICAL') {
             return {
                 status: 'BYPASSED_CRITICAL_CONFLICT',
@@ -33,7 +63,11 @@ export class DecisionService {
                     diagnosis_basis: 'Conflict score exceeded critical threshold — human review required.',
                     intervention: null,
                     recheck_schedule: { hours: 24, trigger: 'Agronomist review' },
-                    farmer_message: 'Our system detected conflicting signals that need an expert eye. An agronomist has been notified.',
+                    farmer_message: getLocalizedMessage(
+                        lang,
+                        'critical_conflict',
+                        'Our system detected conflicting signals that need an expert eye. An agronomist has been notified.'
+                    ),
                     arbiter_reasoning: conflict.reasoning,
                     escalation_flag: true,
                     human_review_required: true,
@@ -49,7 +83,7 @@ export class DecisionService {
     /**
      * Checks for hard conflicts that require secondary inspection.
      */
-    static checkHardConflictGate(conflict: any, secondary_answers: any | null, startTime: number): TriageResult | null {
+    static checkHardConflictGate(conflict: any, secondary_answers: any | null, startTime: number, lang?: string): TriageResult | null {
         if (conflict.conflict_level === 'HARD' && !secondary_answers) {
             return {
                 status: 'SECONDARY_INSPECTION_REQUIRED',
@@ -57,7 +91,11 @@ export class DecisionService {
                     status: 'SECONDARY_INSPECTION_REQUIRED',
                     secondary_questions: conflict.secondary_questions,
                     conflict_type: conflict.conflict_type,
-                    message: 'Conflicting signals detected. Please answer the questions to proceed.',
+                    message: getLocalizedMessage(
+                        lang,
+                        'hard_conflict',
+                        'Conflicting signals detected. Please answer the questions to proceed.'
+                    ),
                     prompt_version: ARBITER_PROMPT_VERSION,
                     latency_ms: Date.now() - startTime
                 }
@@ -101,7 +139,7 @@ export class DecisionService {
         crop_loss_risk_pct: number,
         startTime: number
     ): TriageResult {
-        
+        const lang = farmContext.language;
         const ruleEngineResult = runBayerRuleEngine({
             vision,
             environment,
@@ -125,7 +163,11 @@ export class DecisionService {
                     diagnosis_basis: 'No approved natural intervention found in the Bayer Rule Engine.',
                     intervention: null,
                     recheck_schedule: { hours: 24, trigger: 'Agronomist review' },
-                    farmer_message: 'We are checking something with our experts. Please wait.',
+                    farmer_message: getLocalizedMessage(
+                        lang,
+                        'no_match',
+                        'We are checking something with our experts. Please wait.'
+                    ),
                     arbiter_reasoning: ruleEngineResult.reasoning,
                     escalation_flag: true,
                     human_review_required: true,
@@ -148,7 +190,11 @@ export class DecisionService {
                     diagnosis_basis: `Biocontrol ecosystem active.`,
                     intervention: null,
                     recheck_schedule: { hours: 72, trigger: 'Check if pest pressure has reduced' },
-                    farmer_message: `Natural defenders are active. Give them 72 hours.`,
+                    farmer_message: getLocalizedMessage(
+                        lang,
+                        'monitor',
+                        'Natural defenders are active. Give them 72 hours.'
+                    ),
                     arbiter_reasoning: ruleEngineResult.reasoning,
                     escalation_flag: false,
                     human_review_required: false,
@@ -173,7 +219,11 @@ export class DecisionService {
                     diagnosis_basis: `High infestation detected (${vision.affected_area_pct}% coverage). Bypassing automated organic remedy to prevent total crop loss.`,
                     intervention: null,
                     recheck_schedule: { hours: 12, trigger: 'Urgent field inspection' },
-                    farmer_message: 'Severe infestation detected. Our automated organic remedies may not be sufficient to save your crop. Please escalate to a human agronomist immediately.',
+                    farmer_message: getLocalizedMessage(
+                        lang,
+                        'severe',
+                        'Severe infestation detected. Our automated organic remedies may not be sufficient to save your crop. Please escalate to a human agronomist immediately.'
+                    ),
                     arbiter_reasoning: `Infestation threshold exceeded: ${vision.affected_area_pct}%. Automatic synthesis blocked for safety.`,
                     escalation_flag: true,
                     human_review_required: true,

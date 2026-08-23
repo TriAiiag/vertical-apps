@@ -28,10 +28,18 @@ HOW TO USE:
 import os
 import re
 import subprocess
+import sys
 import json
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import List, Callable
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 APPS_DIR = _REPO_ROOT / "apps"
@@ -894,8 +902,10 @@ def eval_sprint_l_coupon_per_customer_check() -> EvalResult:
 
 def get_sql_files():
     search_dirs = [
+        _REPO_ROOT / "supabase" / "migrations",
         APPS_DIR / "os-gateway" / "supabase" / "migrations",
         APPS_DIR / "os-gateway" / "scripts" / "sql",
+        APPS_DIR / "os-gateway" / "scripts" / "sql" / "archived",
     ]
     sql_files = []
     for d in search_dirs:
@@ -1692,6 +1702,369 @@ def eval_sprint_d_rate_limit_l1_cache() -> EvalResult:
 
 # ──────────────────────────────────────────────────
 
+# ──────────────────────────────────────────────────
+# CATEGORY 5: P0 REGRESSION PREVENTION (Phase 1)
+# ──────────────────────────────────────────────────
+
+def eval_no_hardcoded_admin_password() -> EvalResult:
+    """
+    PROBE: Are there any hardcoded admin passwords in the admin auth route files?
+    PASS:  No hardcoded password strings — no literal backdoor, no `password === "..."`
+           string-equality shortcut, and no hardcoded bcrypt hash constant.
+    FAIL:  Any of the above found in admin auth code (catches S-1 + its S-6 fallback).
+    WHY:   A hardcoded admin backdoor allows full system compromise by anyone with
+           source access (developers, CI logs, git history, repo forks). The literal
+           password "jayeone2026" committed at apps/os-gateway/.../admin/auth/route.ts:51
+           grants admin to anyone who reads the file.
+    RED:   Will FAIL until the S-1 fix removes the `password === "jayeone2026"`
+           short-circuit AND the `const DEFAULT_HASH = "$2b$10$..."` constant,
+           relying solely on bcrypt.compare against an env-var-provided hash.
+    """
+    admin_dir = APPS_DIR / "os-gateway" / "src" / "app" / "api" / "admin"
+    if not admin_dir.exists():
+        return EvalResult(
+            name="No Hardcoded Admin Password",
+            category="Security",
+            score=0,
+            explanation="Admin auth directory not found — cannot verify no backdoor.",
+            evidence=f"Missing: {admin_dir}",
+        )
+
+    # 1. The known backdoor literal (case-insensitive). After stripping comments,
+    #    the `// bcrypt hash of jayeone2026` comment is gone but the live
+    #    `if (password === "jayeone2026")` short-circuit remains.
+    backdoor_literal = re.compile(r"jayeone2026", re.IGNORECASE)
+    # 2. Any `password === "..."` / `pwd == "..."` string-equality shortcut against
+    #    a literal (min length 4 so a trivial "" guard doesn't trip it).
+    pwd_equality = re.compile(
+        r"""\b(?:password|pwd|pass|adminPassword|admin_password)\s*===?\s*["'][^"']{4,}["']""",
+        re.IGNORECASE,
+    )
+    # 3. A const holding a hardcoded bcrypt hash ($2a/$2b/$2y) under a
+    #    PASSWORD/HASH-named constant — the S-6 silent-fallback mechanism.
+    hardcoded_hash_const = re.compile(
+        r"""\bconst\s+(?:DEFAULT_HASH|PASSWORD|ADMIN_PASSWORD|ADMIN_HASH|HASH)\s*=\s*["']\$2[abny]\$[^"']+["']""",
+        re.IGNORECASE,
+    )
+
+    violations = []
+    files = list(admin_dir.rglob("*.ts")) + list(admin_dir.rglob("*.tsx"))
+    for f in files:
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        no_comments = _strip_comments(content)
+        hits = []
+        m = backdoor_literal.search(no_comments)
+        if m:
+            hits.append("literal backdoor 'jayeone2026'")
+        m = pwd_equality.search(no_comments)
+        if m:
+            hits.append(f"password string-equality `{m.group(0)[:50]}`")
+        m = hardcoded_hash_const.search(no_comments)
+        if m:
+            hits.append(f"hardcoded bcrypt-hash const `{m.group(0)[:50]}`")
+        if hits:
+            violations.append(f"{f.relative_to(APPS_DIR)}: {'; '.join(hits)}")
+
+    passed = len(violations) == 0
+    return EvalResult(
+        name="No Hardcoded Admin Password",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="Admin auth must contain zero hardcoded passwords/hashes — env-var hash only.",
+        evidence=(
+            f"Violations: {violations}" if violations
+            else "No hardcoded passwords or hash constants in admin auth code."
+        ),
+    )
+
+
+def eval_process_checkout_has_atomic_stock_guard() -> EvalResult:
+    """
+    PROBE: Do all SQL migration `process_checkout` definitions use an atomic stock guard?
+    PASS:  Every migration definition uses `WHERE available_quantity >= qty` AND
+           `GET DIAGNOSTICS ... = ROW_COUNT`, and none use the broken
+           `GREATEST(0, available_quantity - qty)` decrement.
+    FAIL:  Any migration definition uses `GREATEST(0, available_quantity - ...)` —
+           the pattern that swallows negative stock and silently oversells (catches C-2) —
+           or lacks the `>= qty` + ROW_COUNT guard.
+    WHY:   The multi-item `process_checkout` in init_schema.sql (lines 286-307) is the
+           one `OrderPersister.persistOrder()` actually calls. Under concurrent
+           checkouts, `GREATEST(0, available_quantity - qty)` decrements without a
+           WHERE check and without `FOR UPDATE` — two customers can each buy the last
+           item; both succeed; stock goes to GREATEST(0, -1) = 0; one order ships air.
+    RED:   Will FAIL until the C-2 fix replaces the GREATEST decrement loop with a
+           `FOR UPDATE` row lock + `UPDATE ... WHERE available_quantity >= qty`
+           + `GET DIAGNOSTICS v_rows = ROW_COUNT` + `RAISE` on 0 rows.
+    """
+    # Scope to migration files (the ones that auto-apply at deploy time).
+    # Match any .sql whose path contains a `migrations` directory component,
+    # de-duplicated against pathlib's overlapping `**` semantics.
+    migration_files = [f for f in _REPO_ROOT.rglob("*.sql") if "migrations" in f.parts]
+
+    func_def = re.compile(
+        r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?process_checkout\s*\(",
+        re.IGNORECASE,
+    )
+    broken_pattern = re.compile(
+        r"GREATEST\s*\(\s*0\s*,\s*available_quantity\s*-",
+        re.IGNORECASE,
+    )
+    guard_where = re.compile(r"available_quantity\s*>=\s*", re.IGNORECASE)
+    guard_diag = re.compile(
+        r"GET\s+DIAGNOSTICS\s+\w+\s*=\s*ROW_COUNT",
+        re.IGNORECASE,
+    )
+
+    broken_files = []
+    unguarded_files = []
+    total_defs = 0
+    for f in migration_files:
+        try:
+            content = f.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        if not func_def.search(content):
+            continue
+        total_defs += 1
+        rel = str(f.relative_to(_REPO_ROOT))
+        if broken_pattern.search(content):
+            broken_files.append(rel)
+        if not (guard_where.search(content) and guard_diag.search(content)):
+            unguarded_files.append(rel)
+
+    passed = (
+        total_defs > 0
+        and len(broken_files) == 0
+        and len(unguarded_files) == 0
+    )
+    return EvalResult(
+        name="process_checkout Has Atomic Stock Guard",
+        category="Correctness",
+        score=1 if passed else 0,
+        explanation=(
+            "Every process_checkout migration must guard stock with "
+            "`WHERE available_quantity >= qty` + `GET DIAGNOSTICS ROW_COUNT` "
+            "and must never use `GREATEST(0, available_quantity - ...)`."
+        ),
+        evidence=(
+            f"migration_definitions={total_defs}, "
+            f"broken_GREATEST={broken_files or 'none'}, "
+            f"unguarded(missing >= or GET DIAGNOSTICS)={unguarded_files or 'none'}"
+        ),
+    )
+
+
+def eval_i18n_system_initialized() -> EvalResult:
+    """
+    PROBE: Does JayeoneOS-Native's entry point (main.tsx) import the i18n module
+           so that i18next.init() actually runs before React renders?
+    PASS:  main.tsx contains a side-effect or default import of './i18n' (or
+           './i18n/index'), e.g. `import './i18n';` or `import i18n from './i18n';`.
+    FAIL:  No i18n import found in main.tsx — the entire i18n system is dead code
+           and `useTranslation()` returns an uninitialized i18next (catches I18N-1).
+    WHY:   Without the import, the `i18n.use(...).init({...})` call in i18n/index.ts
+           never executes. Every Telugu farmer then sees English fallback strings on
+           every useTranslation-powered screen — Payment Setup, Farm Tools, Home, HUD.
+           The product ships English-only despite being marketed as Telugu-first.
+    RED:   Will FAIL until the I18N-1 fix adds `import './i18n';` to main.tsx
+           (after the CSS import, before the createRoot render).
+    """
+    main_path = APPS_DIR / "JayeoneOS-Native" / "src" / "main.tsx"
+    if not main_path.exists():
+        return EvalResult(
+            name="i18n System Initialized",
+            category="Internationalization",
+            score=0,
+            explanation="JayeoneOS-Native main.tsx not found — cannot verify i18n import.",
+            evidence=f"Missing: {main_path}",
+        )
+
+    content = main_path.read_text(encoding="utf-8", errors="ignore")
+    no_comments = _strip_comments(content)
+
+    # Match any of:
+    #   import './i18n'           (side-effect import — the canonical fix)
+    #   import "./i18n"
+    #   import './i18n/index'
+    #   import i18n from './i18n'  (default import)
+    #   import i18n from "../i18n"
+    # but NOT `import './index.css'` or `import App from './App.tsx'`.
+    i18n_import = re.compile(
+        r"""import\s+(?:[A-Za-z_$][\w$]*\s+from\s+)?['"](?:\.\.?/)*i18n(?:/index)?['"]""",
+        re.IGNORECASE,
+    )
+    has_import = bool(i18n_import.search(no_comments))
+
+    return EvalResult(
+        name="i18n System Initialized",
+        category="Internationalization",
+        score=1 if has_import else 0,
+        explanation="main.tsx must import './i18n' so i18next.init() runs before React renders.",
+        evidence=(
+            "Found i18n import in main.tsx." if has_import
+            else "No `import './i18n'` in main.tsx — i18n.init() is dead code, "
+                 "useTranslation() returns uninitialized i18next on every screen."
+        ),
+    )
+
+
+def eval_razorpay_webhook_returns_error_on_failure() -> EvalResult:
+    """
+    PROBE: Does the Razorpay (orders) webhook return a non-2xx status on internal
+           errors so Razorpay retries, instead of swallowing the failure with HTTP 200?
+    PASS:  The webhook catch block does NOT return `status: 200`, AND the
+           "return 200 even on errors" comment is absent (the smoking gun).
+    FAIL:  The catch block returns `status: 200` on the error path (fail-open) OR
+           the "return 200 even" comment is still present (catches O-7).
+    WHY:   Returning 200 disables Razorpay's retry mechanism (Razorpay retries up to
+           5 times over ~24h with default config). A transient DB error during
+           `payment.captured` leaves the order PENDING forever — customer pays,
+           farmer never ships, product inventory reserved but not released. The first
+           indication of trouble is a customer complaint 24 hours later.
+    RED:   Will FAIL until the O-7 fix changes the catch-block return to 503
+           (transient) or 400 (permanent) and removes the fail-open comment.
+    """
+    # The worklog (O-7) and v4 review both point at the orders webhook route.
+    # (The task brief referenced webhook/razorpay/route.ts; that path does not
+    # exist in the tree — the live Razorpay webhook is api/orders/webhook/route.ts.)
+    webhook_path = APPS_DIR / "os-gateway" / "src" / "app" / "api" / "orders" / "webhook" / "route.ts"
+    if not webhook_path.exists():
+        return EvalResult(
+            name="Razorpay Webhook Returns Error on Failure",
+            category="Observability",
+            score=0,
+            explanation="Orders webhook route not found — cannot verify retry behavior.",
+            evidence=f"Missing: {webhook_path}",
+        )
+
+    content = webhook_path.read_text(encoding="utf-8", errors="ignore")
+
+    # Smoking-gun comment from the v4 review ("Return 200 even on errors so ...").
+    fail_open_comment = re.search(r"return\s+200\s+even", content, re.IGNORECASE)
+
+    # Locate the catch block and inspect its body for an explicit `status: 200`
+    # return. Search from the catch start to EOF (the catch body can be long —
+    # it typically writes to a DLQ table before the final return, so a fixed
+    # char window is unreliable). Any `status: 200` after a catch keyword in
+    # this webhook file = fail-open error handling.
+    catch_match = re.search(r"catch\s*\([^)]*\)\s*\{", content)
+    returns_200_in_catch = False
+    if catch_match:
+        tail = content[catch_match.start():]
+        if re.search(r"status\s*:\s*200\b", tail):
+            returns_200_in_catch = True
+
+    fail = bool(fail_open_comment) or returns_200_in_catch
+    return EvalResult(
+        name="Razorpay Webhook Returns Error on Failure",
+        category="Observability",
+        score=0 if fail else 1,
+        explanation=(
+            "Webhook catch block must return non-2xx (503 transient / 400 permanent) "
+            "so Razorpay retries; never return HTTP 200 on internal errors."
+        ),
+        evidence=(
+            f"fail_open_comment={'yes' if fail_open_comment else 'no'}, "
+            f"returns_200_in_catch={'yes' if returns_200_in_catch else 'no'}"
+        ),
+    )
+
+
+def eval_tcs_calculation_is_functional() -> EvalResult:
+    """
+    PROBE: Does the TCS (Tax Collected at Source) code actually compute a numeric
+           TCS amount from cumulative farmer turnover above the ₹50 lakh threshold?
+    PASS:  A TypeScript TCS calculation exists that: (a) computes a numeric
+           `tcs_amount` / `tcs_deducted` / `tcsAmount` / `tcs_collected`, (b)
+           references the ₹50 lakh threshold (5000000 / 5_000_000 / 50,00,000 /
+           "50 lakh"), and (c) tracks cumulative turnover / financial year (FYTD).
+    FAIL:  The payout cron returns only `{ status: 'success' }` (or HELD) with
+           zero calculation — no numeric amount, no threshold, no turnover
+           (catches L-6, Income Tax Act Sec 206C(1H) violation).
+    WHY:   A stub TCS means every payout violates Sec 206C(1H) — penalty equal to
+           the TCS amount + 12% p.a. interest, accruing DAILY, plus director-level
+           criminal liability under Sec 276B for willful non-deduction. The current
+           /api/cron/payout body is `return apiSuccess({ status: "success" })` with
+           no calculation, no PAN check, no threshold, no tcs_remittance_log write.
+    RED:   Will FAIL until the L-6 fix implements a real calculate_and_deduct_tcs
+           function (or RPC) that checks PAN, computes FYTD cumulative turnover,
+           applies 0.1% (with PAN) / 5% (without PAN per Sec 206CC) above ₹50 lakh,
+           and writes the result to tcs_remittance_log.
+    """
+    src_dir = APPS_DIR / "os-gateway" / "src"
+    if not src_dir.exists():
+        return EvalResult(
+            name="TCS Calculation Is Functional",
+            category="Compliance",
+            score=0,
+            explanation="os-gateway/src not found — cannot verify TCS calculation.",
+            evidence=f"Missing: {src_dir}",
+        )
+
+    # (a) A numeric TCS amount being computed/assigned.
+    tcs_amount_pattern = re.compile(
+        r"\b(?:tcs_amount|tcs_deducted|tcsAmount|tcs_collected)\b\s*[:=]",
+        re.IGNORECASE,
+    )
+    # (b) The ₹50 lakh threshold. 50 lakh = 5,000,000 (international) = 50,00,000 (Indian).
+    #     Accept numeric forms with optional _/, separators, plus the word form.
+    threshold_pattern = re.compile(
+        r"\b5[_,]?000[_,]?000\b"        # 5000000 / 5_000_000 / 5,000,000
+        r"|\b50[_,]?00[_,]?000\b"       # 5000000 / 50_00_000 / 50,00,000
+        r"|\b50\s*lakh\b"               # "50 lakh"
+        r"|\bfifty\s*lakh\b",           # "fifty lakh"
+        re.IGNORECASE,
+    )
+    # (c) Cumulative turnover / financial-year tracking.
+    turnover_pattern = re.compile(
+        r"\b(?:cumulative[_\s]*turnover|turnover|financial[_\s]*year|FYTD|fytd)\b",
+        re.IGNORECASE,
+    )
+
+    has_tcs_amount = False
+    has_threshold = False
+    has_turnover = False
+    hits_by_file = []
+
+    for f in list(src_dir.rglob("*.ts")) + list(src_dir.rglob("*.tsx")):
+        try:
+            content = f.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        no_comments = _strip_comments(content)
+        file_hits = []
+        if tcs_amount_pattern.search(no_comments):
+            has_tcs_amount = True
+            file_hits.append("tcs_amount")
+        if threshold_pattern.search(no_comments):
+            has_threshold = True
+            file_hits.append("threshold_50lakh")
+        if turnover_pattern.search(no_comments):
+            has_turnover = True
+            file_hits.append("cumulative_turnover")
+        if file_hits:
+            hits_by_file.append(
+                f"{f.relative_to(APPS_DIR)}:[{','.join(file_hits)}]"
+            )
+
+    passed = has_tcs_amount and has_threshold and has_turnover
+    return EvalResult(
+        name="TCS Calculation Is Functional",
+        category="Compliance",
+        score=1 if passed else 0,
+        explanation=(
+            "Payout cron must compute a numeric TCS amount from cumulative FY "
+            "turnover above INR 50 lakh (Income Tax Sec 206C(1H)) -- not just return status."
+        ),
+        evidence=(
+            f"tcs_amount={has_tcs_amount}, "
+            f"threshold_50lakh={has_threshold}, "
+            f"cumulative_turnover={has_turnover}, "
+            f"hits={hits_by_file or 'none'}"
+        ),
+    )
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
         eval_sprint_m_payout_upi_cooling_period,
@@ -1775,6 +2148,12 @@ def run_all_evals() -> None:
         eval_sprint_d_cancel_order_idor_fixed,
         eval_sprint_d_order_track_requires_session,
         eval_sprint_d_rate_limit_l1_cache,
+        # Phase 1 — P0 Regression Prevention (failing-first; pass after fix)
+        eval_no_hardcoded_admin_password,
+        eval_process_checkout_has_atomic_stock_guard,
+        eval_i18n_system_initialized,
+        eval_razorpay_webhook_returns_error_on_failure,
+        eval_tcs_calculation_is_functional,
     ]
 
     results: List[EvalResult] = []
@@ -1832,6 +2211,15 @@ def run_all_evals() -> None:
         print(f"  JSON results written to: {out_path}\n")
     except Exception as e:
         print(f"  Could not write JSON results: {e}\n")
+
+    # CRITICAL: Exit with non-zero status if any eval failed.
+    # Without this, CI workflows cannot block merges on eval failures.
+    if passed == total:
+        print(f"  EXIT CODE: 0 (all {total} evals passed)\n")
+        sys.exit(0)
+    else:
+        print(f"  EXIT CODE: 1 ({total - passed} evals failed — merge blocked)\n")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

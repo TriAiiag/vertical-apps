@@ -1,6 +1,6 @@
 {
-  "total": 71,
-  "passed": 71,
+  "total": 76,
+  "passed": 76,
   "score_pct": 100.0,
   "results": [
     {
@@ -217,7 +217,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "27 completed tasks, 0 in progress."
+      "evidence": "40 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -319,7 +319,7 @@
       "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
       "category": "Security",
       "score": 1,
-      "evidence": "exifr at line 5, sharp at line 62. Order=CORRECT"
+      "evidence": "exifr at line 5, sharp at line 63. Order=CORRECT"
     },
     {
       "name": "Sprint L \u2014 S3-D: Loyalty refund guarded by featureFlag",
@@ -428,6 +428,36 @@
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
+    },
+    {
+      "name": "No Hardcoded Admin Password",
+      "category": "Security",
+      "score": 1,
+      "evidence": "No hardcoded passwords or hash constants in admin auth code."
+    },
+    {
+      "name": "process_checkout Has Atomic Stock Guard",
+      "category": "Correctness",
+      "score": 1,
+      "evidence": "migration_definitions=6, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+    },
+    {
+      "name": "i18n System Initialized",
+      "category": "Internationalization",
+      "score": 1,
+      "evidence": "Found i18n import in main.tsx."
+    },
+    {
+      "name": "Razorpay Webhook Returns Error on Failure",
+      "category": "Observability",
+      "score": 1,
+      "evidence": "fail_open_comment=no, returns_200_in_catch=no"
+    },
+    {
+      "name": "TCS Calculation Is Functional",
+      "category": "Compliance",
+      "score": 1,
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,threshold_50lakh,cumulative_turnover]']"
     }
   ]
 }

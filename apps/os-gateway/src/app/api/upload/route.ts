@@ -3,15 +3,12 @@ import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { requireAdminSession } from "@/lib/security/route-guards";
 import { apiError } from '@/lib/api-utils';
-import exifr from 'exifr';
-import sharp from 'sharp';
 
 export const dynamic = 'force-dynamic'; // Prevent Next.js from prerendering this API route at build time
 
 const ALLOWED_ORIGINS = [
     process.env.NEXT_PUBLIC_SITE_URL || 'https://jayeoneos-gateway.vercel.app',
-    'http://localhost:3000',
-    'http://localhost:5173', // Camera app dev server
+    ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:3000', 'http://localhost:5173'] : []),
 ];
 
 function getCorsHeaders(origin?: string | null) {
@@ -47,18 +44,22 @@ export async function POST(request: NextRequest) {
             return new NextResponse(JSON.stringify({ success: false, error: 'Missing critical payload data' }), { status: 400, headers: { 'Content-Type': 'application/json', ...getCorsHeaders(request.headers.get('origin')) } });
         }
 
-        console.warn(`[GATEWAY INGESTION] Received payload for: ${cropIdentifier}`);
-        console.warn(`[GATEWAY INGESTION] Coordinates: ${lat}, ${lng}`);
+        // 🛡️ DoS / Payload Size Protection: Cap base64 string at 7MB (~5MB binary)
+        if (typeof base64Image !== 'string' || base64Image.length > 7 * 1024 * 1024) {
+            return new NextResponse(JSON.stringify({ success: false, error: 'Image payload exceeds 5MB limit' }), { status: 400, headers: { 'Content-Type': 'application/json', ...getCorsHeaders(request.headers.get('origin')) } });
+        }
+
+        // 🛡️ Sanitize crop identifier against path traversal / object injection
+        const safeCropTag = (typeof cropIdentifier === 'string' ? cropIdentifier : 'crop').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
 
         // --- STEP 1: Process Image for Supabase Storage ---
         // Convert the Base64 string from the Android App back into a raw binary buffer
         const imageBuffer = Buffer.from(base64Image, 'base64');
-        const fileName = `${cropIdentifier}_${Date.now()}.jpg`;
-        
+        const fileName = `${safeCropTag}_${Date.now()}.jpg`;
+        const exifr = (await import('exifr')).default;
+        const sharp = (await import('sharp')).default;
+
         const gpsData = await exifr.gps(imageBuffer).catch(() => null);
-        if (gpsData) {
-            console.warn(`[GATEWAY INGESTION] EXIF GPS found: ${gpsData.latitude}, ${gpsData.longitude}`);
-        }
         
         const cleanBuffer = await sharp(imageBuffer)
             .jpeg({ quality: 85 })
@@ -89,19 +90,19 @@ export async function POST(request: NextRequest) {
             .from('harvest_logs')
             .insert([
                 {
-                    android_id: id,
-                    crop_tag: cropIdentifier,
-                    latitude: lat,
-                    longitude: lng,
-                    telugu_notes: notes,
+                    android_id: typeof id === 'string' ? id.slice(0, 100) : null,
+                    crop_tag: safeCropTag,
+                    latitude: typeof lat === 'number' ? lat : null,
+                    longitude: typeof lng === 'number' ? lng : null,
+                    telugu_notes: typeof notes === 'string' ? notes.slice(0, 1000) : '',
                     image_url: publicUrlData.publicUrl,
-                    captured_at: new Date(timestamp).toISOString()
+                    captured_at: timestamp ? new Date(timestamp).toISOString() : new Date().toISOString()
                 }
             ]);
 
         if (dbError) {
-            console.error("Database Error:", dbError);
-            throw new Error(`PostgreSQL Insert Failed: ${dbError.message} - ${dbError.details || ''}`);
+            console.error("Database Error:", dbError.message, dbError.details);
+            throw new Error('Database operation failed');
         }
 
         return NextResponse.json({
@@ -112,7 +113,7 @@ export async function POST(request: NextRequest) {
 
     } catch (e: unknown) {
         console.error("Gateway Ingestion Error:", e);
-        const errorMessage = e instanceof Error ? e.message : 'Unknown error';
+        const errorMessage = e instanceof Error ? e.message : 'Internal Server Error';
         return new NextResponse(JSON.stringify({ success: false, error: errorMessage }), { status: 500, headers: { 'Content-Type': 'application/json', ...getCorsHeaders(request.headers.get('origin')) } });
     }
 }

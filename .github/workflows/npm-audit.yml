@@ -1,0 +1,89 @@
+# Tool: npm audit — Dependency vulnerability scanning
+# Catches: Known CVEs in npm dependencies
+# Adopted via ADR-0006 (write this ADR when adopting)
+#
+# NOTE: This workflow COMPLEMENTS the existing package.json overrides.
+# The 42 CVEs marked resolved in PR #13 are verified clean (Agent 8, SC-1).
+# This workflow catches FUTURE vulnerabilities introduced by new deps.
+
+name: NPM Audit
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'apps/*/package.json'
+      - 'apps/*/package-lock.json'
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'  # Weekly Monday 6am UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm-audit:
+    name: NPM Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+
+      - name: Run npm audit
+        run: |
+          # Fail on HIGH and CRITICAL vulnerabilities
+          # WARN and LOW are reported but don't block merge
+          npm audit --audit-level=high --omit=dev
+          EXIT_CODE=$?
+
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "::error::npm audit found HIGH or CRITICAL vulnerabilities."
+            echo "::error::Run 'npm audit' locally for details."
+            echo "::error::To fix: update the vulnerable package OR add an override in package.json."
+            echo "::error::If override is intentional, document in ADR and add // audit-ignore comment."
+            exit 1
+          fi
+
+          echo "✅ npm audit passed — no HIGH or CRITICAL vulnerabilities."
+
+      - name: Run npm audit (dev dependencies)
+        run: |
+          # Separate check for dev dependencies — fail on CRITICAL only
+          npm audit --audit-level=critical
+          EXIT_CODE=$?
+
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "::warning::npm audit found CRITICAL vulnerabilities in dev dependencies."
+            echo "::warning::These don't ship to production but should be fixed."
+            # Don't fail the build for dev deps — just warn
+          fi
+
+      - name: Upload audit report
+        if: always()
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          # Upload as artifact
+          echo "Audit report saved to npm-audit-report.json"
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: npm-audit-report.json
+          retention-days: 30
