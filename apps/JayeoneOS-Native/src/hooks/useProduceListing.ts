@@ -98,7 +98,7 @@ export function useProduceListing() {
         } catch (e) {
             setResultPanel({ isVisible: true, type: 'error', title: 'Connection Error', message: 'Unable to reach market gateway.' });
         }
-    }, []);
+    }, [listingUnit]);
 
     return {
         showListingPortal, setShowListingPortal,
