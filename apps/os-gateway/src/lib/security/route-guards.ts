@@ -227,6 +227,38 @@ export async function requireCustomerSession(req: NextRequest): Promise<NextResp
   return requireRole(req, ['customer']);
 }
 
+export async function requireUserSession(
+    req: NextRequest
+): Promise<{ user: User } | NextResponse> {
+    // 1. Try cookie-based session (web)
+    try {
+        const supabase = await getSupabaseServerClient();
+        const { data: { user: cookieUser } } = await supabase.auth.getUser();
+        if (cookieUser) return { user: cookieUser };
+    } catch {
+        // Fall through to bearer token
+    }
+    
+    // 2. Fall back to Bearer token (Mobile / API)
+    const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+    if (!token) {
+        return NextResponse.json({ success: false, error: 'Unauthorized: Session required' }, { status: 401 });
+    }
+    
+    const client = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        { global: { headers: { Authorization: `Bearer ${token}` } } }
+    );
+    
+    const { data: { user }, error } = await client.auth.getUser();
+    if (error || !user) {
+        return NextResponse.json({ success: false, error: 'Unauthorized: Invalid token' }, { status: 401 });
+    }
+    
+    return { user };
+}
+
 export async function requireCustomerOrBearerSession(
     req: NextRequest
 ): Promise<{ user: User } | NextResponse> {
