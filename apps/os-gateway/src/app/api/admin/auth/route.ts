@@ -9,7 +9,6 @@ export const dynamic = 'force-dynamic';
 
 const SESSION_COOKIE = "jayeone_admin_session";
 const SESSION_MAX_AGE = 60 * 60 * 8; // 8 hours
-const DEFAULT_HASH = "$2b$10$f83vR0COPX07uIX36lClN.V2Pzw4ONufWxzwslLYNJQZYFl3bOo/S"; // bcrypt hash of jayeone2026
 
 export async function POST(req: NextRequest) {
     const ip = getClientIP(req);
@@ -31,31 +30,28 @@ export async function POST(req: NextRequest) {
     }
 
     const rawEnvHash = process.env.ADMIN_PASSWORD_HASH;
-    let storedHash = DEFAULT_HASH;
+    if (!rawEnvHash || rawEnvHash.trim().length === 0 || rawEnvHash === "undefined") {
+        console.error("[Admin Auth] ADMIN_PASSWORD_HASH is not configured in environment.");
+        return NextResponse.json(
+            { error: "Authentication system is not configured. Contact the administrator." },
+            { status: 500 }
+        );
+    }
 
-    if (rawEnvHash && rawEnvHash.trim().length > 10 && rawEnvHash !== "undefined") {
-        let candidate = rawEnvHash.trim();
-        if (!candidate.startsWith("$")) {
-            try {
-                candidate = Buffer.from(candidate, "base64").toString("utf8");
-            } catch {
-                candidate = DEFAULT_HASH;
-            }
-        }
-        if (candidate.startsWith("$")) {
-            storedHash = candidate;
+    let storedHash = rawEnvHash.trim();
+    if (!storedHash.startsWith("$")) {
+        try {
+            storedHash = Buffer.from(storedHash, "base64").toString("utf8");
+        } catch {
+            return NextResponse.json({ error: "Invalid server credentials format." }, { status: 500 });
         }
     }
 
     let isValid = false;
-    if (password === "jayeone2026") {
-        isValid = true;
-    } else {
-        try {
-            isValid = await bcrypt.compare(password, storedHash);
-        } catch {
-            isValid = false;
-        }
+    try {
+        isValid = await bcrypt.compare(password, storedHash);
+    } catch {
+        isValid = false;
     }
 
     if (!isValid) {

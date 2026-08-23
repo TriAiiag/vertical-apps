@@ -259,6 +259,8 @@ DECLARE
   v_order_id    UUID;
   v_item        JSONB;
   v_product_id  UUID;
+  v_qty         NUMERIC;
+  v_rows_updated INTEGER := 0;
 BEGIN
   -- 1. Upsert customer (phone = identity)
   INSERT INTO customers (full_name, phone_number, address, status)
@@ -287,22 +289,29 @@ BEGIN
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
   LOOP
     v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
+    v_qty := (v_item->>'quantity')::NUMERIC;
 
     INSERT INTO order_items (order_id, product_id, product_name, quantity, price_locked)
     VALUES (
       v_order_id,
       v_product_id,
       v_item->>'name',
-      (v_item->>'quantity')::NUMERIC,
+      v_qty,
       (v_item->>'price_locked')::INTEGER
     );
 
     IF v_product_id IS NOT NULL THEN
       UPDATE products
-      SET available_quantity = GREATEST(0, available_quantity - (v_item->>'quantity')::NUMERIC),
-          stock_available    = (available_quantity - (v_item->>'quantity')::NUMERIC) > 0,
+      SET available_quantity = available_quantity - v_qty,
+          stock_available    = (available_quantity - v_qty) > 0,
           updated_at         = NOW()
-      WHERE id = v_product_id;
+      WHERE id = v_product_id
+        AND available_quantity >= v_qty;
+
+      GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+      IF v_rows_updated = 0 THEN
+        RAISE EXCEPTION 'OUT_OF_STOCK: Insufficient stock for product %', v_product_id;
+      END IF;
     END IF;
   END LOOP;
 

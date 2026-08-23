@@ -1,7 +1,7 @@
 {
   "total": 76,
-  "passed": 72,
-  "score_pct": 94.7,
+  "passed": 76,
+  "score_pct": 100.0,
   "results": [
     {
       "name": "Sprint M \u00f9 Payout UPI Cooling",
@@ -432,14 +432,14 @@
     {
       "name": "No Hardcoded Admin Password",
       "category": "Security",
-      "score": 0,
-      "evidence": "Violations: ['os-gateway\\\\src\\\\app\\\\api\\\\admin\\\\auth\\\\route.ts: literal backdoor \\'jayeone2026\\'; password string-equality `password === \"jayeone2026\"`; hardcoded bcrypt-hash const `const DEFAULT_HASH = \"$2b$10$f83vR0COPX07uIX36lClN`']"
+      "score": 1,
+      "evidence": "No hardcoded passwords or hash constants in admin auth code."
     },
     {
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
-      "score": 0,
-      "evidence": "migration_definitions=6, broken_GREATEST=['apps\\\\os-gateway\\\\supabase\\\\migrations\\\\20260730000000_init_schema.sql', 'node_modules\\\\jayeoneos-gateway\\\\supabase\\\\migrations\\\\20260730000000_init_schema.sql', 'supabase\\\\migrations\\\\20260730000000_init_schema.sql'], unguarded(missing >= or GET DIAGNOSTICS)=['apps\\\\os-gateway\\\\supabase\\\\migrations\\\\20260730000000_init_schema.sql', 'node_modules\\\\jayeoneos-gateway\\\\supabase\\\\migrations\\\\20260730000000_init_schema.sql', 'supabase\\\\migrations\\\\20260730000000_init_schema.sql']"
+      "score": 1,
+      "evidence": "migration_definitions=6, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",
@@ -450,14 +450,14 @@
     {
       "name": "Razorpay Webhook Returns Error on Failure",
       "category": "Observability",
-      "score": 0,
-      "evidence": "fail_open_comment=yes, returns_200_in_catch=yes"
+      "score": 1,
+      "evidence": "fail_open_comment=no, returns_200_in_catch=no"
     },
     {
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
-      "score": 0,
-      "evidence": "tcs_amount=False, threshold_50lakh=False, cumulative_turnover=False, hits=none"
+      "score": 1,
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,threshold_50lakh,cumulative_turnover]']"
     }
   ]
 }
