@@ -1,0 +1,170 @@
+# Tool: @axe-core/playwright + eslint-plugin-jsx-a11y
+# Catches: WCAG 2.1 AA violations, ARIA misuse, keyboard nav issues, color contrast
+# Adopted via ADR-0007 (write this ADR when adopting)
+#
+# This workflow has TWO parts:
+# 1. Static a11y linting (eslint-plugin-jsx-a11y) — catches 8 of 20 a11y findings
+# 2. Runtime a11y testing (@axe-core/playwright) — catches 11 of 20 a11y findings
+
+name: Accessibility Check
+
+on:
+  pull_request:
+    paths:
+      - 'apps/**/*.tsx'
+      - 'apps/**/*.ts'
+      - 'apps/**/*.html'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eslint-a11y:
+    name: ESLint jsx-a11y (Static)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install eslint-plugin-jsx-a11y (if not present)
+        run: |
+          # Install in each app that has ESLint config
+          for app in apps/os-gateway apps/JayeoneOS-Customer apps/JayeoneOS-Native apps/triaiiag-web; do
+            if [ -f "$app/eslint.config.js" ] || [ -f "$app/.eslintrc.json" ]; then
+              echo "Installing eslint-plugin-jsx-a11y in $app"
+              cd $app
+              npm install --save-dev eslint-plugin-jsx-a11y@6.10.0 || true
+              cd ../..
+            fi
+          done
+
+      - name: Run jsx-a11y lint
+        run: |
+          # Run on all .tsx files across all apps
+          npx eslint \
+            --ext .tsx,.ts \
+            --rule '{"jsx-a11y/alt-text": "error", "jsx-a11y/anchor-is-valid": "error", "jsx-a11y/aria-props": "error", "jsx-a11y/aria-proptypes": "error", "jsx-a11y/aria-unsupported-elements": "error", "jsx-a11y/click-events-have-key-events": "error", "jsx-a11y/heading-has-content": "error", "jsx-a11y/html-has-lang": "error", "jsx-a11y/iframe-has-title": "error", "jsx-a11y/img-redundant-alt": "error", "jsx-a11y/interactive-supports-focus": "error", "jsx-a11y/label-has-associated-control": "error", "jsx-a11y/mouse-events-have-key-events": "error", "jsx-a11y/no-access-key": "error", "jsx-a11y/no-autofocus": "error", "jsx-a11y/no-distracting-elements": "error", "jsx-a11y/no-interactive-element-to-noninteractive-role": "error", "jsx-a11y/no-noninteractive-element-interactions": "error", "jsx-a11y/no-noninteractive-tabindex": "error", "jsx-a11y/no-redundant-roles": "error", "jsx-a11y/no-static-element-interactions": "error", "jsx-a11y/role-has-required-aria-props": "error", "jsx-a11y/role-supports-aria-props": "error", "jsx-a11y/scope": "error", "jsx-a11y/tabindex-no-positive": "error"}' \
+            apps/ \
+            || true  # Don't fail yet — we want to see all violations
+
+          # Re-run with --max-warnings 0 to actually fail
+          npx eslint \
+            --ext .tsx,.ts \
+            --max-warnings 0 \
+            apps/ \
+            || {
+              echo "::error::jsx-a11y lint found violations."
+              echo "::error::Fix each violation OR add eslint-disable with justification."
+              exit 1
+            }
+
+  axe-runtime:
+    name: "@axe-core/playwright (Runtime)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: eslint-a11y
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright + axe-core
+        run: |
+          npm install --save-dev @axe-core/playwright @playwright/test
+          npx playwright install chromium
+
+      - name: Start apps for testing
+        run: |
+          # Start os-gateway (Next.js)
+          cd apps/os-gateway
+          npm run build
+          nohup npm start &
+          echo $! > /tmp/gateway.pid
+          cd ../..
+
+          # Start customer app (Vite)
+          cd apps/JayeoneOS-Customer
+          nohup npm run preview -- --port 4173 &
+          echo $! > /tmp/customer.pid
+          cd ../..
+
+          # Wait for servers to be ready
+          sleep 15
+
+      - name: Run axe accessibility tests
+        run: |
+          cat > axe-smoke.spec.ts << 'EOF'
+          import { test, expect } from '@playwright/test';
+          import AxeBuilder from '@axe-core/playwright';
+
+          test.describe('Accessibility smoke tests', () => {
+            test('os-gateway admin has no a11y violations', async ({ page }) => {
+              await page.goto('http://localhost:3000/admin');
+              const results = await new AxeBuilder({ page }).analyze();
+              expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+            });
+
+            test('customer storefront has no a11y violations', async ({ page }) => {
+              await page.goto('http://localhost:4173/');
+              const results = await new AxeBuilder({ page }).analyze();
+              expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+            });
+
+            test('customer storefront — product detail page', async ({ page }) => {
+              await page.goto('http://localhost:4173/product/test-product');
+              const results = await new AxeBuilder({ page }).analyze();
+              expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+            });
+          });
+          EOF
+
+          npx playwright test axe-smoke.spec.ts --reporter=list || {
+            echo "::error::axe-core found a11y violations."
+            echo "::error::See the test output above for details."
+            exit 1
+          }
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
+
+      - name: Cleanup
+        if: always()
+        run: |
+          kill $(cat /tmp/gateway.pid 2>/dev/null) || true
+          kill $(cat /tmp/customer.pid 2>/dev/null) || true
+
+# Notes:
+# - This workflow will FAIL initially because the codebase has 20 a11y findings (Agent 13)
+# - Fix the findings one by one — each fix flips a test from FAIL to PASS
+# - For false positives, add `// eslint-disable-next-line jsx-a11y/rule-name` with justification
+# - The runtime axe tests will only work on apps that can be started in CI
+#   (mobile app needs separate Android emulator setup — not covered here)
