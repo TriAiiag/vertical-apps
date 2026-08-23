@@ -108,8 +108,9 @@ jobs:
           echo $! > /tmp/gateway.pid
           cd ../..
 
-          # Start customer app (Vite)
+          # Build and start customer app (Vite)
           cd apps/JayeoneOS-Customer
+          npm run build
           nohup npm run preview -- --port 4173 &
           echo $! > /tmp/customer.pid
           cd ../..
