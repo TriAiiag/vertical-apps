@@ -59,6 +59,22 @@ export async function POST(req: NextRequest) {
             ? `+${cleanDigits}` 
             : phone.trim();
 
+    // 🔐 PHONE OWNERSHIP CHECK (S-5): Verify phone against authenticated session
+    if (sessionRes.user.phone) {
+        const userCleanDigits = sessionRes.user.phone.replace(/\D/g, '');
+        const normalizedUserPhone = userCleanDigits.length === 10
+            ? `+91${userCleanDigits}`
+            : userCleanDigits.startsWith('91') && userCleanDigits.length === 12
+                ? `+${userCleanDigits}`
+                : sessionRes.user.phone.trim();
+
+        if (normalizedUserPhone !== normalizedPhone) {
+            return NextResponse.json({ 
+                error: "Forbidden: You may only onboard the phone number verified on your sovereign session." 
+            }, { status: 403 });
+        }
+    }
+
     const cluster = await getClusterContext(req, userId);
     const finalClusterId = cluster.id;
 
@@ -97,7 +113,7 @@ export async function POST(req: NextRequest) {
     // 🔐 DEDUPLICATION & IDOR PREVENTION (S-5): Check if farmer already exists
     const { data: existing } = await supabaseAdmin
         .from('farmers')
-        .select('id, user_id')
+        .select('id, user_id, phone')
         .eq('phone', normalizedPhone)
         .maybeSingle();
     

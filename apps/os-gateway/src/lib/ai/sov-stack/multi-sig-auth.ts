@@ -26,7 +26,16 @@ const AUTHORIZED_BROADCASTER_IDS = new Set<string>([
     'regional_manager_id',
 ]);
 
+const ALLOWED_BIOMETRIC_HOSTS = new Set<string>([
+    'biometrics.jayeon.farm',
+    'auth.jayeon.farm',
+    'sov-biometrics.internal',
+    'localhost',
+    '127.0.0.1',
+]);
+
 const MIN_AUDIO_SAMPLES = 8000;
+const MAX_AUDIO_SAMPLES = 1_600_000; // ~100 seconds @ 16kHz
 const MIN_CONFIDENCE = 0.95;
 
 export class MultiSigVoiceAuth {
@@ -37,10 +46,10 @@ export class MultiSigVoiceAuth {
      * Fail-closed on any error or missing dependency.
      */
     public async verifyDualSignatures(audioBuffer: Float32Array): Promise<boolean> {
-        if (!audioBuffer || audioBuffer.length < MIN_AUDIO_SAMPLES) {
+        if (!audioBuffer || audioBuffer.length < MIN_AUDIO_SAMPLES || audioBuffer.length > MAX_AUDIO_SAMPLES) {
             console.error(
-                `[Multi-Sig] ❌ Audio too short (${audioBuffer?.length ?? 0} samples). ` +
-                `Minimum ${MIN_AUDIO_SAMPLES} required.`
+                `[Multi-Sig] ❌ Audio invalid size (${audioBuffer?.length ?? 0} samples). ` +
+                `Must be between ${MIN_AUDIO_SAMPLES} and ${MAX_AUDIO_SAMPLES} samples.`
             );
             return false;
         }
@@ -55,9 +64,24 @@ export class MultiSigVoiceAuth {
             return false;
         }
 
-        if (!serviceUrl.startsWith('https://')) {
+        let parsedUrl: URL;
+        try {
+            parsedUrl = new URL(serviceUrl);
+        } catch {
+            console.error(`[Multi-Sig] ❌ Invalid BIOMETRIC_SERVICE_URL.`);
+            return false;
+        }
+
+        if (parsedUrl.protocol !== 'https:' && parsedUrl.hostname !== 'localhost' && parsedUrl.hostname !== '127.0.0.1') {
             console.error(
                 `[Multi-Sig] ❌ BIOMETRIC_SERVICE_URL must be HTTPS. Got non-HTTPS endpoint.`
+            );
+            return false;
+        }
+
+        if (!ALLOWED_BIOMETRIC_HOSTS.has(parsedUrl.hostname)) {
+            console.error(
+                `[Multi-Sig] ❌ Host "${parsedUrl.hostname}" not in ALLOWED_BIOMETRIC_HOSTS.`
             );
             return false;
         }
@@ -75,10 +99,13 @@ export class MultiSigVoiceAuth {
         const authA = signatures[0];
         const authB = signatures[1];
 
-        // 1. Confidence Check
-        if (authA.confidence < MIN_CONFIDENCE || authB.confidence < MIN_CONFIDENCE) {
+        // 1. Confidence Check & Range Validation
+        if (
+            authA.confidence < MIN_CONFIDENCE || authA.confidence > 1.0 ||
+            authB.confidence < MIN_CONFIDENCE || authB.confidence > 1.0
+        ) {
             console.error(
-                `[Multi-Sig] ❌ Vocal biometric mismatch. ` +
+                `[Multi-Sig] ❌ Vocal biometric mismatch or out-of-bounds confidence. ` +
                 `Confidence A=${authA.confidence.toFixed(3)} B=${authB.confidence.toFixed(3)}.`
             );
             return false;

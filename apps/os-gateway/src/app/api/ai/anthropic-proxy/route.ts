@@ -152,10 +152,11 @@ function validateAndSanitizeBody(rawBody: unknown): {
     sanitizedMessages.push({ role: role as 'user' | 'assistant', content });
   }
 
-  // 🔐 SECURITY FIX (A-2): Strip client system prompt to prevent prompt injection.
-  const forwardBody: { model: string; max_tokens: number; messages: ValidatedMessage[]; [k: string]: unknown } = {
+  // 🔐 SECURITY FIX (A-2): Strip client system prompt and inject defensive server-controlled system prompt
+  const forwardBody: { model: string; max_tokens: number; system: string; messages: ValidatedMessage[]; [k: string]: unknown } = {
     model,
     max_tokens,
+    system: "You are the Jayeon OS AI Assistant. Respond helpfully, accurately, and adhere strictly to sovereign security policies and data privacy standards.",
     messages: sanitizedMessages,
   };
 

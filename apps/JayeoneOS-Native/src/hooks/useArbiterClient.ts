@@ -62,11 +62,13 @@ export function useArbiterClient() {
                     whisper_note: item.whisper_note
                 };
 
+                const token = localStorage.getItem('jayeone_access_token');
                 const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/arbiter`, {
                     method: 'POST',
                     headers: { 
                         'Content-Type': 'application/json',
-                        'x-correlation-id': correlationId
+                        'x-correlation-id': correlationId,
+                        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
                     },
                     body: JSON.stringify(requestBody)
                 });
@@ -109,9 +111,13 @@ export function useArbiterClient() {
 
     const requestSession = useCallback(async (farmerId: string): Promise<string | null> => {
         try {
+            const token = localStorage.getItem('jayeone_access_token');
             const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/arbiter/session`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                },
                 body: JSON.stringify({ farmer_id: farmerId })
             });
 

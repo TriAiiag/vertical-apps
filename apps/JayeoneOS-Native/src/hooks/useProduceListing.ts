@@ -55,9 +55,13 @@ export function useProduceListing() {
         setResultPanel({ isVisible: true, type: 'loading', title: 'Sovereign Listing', message: 'Publishing...' });
 
         try {
+            const token = localStorage.getItem('jayeone_access_token');
             const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/create`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                },
                 body: JSON.stringify({
                     farmer_id: farmerId,
                     name: currentCrop,
@@ -77,7 +81,10 @@ export function useProduceListing() {
                 if (productId && lastScanId) {
                     await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/activate`, {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 
+                            'Content-Type': 'application/json',
+                            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                        },
                         body: JSON.stringify({ product_id: productId, scan_id: lastScanId })
                     });
                 }

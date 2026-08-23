@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     const response = NextResponse.json({ success: true, message: "Authenticated successfully" });
 
     // 🛡️ WAVE 6: Signed Session Token
-    const sessionValue = `authenticated:${Date.now()}`;
+    const sessionValue = `admin:${Date.now()}`;
     const signedValue = await signAdminSession(sessionValue);
 
     response.cookies.set(SESSION_COOKIE, signedValue, {
