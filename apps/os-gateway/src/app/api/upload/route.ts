@@ -3,8 +3,6 @@ import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { requireAdminSession } from "@/lib/security/route-guards";
 import { apiError } from '@/lib/api-utils';
-import exifr from 'exifr';
-import sharp from 'sharp';
 
 export const dynamic = 'force-dynamic'; // Prevent Next.js from prerendering this API route at build time
 
@@ -58,7 +56,9 @@ export async function POST(request: NextRequest) {
         // Convert the Base64 string from the Android App back into a raw binary buffer
         const imageBuffer = Buffer.from(base64Image, 'base64');
         const fileName = `${safeCropTag}_${Date.now()}.jpg`;
-        
+        const exifr = (await import('exifr')).default;
+        const sharp = (await import('sharp')).default;
+
         const gpsData = await exifr.gps(imageBuffer).catch(() => null);
         
         const cleanBuffer = await sharp(imageBuffer)
