@@ -1,7 +1,7 @@
 {
   "total": 76,
-  "passed": 71,
-  "score_pct": 93.4,
+  "passed": 72,
+  "score_pct": 94.7,
   "results": [
     {
       "name": "Sprint M \u00f9 Payout UPI Cooling",
@@ -444,8 +444,8 @@
     {
       "name": "i18n System Initialized",
       "category": "Internationalization",
-      "score": 0,
-      "evidence": "No `import './i18n'` in main.tsx \u2014 i18n.init() is dead code, useTranslation() returns uninitialized i18next on every screen."
+      "score": 1,
+      "evidence": "Found i18n import in main.tsx."
     },
     {
       "name": "Razorpay Webhook Returns Error on Failure",

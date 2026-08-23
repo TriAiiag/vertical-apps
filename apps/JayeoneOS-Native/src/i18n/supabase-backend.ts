@@ -1,17 +1,17 @@
 import { BackendModule, ReadCallback, MultiReadCallback } from 'i18next';
-import { supabase } from '@/lib/supabase/client';
+import { fetchWithRetry } from '../lib/fetchWithRetry';
 
 export class SupabaseBackend implements BackendModule {
     type: 'backend' = 'backend';
 
-    init(services: any, backendOptions: any, i18nextOptions: any): void {
+    init(_services: any, _backendOptions: any, _i18nextOptions: any): void {
         // initialization if needed
     }
 
-    read(language: string, namespace: string, callback: ReadCallback): void {
+    read(language: string, _namespace: string, callback: ReadCallback): void {
         this.fetchTranslations(language)
             .then((data) => callback(null, data))
-            .catch((err) => callback(err, false));
+            .catch(() => callback(null, {}));
     }
 
     readMulti?(languages: string[], namespaces: string[], callback: MultiReadCallback): void {
@@ -23,34 +23,37 @@ export class SupabaseBackend implements BackendModule {
                 });
                 callback(null, data);
             })
-            .catch((err) => callback(err, false));
+            .catch(() => callback(null, {}));
     }
 
-    create?(languages: string[], namespace: string, key: string, fallbackValue: string): void {
+    create?(_languages: string[], _namespace: string, _key: string, _fallbackValue: string): void {
         // Not implemented: Native app is read-only
     }
 
-    private async fetchTranslations(lang: string) {
+    private async fetchTranslations(lang: string): Promise<Record<string, string>> {
         try {
-            const { data, error } = await supabase
-                .from('ui_strings')
-                .select('key, value')
-                .eq('lang', lang);
-
-            if (error) {
-                console.error(`[i18n Backend] Error fetching translations for ${lang}:`, error);
-                throw error;
+            const apiBase = import.meta.env.VITE_API_URL || '';
+            const res = await fetchWithRetry(`${apiBase}/api/ui-strings?lang=${encodeURIComponent(lang)}`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!res.ok) {
+                return {};
             }
-
-            const translations: Record<string, string> = {};
-            if (data) {
+            const data = await res.json();
+            if (Array.isArray(data)) {
+                const translations: Record<string, string> = {};
                 for (const row of data) {
-                    translations[row.key] = row.value;
+                    if (row && row.key && row.value) {
+                        translations[row.key] = row.value;
+                    }
                 }
+                return translations;
+            } else if (data && typeof data === 'object') {
+                return data.translations || data;
             }
-            return translations;
-        } catch (err) {
-            console.error(`[i18n Backend] Failed to load ${lang}`, err);
+            return {};
+        } catch (_err) {
+            // Graceful fallback to bundled shell strings
             return {};
         }
     }

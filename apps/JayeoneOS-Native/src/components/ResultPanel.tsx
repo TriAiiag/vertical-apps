@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2, AlertCircle, X, ShieldCheck, Zap, Loader2, Info, ThumbsUp, ThumbsDown, Clock } from 'lucide-react';
 
 interface ResultPanelProps {
@@ -38,6 +39,8 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   acousticNote,
   reviewStatus,
 }) => {
+  const { t } = useTranslation();
+
   if (!isVisible) return null;
 
   const typeConfig = {
@@ -79,10 +82,15 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
     }
   };
 
-  const config = typeConfig[type];
+  const config = typeConfig[type] || typeConfig.info;
 
   return (
-    <div className="absolute inset-0 z-[200] flex flex-col justify-end p-6 bg-black/40 backdrop-blur-sm animate-in fade-in duration-300">
+    <div 
+      className="absolute inset-0 z-[200] flex flex-col justify-end p-6 bg-black/40 backdrop-blur-sm animate-in fade-in duration-300"
+      aria-live="polite"
+      role="region"
+      aria-label={title}
+    >
       <div 
         className={`w-full max-w-md mx-auto ${config.bg} ${config.border} ${config.glow} border-2 backdrop-blur-xl rounded-[40px] p-8 animate-in slide-in-from-bottom-10 duration-500`}
       >
@@ -102,13 +110,14 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
               {reviewStatus && (
                 <div className="flex items-center gap-1.5 mt-1">
                   <Clock size={12} className="text-amber-400" />
-                  <span className="text-amber-400 text-[9px] font-black uppercase tracking-widest">Review: {reviewStatus}</span>
+                  <span className="text-amber-400 text-[9px] font-black uppercase tracking-widest">{t('result.review', 'Review')}: {reviewStatus}</span>
                 </div>
               )}
             </div>
           </div>
           <button 
             onClick={onClose}
+            aria-label={t('common.cancel', 'Close')}
             className="p-2 rounded-full bg-white/5 text-white/30 hover:text-white transition-colors"
           >
             <X size={20} />
@@ -124,37 +133,45 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
             <div className="bg-black/40 rounded-3xl p-6 border border-white/5 space-y-4">
               {diagnosis && (
                 <div>
-                  <label className="text-neutral-500 text-[9px] font-black uppercase tracking-widest block mb-1">Diagnosis</label>
+                  <label className="text-neutral-500 text-[9px] font-black uppercase tracking-widest block mb-1">
+                    {t('result.diagnosis', 'Diagnosis')}
+                  </label>
                   <p className="text-white font-bold text-base">{diagnosis}</p>
                 </div>
               )}
               {remedy && (
                 <div>
-                  <label className="text-neutral-500 text-[9px] font-black uppercase tracking-widest block mb-1">Remedy</label>
+                  <label className="text-neutral-500 text-[9px] font-black uppercase tracking-widest block mb-1">
+                    {t('result.remedy', 'Remedy')}
+                  </label>
                   <p className="text-indigo-400 font-bold text-sm italic">{remedy}</p>
                 </div>
               )}
                {intervention && (
                 <div className="pt-2 border-t border-white/5">
-                   <label className="text-emerald-500 text-[9px] font-black uppercase tracking-widest block mb-1">Approved Protocol</label>
+                   <label className="text-emerald-500 text-[9px] font-black uppercase tracking-widest block mb-1">
+                     {t('result.approved_protocol', 'Approved Protocol')}
+                   </label>
                    <p className="text-white text-xs font-medium">{intervention}</p>
                 </div>
               )}
               {acousticNote && (
                 <div className="pt-2 border-t border-white/5">
-                   <label className="text-amber-400 text-[9px] font-black uppercase tracking-widest block mb-1">Acoustic Trust Story</label>
+                   <label className="text-amber-400 text-[9px] font-black uppercase tracking-widest block mb-1">
+                     {t('result.acoustic_story', 'Acoustic Trust Story')}
+                   </label>
                    <p className="text-white text-xs font-bold italic">"{acousticNote}"</p>
                 </div>
               )}
               {trustEnvelope && (
                 <div className={`pt-2 border-t border-white/5`}>
                    <label className={`${trustEnvelope.safe_for_listing ? 'text-emerald-400' : 'text-amber-400'} text-[9px] font-black uppercase tracking-widest block mb-1`}>
-                    Market Verification
+                    {t('result.market_verification', 'Market Verification')}
                    </label>
                    <div className="flex items-center justify-between">
                      <div className="flex items-center gap-2">
                        <span className={`text-xs font-bold ${trustEnvelope.safe_for_listing ? 'text-emerald-400' : 'text-amber-400'}`}>
-                         {trustEnvelope.safe_for_listing ? 'VERIFIED FOR SALE' : 'UNVERIFIED'}
+                         {trustEnvelope.safe_for_listing ? t('result.verified_for_sale', 'VERIFIED FOR SALE') : t('result.unverified', 'UNVERIFIED')}
                        </span>
                        <span className="text-[10px] text-white/30 font-bold">({Math.round(trustEnvelope.confidence)}%)</span>
                      </div>
@@ -164,7 +181,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                          trustEnvelope.market_grade === 'B' ? 'bg-blue-500/20 border-blue-500/40 text-blue-400' :
                          'bg-neutral-500/20 border-neutral-500/40 text-neutral-400'
                        }`}>
-                         GRADE {trustEnvelope.market_grade}
+                         {t('result.grade', 'GRADE')} {trustEnvelope.market_grade}
                        </div>
                      )}
                    </div>
@@ -176,11 +193,13 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                          </p>
                        )}
                        <div className="bg-white/5 rounded-xl p-3 border border-white/5">
-                         <label className="text-white/40 text-[8px] font-black uppercase tracking-[0.2em] block mb-1">Recovery Journey</label>
+                         <label className="text-white/40 text-[8px] font-black uppercase tracking-[0.2em] block mb-1">
+                           {t('result.recovery_journey', 'Recovery Journey')}
+                         </label>
                          <p className="text-white/80 text-[10px] leading-snug">
                            {trustEnvelope.market_grade === 'C' 
-                             ? "Action: Your crop is safe but below premium grade. Apply local organic supplements to improve quality for higher tier pricing."
-                             : trustEnvelope.recovery_steps || "Action: Follow the approved protocol and re-scan in 72 hours to unlock marketplace verification."
+                             ? t('result.grade_c_advice', "Action: Your crop is safe but below premium grade. Apply local organic supplements to improve quality for higher tier pricing.")
+                             : trustEnvelope.recovery_steps || t('result.recovery_default', "Action: Follow the approved protocol and re-scan in 72 hours to unlock marketplace verification.")
                            }
                          </p>
                        </div>
@@ -194,12 +213,22 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
         {onFeedback && type === 'success' && (
           <div className="mt-6 pt-6 border-t border-white/5 flex flex-col items-center gap-3">
-            <span className="text-[10px] text-neutral-500 font-black uppercase tracking-widest">Was this analysis helpful?</span>
+            <span className="text-[10px] text-neutral-500 font-black uppercase tracking-widest">
+              {t('result.feedback_prompt', 'Was this analysis helpful?')}
+            </span>
             <div className="flex gap-4">
-              <button onClick={() => onFeedback(true)} className="p-3 rounded-2xl bg-white/5 hover:bg-emerald-500/20 text-emerald-500 transition-all active:scale-90">
+              <button 
+                onClick={() => onFeedback(true)} 
+                aria-label={t('common.helpful', 'Helpful')}
+                className="p-3 rounded-2xl bg-white/5 hover:bg-emerald-500/20 text-emerald-500 transition-all active:scale-90"
+              >
                 <ThumbsUp size={20} />
               </button>
-              <button onClick={() => onFeedback(false)} className="p-3 rounded-2xl bg-white/5 hover:bg-red-500/20 text-red-500 transition-all active:scale-90">
+              <button 
+                onClick={() => onFeedback(false)} 
+                aria-label={t('common.not_helpful', 'Not Helpful')}
+                className="p-3 rounded-2xl bg-white/5 hover:bg-red-500/20 text-red-500 transition-all active:scale-90"
+              >
                 <ThumbsDown size={20} />
               </button>
             </div>
@@ -210,7 +239,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           onClick={onClose}
           className="w-full mt-8 py-4 rounded-2xl bg-white text-black font-black text-xs uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all"
         >
-          {type === 'loading' ? 'Please Wait...' : 'Dismiss'}
+          {type === 'loading' ? t('common.loading', 'Please Wait...') : t('common.dismiss', 'Dismiss')}
         </button>
       </div>
     </div>
