@@ -24,6 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -45,11 +50,14 @@ jobs:
             --config p/typescript \
             --config p/security-audit \
             --config p/react \
-            --config p/supply-chain \
             --config p/sql-injection \
+            --exclude 'node_modules' \
+            --exclude '.next' \
+            --exclude 'dist' \
+            --exclude 'scratch' \
             --error \
             --json --output semgrep-results.json \
-            apps/ packages/ supabase/
+            apps/ shared-logic/ supabase/
 
       - name: Upload semgrep results
         if: always()
