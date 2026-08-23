@@ -97,6 +97,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key' }}
           ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET || 'ci-admin-secret-at-least-32-chars-long' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET || 'ci-cron-secret' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || 'ci-dummy-gemini-key' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY || 'ci-dummy-deepseek-key' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || 'ci-dummy-anthropic-key' }}
         run: |
           # Start os-gateway (Next.js)
           cd apps/os-gateway
