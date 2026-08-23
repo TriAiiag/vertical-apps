@@ -268,7 +268,7 @@ export async function POST(req: NextRequest) {
             Sentry.captureException(dlqErr);
         }
 
-        // Return 200 even on errors so Razorpay doesn't retry indefinitely
-        return NextResponse.json({ received: true, warning: 'Internal error logged' }, { status: 200 });
+        // Return 503 Service Unavailable on internal errors so Razorpay automatically retries
+        return NextResponse.json({ error: 'Internal processing error, please retry' }, { status: 503 });
     }
 }
