@@ -90,6 +90,13 @@ jobs:
           npx playwright install chromium
 
       - name: Start apps for testing
+        env:
+          CI: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-url.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key' }}
+          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET || 'ci-admin-secret-at-least-32-chars-long' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || 'ci-cron-secret' }}
         run: |
           # Start os-gateway (Next.js)
           cd apps/os-gateway

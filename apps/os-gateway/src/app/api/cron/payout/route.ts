@@ -8,11 +8,11 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-async function handlePayout(req: NextRequest) {
+async function handlePayout(req: NextRequest): Promise<Response> {
   const unauthorized = await requireCronSecret(req);
   if (unauthorized) return unauthorized;
 
-  return withCronLock("cron:payout", 300, async () => {
+  const result = await withCronLock("cron:payout", 300, async () => {
     if (!FEATURE_FLAGS.TCS_REMITTANCE_ENABLED) {
       console.warn("TCS feature flag disabled – awaiting legal approval. Holding payouts.");
       return apiSuccess({ status: "HELD_FOR_COMPLIANCE", reason: "TCS feature flag disabled" });
@@ -80,6 +80,12 @@ async function handlePayout(req: NextRequest) {
       payouts: processed
     });
   });
+
+  if (!result) {
+    return apiSuccess({ status: "LOCKED", message: "Concurrent payout job is active" });
+  }
+
+  return result;
 }
 
 export async function GET(req: NextRequest) {
