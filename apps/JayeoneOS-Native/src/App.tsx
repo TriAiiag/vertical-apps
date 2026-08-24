@@ -1,17 +1,58 @@
 import { useState, useEffect } from 'react';
-import { Camera, Video, Wifi, WifiOff } from 'lucide-react';
+import { Camera, Video, Wifi, WifiOff, LogOut } from 'lucide-react';
 import LiveCameraFeed from './LiveCameraFeed';
 import { GoLiveScreen } from './components/screens/GoLiveScreen';
+import { AuthScreen } from './components/AuthScreen';
 import { useNetworkSync } from './hooks/useNetworkSync';
 
 type Tab = 'scan' | 'golive';
 
+function isTokenValid(token: string | null): boolean {
+    if (!token) return false;
+    try {
+        const parts = token.split('.');
+        if (parts.length !== 3) return false;
+        const payload = JSON.parse(atob(parts[1]));
+        if (!payload.exp) return true;
+        return payload.exp * 1000 > Date.now();
+    } catch {
+        return false;
+    }
+}
+
 function App() {
+    const [farmerId, setFarmerId] = useState<string | null>(() => {
+        const storedToken = localStorage.getItem('jayeone_access_token');
+        const storedId = localStorage.getItem('jayeone_farmer_id');
+        if (storedId && isTokenValid(storedToken)) {
+            return storedId;
+        }
+        return null;
+    });
+    const [accessToken, setAccessToken] = useState<string | null>(() => {
+        const storedToken = localStorage.getItem('jayeone_access_token');
+        return isTokenValid(storedToken) ? storedToken : null;
+    });
+
     const [activeTab, setActiveTab] = useState<Tab>('scan');
     const [isOnline, setIsOnline] = useState(navigator.onLine);
 
     // Sync vault when network reconnects
     useNetworkSync();
+
+    const handleLoginSuccess = (id: string, token: string) => {
+        localStorage.setItem('jayeone_farmer_id', id);
+        localStorage.setItem('jayeone_access_token', token);
+        setFarmerId(id);
+        setAccessToken(token);
+    };
+
+    const handleLogout = () => {
+        localStorage.removeItem('jayeone_farmer_id');
+        localStorage.removeItem('jayeone_access_token');
+        setFarmerId(null);
+        setAccessToken(null);
+    };
 
     // Track online/offline status for UI
     useEffect(() => {
@@ -24,6 +65,11 @@ function App() {
             window.removeEventListener('offline', handleOffline);
         };
     }, []);
+
+    // 🔐 AUTH SCREEN GATE (M-4): If no valid farmer session, render AuthScreen
+    if (farmerId === null || !accessToken || !isTokenValid(accessToken)) {
+        return <AuthScreen onLoginSuccess={handleLoginSuccess} />;
+    }
 
     return (
         <div className="phone-shell">

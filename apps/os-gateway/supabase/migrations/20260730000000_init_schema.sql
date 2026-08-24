@@ -251,6 +251,7 @@ CREATE OR REPLACE FUNCTION process_checkout(
   p_payment_method    TEXT DEFAULT 'COD',
   p_payment_status    TEXT DEFAULT 'COD_PENDING',
   p_idempotency_key   TEXT DEFAULT NULL,
+  p_discount_code     TEXT DEFAULT NULL,
   p_items             JSONB DEFAULT '[]'::JSONB
 )
 RETURNS UUID LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -290,6 +291,11 @@ BEGIN
   LOOP
     v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
     v_qty := (v_item->>'quantity')::NUMERIC;
+
+    -- 🛡️ QUANTITY GUARD (C-2): Prevent stock inflation via negative/fractional quantities
+    IF v_qty IS NULL OR v_qty <= 0 OR v_qty != FLOOR(v_qty) THEN
+      RAISE EXCEPTION 'INVALID_QUANTITY: Quantity must be a positive integer';
+    END IF;
 
     INSERT INTO order_items (order_id, product_id, product_name, quantity, price_locked)
     VALUES (

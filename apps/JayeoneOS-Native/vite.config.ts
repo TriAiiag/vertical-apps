@@ -11,4 +11,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    minify: 'esbuild',
+    sourcemap: false,
+  },
+  esbuild: {
+    drop: ['debugger'],
+  },
 })

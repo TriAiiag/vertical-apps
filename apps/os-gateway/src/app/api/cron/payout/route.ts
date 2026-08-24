@@ -19,7 +19,13 @@ async function handlePayout(req: NextRequest): Promise<Response> {
     }
 
     const supabase = getSupabaseServerAdmin();
-    const currentFY = `FY${new Date().getFullYear()}-${new Date().getFullYear() + 1}`;
+    
+    // Statutory Indian Financial Year Calculation (April 1 to March 31)
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const startYear = now.getMonth() < 3 ? currentYear - 1 : currentYear;
+    const endYearShort = (startYear + 1) % 100;
+    const currentFY = `FY${startYear}-${endYearShort < 10 ? '0' + endYearShort : endYearShort}`;
 
     // Query pending payouts
     const { data: pendingPayouts, error: fetchErr } = await supabase
@@ -33,7 +39,9 @@ async function handlePayout(req: NextRequest): Promise<Response> {
       return apiSuccess({ status: "ERROR", error: fetchErr.message });
     }
 
+    const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
     const processed = [];
+
     for (const payout of pendingPayouts || []) {
       // Query farmer's cumulative turnover for the financial year
       const { data: farmerData } = await supabase
@@ -43,7 +51,8 @@ async function handlePayout(req: NextRequest): Promise<Response> {
         .single();
 
       const cumulativeTurnover = Number(farmerData?.cumulative_turnover || 0);
-      const hasPAN = Boolean(farmerData?.pan_number && farmerData.pan_number.length === 10);
+      const rawPan = (farmerData?.pan_number || '').trim().toUpperCase();
+      const hasPAN = Boolean(rawPan && PAN_REGEX.test(rawPan));
 
       // Statutory Income Tax Act Section 206C(1H) calculation
       const tcsResult = calculateTCS(
@@ -66,6 +75,23 @@ async function handlePayout(req: NextRequest): Promise<Response> {
           pan_provided: hasPAN
         });
       }
+
+      // Update farmer's cumulative turnover
+      await supabase
+        .from("farmers")
+        .update({ cumulative_turnover: tcsResult.cumulative_turnover })
+        .eq("id", payout.farmer_id);
+
+      // Update payout status
+      await supabase
+        .from("payouts")
+        .update({
+          status: "PROCESSED",
+          tcs_amount: tcsResult.tcs_amount,
+          net_amount: tcsResult.net_payout,
+          processed_at: new Date().toISOString()
+        })
+        .eq("id", payout.id);
 
       processed.push({
         payout_id: payout.id,

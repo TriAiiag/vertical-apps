@@ -1,6 +1,6 @@
 {
-  "total": 76,
-  "passed": 76,
+  "total": 81,
+  "passed": 81,
   "score_pct": 100.0,
   "results": [
     {
@@ -91,7 +91,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 91 routes protected."
+      "evidence": "All 92 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -319,7 +319,7 @@
       "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
       "category": "Security",
       "score": 1,
-      "evidence": "exifr at line 5, sharp at line 63. Order=CORRECT"
+      "evidence": "exifr at line 58, sharp at line 63. Order=CORRECT"
     },
     {
       "name": "Sprint L \u2014 S3-D: Loyalty refund guarded by featureFlag",
@@ -458,6 +458,36 @@
       "category": "Compliance",
       "score": 1,
       "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,threshold_50lakh,cumulative_turnover]']"
+    },
+    {
+      "name": "Onboard Requires Authentication",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Auth check + 401 response present, no null fallthrough"
+    },
+    {
+      "name": "Multi-Sig Voice Auth Not Mocked",
+      "category": "Security",
+      "score": 1,
+      "evidence": "mock_patterns=0, fail_closed=True"
+    },
+    {
+      "name": "Anthropic Proxy Has Allowlist",
+      "category": "Security",
+      "score": 1,
+      "evidence": "allowlist=True, cap=True, passthrough=False"
+    },
+    {
+      "name": "Android APK Minified",
+      "category": "Security",
+      "score": 1,
+      "evidence": "minifyEnabled=true, shrinkResources=True"
+    },
+    {
+      "name": "Auth Screen Wired Up",
+      "category": "Security",
+      "score": 1,
+      "evidence": "import=True, conditional=True, jsx=True"
     }
   ]
 }

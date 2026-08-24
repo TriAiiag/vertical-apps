@@ -34,18 +34,49 @@ export async function POST(req: NextRequest) {
       idempotencyKey 
     } = await req.json();
 
-    const { getClusterContext } = await import('@/lib/security/cluster-context');
-    const { getSupabaseServerClient } = await import('@/lib/security/route-guards');
+    if (!phone || typeof phone !== 'string') {
+        return NextResponse.json({ error: "Phone number required" }, { status: 400 });
+    }
 
-    // 🔐 AUTH LINKAGE: Resolve user from session
-    const sessionClient = await getSupabaseServerClient();
-    const { data: { user } } = await sessionClient.auth.getUser();
-    const userId = user?.id || null;
+    const { getClusterContext } = await import('@/lib/security/cluster-context');
+    const { requireUserSession } = await import('@/lib/security/route-guards');
+
+    // 🔐 AUTH GUARD (S-5): Require authenticated session (Cookie or Bearer)
+    const sessionRes = await requireUserSession(req);
+    if (sessionRes instanceof NextResponse) {
+        return sessionRes;
+    }
+    if (!sessionRes?.user?.id) {
+        return NextResponse.json({ error: "Unauthorized. Authentication required." }, { status: 401 });
+    }
+    const userId = sessionRes.user.id;
+
+    // Normalize phone string consistently
+    const cleanDigits = phone.replace(/\D/g, '');
+    const normalizedPhone = cleanDigits.length === 10 
+        ? `+91${cleanDigits}` 
+        : cleanDigits.startsWith('91') && cleanDigits.length === 12 
+            ? `+${cleanDigits}` 
+            : phone.trim();
+
+    // 🔐 PHONE OWNERSHIP CHECK (S-5): Verify phone against authenticated session
+    if (sessionRes.user.phone) {
+        const userCleanDigits = sessionRes.user.phone.replace(/\D/g, '');
+        const normalizedUserPhone = userCleanDigits.length === 10
+            ? `+91${userCleanDigits}`
+            : userCleanDigits.startsWith('91') && userCleanDigits.length === 12
+                ? `+${userCleanDigits}`
+                : sessionRes.user.phone.trim();
+
+        if (normalizedUserPhone !== normalizedPhone) {
+            return NextResponse.json({ 
+                error: "Forbidden: You may only onboard the phone number verified on your sovereign session." 
+            }, { status: 403 });
+        }
+    }
 
     const cluster = await getClusterContext(req, userId);
     const finalClusterId = cluster.id;
-
-    if (!phone) return NextResponse.json({ error: "Phone number required" }, { status: 400 });
 
     const supabaseAdmin = getSupabaseServerAdmin();
 
@@ -79,14 +110,29 @@ export async function POST(req: NextRequest) {
         centroidLng = centroid.lng;
     }
 
-    // 🔐 DEDUPLICATION: Check if phone already exists
-    const { data: existing, error: fetchError } = await supabaseAdmin
+    // 🔐 DEDUPLICATION & IDOR PREVENTION (S-5): Check if farmer already exists
+    const { data: existing } = await supabaseAdmin
         .from('farmers')
-        .select('id')
-        .eq('phone', phone)
-        .single();
+        .select('id, user_id, phone')
+        .eq('phone', normalizedPhone)
+        .maybeSingle();
     
     if (existing) {
+        // If farmer belongs to another user, prevent account hijacking
+        if (existing.user_id && existing.user_id !== userId) {
+            return NextResponse.json({ 
+                error: "Phone number already associated with another sovereign identity." 
+            }, { status: 403 });
+        }
+
+        // If legacy farmer record without user_id, bind it to this authenticated user
+        if (!existing.user_id) {
+            await supabaseAdmin
+                .from('farmers')
+                .update({ user_id: userId })
+                .eq('id', existing.id);
+        }
+
         return NextResponse.json({ 
             success: true, 
             farmer_id: existing.id, 
@@ -94,13 +140,13 @@ export async function POST(req: NextRequest) {
         });
     }
 
-    // Insert into farmers table
+    // Insert into farmers table with explicit userId ownership
     const { data: farmerData, error: farmerError } = await supabaseAdmin
       .from('farmers')
       .insert([
         { 
           name, 
-          phone, 
+          phone: normalizedPhone, 
           language, 
           crops: selectedCrops, 
           plot_boundary: processedBoundary || plotBoundary, 
@@ -139,7 +185,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ 
         success: true, 
-        farmer_id: farmerData.id,
+        farmer_id: farmerData.id, 
         message: "Sovereign presence initialized." 
     });
 

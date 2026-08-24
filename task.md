@@ -47,11 +47,15 @@
 ## Category 1 — Canonical Database Migration Consolidation (PR #18)
 - [x] Phase 0: Baseline capture, backup validation & diff framework
 - [x] Phase 1: 63-file inventory decision matrix, duplicate resolution log, dependency DAG, drift report (`docs/consolidation/`)
-- [x] Phase 2: Generate 7 domain-specific canonical migrations under `supabase/migrations/` (100-200 lines each)
-- [x] Phase 3: Single migration directory unification (all migrations centralized under root `supabase/migrations/`)
-- [x] Phase 4: Archive legacy manual scripts (`scripts/sql/archived/README.md`) and sweep codebase references
-- [x] Phase 5: Run full idempotency & verification matrix (Evals 71/71, SCA v2, TS compile 0 errors)
-
-
-
-
+## Phase 3 — P0 Security Hardening & Red-Team Verification (PR #22)
+- [x] S-1: Admin Auth Backdoor Removed & Cryptographically Signed Session (`admin/auth/route.ts`)
+- [x] S-3: Admin Session Format Alignment (`admin:${timestamp}`)
+- [x] S-5: Phone Number Ownership Verification & IDOR Guard (`onboard/route.ts`)
+- [x] A-1: Multi-Sig Voice Biometrics HTTPS & Host Allowlist Validation (`multi-sig-auth.ts`)
+- [x] A-2: Anthropic Proxy Model Allowlist & Audit Logging (`anthropic-proxy/route.ts`)
+- [x] M-1: Android Release ProGuard Shrinking & Minification (`build.gradle`, `proguard-rules.pro`)
+- [x] M-4: Native App Protected Route Bearer Token Wiring (`useArbiterClient.ts`, `useProduceListing.ts`)
+- [x] L-6: Section 206C(1H) TCS Payout Cron & Database Migration (`20260823000000_payouts_and_tax_compliance.sql`)
+- [x] C-2 / S-12: Atomic Quantity & Discount Signatures in `process_checkout`
+- [x] O-7: Razorpay Webhook Idempotency & Database Error Differentiation (`orders/webhook/route.ts`)
+- [x] 81/81 Behavioral Evals PASS (100.0%) & 0 SCA Findings
