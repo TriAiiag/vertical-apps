@@ -31,16 +31,22 @@ CREATE INDEX IF NOT EXISTS idx_payouts_status ON public.payouts(status);
 CREATE TABLE IF NOT EXISTS public.tcs_remittance_log (
   id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   farmer_id           UUID NOT NULL REFERENCES public.farmers(id) ON DELETE CASCADE,
-  payout_id           UUID REFERENCES public.payouts(id) ON DELETE SET NULL,
+  payout_id           UUID,
   tcs_amount          BIGINT NOT NULL,              -- In paise
   gross_amount        BIGINT NOT NULL,              -- In paise
-  cumulative_turnover BIGINT NOT NULL,              -- In paise
-  financial_year      TEXT NOT NULL,                -- e.g. 'FY2025-26'
-  rate_applied        NUMERIC(5,4) NOT NULL,        -- e.g. 0.0010 or 0.0500
+  cumulative_turnover BIGINT NOT NULL DEFAULT 0,    -- In paise
+  financial_year      TEXT NOT NULL DEFAULT 'FY2025-26', -- e.g. 'FY2025-26'
+  rate_applied        NUMERIC(5,4) NOT NULL DEFAULT 0.0010, -- e.g. 0.0010 or 0.0500
   pan_provided        BOOLEAN NOT NULL DEFAULT false,
   remitted_at         TIMESTAMPTZ DEFAULT NOW(),
   created_at          TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.tcs_remittance_log
+  ADD COLUMN IF NOT EXISTS cumulative_turnover BIGINT DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS financial_year TEXT,
+  ADD COLUMN IF NOT EXISTS rate_applied NUMERIC(5,4),
+  ADD COLUMN IF NOT EXISTS pan_provided BOOLEAN DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_tcs_log_farmer_fy ON public.tcs_remittance_log(farmer_id, financial_year);
 
