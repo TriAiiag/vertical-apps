@@ -97,14 +97,14 @@ export async function POST(req: NextRequest) {
                 .from("orders")
                 .select("payment_status, razorpay_payment_id")
                 .eq("razorpay_order_id", razorpayOrderId)
-                .maybeSingle();
+                .single();
 
-            if (fetchError) {
+            if (fetchError && (fetchError as any).code !== 'PGRST116') {
                 console.error(`[Webhook] Database error fetching order ${razorpayOrderId}:`, fetchError);
                 return NextResponse.json({ error: "Database error querying order status" }, { status: 503 });
             }
 
-            if (!order) {
+            if (!order || (fetchError && (fetchError as any).code === 'PGRST116')) {
                 console.warn(`[Webhook] Order not found: ${razorpayOrderId}`);
                 return NextResponse.json({ success: true }); // Genuinely missing order; acknowledge to stop retries
             }
