@@ -46,6 +46,12 @@ APPS_DIR = _REPO_ROOT / "apps"
 AGENTS_DIR = _REPO_ROOT / ".agents"
 ROOT_DIR = _REPO_ROOT
 
+try:
+    from jayeon_evals_behavioral import run_behavioral_eval
+    BEHAVIORAL_AVAILABLE = True
+except ImportError:
+    BEHAVIORAL_AVAILABLE = False
+
 
 @dataclass
 class EvalResult:
@@ -2451,6 +2457,14 @@ def run_all_evals() -> None:
         eval_anthropic_proxy_has_allowlist,
         eval_android_apk_minified,
         eval_auth_screen_wired_up,
+        # Behavioral Evals (Runtime & Contract Verification Layer)
+        lambda: run_behavioral_eval("S1_admin_backdoor"),
+        lambda: run_behavioral_eval("C2_negative_quantity"),
+        lambda: run_behavioral_eval("O7_webhook_fail_open"),
+        lambda: run_behavioral_eval("L6_tcs_calculation"),
+        lambda: run_behavioral_eval("M4_bearer_token"),
+        lambda: run_behavioral_eval("I18N_1_initialization"),
+        lambda: run_behavioral_eval("DRIFT_checkout_contract"),
     ]
 
     results: List[EvalResult] = []

@@ -1,0 +1,96 @@
+name: Behavioral Evals (Run Code)
+
+# Behavioral evals that run code and verify runtime/contract behavior.
+# Static + contract tests run on every PR (no Docker needed).
+# DB exploit tests activate when JAYEON_DATABASE_URL is provided
+# (e.g. a Postgres service container); otherwise they skip as NOT-RUN.
+#
+# NOT-RUN evals count as FAIL by default (strict). To treat them as pass,
+# set JAYEON_TREAT_NOT_RUN_AS_PASS=1 — but that is explicitly recorded in
+# the run output.
+
+on:
+  pull_request:
+    paths:
+      - 'apps/os-gateway/**'
+      - 'apps/JayeoneOS-Native/**'
+      - 'supabase/migrations/**'
+      - '.agents/evals/**'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  behavioral-evals:
+    name: Behavioral Evals (static + contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: eval
+          POSTGRES_USER: eval
+          POSTGRES_DB: jayeon_eval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: python3 -m pip install -r .agents/evals/requirements-behavioral.txt
+
+      - name: Run behavioral evals
+        env:
+          JAYEON_REPO_ROOT: ${{ github.workspace }}
+          JAYEON_DATABASE_URL: postgres://eval:eval@localhost:5432/jayeon_eval
+          JAYEON_SKIP_SERVER: '1'
+        run: |
+          python3 .agents/evals/jayeon_evals_behavioral.py
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "::error::Behavioral evals FAILED — runtime bug or contract drift confirmed."
+            exit 1
+          fi
+          echo "All behavioral evals passed (runtime + contract verified)."
+
+  behavioral-evals-http:
+    name: Behavioral Evals (HTTP — optional, needs running stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    if: github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python dependencies
+        run: python3 -m pip install -r .agents/evals/requirements-behavioral.txt
+      - name: Run with HTTP tests
+        env:
+          JAYEON_REPO_ROOT: ${{ github.workspace }}
+          JAYEON_API_BASE_URL: ${{ vars.JAYEON_API_BASE_URL }}
+          JAYEON_SKIP_DB: '1'
+          JAYEON_INCLUDE_OPEN_FINDINGS: '1'
+        run: python3 .agents/evals/jayeon_evals_behavioral.py

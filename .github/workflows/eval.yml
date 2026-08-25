@@ -19,6 +19,13 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f .agents/evals/requirements-behavioral.txt ]; then
+            pip install -r .agents/evals/requirements-behavioral.txt
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
