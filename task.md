@@ -59,3 +59,13 @@
 - [x] C-2 / S-12: Atomic Quantity & Discount Signatures in `process_checkout`
 - [x] O-7: Razorpay Webhook Idempotency & Database Error Differentiation (`orders/webhook/route.ts`)
 - [x] 81/81 Behavioral Evals PASS (100.0%) & 0 SCA Findings
+
+## Behavioral Eval Framework & Schema Drift Remediation (PR #23)
+- [x] Audited external behavioral submissions (`BEHAVIORAL-EVAL-FRAMEWORK.zip` vs `behavioral-eval-cleaned.zip`)
+- [x] Fixed DRIFT-1: `process_checkout` 13-parameter multi-item RPC contract with scalar UUID return
+- [x] Fixed DRIFT-2: `checkout_idempotency.response_body` column name alignment with `OrderPersister`
+- [x] Fixed DRIFT-3: Removed phantom column references in consolidated RPC
+- [x] Applied canonical migration `20260824000000_fix_process_checkout_contract_and_idempotency_columns.sql`
+- [x] Integrated 7 falsifiable runtime behavioral evals into `.agents/evals/behavioral/`
+- [x] Added GitHub Actions workflow `.github/workflows/behavioral-evals.yml` with Postgres service container
+- [x] Machine Ground Truth: 88/88 Evals PASS (100.0%), 0 SCA Findings, 31/31 Jest Suites PASS, TS Compile Clean

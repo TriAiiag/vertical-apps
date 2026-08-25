@@ -1,6 +1,6 @@
 {
-  "total": 81,
-  "passed": 81,
+  "total": 88,
+  "passed": 88,
   "score_pct": 100.0,
   "results": [
     {
@@ -217,7 +217,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "40 completed tasks, 0 in progress."
+      "evidence": "47 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -439,7 +439,7 @@
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
       "score": 1,
-      "evidence": "migration_definitions=6, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+      "evidence": "migration_definitions=9, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",
@@ -488,6 +488,48 @@
       "category": "Security",
       "score": 1,
       "evidence": "import=True, conditional=True, jsx=True"
+    },
+    {
+      "name": "behavioral_S1_admin_backdoor",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Passed: 3, Failed: 0, Skipped: 6"
+    },
+    {
+      "name": "behavioral_C2_negative_quantity",
+      "category": "Correctness",
+      "score": 1,
+      "evidence": "Passed: 1, Failed: 0, Skipped: 8"
+    },
+    {
+      "name": "behavioral_O7_webhook_fail_open",
+      "category": "Observability",
+      "score": 1,
+      "evidence": "Passed: 2, Failed: 0, Skipped: 5"
+    },
+    {
+      "name": "behavioral_L6_tcs_calculation",
+      "category": "Compliance",
+      "score": 1,
+      "evidence": "Passed: 12, Failed: 0, Skipped: 3"
+    },
+    {
+      "name": "behavioral_M4_bearer_token",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Passed: 5, Failed: 0, Skipped: 0"
+    },
+    {
+      "name": "behavioral_I18N_1_initialization",
+      "category": "Internationalization",
+      "score": 1,
+      "evidence": "Passed: 5, Failed: 0, Skipped: 2"
+    },
+    {
+      "name": "behavioral_DRIFT_checkout_contract",
+      "category": "Data Integrity",
+      "score": 1,
+      "evidence": "Passed: 4, Failed: 0, Skipped: 2"
     }
   ]
 }
