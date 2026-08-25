@@ -2466,6 +2466,7 @@ def run_all_evals() -> None:
         lambda: run_behavioral_eval("I18N_1_initialization"),
         lambda: run_behavioral_eval("DRIFT_checkout_contract"),
         lambda: run_behavioral_eval("PHASE4_security"),
+        lambda: run_behavioral_eval("auth_seam"),
     ]
 
     results: List[EvalResult] = []

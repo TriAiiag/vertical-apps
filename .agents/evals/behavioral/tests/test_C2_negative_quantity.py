@@ -117,7 +117,7 @@ def _call_process_checkout(conn, product_id: str, qty: float, phone: str):
     cur = conn.cursor()
     cur.execute(
         """
-        SELECT process_checkout(
+        SELECT process_guest_checkout(
             p_customer_name    := %s,
             p_customer_phone   := %s,
             p_customer_address := '',

@@ -1,0 +1,240 @@
+# Merge Integrity CI — Audit finding F-5
+#
+# Runs on EVERY pull request targeting main (no paths filter) and verifies that
+# conflict resolution did not silently drop content from origin/main.
+#
+# Historical context (the near-miss this guard is meant to catch):
+#   Commit 9432e2f resolved a 161-file merge conflict by adopting origin/main's
+#   tree wholesale ("ours"-style resolution). That resolution was *safe only by
+#   coincidence* — the side-branch commit 1c2e102 was byte-identical to main's
+#   ff6cc05 (a Sprint-A commit already merged to main), so no genuine content
+#   was lost. The same wholesale-resolution pattern with a divergent branch
+#   would be a silent wipe of side-branch content. This workflow detects the
+#   inverse failure mode — main-side content silently dropped by a conflict
+#   resolution that adopts the PR-side tree.
+#
+# Methodology note:
+#   The task spec hints at `git show origin/main:path` as the "merge preview".
+#   Taken literally that check is a no-op (main's own added lines are trivially
+#   present in origin/main:path). We instead compute the REAL 3-way merge
+#   preview tree with `git merge-tree --write-tree` (non-destructive — touches
+#   neither working dir nor index) and check survival of main-side added lines
+#   in that real merged tree. This catches the "PR-side wins, main-side lost"
+#   silent-drop case the spec is targeting.
+
+name: Merge Integrity
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-no-silent-drop:
+    name: Verify no silent merge drop
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run silent-drop auditor
+        env:
+          # Exact head SHA of the PR (survives force-pushes; ref name is unstable)
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Base ref name (e.g. "main") — used to resolve origin/<base>
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+
+          def run(args, check=True):
+              """Run a git command and return its stdout (text)."""
+              p = subprocess.run(
+                  args,
+                  capture_output=True,
+                  text=True,
+              )
+              if check and p.returncode != 0:
+                  print(f"ERROR running: {' '.join(args)}", file=sys.stderr)
+                  print(p.stderr, file=sys.stderr)
+                  raise SystemExit(2)
+              return p
+
+
+          def out(args, check=True):
+              return run(args, check=check).stdout
+
+
+          # ---------------------------------------------------------------------------
+          # 1. Resolve refs
+          # ---------------------------------------------------------------------------
+          base_ref = os.environ.get("GITHUB_BASE_REF", "main")
+          head_sha = os.environ.get("GITHUB_HEAD_SHA") or os.environ.get("GITHUB_SHA")
+          if not head_sha:
+              print("ERROR: GITHUB_HEAD_SHA / GITHUB_SHA not set", file=sys.stderr)
+              sys.exit(2)
+
+          # actions/checkout with fetch-depth: 0 populates origin/<base> and the PR head.
+          origin_main = f"origin/{base_ref}"
+
+          # Sanity: ensure both refs resolve.
+          for ref in (origin_main, head_sha):
+              if run(["git", "rev-parse", "--verify", ref], check=False).returncode != 0:
+                  print(f"ERROR: ref '{ref}' does not exist in checkout", file=sys.stderr)
+                  sys.exit(2)
+
+          print(f"PR head SHA : {head_sha}")
+          print(f"base ref    : {origin_main}")
+
+          # ---------------------------------------------------------------------------
+          # 2. Compute merge-base (the common ancestor of PR head and origin/main)
+          # ---------------------------------------------------------------------------
+          merge_base = out(["git", "merge-base", origin_main, head_sha]).strip()
+          if not merge_base:
+              print(f"ERROR: no merge-base between {origin_main} and {head_sha}", file=sys.stderr)
+              sys.exit(2)
+          print(f"merge-base  : {merge_base}")
+
+          # ---------------------------------------------------------------------------
+          # 3. Files changed by each side since merge-base, intersect for candidates
+          # ---------------------------------------------------------------------------
+          pr_files = set(out(["git", "diff", "--name-only", merge_base, head_sha]).splitlines())
+          main_files = set(out(["git", "diff", "--name-only", merge_base, origin_main]).splitlines())
+          candidates = sorted(pr_files & main_files)
+          print(
+              f"PR changed {len(pr_files)} files; "
+              f"main changed {len(main_files)} files; "
+              f"both-sides changed: {len(candidates)} files"
+          )
+
+          if not candidates:
+              print("\nPASS: no files changed on both sides — merge is trivially clean")
+              sys.exit(0)
+
+          # ---------------------------------------------------------------------------
+          # 4. Compute the REAL 3-way merge preview tree (non-destructive).
+          #    `git merge-tree --write-tree` writes a tree object representing the
+          #    merge result without touching the working directory or index. The
+          #    first line of stdout is the merged tree OID; additional lines (and a
+          #    non-zero exit code) indicate per-file conflicts. Even with
+          #    conflicts, the tree OID on line 1 is the best non-destructive
+          #    approximation of GitHub's merge preview.
+          # ---------------------------------------------------------------------------
+          mt = run(["git", "merge-tree", "--write-tree", merge_base, origin_main, head_sha], check=False)
+          mt_lines = mt.stdout.splitlines()
+          if not mt_lines:
+              print(f"ERROR: git merge-tree produced no output", file=sys.stderr)
+              print(mt.stderr, file=sys.stderr)
+              sys.exit(2)
+          merge_tree = mt_lines[0].strip()
+          if not merge_tree:
+              print("ERROR: could not determine merge preview tree OID", file=sys.stderr)
+              sys.exit(2)
+          print(f"merge preview tree: {merge_tree}")
+          if mt.returncode != 0:
+              print(
+                  "NOTE: git merge-tree reported conflicts (exit non-zero); "
+                  "the preview tree still represents the best non-destructive merge result. "
+                  "Conflicting files will be checked against main-side added lines; "
+                  "if main's additions are missing from the merge preview, that is a "
+                  "silent drop."
+              )
+
+          # ---------------------------------------------------------------------------
+          # 5. For each candidate file: extract main-side added lines and verify
+          #    they survive in the merge preview tree's version of that file.
+          # ---------------------------------------------------------------------------
+          # Trivial added lines that carry no signal: blank, lone braces, short
+          # comments, etc. Skipping these avoids false positives on cosmetic-only
+          # diffs.
+          def is_trivial(content):
+              if not content:
+                  return True
+              if content in ("{", "}", "});", "},", ");", "(", ")"):
+                  return True
+              # Comment-only line (SQL/JS/TS/Python/YAML/bash) — skip if short
+              if content.startswith("#") and len(content) < 80:
+                  return True
+              if content.startswith("//") and len(content) < 80:
+                  return True
+              if content.startswith("/*") or content.startswith("*"):
+                  return True
+              return False
+
+
+          def main_added_lines(file):
+              """Return stripped added lines from main's diff vs merge-base for file."""
+              lines = []
+              diff = out(["git", "diff", merge_base, origin_main, "--", file]).splitlines()
+              for ln in diff:
+                  if ln.startswith("+") and not ln.startswith("+++"):
+                      content = ln[1:].strip()
+                      if is_trivial(content):
+                          continue
+                      lines.append(content)
+              return lines
+
+
+          def merged_file_content(file):
+              """Return the file's content in the merge preview tree (None if absent)."""
+              p = run(["git", "show", f"{merge_tree}:{file}"], check=False)
+              if p.returncode != 0:
+                  return None
+              return p.stdout
+
+
+          dropped = []
+          for f in candidates:
+              main_added = main_added_lines(f)
+              if not main_added:
+                  continue
+              merged = merged_file_content(f)
+              if merged is None:
+                  # Entire file missing from merge preview — main-side content lost.
+                  dropped.append((f, main_added, "file absent from merge preview tree"))
+                  continue
+              merged_lines = {ln.strip() for ln in merged.splitlines()}
+              missing = [ln for ln in main_added if ln not in merged_lines]
+              if missing:
+                  dropped.append((f, missing, "main-side added line(s) missing from merge preview"))
+
+          # ---------------------------------------------------------------------------
+          # 6. Report and exit.
+          # ---------------------------------------------------------------------------
+          if dropped:
+              print("\nFAIL: detected potential silent drops of main-side content")
+              print("      in the merge preview tree. Review the conflict resolution")
+              print("      for the listed files; do not merge until each missing line")
+              print("      is either re-introduced or confirmed superseded by an")
+              print("      equivalent change on the PR side.\n")
+              for f, missing, reason in dropped:
+                  print(f"FILE: {f} — {reason}")
+                  for m in missing:
+                      print(f"  missing: {m}")
+                  print()
+              print(
+                  "Historical note: commit 9432e2f took main wholesale on a 161-file "
+                  "conflict; this was safe only because the side-branch commit was "
+                  "byte-identical to an already-merged main commit. A similar "
+                  "wholesale resolution on a divergent branch would silently drop "
+                  "content — exactly the failure mode this workflow exists to catch."
+              )
+              sys.exit(1)
+
+          print("\nPASS: all main-side added lines survive in the merge preview tree")
+          sys.exit(0)
+          PY

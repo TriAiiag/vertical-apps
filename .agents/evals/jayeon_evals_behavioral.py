@@ -98,6 +98,12 @@ BEHAVIORAL_EVALS = {
                        "marketing service_role removal, Chinese AI PII block, cert pinning",
         "category": "Security",
     },
+    "auth_seam": {
+        "test_file": "test_auth_seam.py",
+        "p0_id": "N-3",
+        "description": "Auth seam contract: requireRole reads Bearer JWT, creates authed client, preserves cookie path",
+        "category": "Security",
+    },
 }
 
 _TREAT_NOT_RUN_AS_PASS = os.environ.get("JAYEON_TREAT_NOT_RUN_AS_PASS") == "1"

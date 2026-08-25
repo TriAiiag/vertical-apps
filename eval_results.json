@@ -1,6 +1,6 @@
 {
-  "total": 89,
-  "passed": 89,
+  "total": 90,
+  "passed": 90,
   "score_pct": 100.0,
   "results": [
     {
@@ -536,6 +536,12 @@
       "category": "Security",
       "score": 1,
       "evidence": "Passed: 25, Failed: 0, Skipped: 1"
+    },
+    {
+      "name": "behavioral_auth_seam",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Passed: 6, Failed: 0, Skipped: 0"
     }
   ]
 }
