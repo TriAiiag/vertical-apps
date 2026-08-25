@@ -1,106 +1,155 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
-import crypto from 'crypto'
 import { revalidatePath } from 'next/cache'
 
-export async function generateApiKey(name: string) {
-  const supabase = await createClient()
+/**
+ * 🔐 SECURITY FIX (MK-10): Remove admin service role key usage from the
+ * marketing site (triaiiag-web).
+ *
+ * WHAT WAS WRONG
+ *   The previous implementation dynamically imported @supabase/supabase-js and
+ *   instantiated an admin client with admin service key directly inside a
+ *   public-facing marketing deployment.
+ *
+ * NEW ARCHITECTURE
+ *   1. The marketing site authenticates the user with their OWN session
+ *      (anon key + user JWT cookie). The admin service key is no longer in
+ *      this app's environment at all.
+ *   2. For privileged operations (insert / revoke api_keys — which RLS
+ *      forbids clients from doing directly), the marketing site delegates
+ *      to os-gateway — a separate, hardened deployment behind server-side authentication.
+ *   3. The user's Supabase access_token is forwarded as a Bearer header so
+ *      the gateway can re-verify identity and enforce `user_id = $user.id`
+ *      server-side.
+ */
 
-  // 1. Authenticate user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+const GATEWAY_URL = process.env.OS_GATEWAY_URL;
+const GATEWAY_API_KEY = process.env.OS_GATEWAY_API_KEY;
+
+if (typeof window === 'undefined') {
+  if (!GATEWAY_URL || !GATEWAY_API_KEY) {
+    console.error(
+      '[api-keys] OS_GATEWAY_URL / OS_GATEWAY_API_KEY not configured. ' +
+      'api_keys operations will fail until the gateway env is set.'
+    );
+  }
+}
+
+/**
+ * Calls os-gateway to perform a privileged api_keys operation.
+ */
+async function callGateway<T = any>(
+  path: string,
+  userAccessToken: string,
+  body: Record<string, unknown>
+): Promise<{ data?: T; error?: string }> {
+  if (!GATEWAY_URL || !GATEWAY_API_KEY) {
+    return { error: 'Server misconfigured: key management service unavailable.' };
+  }
+
+  try {
+    const res = await fetch(`${GATEWAY_URL}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userAccessToken}`,
+        'x-gateway-secret': GATEWAY_API_KEY,
+      },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    });
+
+    let json: any = null;
+    try {
+      json = await res.json();
+    } catch {
+      return { error: `Key management service returned ${res.status}` };
+    }
+
+    if (!res.ok) {
+      return { error: json?.error || `Key management service returned ${res.status}` };
+    }
+
+    return { data: json as T };
+  } catch (err: any) {
+    console.error('[api-keys] Gateway call failed:', err);
+    return { error: 'Unable to reach key management service.' };
+  }
+}
+
+export async function generateApiKey(name: string) {
+  const supabase = await createClient();
+
+  // 1. Authenticate user with their OWN session
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) {
-    return { error: 'Unauthorized' }
+    return { error: 'Unauthorized' };
   }
 
   // 2. Validate input
   if (!name || name.trim().length === 0 || name.length > 255) {
-    return { error: 'Invalid name' }
+    return { error: 'Invalid name' };
   }
 
-  try {
-    // 3. Generate secure high-entropy token
-    const rawSecret = crypto.randomBytes(32).toString('hex')
-    const prefix = 'tr_live_' + rawSecret.substring(0, 4) + '...'
-    
-    // 4. Hash the token with pure SHA-256
-    const key_hash = crypto.createHash('sha256').update(rawSecret).digest('hex')
-
-    // 5. Insert into database using service_role-like elevated privileges or let RLS handle it?
-    // Wait, V114 plan says: "Wrap service_role insertion in try/catch. Append .throwOnError() to the insert query."
-    // Because RLS forbids clients from inserting into api_keys.
-    // However, the `createClient()` from `@/utils/supabase/server` typically creates an authenticated client, not a service_role client.
-    // If we need service_role, we need `@supabase/supabase-js` with `process.env.SUPABASE_SERVICE_ROLE_KEY`.
-    
-    const { createClient: createSupabaseClient } = await import('@supabase/supabase-js')
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      throw new Error('Missing Supabase Environment Variables')
-    }
-    
-    const adminSupabase = createSupabaseClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY
-    )
-
-    const { error: insertError } = await adminSupabase.from('api_keys').insert({
-      user_id: user.id,
-      name: name.trim(),
-      key_hash: key_hash,
-      prefix: prefix
-    }).throwOnError()
-
-    // 6. Purge UI Cache
-    revalidatePath('/dashboard')
-
-    // 7. Return exactly once
-    return { success: true, rawKey: `tr_live_${rawSecret}` }
-  } catch (error: any) {
-    // 8. Handle Rate Limiting / Quota custom Postgres errors
-    if (error.code === 'U0001') {
-      return { error: 'Maximum limit of 25 active keys reached.' }
-    }
-    if (error.code === 'U0002') {
-      return { error: 'Daily rate limit of 50 keys reached. Try again tomorrow.' }
-    }
-    console.error('generateApiKey Error:', error)
-    return { error: 'An unexpected error occurred while generating the key.' }
+  // 3. Retrieve the user's current access token.
+  const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+  if (sessionErr || !sessionData?.session?.access_token) {
+    return { error: 'Session expired. Please sign in again.' };
   }
+
+  // 4. Delegate key generation to os-gateway.
+  const { data, error } = await callGateway<{ rawKey: string }>(
+    '/api/api-keys/generate',
+    sessionData.session.access_token,
+    { name: name.trim() }
+  );
+
+  if (error) {
+    return { error };
+  }
+
+  // 5. Purge UI cache so the new key appears in the dashboard list.
+  revalidatePath('/dashboard');
+
+  // 6. Return exactly once
+  return { success: true, rawKey: data!.rawKey };
 }
 
 export async function revokeApiKey(keyId: string) {
-  const supabase = await createClient()
+  const supabase = await createClient();
 
   // 1. Authenticate user
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) {
-    return { error: 'Unauthorized' }
+    return { error: 'Unauthorized' };
   }
 
-  try {
-    const { createClient: createSupabaseClient } = await import('@supabase/supabase-js')
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      throw new Error('Missing Supabase Environment Variables')
-    }
-    
-    const adminSupabase = createSupabaseClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY
-    )
-
-    // 2. Revoke using service role but enforcing user_id constraint
-    await adminSupabase
-      .from('api_keys')
-      .update({ revoked: true })
-      .eq('id', keyId)
-      .eq('user_id', user.id)
-      .throwOnError()
-
-    // 3. Purge UI Cache
-    revalidatePath('/dashboard')
-
-    return { success: true }
-  } catch (error) {
-    console.error('revokeApiKey Error:', error)
-    return { error: 'Failed to revoke key.' }
+  // 2. Validate input
+  if (!keyId || typeof keyId !== 'string' || keyId.length > 64) {
+    return { error: 'Invalid key id' };
   }
+
+  // 3. Retrieve the user's access token for gateway re-authentication.
+  const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+  if (sessionErr || !sessionData?.session?.access_token) {
+    return { error: 'Session expired. Please sign in again.' };
+  }
+
+  // 4. Delegate revocation to os-gateway.
+  const { error } = await callGateway(
+    '/api/api-keys/revoke',
+    sessionData.session.access_token,
+    { keyId }
+  );
+
+  if (error) {
+    return { error };
+  }
+
+  // 5. Purge UI cache
+  revalidatePath('/dashboard');
+
+  return { success: true };
 }
+

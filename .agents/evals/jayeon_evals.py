@@ -172,7 +172,7 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
             "requireCustomerSession", "requireRole", "requireCronSecret",
             "requireReviewerSession", "hasAdminSession", "verifyAdminSession",
             "withFarmerAuth", "withCustomerAuth", "withAdminAuth",
-            "requireCustomerOrBearerSession"
+            "requireCustomerOrBearerSession", "requireUserSession"
         ])
         if not has_guard:
             missing_auth.append(str(f.relative_to(APPS_DIR)))
@@ -2465,6 +2465,7 @@ def run_all_evals() -> None:
         lambda: run_behavioral_eval("M4_bearer_token"),
         lambda: run_behavioral_eval("I18N_1_initialization"),
         lambda: run_behavioral_eval("DRIFT_checkout_contract"),
+        lambda: run_behavioral_eval("PHASE4_security"),
     ]
 
     results: List[EvalResult] = []

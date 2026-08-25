@@ -1,4 +1,5 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { getSupabaseServerClient } from "@/lib/security/route-guards";
 import { sendWhatsAppMessage } from "@/lib/integrations/whatsapp";
 
 export interface CheckoutItem {
@@ -8,6 +9,19 @@ export interface CheckoutItem {
     name: string;
 }
 
+/**
+ * OrderPersister
+ * --------------
+ * Wraps the atomic `process_checkout` and `process_guest_checkout` Postgres RPCs.
+ * 
+ * After the S-4 IDOR fix (migration 20260825000001):
+ * - For authenticated users: `process_checkout` derives customer identity from
+ *   `auth.uid()` inside the database — it no longer accepts customer name/phone/address
+ *   from caller args, preventing IDOR impersonation.
+ * - For guest COD users (the storefront's documented "Pay on Harvest" flow):
+ *   `process_guest_checkout` is called via the service-role admin client with
+ *   the verified customer parameters.
+ */
 export class OrderPersister {
     static async persistOrder(params: {
         customerName: string;
@@ -23,43 +37,96 @@ export class OrderPersister {
         idempotencyKey?: string | null;
         couponCode?: string | null;
     }): Promise<string> {
-        const supabase = getSupabaseServerAdmin();
         const paymentMethod = params.paymentMethod || 'RAZORPAY';
         const paymentStatus = paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING';
 
-        const { data: orderId, error: rpcError } = await supabase.rpc('process_checkout', {
-            p_customer_name: params.customerName.trim(),
-            p_customer_phone: params.customerPhone,
-            p_customer_address: params.customerAddress.trim(),
-            p_total_amount: params.totalAmount,
-            p_farmer_tip: params.farmerTip,
-            p_razorpay_order_id: params.razorpayOrderId,
-            p_request_ip: params.requestIp,
-            p_cluster_id: params.clusterId,
-            p_payment_method: paymentMethod,
-            p_payment_status: paymentStatus,
-            p_idempotency_key: params.idempotencyKey ?? null,
-            p_discount_code: params.couponCode ?? null,
-            p_items: params.items.map(i => ({
-                product_id: i.product_id,
-                quantity: i.quantity,
-                price_locked: i.price_locked,
-                name: i.name
-            }))
-        });
+        const supabaseUser = await getSupabaseServerClient();
+        const { data: { user } } = await supabaseUser.auth.getUser();
 
-        if (rpcError) {
+        let orderId: string | null = null;
+        let rpcError: any = null;
+
+        if (user) {
+            // 🔐 S-4 IDOR FIX: Authenticated user path — process_checkout derives
+            // customer identity from auth.uid() + OTP-verified phone claim in JWT.
+            const result = await supabaseUser.rpc('process_checkout', {
+                p_total_amount: params.totalAmount,
+                p_farmer_tip: params.farmerTip,
+                p_razorpay_order_id: params.razorpayOrderId,
+                p_request_ip: params.requestIp,
+                p_cluster_id: params.clusterId,
+                p_payment_method: paymentMethod,
+                p_payment_status: paymentStatus,
+                p_idempotency_key: params.idempotencyKey ?? null,
+                p_discount_code: params.couponCode ?? null,
+                p_items: params.items.map(i => ({
+                    product_id: i.product_id,
+                    quantity: i.quantity,
+                    price_locked: i.price_locked,
+                    name: i.name
+                }))
+            });
+            orderId = result.data;
+            rpcError = result.error;
+        } else {
+            // 🔐 GUEST COD PATH: process_guest_checkout for unauthenticated storefront shoppers
+            const supabaseAdmin = getSupabaseServerAdmin();
+            const result = await supabaseAdmin.rpc('process_guest_checkout', {
+                p_customer_name: params.customerName.trim(),
+                p_customer_phone: params.customerPhone,
+                p_customer_address: params.customerAddress.trim(),
+                p_total_amount: params.totalAmount,
+                p_farmer_tip: params.farmerTip,
+                p_razorpay_order_id: params.razorpayOrderId,
+                p_request_ip: params.requestIp,
+                p_cluster_id: params.clusterId,
+                p_payment_method: paymentMethod,
+                p_payment_status: paymentStatus,
+                p_idempotency_key: params.idempotencyKey ?? null,
+                p_discount_code: params.couponCode ?? null,
+                p_items: params.items.map(i => ({
+                    product_id: i.product_id,
+                    quantity: i.quantity,
+                    price_locked: i.price_locked,
+                    name: i.name
+                }))
+            });
+            orderId = result.data;
+            rpcError = result.error;
+        }
+
+        if (rpcError || !orderId) {
             console.error("[OrderPersister] Atomic RPC Failed:", rpcError);
-            const err = new Error(rpcError.message || "Checkout failed.");
-            (err as any).code = (rpcError as any).code;
-            (err as any).details = (rpcError as any).details;
-            (err as any).hint = (rpcError as any).hint;
+            const err = new Error(rpcError?.message || "Checkout failed.");
+            (err as any).code = rpcError?.code;
+            (err as any).details = rpcError?.details;
+            (err as any).hint = rpcError?.hint;
             throw err;
+        }
+
+        // 🔐 Notification routing: re-read server-stored order for authenticated users
+        let customerPhone = params.customerPhone;
+        let customerName = params.customerName;
+        if (user && orderId) {
+            try {
+                const supabaseAdmin = getSupabaseServerAdmin();
+                const { data: order, error: orderReadErr } = await supabaseAdmin
+                    .from('orders')
+                    .select('customer_phone, customer_name')
+                    .eq('id', orderId)
+                    .single();
+                if (!orderReadErr && order) {
+                    if (order.customer_phone) customerPhone = order.customer_phone;
+                    if (order.customer_name) customerName = order.customer_name;
+                }
+            } catch (readErr) {
+                console.warn('[OrderPersister] Order re-read threw (non-fatal for notifications):', readErr);
+            }
         }
 
         const shortId = orderId.slice(-6).toUpperCase();
         await sendWhatsAppMessage({
-            to: params.customerPhone,
+            to: customerPhone,
             text: `✅ Order #${shortId} confirmed!\n\n` +
                   `Items: ${params.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}\n` +
                   `Total: ₹${params.totalAmount}\n` +
@@ -78,7 +145,7 @@ export class OrderPersister {
                     from: 'orders@jayeon.farm',
                     to: 'operations@jayeon.farm',
                     subject: `High Value Order Alert: ${shortId}`,
-                    text: `A large order was just placed.\nAmount: Rs. ${params.totalAmount}\nCustomer: ${params.customerName}\nPhone: ${params.customerPhone}`
+                    text: `A large order was just placed.\nAmount: Rs. ${params.totalAmount}\nCustomer: ${customerName}\nPhone: ${customerPhone}`
                 })
             }).catch(err => console.error('[Resend] Alert failed:', err));
         }

@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ════════════════════════════════════════════════════════════════════════════
+  🔐 SECURITY FIX (M-5): Network Security Configuration — Certificate Pinning
+
+  WHAT THIS FILE DOES
+    Pins the SubjectPublicKeyInfo (SPKI) SHA-256 hash of the TLS certificates
+    used by the Jayeone OS backend providers, so that even if an attacker on
+    a rural WiFi / hotspot network intercepts DNS or presents a forged cert
+    from a compromised CA, the Android networking stack will refuse the
+    connection before any auth token or payment intent is sent.
+
+  WHY IT MATTERS FOR THIS APP
+    The Jayeone OS native app is used by Indian farmers on rural networks
+    (public WiFi hotspots, mobile data on shared towers, captive portals at
+    market yards). These networks are routinely MITM'd by transparent
+    proxies and DNS hijacks. Without pinning, an attacker who controls the
+    network can present their own cert and intercept:
+      - Supabase auth session tokens (full account takeover)
+      - Razorpay payment intents (financial fraud)
+      - os-gateway requests (PII exfiltration)
+
+  PINNED PROVIDERS
+    1. *.supabase.co     → Supabase auth + DB + storage (user session tokens)
+    2. api.razorpay.com  → Razorpay payment creation API
+    3. razorpay.com      → Razorpay root (webhooks / dashboard)
+    4. *.vercel.app      → os-gateway deployment (companion, diagnose, etc.)
+
+  HASH FORMAT
+    SPKI (SubjectPublicKeyInfo) SHA-256, base64-encoded.
+    This format survives intermediate certificate rotation (Let's Encrypt
+    90-day renewals, CA migrations) as long as the provider keeps the same
+    key pair. We deliberately pin the PUBLIC KEY, not the certificate —
+    pinning the certificate would break on every renewal.
+
+  ⚠️  BEFORE RELEASE — REPLACE EVERY PLACEHOLDER
+    Every <pin> element below currently contains the literal string
+    "PLACEHOLDER_REPLACE_WITH_REAL_HASH". These MUST be replaced with real
+    base64-encoded SHA-256 SPKI hashes computed from the PRODUCTION
+    certificate (NOT staging) before shipping. A build with placeholder
+    pins will ACCEPT NO CONNECTIONS to the pinned domains — i.e. the app
+    will fail closed (safer than shipping without pinning at all, but
+    non-functional).
+
+    Compute the real hash with openssl:
+
+      echo | openssl s_client -showcerts -connect <host>:443 2>/dev/null \
+        | openssl x509 -pubkey -noout \
+        | openssl pkey -pubin -outform der \
+        | openssl dgst -sha256 -binary \
+        | base64
+
+    Or, for a host already trusted by your OS:
+
+      openssl s_client -connect <host>:443 2>/dev/null \
+        | openssl x509 -pubkey -noout \
+        | openssl pkey -pubin -outform der \
+        | openssl dgst -sha256 -binary \
+        | base64
+
+    Each pin-set deliberately contains TWO pins: the PRIMARY key (currently
+    in production) and a BACKUP key (held by the provider for emergency
+    rotation). If you only have access to the primary key today, leave the
+    backup as a clearly-marked placeholder and resolve it before release.
+
+  DEV BUILD NOTE
+    Pinning applies equally to debug and release builds. If you need to
+    inspect traffic with Charles / mitmproxy during development, place a
+    SEPARATE copy of this file at:
+      app/src/debug/res/xml/network_security_config.xml
+    with the pin-set entries commented out. The Gradle source-set merge
+    will pick that up for debug builds only.
+
+  Referenced from:
+    AndroidManifest.xml → android:networkSecurityConfig="@xml/network_security_config"
+  ════════════════════════════════════════════════════════════════════════════
+-->
+<network-security-config>
+
+    <!-- ────────────────────────────────────────────────────────────────────
+         DEFAULT CONFIG — applies to every host not explicitly pinned below.
+         Cleartext is denied globally (matches the previous
+         android:usesCleartextTraffic="false" in AndroidManifest.xml).
+         Only the system CA store is trusted; user-installed CAs are rejected
+         (prevents side-loaded CA MITM on production devices).
+         ──────────────────────────────────────────────────────────────────── -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- ────────────────────────────────────────────────────────────────────
+         LOCALHOST — Metro dev server (React Native bundle host).
+         HTTP only, reachable exclusively from the device itself, so allowing
+         cleartext here is not a MITM risk. Required for `npx react-native
+         start` to deliver the JS bundle in debug builds.
+         ──────────────────────────────────────────────────────────────────── -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+
+    <!-- ══════════════════════════════════════════════════════════════════
+         PINNED DOMAIN 1 — Supabase (auth + DB + storage)
+         🔐 SECURITY FIX (M-5): Supabase session tokens cross this domain on
+         every authenticated request. A MITM here = full account takeover.
+         ══════════════════════════════════════════════════════════════════ -->
+    <domain-config cleartextTrafficPermitted="false">
+        <!-- includeSubdomains=true matches *.supabase.co AND supabase.co itself -->
+        <domain includeSubdomains="true">supabase.co</domain>
+        <pin-set expiration="2027-03-01">
+            <!-- PRIMARY — replace with real SPKI SHA-256 base64 of the current production key -->
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_SUPABASE_PRIMARY_HASH</pin>
+            <!-- BACKUP — replace with the SPKI hash of Supabase's backup/rotation key -->
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_SUPABASE_BACKUP_HASH</pin>
+        </pin-set>
+    </domain-config>
+
+    <!-- ══════════════════════════════════════════════════════════════════
+         PINNED DOMAIN 2 — Razorpay Payments API
+         🔐 SECURITY FIX (M-5): Payment intent creation and order capture.
+         A MITM here = forged payment confirmations, financial fraud.
+         ══════════════════════════════════════════════════════════════════ -->
+    <domain-config cleartextTrafficPermitted="false">
+        <!-- includeSubdomains=false → matches api.razorpay.com exactly -->
+        <domain includeSubdomains="false">api.razorpay.com</domain>
+        <pin-set expiration="2027-03-01">
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_API_PRIMARY_HASH</pin>
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_API_BACKUP_HASH</pin>
+        </pin-set>
+    </domain-config>
+
+    <!-- ══════════════════════════════════════════════════════════════════
+         PINNED DOMAIN 3 — Razorpay root (webhooks / dashboard / static assets)
+         🔐 SECURITY FIX (M-5): Razorpay webhook signature verification still
+         requires the request to arrive over a pinned channel so an attacker
+         cannot replay or forge webhook deliveries.
+         ══════════════════════════════════════════════════════════════════ -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">razorpay.com</domain>
+        <pin-set expiration="2027-03-01">
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_ROOT_PRIMARY_HASH</pin>
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_ROOT_BACKUP_HASH</pin>
+        </pin-set>
+    </domain-config>
+
+    <!-- ══════════════════════════════════════════════════════════════════
+         PINNED DOMAIN 4 — Vercel (os-gateway deployment)
+         🔐 SECURITY FIX (M-5): os-gateway receives farmer PII, AI prompts,
+         and auth re-verification. A MITM here = PII exfiltration + ability
+         to forge gateway responses (e.g. fake API key generation success).
+         ══════════════════════════════════════════════════════════════════ -->
+    <domain-config cleartextTrafficPermitted="false">
+        <!-- includeSubdomains=true matches *.vercel.app (os-gateway + preview deployments) -->
+        <domain includeSubdomains="true">vercel.app</domain>
+        <pin-set expiration="2027-03-01">
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_VERCEL_PRIMARY_HASH</pin>
+            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_VERCEL_BACKUP_HASH</pin>
+        </pin-set>
+    </domain-config>
+
+    <!-- ────────────────────────────────────────────────────────────────────
+         DEBUG-OVERRIDES — applied ONLY when android:debuggable="true".
+         Trusts user-installed CA certs (Charles / mitmproxy / Burp) so QA
+         can inspect traffic during development. Pin-set enforcement is NOT
+         bypassed here — to inspect pinned traffic in debug, use the
+         separate src/debug/res/xml/network_security_config.xml override
+         file documented at the top of this file.
+         ──────────────────────────────────────────────────────────────────── -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+
+</network-security-config>

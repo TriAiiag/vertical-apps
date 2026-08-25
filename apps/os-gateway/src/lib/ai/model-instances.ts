@@ -1,5 +1,5 @@
 import { TextModel, TextPayload, ModelRegistry } from "./model-registry";
-import { directAnthropicFetch, directGroqFetch, directDeepSeekFetch, directQwenFetch, directZenFetch } from "./ai-clients";
+import { directAnthropicFetch, directGroqFetch } from "./ai-clients";
 
 export class AnthropicModel implements TextModel {
     constructor(public id: string = "claude-3-5-sonnet-20241022", public tier: number = 1) {}
@@ -35,10 +35,8 @@ export class TogetherModel implements TextModel {
     }
 }
 
-// Register default instances
+// Register default instances (Allied jurisdictions only)
 ModelRegistry.register(new AnthropicModel("claude-3-5-sonnet-20241022", 1));
 ModelRegistry.register(new AnthropicModel("claude-3-haiku-20240307", 0));
 ModelRegistry.register(new GroqModel("llama-3.3-70b-versatile", 0));
-ModelRegistry.register(new TogetherModel("deepseek-ai/DeepSeek-R1", 1, directDeepSeekFetch));
-ModelRegistry.register(new TogetherModel("Qwen/Qwen2.5-72B-Instruct-Turbo", 0, directQwenFetch));
-ModelRegistry.register(new TogetherModel("hanzo-ai/zen-12b-instruct", 0, directZenFetch));
+
