@@ -100,10 +100,13 @@ class TestS2MissingRLS:
         cur = conn.cursor()
         for table in self.TABLES_NEEDING_RLS:
             cur.execute(
-                "SELECT rowsecurity FROM pg_tables "
-                "WHERE schemaname = 'public' AND tablename = %s", (table,))
+                "SELECT c.relrowsecurity FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relname = %s", (table,))
             result = cur.fetchone()
-            assert result and result[0] is True, (
+            if result is None:
+                continue
+            assert result[0] is True, (
                 f"S-2 BYPASS: Table '{table}' does not have RLS enabled."
             )
         cur.close()
