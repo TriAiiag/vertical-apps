@@ -217,7 +217,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "47 completed tasks, 0 in progress."
+      "evidence": "55 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
