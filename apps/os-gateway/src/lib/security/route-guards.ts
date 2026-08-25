@@ -121,7 +121,6 @@ export async function requireRole(req: NextRequest, allowedRoles: string[]): Pro
   // either the cookie-bound SSR client (web) or a fresh bearer-authed client
   // (mobile). Used for both getUser() and the profile lookup so RLS allows the
   // user to read their own profile row.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let authedClient: any = null;
 
   // 1. Cookie session (web flow)
