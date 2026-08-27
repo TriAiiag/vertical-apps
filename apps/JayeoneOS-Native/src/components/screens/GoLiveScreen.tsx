@@ -3,6 +3,7 @@ import { Video, Square, Upload, CheckCircle, AlertCircle, Loader2, MapPin } from
 import { Camera } from '@capacitor/camera';
 import { Geolocation } from '@capacitor/geolocation';
 import { Preferences } from '@capacitor/preferences';
+import { useAuthenticatedFetch } from '../../hooks/useAuthenticatedFetch';
 
 // 🔧 GPS HARDENING (captured from external AI review, 2026-07-28):
 // Wake Lock prevents the phone screen from sleeping during GPS capture +
@@ -58,6 +59,7 @@ interface RecordedClip {
  * Phase 2 (future): Real-time streaming via WebRTC/RTMP
  */
 export function GoLiveScreen() {
+    const authFetch = useAuthenticatedFetch();
     const [isRecording, setIsRecording] = useState(false);
     const [recordedClips, setRecordedClips] = useState<RecordedClip[]>([]);
     const [recordingTime, setRecordingTime] = useState(0);
@@ -72,7 +74,9 @@ export function GoLiveScreen() {
             if (saved) {
                 try {
                     setRecordedClips(JSON.parse(saved));
-                } catch {}
+                } catch (err) {
+                    console.warn('[GoLive] Failed to parse saved clips:', err);
+                }
             }
         };
         loadClips();
@@ -201,9 +205,9 @@ export function GoLiveScreen() {
         setError(null);
 
         try {
-            // Upload to the gateway's upload endpoint
-            // The gateway will store it in Supabase Storage and create a product video_url entry
-            const response = await fetch(`${GATEWAY}/api/farm/upload-clip`, {
+            // 🔐 SECURITY FIX (F-1): Use useAuthenticatedFetch instead of raw fetch.
+            // This auto-attaches the Authorization: Bearer header from storage.
+            const response = await authFetch(`${GATEWAY}/api/farm/upload-clip`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

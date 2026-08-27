@@ -91,6 +91,19 @@ BEHAVIORAL_EVALS = {
                        "idempotency columns, phantom-column INSERTs",
         "category": "Data Integrity",
     },
+    "PHASE4_security": {
+        "test_file": "test_phase4_security.py",
+        "p0_id": "S-2/S-4/MK-10/A-3/M-5",
+        "description": "Phase 4 P0s: RLS coverage, checkout IDOR + guest COD, "
+                       "marketing service_role removal, Chinese AI PII block, cert pinning",
+        "category": "Security",
+    },
+    "auth_seam": {
+        "test_file": "test_auth_seam.py",
+        "p0_id": "N-3",
+        "description": "Auth seam contract: requireRole reads Bearer JWT, creates authed client, preserves cookie path",
+        "category": "Security",
+    },
 }
 
 _TREAT_NOT_RUN_AS_PASS = os.environ.get("JAYEON_TREAT_NOT_RUN_AS_PASS") == "1"

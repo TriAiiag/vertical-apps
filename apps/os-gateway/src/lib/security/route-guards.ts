@@ -108,19 +108,59 @@ export async function requireAdminSession(req: NextRequest): Promise<NextRespons
 }
 
 export async function requireRole(req: NextRequest, allowedRoles: string[]): Promise<NextResponse | null> {
-  const supabase = await getSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  
+  // 🔐 N-3 FIX (audit 2026-08-25): The native app authenticates via a Bearer JWT
+  // stored in Capacitor localStorage — there are no gateway cookies in the
+  // WebView. The original implementation only read the cookie session via
+  // getSupabaseServerClient(), so every bearer-authenticated mobile call to a
+  // requireFarmerSession / requireCustomerSession / requireRole route 401'd in
+  // production. 19 routes were affected (arbiter scan, produce listing,
+  // checkout/track, video upload, voice flows). This bearer fallback mirrors
+  // requireUserSession / requireReviewerSession.
+  let user: User | null = null;
+  // authedClient is the supabase client authenticated AS the resolved user —
+  // either the cookie-bound SSR client (web) or a fresh bearer-authed client
+  // (mobile). Used for both getUser() and the profile lookup so RLS allows the
+  // user to read their own profile row.
+  let authedClient: any = null;
+
+  // 1. Cookie session (web flow)
+  try {
+    authedClient = await getSupabaseServerClient();
+    ({ data: { user } } = await authedClient.auth.getUser());
+  } catch {
+    // No cookie session — fall through to the bearer path.
+  }
+
+  // 2. Bearer fallback (mobile / API flow)
+  if (!user) {
+    const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+    if (!token) {
+      return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
+    }
+    authedClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { global: { headers: { Authorization: `Bearer ${token}` } } }
+    );
+    const { data, error } = await authedClient.auth.getUser();
+    if (error || !data.user) {
+      return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
+    }
+    user = data.user;
+  }
+
   if (!user) {
     return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
   }
 
-  const { data: profile } = await supabase
+  // 3. Role lookup — via the authed client (cookie or bearer) so RLS permits
+  // the user to read their own profile row.
+  const { data: profile } = await authedClient
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .single();
-  
+
   if (!profile || !allowedRoles.includes(profile.role)) {
     return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
   }

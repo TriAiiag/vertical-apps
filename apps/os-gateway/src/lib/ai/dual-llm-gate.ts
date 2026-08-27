@@ -182,7 +182,10 @@ async function runLocalValidation(cmd: SecurityCommand): Promise<boolean> {
         return false;
     }
 
-    // Stage 2: Real Local/Sovereign Open-Source Model Validation (via Groq/Together)
+    // Stage 2: Real Local/Sovereign Open-Source Model Validation.
+    // 🔐 SECURITY FIX (A-3): ONLY Groq/Llama-3.3 is used (USA-hosted, DPDP-whitelisted).
+    //   The Together/DeepSeek branch was removed — DeepSeek ships security-gate
+    //   prompts to a Chinese AI provider (DPDP Sec 12 violation).
     try {
         const prompt = getFormattedPrompt("SECURITY_AUDITOR", {
             action: cmd.action,
@@ -192,15 +195,7 @@ async function runLocalValidation(cmd: SecurityCommand): Promise<boolean> {
 
         let responseText = "";
 
-        if (process.env.TOGETHER_API_KEY) {
-            console.warn(`🛡️ [Local-Gate] Running Together/DeepSeek security validation...`);
-            const { directDeepSeekFetch } = await import("./together-client");
-            responseText = await directDeepSeekFetch(
-                "You are a real-time security auditor for Jayeone OS. You must respond in valid JSON format only.",
-                prompt,
-                "deepseek-ai/DeepSeek-R1-Distill-Llama-70B"
-            );
-        } else if (process.env.GROQ_API_KEY) {
+        if (process.env.GROQ_API_KEY) {
             console.warn(`🛡️ [Local-Gate] Running Groq/Llama-3.3 security validation...`);
             const { directGroqFetch } = await import("./groq-client");
             responseText = await directGroqFetch(
@@ -209,7 +204,7 @@ async function runLocalValidation(cmd: SecurityCommand): Promise<boolean> {
                 "llama-3.3-70b-versatile"
             );
         } else {
-            console.warn(`⚠️ [Local-Gate] No Local Model API keys found. Defaulting to high-safety rule-based check success.`);
+            console.warn(`⚠️ [Local-Gate] No GROQ_API_KEY found. Defaulting to high-safety rule-based check (Stage-1 scan already passed).`);
             return true;
         }
 

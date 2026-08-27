@@ -1,6 +1,6 @@
 {
-  "total": 88,
-  "passed": 88,
+  "total": 90,
+  "passed": 90,
   "score_pct": 100.0,
   "results": [
     {
@@ -91,7 +91,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 92 routes protected."
+      "evidence": "All 94 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",
@@ -439,7 +439,7 @@
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
       "score": 1,
-      "evidence": "migration_definitions=9, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+      "evidence": "migration_definitions=12, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",
@@ -530,6 +530,18 @@
       "category": "Data Integrity",
       "score": 1,
       "evidence": "Passed: 4, Failed: 0, Skipped: 2"
+    },
+    {
+      "name": "behavioral_PHASE4_security",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Passed: 25, Failed: 0, Skipped: 1"
+    },
+    {
+      "name": "behavioral_auth_seam",
+      "category": "Security",
+      "score": 1,
+      "evidence": "Passed: 6, Failed: 0, Skipped: 0"
     }
   ]
 }
