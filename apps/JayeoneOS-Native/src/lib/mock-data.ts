@@ -1,5 +1,5 @@
 /**
- * Jayeon OS — Mock Data (Subba Rao persona)
+ * Jayeon OS — Mock Data (Farmer Name persona)
  * Drop into: apps/JayeoneOS-Native/lib/mock-data.ts
  *
  * Demo data for the Narpala Organic Cluster, Anantapur.
@@ -47,15 +47,15 @@ export const anantapurCluster: Cluster = {
   createdAt: "2024-06-01T00:00:00Z",
 };
 
-// ─── Farmer (Subba Rao K) ─────────────────────────────────────────
+// ─── Farmer (Farmer Name) ─────────────────────────────────────────
 export const subbaRao: Farmer = {
   id: "farmer_subba_rao",
   clusterId: "cluster_anantapur",
   phone: "9876543210",
-  name: "Subba Rao K",
+  name: "Farmer Name",
   languagePref: "te",
   kycStatus: "verified",
-  upiId: "subbarao.kisan@sbi",
+  upiId: "farmer.example@upi",
   bankAccountId: "acct_sbi_4192",
   bankAccountLockedAt: "2025-03-15T10:30:00Z",
   privacyMode: "anonymized",

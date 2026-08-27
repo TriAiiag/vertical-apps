@@ -24,7 +24,7 @@ const CROP_OPTIONS = [
 
 export function OnboardingScreen({ onBack, onComplete }: OnboardingScreenProps) {
   const [selectedCrops, setSelectedCrops] = useState<string[]>(["tomatoes", "red_gram"]);
-  const [upiId, setUpiId] = useState("subbarao.kisan@sbi");
+  const [upiId, setUpiId] = useState("farmer.example@upi");
   const [upiVerified, setUpiVerified] = useState(true);
 
   const toggleCrop = (id: string) => {
@@ -127,7 +127,7 @@ export function OnboardingScreen({ onBack, onComplete }: OnboardingScreenProps) 
           </div>
           {upiVerified && (
             <div className="mt-1 text-[9px] text-emerald">
-              ✅ Matches: Subba Rao K — SBI Bank Narpala
+              ✅ Matches: Farmer Name — SBI Bank Narpala
             </div>
           )}
         </div>

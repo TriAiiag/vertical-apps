@@ -21,10 +21,10 @@ interface PaymentSetupScreenProps {
 }
 
 export function PaymentSetupScreen({
-  initialUpiId = "subbarao.kisan@sbi",
-  initialAccountHolder = "Subba Rao K",
-  initialAccountNumber = "12345678901234",
-  initialIfsc = "SBIN0004192",
+  initialUpiId = "farmer.example@upi",
+  initialAccountHolder = "Farmer Name",
+  initialAccountNumber = "00000000000000",
+  initialIfsc = "SBIN0000000",
   onBack,
   onSaveAndLock,
 }: PaymentSetupScreenProps) {
@@ -63,7 +63,7 @@ export function PaymentSetupScreen({
           onVerify={() => setUpiVerified(true)}
           verifyLabel={upiVerified ? "✓ Verified" : "⚡ Verify"}
           helpText={
-            upiVerified ? "✅ Subba Rao K — SBI Bank Narpala" : undefined
+            upiVerified ? "✅ Verified UPI — your registered bank" : undefined
           }
         />
 
@@ -89,7 +89,7 @@ export function PaymentSetupScreen({
           onVerify={() => setIfscVerified(true)}
           verifyLabel="🏦 Lookup"
           helpText={
-            ifscVerified ? "✅ SBI Narpala Branch" : undefined
+            ifscVerified ? "✅ Verified branch" : undefined
           }
         />
 

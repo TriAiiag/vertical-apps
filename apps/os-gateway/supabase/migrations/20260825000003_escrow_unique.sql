@@ -1,0 +1,49 @@
+-- 🔐 SECURITY FIX (C-4): Partial unique index on escrow_ledger.
+--
+-- PROBLEM
+--   The escrow_ledger table had NO uniqueness constraint on
+--   (order_id, type='ESCROW_REFUND'). Two concurrent invocations of the
+--   refund cron (or a stale-reclaim race — see C-3) could each INSERT a
+--   fresh ESCROW_REFUND row for the same order, both pointing at the
+--   same captured_payment_id. With no DB guard, both rows would commit
+--   and the downstream `process-refunds` cron would later attempt to
+--   refund the same payment TWICE.
+--
+-- FIX
+--   A partial unique index only over rows where type = 'ESCROW_REFUND'.
+--   This guarantees at most ONE refund ledger row per order. Any
+--   duplicate INSERT from a racing cron tick is rejected by Postgres
+--   itself — the second cron job's INSERT fails with a unique-violation,
+--   which the cron's try/catch handles as a no-op (status stays PENDING,
+--   retry_count increments, eventually FAILED). The captured payment
+--   is therefore debited exactly once.
+--
+-- WHY PARTIAL
+--   The same escrow_ledger table stores many row types:
+--     ESCROW_HOLD, ESCROW_RELEASE, ESCROW_REFUND, ESCROW_FEE, …
+--   We must NOT enforce (order_id, type) uniqueness globally —
+--   an order legitimately has one HOLD plus one RELEASE plus one
+--   REFUND plus multiple FEE rows. The partial WHERE clause restricts
+--   the unique constraint to refund rows only.
+--
+-- IF NOT EXISTS
+--   Migration is idempotent — safe to re-run on existing prod DBs.
+--   On first run against a DB that already has duplicate ESCROW_REFUND
+--   rows for the same order_id, the CREATE will fail with a
+--   unique-violation. In that case, run the data-dedupe query below
+--   manually BEFORE deploying this migration, then re-run:
+--
+--     DELETE FROM public.escrow_ledger e1
+--     WHERE e1.type = 'ESCROW_REFUND'
+--       AND e1.id <> (
+--         SELECT MIN(e2.id)
+--         FROM public.escrow_ledger e2
+--         WHERE e2.type = 'ESCROW_REFUND'
+--           AND e2.order_id = e1.order_id
+--       );
+--
+--   (keeps the oldest ESCROW_REFUND row per order, drops duplicates).
+
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_order_refund
+ON public.escrow_ledger(order_id, type)
+WHERE type = 'ESCROW_REFUND';
