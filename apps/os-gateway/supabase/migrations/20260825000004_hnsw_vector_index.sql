@@ -2,7 +2,7 @@
 --
 -- PROBLEM
 --   The `knowledge_vault` table (the RAG backing store for the
---   diagnostic + companion routes) had a `vector(1536)` `embedding`
+--   diagnostic + companion routes) had a `vector(768)` `embedding`
 --   column but NO index. Every semantic-similarity lookup ran a
 --   sequential scan over all rows — O(n) per query. On a vault of
 --   even ~10k rows this added 200-500ms latency to every diagnose
@@ -30,7 +30,7 @@
 --
 -- PREREQ
 --   `pgvector` extension must be enabled in the database. The
---   existing `embedding vector(1536)` column already implies this.
+--   existing `embedding vector(768)` column already implies this.
 --   If pgvector is NOT enabled, run this before the index:
 --
 --     CREATE EXTENSION IF NOT EXISTS vector;
@@ -38,5 +38,5 @@
 -- IF NOT EXISTS
 --   Idempotent — safe to re-run on existing DBs.
 
-CREATE INDEX IF NOT EXISTS idx_knowledge_vault_embedding
+CREATE INDEX IF NOT EXISTS idx_vault_embedding_hnsw
 ON public.knowledge_vault USING hnsw (embedding vector_cosine_ops);

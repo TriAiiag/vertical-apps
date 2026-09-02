@@ -55,7 +55,7 @@ export class CheckoutService {
                 (err as any).isRetryable = true;
                 throw err;
             }
-            if (cached) return cached.response;
+            if (cached) return cached;
         }
 
         // ── Parallel Step 0+1+2: Run independent checks concurrently

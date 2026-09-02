@@ -1,7 +1,7 @@
 // 🔐 SECURITY FIX (P-1): Lazy singleton for getSupabaseServerAdmin().
 //
 // PROBLEM
-//   The original `getSupabaseServerAdmin()` called `createClient`
+//   The original `getSupabaseServerAdmin()` called `createClient(url, key)`
 //   on EVERY invocation. In a single API request this is called 3–6 times
 //   (auth guard, RPC calls, post-RPC updates, audit logs). Each call:
 //     - allocates a new SupabaseClient (GoTrue + Realtime + PostgREST
@@ -21,7 +21,7 @@
 //   and the browser guard still fires.
 //
 // WHY NOT EAGER (module-scope) SINGLETON
-//   A module-scope `const _admin = createClient` would:
+//   A module-scope `const _admin = createClient(...)` would:
 //     1. Run at BUILD time (Next.js bundles server modules eagerly) when
 //        env vars are absent → silent placeholder-credential clients.
 //     2. Bypass the `typeof window !== 'undefined'` browser guard before
@@ -186,7 +186,7 @@ export async function uploadScoutingImage(imageBase64: string, filename: string)
     const supabase = getSupabaseServerAdmin();
 
     // Remove data:image/jpeg;base64, prefix if present
-    const cleanBase64 = imageBase64.replace(/^data:image\/w+;base64,/, "");
+    const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
     const buffer = Buffer.from(cleanBase64, 'base64');
 
     const { data, error } = await supabase.storage

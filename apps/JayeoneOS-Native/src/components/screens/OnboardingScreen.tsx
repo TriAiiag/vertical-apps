@@ -127,7 +127,7 @@ export function OnboardingScreen({ onBack, onComplete }: OnboardingScreenProps) 
           </div>
           {upiVerified && (
             <div className="mt-1 text-[9px] text-emerald">
-              ✅ Matches: Farmer Name — SBI Bank Narpala
+              ✅ Matches: your registered UPI
             </div>
           )}
         </div>

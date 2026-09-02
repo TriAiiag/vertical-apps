@@ -2,6 +2,10 @@
 /**
  * PaymentSetupScreen — UPI + Bank KYC + Account Lock (Modal)
  * Drop into: apps/JayeoneOS-Native/components/screens/PaymentSetupScreen.tsx
+ *
+ * 🔐 SECURITY FIX (L-5): All default props are SYNTHETIC placeholders.
+ *   Real farmer banking PII is loaded at runtime from the authenticated
+ *   session — never baked into the source bundle or git history.
  */
 import { useState } from "react";
 import { ArrowLeft, MoreHorizontal, Lock } from "lucide-react";
