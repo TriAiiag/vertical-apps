@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { ResultState } from './useFieldFeedback';
 import { getCropCategory, runOfflineTriage } from '@jayeone/shared-logic';
 import { fetchWithRetry } from '../lib/fetchWithRetry';
+import { secureGet, TOKEN_KEY } from '../lib/secure-storage'; // 🔐 P0-M2 seam fix (Phase-6 audit)
 
 export function useProduceListing() {
     const [showListingPortal, setShowListingPortal] = useState(false);
@@ -55,7 +56,7 @@ export function useProduceListing() {
         setResultPanel({ isVisible: true, type: 'loading', title: 'Sovereign Listing', message: 'Publishing...' });
 
         try {
-            const token = localStorage.getItem('jayeone_access_token');
+            const token = await secureGet(TOKEN_KEY); // 🔐 P0-M2: vault read (was localStorage — wiped by M-2 migration)
             const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/create`, {
                 method: 'POST',
                 headers: { 

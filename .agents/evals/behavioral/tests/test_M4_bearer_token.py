@@ -114,7 +114,7 @@ def test_logout_clears_token(native_app_dir: Path) -> None:
     src = _strip_comments(app.read_text(encoding="utf-8"))
     has_logout = bool(re.search(
         r"(?:localStorage\.removeItem|SecureStorage|encryptedStorage\.remove"
-        r"|\.remove\(\s*['\"]jayeone_access_token['\"]\s*\))", src))
+        r"|secureRemove|\.remove\(\s*['\"]jayeone_access_token['\"]\s*\))", src))
     assert has_logout, (
         "M-4 REGRESSION: logout does not clear the access token."
     )
@@ -143,11 +143,18 @@ def test_token_not_in_plaintext_localstorage(native_app_dir: Path) -> None:
 def test_app_uses_encrypted_storage(native_app_dir: Path) -> None:
     """OPEN FINDING M-2: no secure-storage plugin imported."""
     app = native_app_dir / "src" / "App.tsx"
-    src = app.read_text(encoding="utf-8")
+    module = native_app_dir / "src" / "lib" / "secure-storage.ts"
+    src = app.read_text(encoding="utf-8") + (
+        module.read_text(encoding="utf-8") if module.exists() else ""
+    )
+    # NOTE (Phase-6 audit 2026-09-02): the two @capacitor-community/* names
+    # recommended here DO NOT EXIST on npm (registry 404, verified). The
+    # corrected M-2 fix uses capacitor-secure-storage-plugin, whose export
+    # is SecureStoragePlugin — matched by the pattern below.
     patterns = [
-        r"@capacitor-community/encrypted-storage",
-        r"@capacitor-community/secure-storage",
+        r"capacitor-secure-storage-plugin",
         r"SecureStoragePlugin",
+        r"@aparajita/capacitor-secure-storage",
         r"EncryptedSharedPreferences",
     ]
     assert any(re.search(p, src) for p in patterns), (

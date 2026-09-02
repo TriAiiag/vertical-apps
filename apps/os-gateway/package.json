@@ -21,6 +21,8 @@
     "@google/generative-ai": "^0.24.1",
     "@jayeone/shared-logic": "*",
     "@mediapipe/tasks-vision": "^0.10.33",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
     "@sentry/nextjs": "^10.55.0",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.107.0",
