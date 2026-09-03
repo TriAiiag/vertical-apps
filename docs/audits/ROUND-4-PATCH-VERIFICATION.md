@@ -60,7 +60,22 @@ implementer shipped survived independent reproduction (install, 92/27/0, and npm
 
 ## §3 The auditor's own code — `fix/ci-truth-and-guards` (for implementer review)
 
-2 commits on 476ef6f (PR targets `fix/phase-6-premerge-patches`):
+Pushed as 3 commits on 476ef6f (base = `fix/phase-6-premerge-patches`):
+
+**Delivery constraint (permission honesty):** the auditor's PAT lacks the `workflow` scope —
+GitHub rejected a direct push of `.github/workflows/*` changes ("refusing to allow a Personal
+Access Token to create or update workflow … without `workflow` scope"), and also lacks
+`pull-requests:write` (PR creation/comments/reviews 403). Delivery therefore:
+
+- `docs/patches/0001-fix-ci-truth-and-guards.patch` — the workflow changes as a path-limited
+  `git am` patch (clean: workflow files only, no hook noise), applied and pushed by the
+  implementer with their workflow-capable credentials (instructions in
+  `docs/patches/APPLY-CI-PATCH.md`);
+- root `tsconfig.json` fix committed directly on the branch (no workflow scope needed);
+- audit record + review content posted to issue #28 (PRs to be opened via compare links by
+  owner/implementer).
+
+Content of the CI fix:
 
 1. `fix(ci)`: in `ci.yml` (test job) and `eval.yml` (evals job):
    - `tsc --noEmit` → **`tsc -b --noEmit`** for all four apps, with an in-file comment
