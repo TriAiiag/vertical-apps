@@ -42,6 +42,12 @@
     will fail closed (safer than shipping without pinning at all, but
     non-functional).
 
+  STATUS (audit 2026-09-03): all four pin-set elements have been REMOVED
+    from the active config because they contained placeholder digests (see
+    M-5-PH, release blocker). The pinned domains fall back to base-config
+    (system CAs only, cleartext denied) until real SPKI digests are
+    computed and the pin-sets are restored.
+
     Compute the real hash with openssl:
 
       echo | openssl s_client -showcerts -connect <host>:443 2>/dev/null \
@@ -109,12 +115,11 @@
     <domain-config cleartextTrafficPermitted="false">
         <!-- includeSubdomains=true matches *.supabase.co AND supabase.co itself -->
         <domain includeSubdomains="true">supabase.co</domain>
-        <pin-set expiration="2027-03-01">
-            <!-- PRIMARY — replace with real SPKI SHA-256 base64 of the current production key -->
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_SUPABASE_PRIMARY_HASH</pin>
-            <!-- BACKUP — replace with the SPKI hash of Supabase's backup/rotation key -->
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_SUPABASE_BACKUP_HASH</pin>
-        </pin-set>
+        <!-- M-5 (audit 2026-09-03): pin-set removed. Active pin-sets with
+             placeholder digests would hard-fail TLS (Android rejects a cert
+             that matches no pin). This domain now inherits base-config
+             (system CAs only). Re-add a pin-set with REAL SPKI SHA-256
+             base64 digests (PRIMARY + BACKUP) before release. -->
     </domain-config>
 
     <!-- ══════════════════════════════════════════════════════════════════
@@ -125,10 +130,11 @@
     <domain-config cleartextTrafficPermitted="false">
         <!-- includeSubdomains=false → matches api.razorpay.com exactly -->
         <domain includeSubdomains="false">api.razorpay.com</domain>
-        <pin-set expiration="2027-03-01">
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_API_PRIMARY_HASH</pin>
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_API_BACKUP_HASH</pin>
-        </pin-set>
+        <!-- M-5 (audit 2026-09-03): pin-set removed. Active pin-sets with
+             placeholder digests would hard-fail TLS (Android rejects a cert
+             that matches no pin). This domain now inherits base-config
+             (system CAs only). Re-add a pin-set with REAL SPKI SHA-256
+             base64 digests (PRIMARY + BACKUP) before release. -->
     </domain-config>
 
     <!-- ══════════════════════════════════════════════════════════════════
@@ -139,10 +145,11 @@
          ══════════════════════════════════════════════════════════════════ -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">razorpay.com</domain>
-        <pin-set expiration="2027-03-01">
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_ROOT_PRIMARY_HASH</pin>
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_RAZORPAY_ROOT_BACKUP_HASH</pin>
-        </pin-set>
+        <!-- M-5 (audit 2026-09-03): pin-set removed. Active pin-sets with
+             placeholder digests would hard-fail TLS (Android rejects a cert
+             that matches no pin). This domain now inherits base-config
+             (system CAs only). Re-add a pin-set with REAL SPKI SHA-256
+             base64 digests (PRIMARY + BACKUP) before release. -->
     </domain-config>
 
     <!-- ══════════════════════════════════════════════════════════════════
@@ -154,10 +161,11 @@
     <domain-config cleartextTrafficPermitted="false">
         <!-- includeSubdomains=true matches *.vercel.app (os-gateway + preview deployments) -->
         <domain includeSubdomains="true">vercel.app</domain>
-        <pin-set expiration="2027-03-01">
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_VERCEL_PRIMARY_HASH</pin>
-            <pin digest="SHA-256">PLACEHOLDER_REPLACE_WITH_VERCEL_BACKUP_HASH</pin>
-        </pin-set>
+        <!-- M-5 (audit 2026-09-03): pin-set removed. Active pin-sets with
+             placeholder digests would hard-fail TLS (Android rejects a cert
+             that matches no pin). This domain now inherits base-config
+             (system CAs only). Re-add a pin-set with REAL SPKI SHA-256
+             base64 digests (PRIMARY + BACKUP) before release. -->
     </domain-config>
 
     <!-- ────────────────────────────────────────────────────────────────────
