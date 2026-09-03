@@ -328,23 +328,56 @@ class TestM5CertPinning:
                 f"M-5 BYPASS: Domain '{domain}' is not pinned."
             )
 
-    def test_pin_set_has_sha256(self):
+    def test_active_pin_sets_have_real_sha256(self):
+        """M-5-PH (round-3 audit correction): ACTIVE pin-sets whose digests
+        are PLACEHOLDER strings hard-fail TLS on every pinned domain —
+        Android rejects a certificate that matches no pin, so a release
+        build would be fail-closed but non-functional.
+
+        The OLD assertion ('digest="SHA-256"' in content) passed while the
+        config was actively dangerous. The corrected invariant accepts two
+        legitimate states and rejects the dangerous one:
+          - SAFE: no pin-sets (domains fall back to base-config: system CAs
+            only, cleartext denied) — the documented interim posture.
+          - SAFE: pin-sets present with real (non-placeholder) SHA-256
+            digests — the release posture.
+          - FAIL: any active pin-set containing a PLACEHOLDER digest.
+        """
         if not self.CONFIG.exists():
             pytest.skip("network_security_config.xml not found")
         content = self.CONFIG.read_text(encoding="utf-8", errors="ignore")
-        assert 'digest="SHA-256"' in content, "M-5: no SHA-256 digest"
+        pin_sets = re.findall(r"<pin-set[^>]*>.*?</pin-set>", content, re.DOTALL)
+        for pin_set in pin_sets:
+            assert "PLACEHOLDER" not in pin_set.upper(), (
+                "M-5-PH: active pin-set contains PLACEHOLDER digests — any "
+                "release build will hard-fail TLS to the pinned domains. "
+                "Replace with real SPKI SHA-256 base64 digests (see the "
+                "file header for the openssl recipe) before re-activating."
+            )
+            pins = re.findall(r"<pin\s[^>]*>", pin_set)
+            assert pins, (
+                "M-5: active pin-set contains no <pin> elements."
+            )
+            for pin in pins:
+                assert 'digest="SHA-256"' in pin, (
+                    "M-5: pin must use digest=\"SHA-256\" (SPKI hash)."
+                )
 
     def test_pin_set_has_expiration_safety(self):
-        """Placeholders + no expiration = bricked app if real hashes are
-        never replaced. The expiration attribute is the recovery valve."""
+        """IF pin-sets are active, each MUST carry an expiration attribute —
+        the recovery valve if a provider rotates keys. Pin-sets absent
+        (placeholder-neutralized) is the documented safe interim state and
+        passes; an active pin-set without expiration fails."""
         if not self.CONFIG.exists():
             pytest.skip("network_security_config.xml not found")
         content = self.CONFIG.read_text(encoding="utf-8", errors="ignore")
-        assert "expiration=" in content, (
-            "M-5 SAFETY: pin-set lacks an expiration attribute — if "
-            "placeholder pins ship to release, all pinned-domain traffic "
-            "fails with no recovery path."
-        )
+        pin_set_opens = re.findall(r"<pin-set[^>]*>", content)
+        for opening in pin_set_opens:
+            assert "expiration=" in opening, (
+                "M-5 SAFETY: active pin-set lacks an expiration attribute — "
+                "if a provider rotates keys with no expiration valve, all "
+                "pinned-domain traffic fails with no recovery path."
+            )
 
     def test_manifest_references_config(self):
         manifest = (REPO_ROOT / "apps/JayeoneOS-Native/android/app/src/main/"
