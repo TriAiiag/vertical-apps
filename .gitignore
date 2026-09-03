@@ -48,3 +48,6 @@ __pycache__/
 **/node_modules/
 .venv/
 *.pyc
+
+# TypeScript incremental build artifacts (round-3 audit HYG-1a)
+*.tsbuildinfo
