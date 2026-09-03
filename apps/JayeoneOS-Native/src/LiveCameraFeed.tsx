@@ -13,14 +13,14 @@ export default function LiveCameraFeed() {
     const { state, actions } = useLiveCamera();
     const {
         hasPermission, ghostImage, currentLanguage, captureMode, isRecordingVideo, currentCrop,
-        selectedAction, appMode, showListingPortal, listingPrice, listingQuantity, listingNotes, isVaultOpen, isWisdomOpen,
+        selectedAction, appMode, showListingPortal, listingPrice, listingQuantity, listingNotes, listingUnit, isVaultOpen, isWisdomOpen,
         vaultContents, selectedPpe, isSecondaryOpen, secondaryQuestions, secondaryAnswers,
         pendingItem, captureStep, capturedImages, videoCountdown, resultPanel
     } = state;
 
     const {
         setCurrentLanguage, setCaptureMode, setCurrentCrop, setSelectedAction, setAppMode,
-        setShowListingPortal, setListingPrice, setListingQuantity, setListingNotes, setIsVaultOpen, setIsWisdomOpen, setSelectedPpe,
+        setShowListingPortal, setListingPrice, setListingQuantity, setListingNotes, setListingUnit, setIsVaultOpen, setIsWisdomOpen, setSelectedPpe,
         setIsSecondaryOpen, setSecondaryAnswers, handleCapture, toggleVideoCapture, handleListProduct,
         handleListFromVault, handleAnalysis, handleVaultSync, handleClearSynced, setResultPanel
     } = actions;
@@ -212,6 +212,8 @@ export default function LiveCameraFeed() {
                 setListingQuantity={setListingQuantity}
                 listingNotes={listingNotes}
                 setListingNotes={setListingNotes}
+                listingUnit={listingUnit}
+                setListingUnit={setListingUnit}
                 onPublish={handleListProduct}
             />
         </div>

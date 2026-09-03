@@ -54,6 +54,7 @@ export function useLiveCamera() {
         listingPrice, setListingPrice,
         listingQuantity, setListingQuantity,
         listingNotes, setListingNotes,
+        listingUnit, setListingUnit,
         handleListProduct: rawHandleListProduct
     } = useProduceListing();
 
@@ -337,13 +338,13 @@ export function useLiveCamera() {
     return {
         state: {
             hasPermission, ghostImage, currentLanguage, captureMode, isRecordingVideo, currentCrop,
-            selectedAction, appMode, showListingPortal, listingPrice, listingQuantity, listingNotes, isVaultOpen, isWisdomOpen,
+            selectedAction, appMode, showListingPortal, listingPrice, listingQuantity, listingNotes, listingUnit, isVaultOpen, isWisdomOpen,
             vaultContents, selectedPpe, isSecondaryOpen, secondaryQuestions, secondaryAnswers,
             pendingItem, captureStep, capturedImages, videoCountdown, resultPanel
         },
         actions: {
             setCurrentLanguage, setCaptureMode, setCurrentCrop, setSelectedAction, setAppMode,
-            setShowListingPortal, setListingPrice, setListingQuantity, setListingNotes, setIsVaultOpen, setIsWisdomOpen, setSelectedPpe,
+            setShowListingPortal, setListingPrice, setListingQuantity, setListingNotes, setListingUnit, setIsVaultOpen, setIsWisdomOpen, setSelectedPpe,
             setIsSecondaryOpen, setSecondaryAnswers, handleCapture, toggleVideoCapture, handleListProduct,
             handleListFromVault, handleAnalysis, handleVaultSync, handleClearSynced, setResultPanel
         }

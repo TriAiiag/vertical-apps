@@ -27,13 +27,15 @@
     "@sentry/react": "10.69.0",
     "@tailwindcss/vite": "^4.3.0",
     "capacitor-secure-storage-plugin": "^0.13.0",
+    "clsx": "^2.1.1",
     "i18next": "^26.3.6",
     "idb-keyval": "^6.2.2",
     "lucide-react": "^0.575.0",
     "posthog-js": "^1.364.1",
     "react": "19.2.5",
     "react-dom": "19.2.5",
-    "react-i18next": "^17.0.11"
+    "react-i18next": "^17.0.11",
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.1.0",

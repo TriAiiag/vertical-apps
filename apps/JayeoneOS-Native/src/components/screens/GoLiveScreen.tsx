@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Video, Square, Upload, CheckCircle, AlertCircle, Loader2, MapPin } from 'lucide-react';
-import { Camera } from '@capacitor/camera';
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Geolocation } from '@capacitor/geolocation';
 import { Preferences } from '@capacitor/preferences';
 import { useAuthenticatedFetch } from '../../hooks/useAuthenticatedFetch';
@@ -148,8 +148,8 @@ export function GoLiveScreen() {
             const video = await Camera.getPhoto({
                 quality: 60,
                 allowEditing: false,
-                resultType: 'Base64',
-                source: 'CAMERA',
+                resultType: CameraResultType.Base64,
+                source: CameraSource.Camera,
                 saveToGallery: true,
                 promptLabelHeader: 'ఫామ్ వీడియో',
                 promptLabelPhoto: 'ఫోటో',
