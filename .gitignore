@@ -51,3 +51,6 @@ __pycache__/
 
 # TypeScript incremental build artifacts (round-3 audit HYG-1a)
 *.tsbuildinfo
+
+# Agent scratch directory
+.agents/scratch/

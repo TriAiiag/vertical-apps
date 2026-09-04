@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -320,63 +321,76 @@ class TestM5CertPinning:
         )
 
     def test_pinned_domains_covered(self):
+        """The three critical domains must appear in ACTIVE <domain>
+        elements, not merely inside comments (a config whose domain entries
+        are all commented out would still pass the old text-match)."""
         if not self.CONFIG.exists():
             pytest.skip("network_security_config.xml not found")
         content = self.CONFIG.read_text(encoding="utf-8", errors="ignore")
+        try:
+            root = ET.fromstring(content)
+        except ET.ParseError as exc:
+            pytest.fail(f"M-5: config is not well-formed XML: {exc}")
+        active_domains = {
+            d.text.strip() for d in root.findall(".//domain") if d.text
+        }
         for domain in ["supabase.co", "razorpay.com", "vercel.app"]:
-            assert domain in content, (
-                f"M-5 BYPASS: Domain '{domain}' is not pinned."
+            assert domain in active_domains, (
+                f"M-5 BYPASS: Domain '{domain}' is not covered by an ACTIVE "
+                "<domain> entry."
             )
 
-    def test_active_pin_sets_have_real_sha256(self):
-        """M-5-PH (round-3 audit correction): ACTIVE pin-sets whose digests
-        are PLACEHOLDER strings hard-fail TLS on every pinned domain —
-        Android rejects a certificate that matches no pin, so a release
-        build would be fail-closed but non-functional.
+    def test_pin_set_semantics(self):
+        """XML-semantic pin state (replaces two text-match tests).
 
-        The OLD assertion ('digest="SHA-256"' in content) passed while the
-        config was actively dangerous. The corrected invariant accepts two
-        legitimate states and rejects the dangerous one:
-          - SAFE: no pin-sets (domains fall back to base-config: system CAs
-            only, cleartext denied) — the documented interim posture.
-          - SAFE: pin-sets present with real (non-placeholder) SHA-256
-            digests — the release posture.
-          - FAIL: any active pin-set containing a PLACEHOLDER digest.
+        EITHER pinning is ACTIVE (real non-placeholder digests + expiration
+        on every pin-set) OR it is explicitly DISABLED as an interim with
+        the disablement documented in the file.
+
+        The previous text-matching tests ('digest="SHA-256"' in content,
+        'expiration=' in content) passed identically for three mutually
+        OPPOSITE states: active-valid pins, active-placeholder pins (the
+        app-bricking landmine - every pinned-domain connection fails
+        closed), and commented-out pins (pinning off). ElementTree drops
+        XML comments during parsing, so only ACTIVE elements are examined
+        for the active-state requirements here.
         """
         if not self.CONFIG.exists():
             pytest.skip("network_security_config.xml not found")
         content = self.CONFIG.read_text(encoding="utf-8", errors="ignore")
-        pin_sets = re.findall(r"<pin-set[^>]*>.*?</pin-set>", content, re.DOTALL)
-        for pin_set in pin_sets:
-            assert "PLACEHOLDER" not in pin_set.upper(), (
-                "M-5-PH: active pin-set contains PLACEHOLDER digests — any "
-                "release build will hard-fail TLS to the pinned domains. "
-                "Replace with real SPKI SHA-256 base64 digests (see the "
-                "file header for the openssl recipe) before re-activating."
-            )
-            pins = re.findall(r"<pin\s[^>]*>", pin_set)
-            assert pins, (
-                "M-5: active pin-set contains no <pin> elements."
-            )
-            for pin in pins:
-                assert 'digest="SHA-256"' in pin, (
-                    "M-5: pin must use digest=\"SHA-256\" (SPKI hash)."
-                )
+        try:
+            root = ET.fromstring(content)
+        except ET.ParseError as exc:
+            pytest.fail(f"M-5: config is not well-formed XML: {exc}")
 
-    def test_pin_set_has_expiration_safety(self):
-        """IF pin-sets are active, each MUST carry an expiration attribute —
-        the recovery valve if a provider rotates keys. Pin-sets absent
-        (placeholder-neutralized) is the documented safe interim state and
-        passes; an active pin-set without expiration fails."""
-        if not self.CONFIG.exists():
-            pytest.skip("network_security_config.xml not found")
-        content = self.CONFIG.read_text(encoding="utf-8", errors="ignore")
-        pin_set_opens = re.findall(r"<pin-set[^>]*>", content)
-        for opening in pin_set_opens:
-            assert "expiration=" in opening, (
-                "M-5 SAFETY: active pin-set lacks an expiration attribute — "
-                "if a provider rotates keys with no expiration valve, all "
-                "pinned-domain traffic fails with no recovery path."
+        active_pin_sets = root.findall(".//pin-set")
+        if active_pin_sets:
+            # ACTIVE state: every pin-set needs real digests + expiration
+            for ps in active_pin_sets:
+                assert "expiration" in ps.attrib, (
+                    "M-5: ACTIVE pin-set lacks an expiration attribute "
+                    "(the recovery valve for rotation incidents)"
+                )
+                pins = ps.findall("pin")
+                assert pins, "M-5: ACTIVE pin-set contains no <pin> elements"
+                for pin in pins:
+                    assert pin.get("digest") == "SHA-256", (
+                        f"M-5: pin digest must be SHA-256, got {pin.get('digest')!r}"
+                    )
+                    value = (pin.text or "").strip()
+                    assert value, "M-5: ACTIVE pin has an empty digest value"
+                    assert not value.upper().startswith("PLACEHOLDER"), (
+                        "M-5 LANDMINE: ACTIVE pin carries a placeholder digest "
+                        "- every pinned-domain connection fails closed; the "
+                        "app bricks on release builds"
+                    )
+        else:
+            # INTERIM state: disablement must be explicitly documented
+            assert ("DISABLED (interim)" in content) or (
+                "PINNING DISABLED" in content
+            ), (
+                "M-5: no ACTIVE pin-set and no documented interim disablement "
+                "- pinning state is ambiguous (neither on nor documented as off)"
             )
 
     def test_manifest_references_config(self):
@@ -390,9 +404,24 @@ class TestM5CertPinning:
         )
 
     def test_cleartext_traffic_disabled(self):
+        """Semantic: any base-config/domain-config permitting cleartext may
+        only cover documented dev-loopback domains (localhost / 10.0.2.2)."""
         if not self.CONFIG.exists():
             pytest.skip("network_security_config.xml not found")
         content = self.CONFIG.read_text(encoding="utf-8", errors="ignore")
-        assert 'cleartextTrafficPermitted="false"' in content, (
-            "M-5: cleartext HTTP not disabled — MITM possible"
+        try:
+            root = ET.fromstring(content)
+        except ET.ParseError as exc:
+            pytest.fail(f"M-5: config is not well-formed XML: {exc}")
+        configs = list(root.findall(".//domain-config")) + list(
+            root.findall(".//base-config")
         )
+        for cfg in configs:
+            if cfg.get("cleartextTrafficPermitted") == "true":
+                domains = {
+                    d.text.strip() for d in cfg.findall("domain") if d.text
+                }
+                assert domains and domains <= {"localhost", "10.0.2.2"}, (
+                    "M-5: cleartextTrafficPermitted=true outside the documented "
+                    f"dev-loopback exception (domains: {sorted(domains) or 'all'})"
+                )

@@ -30,9 +30,10 @@ import re
 import subprocess
 import sys
 import json
+import shutil
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import List, Callable
+from typing import List, Callable, Optional
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -259,11 +260,49 @@ def eval_error_states_are_user_friendly() -> EvalResult:
 # "Does the codebase compile? This is non-negotiable."
 # ──────────────────────────────────────────────────
 
+_SHARED_LOGIC_READY = False
+
+
+def _ensure_shared_logic_built() -> Optional[str]:
+    """Build @jayeone/shared-logic once per run so app typechecks can resolve it.
+
+    Apps import "@jayeone/shared-logic" types from its dist/ output (resolved via
+    the workspace node_modules symlink). Without this prerequisite the per-app
+    build fails on module resolution, not on real type errors. Returns an error
+    string on failure, None on success.
+    """
+    global _SHARED_LOGIC_READY
+    if _SHARED_LOGIC_READY:
+        return None
+    dist = APPS_DIR / "shared-logic" / "dist" / "index.js"
+    if not dist.exists():
+        npm_bin = shutil.which("npm") or "npm"
+        build = subprocess.run(
+            [npm_bin, "run", "build", "-w", "apps/shared-logic"],
+            cwd=str(_REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+            shell=True
+        )
+        if build.returncode != 0:
+            return "shared-logic build failed: " + (build.stderr or build.stdout)[-200:]
+    _SHARED_LOGIC_READY = True
+    return None
+
+
 def eval_typescript_compiles_clean(app_name: str) -> EvalResult:
     """
-    PROBE: Does `npx tsc --noEmit` pass for the given app?
+    PROBE: Does `npx tsc -b --noEmit` pass for the given app?
     PASS:  Exit code 0.
     WHY:   A codebase that doesn't compile cannot be deployed. Zero tolerance.
+    NOTE:  Build mode (`-b`) follows tsconfig references. Plain `tsc --noEmit`
+           checks ZERO files for solution-style tsconfigs ({"files": [],
+           "references": [...]}) - every app here is solution-style, so the
+           plain form is vacuous (it exited 0 while Customer had 12 real
+           errors and Native had 6). Never use the plain form.
     """
     app_dir = APPS_DIR / app_name
     if not app_dir.exists():
@@ -274,12 +313,24 @@ def eval_typescript_compiles_clean(app_name: str) -> EvalResult:
             explanation="App directory not found.",
             evidence=f"Missing: {app_dir}"
         )
+    prereq_error = _ensure_shared_logic_built()
+    if prereq_error is not None:
+        return EvalResult(
+            name=f"TypeScript Compiles ({app_name})",
+            category="Compilation",
+            score=0,
+            explanation="Prerequisite build failed.",
+            evidence=prereq_error
+        )
+    npx_bin = shutil.which("npx") or "npx"
     result = subprocess.run(
-        ["npx", "tsc", "--noEmit"],
+        [npx_bin, "tsc", "-b", "--noEmit"],
         cwd=str(app_dir),
         capture_output=True,
         text=True,
-        timeout=120,
+        encoding="utf-8",
+        errors="replace",
+        timeout=240,
         shell=True
     )
     passed = result.returncode == 0
@@ -2387,6 +2438,8 @@ def run_all_evals() -> None:
         lambda: eval_typescript_compiles_clean("os-gateway"),
         lambda: eval_typescript_compiles_clean("JayeoneOS-Customer"),
         lambda: eval_typescript_compiles_clean("JayeoneOS-Native"),
+        lambda: eval_typescript_compiles_clean("triaiiag-web"),
+        lambda: eval_typescript_compiles_clean("simu"),
         # Tier 1-2 Fixes
         eval_customer_idor_fixed,
         eval_farmer_context_idor_fixed,

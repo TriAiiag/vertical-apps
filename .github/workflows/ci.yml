@@ -94,34 +94,9 @@ jobs:
             exit 1
           fi
 
-      # Gating apps: clean under `tsc -b` today — a NEW error here blocks the merge.
-      - name: TypeScript check (os-gateway) [gating]
-        run: cd apps/os-gateway && npx tsc -b --noEmit
-
-      - name: TypeScript check (triaiiag-web) [gating]
-        run: cd apps/triaiiag-web && npx tsc -b --noEmit
-
-      # Baseline apps (tracked in issue #28): visibility only until known errors
-      # reach zero — then remove `|| true` handling and make these gating.
-      #   JayeoneOS-Native:   5 known errors (R4-2 tailwind-merge undeclared + 4 app-code)
-      #   JayeoneOS-Customer: 12 known errors (R4-3 framer-motion never installs + 11)
-      - name: "TypeScript check (JayeoneOS-Native) [baseline: 5 known errors, see #28]"
-        run: |
-          cd apps/JayeoneOS-Native
-          npx tsc -b --noEmit > /tmp/tsc-native.log 2>&1 || true
-          ERRS=$(grep -c "error TS" /tmp/tsc-native.log || true)
-          cat /tmp/tsc-native.log
-          echo "JayeoneOS-Native typecheck — baseline: 5, current: ${ERRS} (issue #28)" >> "$GITHUB_STEP_SUMMARY"
-          echo "current error count: ${ERRS} (baseline 5 — tracked in issue #28)"
-
-      - name: "TypeScript check (JayeoneOS-Customer) [baseline: 12 known errors, see #28]"
-        run: |
-          cd apps/JayeoneOS-Customer
-          npx tsc -b --noEmit > /tmp/tsc-customer.log 2>&1 || true
-          ERRS=$(grep -c "error TS" /tmp/tsc-customer.log || true)
-          cat /tmp/tsc-customer.log
-          echo "JayeoneOS-Customer typecheck — baseline: 12, current: ${ERRS} (issue #28)" >> "$GITHUB_STEP_SUMMARY"
-          echo "current error count: ${ERRS} (baseline 12 — tracked in issue #28)"
+      # Gating: clean under `tsc -b` across all 7 projects in root solution tsconfig.
+      - name: TypeScript check (whole monorepo, root solution tsc -b)
+        run: npx tsc -b --noEmit
 
       - name: Jest tests (os-gateway)
         run: cd apps/os-gateway && npx jest --silent --maxWorkers=2

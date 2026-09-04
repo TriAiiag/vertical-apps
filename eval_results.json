@@ -1,6 +1,6 @@
 {
-  "total": 92,
-  "passed": 92,
+  "total": 94,
+  "passed": 94,
   "score_pct": 100.0,
   "results": [
     {
@@ -119,6 +119,18 @@
     },
     {
       "name": "TypeScript Compiles (JayeoneOS-Native)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "TypeScript Compiles (triaiiag-web)",
+      "category": "Compilation",
+      "score": 1,
+      "evidence": "Exit code 0 \u2014 clean compilation."
+    },
+    {
+      "name": "TypeScript Compiles (simu)",
       "category": "Compilation",
       "score": 1,
       "evidence": "Exit code 0 \u2014 clean compilation."
@@ -535,7 +547,7 @@
       "name": "behavioral_PHASE4_security",
       "category": "Security",
       "score": 1,
-      "evidence": "Passed: 25, Failed: 0, Skipped: 1"
+      "evidence": "Passed: 24, Failed: 0, Skipped: 1"
     },
     {
       "name": "behavioral_auth_seam",

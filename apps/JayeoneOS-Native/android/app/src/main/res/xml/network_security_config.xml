@@ -42,7 +42,7 @@
     will fail closed (safer than shipping without pinning at all, but
     non-functional).
 
-  STATUS (audit 2026-09-03): all four pin-set elements have been REMOVED
+  STATUS: PINNING DISABLED (interim) (audit 2026-09-03): all four pin-set elements have been REMOVED
     from the active config because they contained placeholder digests (see
     M-5-PH, release blocker). The pinned domains fall back to base-config
     (system CAs only, cleartext denied) until real SPKI digests are
