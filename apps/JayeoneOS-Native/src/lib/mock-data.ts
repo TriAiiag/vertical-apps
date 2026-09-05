@@ -1,8 +1,8 @@
 /**
- * Jayeon OS — Mock Data (synthetic demo persona)
+ * Jayeon OS â€” Mock Data (synthetic demo persona)
  * Drop into: apps/JayeoneOS-Native/lib/mock-data.ts
  *
- * Demo data for the Narpala Organic Cluster, Anantapur.
+ * Demo data for the Demo Organic Cluster
  * Used by all screens in the prototype/development phase.
  */
 
@@ -24,7 +24,7 @@ import type {
   Scan,
 } from "./types";
 
-// ─── Cluster ──────────────────────────────────────────────────────
+// â”€â”€â”€ Cluster â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const anantapurCluster: Cluster = {
   id: "cluster_anantapur",
   name: "Anantapur Organic",
@@ -47,9 +47,9 @@ export const anantapurCluster: Cluster = {
   createdAt: "2024-06-01T00:00:00Z",
 };
 
-// ─── Farmer (synthetic demo persona) ─────────────────────────────────────────
+// â”€â”€â”€ Farmer (synthetic demo persona) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const subbaRao: Farmer = {
-  id: "farmer_subba_rao",
+  id: "farmer_demo_001",
   clusterId: "cluster_anantapur",
   phone: "9000000000",
   name: "Demo Farmer",
@@ -65,32 +65,32 @@ export const subbaRao: Farmer = {
       id: "medal_1",
       tier: "gold",
       name: "Gold Master Innovator",
-      icon: "🥇",
+      icon: "ðŸ¥‡",
       earnedAt: "2024-11-01T00:00:00Z",
     },
     {
       id: "medal_2",
       tier: "silver",
       name: "Zero-Residue Champion",
-      icon: "🏆",
+      icon: "ðŸ†",
       earnedAt: "2024-11-01T00:00:00Z",
     },
     {
       id: "medal_3",
       tier: "bronze",
       name: "Cluster Mentor",
-      icon: "⭐",
+      icon: "â­",
       earnedAt: "2023-06-01T00:00:00Z",
     },
   ] as Medal[],
   createdAt: "2023-04-10T00:00:00Z",
 };
 
-// ─── Plots ────────────────────────────────────────────────────────
+// â”€â”€â”€ Plots â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const subbaRaoPlots: Plot[] = [
   {
     id: "plot_1",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     crop: "Tomatoes",
     sowingDate: "2026-05-30",
@@ -101,7 +101,7 @@ export const subbaRaoPlots: Plot[] = [
   },
   {
     id: "plot_2",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     crop: "Yerra Ponnaganti",
     sowingDate: "2026-06-25",
@@ -111,8 +111,8 @@ export const subbaRaoPlots: Plot[] = [
   },
 ];
 
-// ─── Weather Forecast (Narpala polygon) ───────────────────────────
-export const narpalaForecast: ForecastDay[] = [
+// ─── Weather Forecast (demo cluster polygon) ────────────────────────────────
+export const demoClusterForecast: ForecastDay[] = [
   {
     date: "2026-07-12",
     dayLabel: "Today",
@@ -155,7 +155,7 @@ export const narpalaForecast: ForecastDay[] = [
   },
 ];
 
-// ─── Fungal Risk Advisory ─────────────────────────────────────────
+// â”€â”€â”€ Fungal Risk Advisory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const earlyBlightRisk: FungalRiskAdvisory = {
   id: "risk_1",
   clusterId: "cluster_anantapur",
@@ -169,7 +169,7 @@ export const earlyBlightRisk: FungalRiskAdvisory = {
   remedyId: "remedy_agnihastra",
 };
 
-// ─── Mandi Rates ──────────────────────────────────────────────────
+// â”€â”€â”€ Mandi Rates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const liveMandiRates: MandiRate[] = [
   {
     id: "rate_1",
@@ -191,7 +191,7 @@ export const liveMandiRates: MandiRate[] = [
   },
 ];
 
-// ─── Remedies (with PubChem CIDs) ─────────────────────────────────
+// â”€â”€â”€ Remedies (with PubChem CIDs) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const neemEmulsionRemedy: Remedy = {
   id: "remedy_neem_emulsion",
   crop: "Tomatoes",
@@ -223,31 +223,31 @@ export const agnihastraRemedy: Remedy = {
   },
 };
 
-// ─── Ledger Entries (True P&L) ────────────────────────────────────
+// â”€â”€â”€ Ledger Entries (True P&L) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const subbaRaoLedger: LedgerEntry[] = [
   {
     id: "le_1",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     type: "revenue",
     amount: 24500,
-    description: "Tomato harvest — Plot 1 (Grade A, 580 kg)",
+    description: "Tomato harvest â€” Plot 1 (Grade A, 580 kg)",
     plotId: "plot_1",
     createdAt: "2026-07-10T08:00:00Z",
   },
   {
     id: "le_2",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     type: "labor",
     amount: 4500,
-    description: "6 workers × 3 days",
+    description: "6 workers Ã— 3 days",
     plotId: "plot_1",
     createdAt: "2026-07-10T18:00:00Z",
   },
   {
     id: "le_3",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     type: "fuel",
     amount: 1800,
@@ -256,7 +256,7 @@ export const subbaRaoLedger: LedgerEntry[] = [
   },
   {
     id: "le_4",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     type: "input",
     amount: 1200,
@@ -265,11 +265,11 @@ export const subbaRaoLedger: LedgerEntry[] = [
   },
 ];
 
-// ─── Orders (Pickup List) ─────────────────────────────────────────
+// â”€â”€â”€ Orders (Pickup List) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const todayOrders: Order[] = [
   {
     id: "order_1",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     crop: "Tomatoes",
     qtyKg: 45,
@@ -280,7 +280,7 @@ export const todayOrders: Order[] = [
   },
   {
     id: "order_2",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     clusterId: "cluster_anantapur",
     crop: "Red Gram",
     qtyKg: 20,
@@ -291,11 +291,11 @@ export const todayOrders: Order[] = [
   },
 ];
 
-// ─── Payouts ──────────────────────────────────────────────────────
+// â”€â”€â”€ Payouts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const recentPayouts: Payout[] = [
   {
     id: "payout_1",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     orderId: "order_0",
     amount: 14000,
     type: "instant_upi",
@@ -305,7 +305,7 @@ export const recentPayouts: Payout[] = [
   },
   {
     id: "payout_2",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     orderId: "order_1",
     amount: 4200,
     type: "escrow_release",
@@ -314,7 +314,7 @@ export const recentPayouts: Payout[] = [
   },
 ];
 
-// ─── Chaupal Posts ────────────────────────────────────────────────
+// â”€â”€â”€ Chaupal Posts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const chaupalPosts: ChaupalPost[] = [
   {
     id: "post_1",
@@ -324,7 +324,7 @@ export const chaupalPosts: ChaupalPost[] = [
     crop: "Tomatoes",
     issue: "Leaf curl on lower tomato branches, spreading fast.",
     remedy:
-      "Used Agnihastra (Garlic + Green Chili extract) — stopped in 3 days.",
+      "Used Agnihastra (Garlic + Green Chili extract) â€” stopped in 3 days.",
     upvotes: 24,
     commentCount: 7,
     labCheckStatus: "none",
@@ -336,7 +336,7 @@ export const chaupalPosts: ChaupalPost[] = [
     farmerId: "farmer_587",
     farmerAnonId: "Farmer #587",
     crop: "Red Gram",
-    issue: "Red gram pod borer — anyone tried neem oil + urad flour mix?",
+    issue: "Red gram pod borer â€” anyone tried neem oil + urad flour mix?",
     remedy:
       "5ml neem + 10g urad flour per liter. Worked in 5 days, no regrowth.",
     upvotes: 18,
@@ -346,11 +346,11 @@ export const chaupalPosts: ChaupalPost[] = [
   },
 ];
 
-// ─── Mandal Alert ─────────────────────────────────────────────────
+// â”€â”€â”€ Mandal Alert â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const aphidAlert: MandalAlert = {
   id: "alert_1",
   clusterId: "cluster_anantapur",
-  mandal: "Narpala",
+  mandal: "Demo Mandal",
   severity: "high",
   crop: "Tomatoes",
   issue: "aphids",
@@ -358,11 +358,11 @@ export const aphidAlert: MandalAlert = {
   createdAt: "2026-07-12T05:00:00Z",
 };
 
-// ─── Offline Queue (events) ───────────────────────────────────────
+// â”€â”€â”€ Offline Queue (events) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const offlineQueue: OfflineEvent[] = [
   {
     id: "evt_1",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     deviceId: "dev_ravi_01",
     eventType: "LOG_YIELD",
     payload: { crop: "Yerra Ponnaganti", bunches: 45 },
@@ -371,7 +371,7 @@ export const offlineQueue: OfflineEvent[] = [
   },
   {
     id: "evt_2",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     deviceId: "dev_kumar_02",
     eventType: "CAPTURE",
     payload: { diagnosis: "Early Blight", plotId: "plot_1" },
@@ -380,7 +380,7 @@ export const offlineQueue: OfflineEvent[] = [
   },
   {
     id: "evt_3",
-    farmerId: "farmer_subba_rao",
+    farmerId: "farmer_demo_001",
     deviceId: "dev_ravi_01",
     eventType: "SOW",
     payload: { crop: "Sirraku", block: "C", beds: 2 },
@@ -389,10 +389,10 @@ export const offlineQueue: OfflineEvent[] = [
   },
 ];
 
-// ─── Recent Scan ──────────────────────────────────────────────────
+// â”€â”€â”€ Recent Scan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export const latestScan: Scan = {
   id: "scan_1",
-  farmerId: "farmer_subba_rao",
+  farmerId: "farmer_demo_001",
   plotId: "plot_1",
   imageUrls: ["/scans/top.jpg", "/scans/underside.jpg", "/scans/stem.jpg"],
   diagnosis: "Early Blight Fungus",
@@ -400,3 +400,4 @@ export const latestScan: Scan = {
   remedyId: "remedy_neem_emulsion",
   createdAt: "2026-07-12T09:44:00Z",
 };
+

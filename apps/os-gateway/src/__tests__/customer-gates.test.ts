@@ -36,16 +36,19 @@ describe('L0-Gate-18: Customer Mutation Safety', () => {
                     scan(fullPath);
                 } else if (entry.name === 'route.ts') {
                     const content = fs.readFileSync(fullPath, 'utf-8');
-                    // Detect: file mutates the customers table
-                    if (/\.from\(['"`]customers['"`]\)/.test(content) && !fullPath.includes('cancel')) {
-                        const hasMutate = /\.(insert|update|delete|upsert)\(/.test(content);
-                        if (hasMutate) {
-                            const hasAdminGuard = /verifyAdminSession|requireAdminSession|requireCronSecret/.test(content);
-                            if (!hasAdminGuard) {
-                                violations.push(
-                                    `${path.relative(REPO_ROOT, fullPath)} mutates customers without admin verification`
-                                );
-                            }
+                    // Detect: file directly chains a mutation to .from('customers').
+                    // Require .from('customers') to be chained (within ~120 chars)
+                    // to .insert/.update/.delete/.upsert so that routes which only
+                    // SELECT from customers (e.g. IDOR ownership lookups) are not
+                    // flagged. This is tighter than a path-based exclusion which
+                    // could whitelist a real bypass via a crafted route path name.
+                    const hasCustMutation = /\.from\(['"`]customers['"`]\)[\s\S]{0,120}?\.(insert|update|delete|upsert)\(/.test(content);
+                    if (hasCustMutation) {
+                        const hasAdminGuard = /verifyAdminSession|requireAdminSession|requireCronSecret/.test(content);
+                        if (!hasAdminGuard) {
+                            violations.push(
+                                `${path.relative(REPO_ROOT, fullPath)} mutates customers without admin verification`
+                            );
                         }
                     }
                 }
