@@ -98,6 +98,12 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
     // Write-path now stores ChaCha20-Poly1305 envelopes. Plaintext columns are kept (read-side
     // fallback) until the drop migration 20260826000005 runs after the backfill script.
     if (body.bank_account_number !== undefined) {
+        // 🔐 Round 10 (F8): silent-instrument asymmetry — UPI changes alert the
+        // farmer, bank changes did not. A stolen session could redirect payouts
+        // with zero out-of-band signal.
+        if (farmerCheck.phone) {
+          await sendWhatsAppAlert(farmerCheck.phone, "SECURITY ALERT: Your Jayeon OS bank account details change has been initiated. If you did not request this, contact support immediately.");
+        }
         updatePayload.bank_account_number_encrypted = BankAccountCrypto.encrypt(body.bank_account_number);
         updatePayload.bank_account_number = null; // blank the legacy plaintext copy
     }

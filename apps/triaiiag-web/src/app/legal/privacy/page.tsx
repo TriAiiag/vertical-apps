@@ -94,8 +94,8 @@ export default function PrivacyPage() {
             <tbody className="divide-y divide-border">
               <Row a="Identity" b="Name, phone number, age (18+), village" c="Farmer self-entry during onboarding" />
               <Row a="Crop & farm" b="Crop name, photos, GPS coordinates of plots, voice notes" c="Farmer in-app capture (camera + mic + geolocation)" />
-              <Row a="Bank & payment" b="Bank account number, IFSC, UPI ID (all ChaCha20-Poly1305 encrypted at rest)" c="Farmer payment setup (locked, 24-hr cooling-off)" />
-              <Row a="Voice biometric" b="Voice embedding (mathematical representation, not raw audio after onboarding)" c="Voice-key registration" />
+              <Row a="Bank & payment" b="Bank account number, IFSC, UPI ID (ChaCha20-Poly1305 encrypted at rest; legacy rows migrate on update)" c="Farmer payment setup (changes alert via WhatsApp; UPI changes also locked with 24-hr cooling-off)" />
+              <Row a="Voice biometric" b="Voice embedding (mathematical vector, not raw audio after onboarding); voice-signature key (ChaCha20-Poly1305 encrypted at rest)" c="Voice-key registration" />
               <Row a="Usage" b="App launches, screen views, crashes, network quality" c="Sentry (PII-scrubbed), PostHog" />
               <Row a="API customer" b="Email, API key hash, request counts" c="Developer dashboard signup" />
             </tbody>
@@ -177,10 +177,11 @@ export default function PrivacyPage() {
           </ul>
           <p className="mt-3">
             We do <strong className="text-foreground">not</strong> sell
-            personal data. We do <strong className="text-foreground">not</strong>{" "}
-            transfer personal data outside India — all processors listed
-            above have ap-south-1 / in-country deployments for the data we
-            send them.
+            personal data. Cross-border transfers are minimised but not zero:
+            crash and usage telemetry is processed by Sentry and PostHog, and
+            crop-advisory requests may reach AI providers (Gemini, Claude,
+            Together) outside India after automated PII stripping. Razorpay
+            and MSG91 process payment and SMS data in India.
           </p>
         </Section>
 
@@ -225,9 +226,10 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="text-foreground">Field-level encryption</strong> —
-              bank account number, IFSC, and voice biometric embeddings are
+              bank account number, IFSC, and the voice-signature key are
               encrypted with ChaCha20-Poly1305 using a key held in a separate
-              secrets manager. The database alone cannot decrypt them.
+              secrets manager. The database alone cannot decrypt them. Voice
+              embeddings themselves are stored as mathematical vectors.
             </li>
             <li>
               <strong className="text-foreground">Media access</strong> —
@@ -237,9 +239,11 @@ export default function PrivacyPage() {
               updated when it ships).
             </li>
             <li>
-              <strong className="text-foreground">OTP-gated payment setup</strong> —
-              bank account changes require an SMS OTP and a 24-hour
-              cooling-off period before taking effect.
+              <strong className="text-foreground">Alert-gated payment setup</strong> —
+              bank account and UPI changes trigger a WhatsApp security alert
+              to the farmer's registered number. UPI changes additionally
+              require a 24-hour cooling-off period before taking effect
+              (SMS OTP gating for bank changes is on the remediation roadmap).
             </li>
             <li>
               <strong className="text-foreground">Rate limiting</strong> —

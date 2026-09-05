@@ -4,73 +4,73 @@
   "score_pct": 100.0,
   "results": [
     {
-      "name": "Sprint M \u00f9 Payout UPI Cooling",
+      "name": "Sprint M \u00c3\u00b9 Payout UPI Cooling",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint M \u00f9 Payout KYC",
+      "name": "Sprint M \u00c3\u00b9 Payout KYC",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint M \u00f9 Media Moderation AI",
+      "name": "Sprint M \u00c3\u00b9 Media Moderation AI",
       "category": "Protocol",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint K \u00f9 Product Activate Ownership",
+      "name": "Sprint K \u00c3\u00b9 Product Activate Ownership",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint K \u00f9 Product Activate Safety Gate",
+      "name": "Sprint K \u00c3\u00b9 Product Activate Safety Gate",
       "category": "Data Integrity",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00f9 Fetch Retry Timeout",
+      "name": "Sprint C \u00c3\u00b9 Fetch Retry Timeout",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00f9 Checkout Redis Lock",
+      "name": "Sprint C \u00c3\u00b9 Checkout Redis Lock",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00f9 AI Model Timeout",
+      "name": "Sprint C \u00c3\u00b9 AI Model Timeout",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00f9 Address IDOR Fixed",
+      "name": "Sprint D \u00c3\u00b9 Address IDOR Fixed",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00f9 Cancel Order IDOR",
+      "name": "Sprint D \u00c3\u00b9 Cancel Order IDOR",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00f9 Order Track IDOR",
+      "name": "Sprint D \u00c3\u00b9 Order Track IDOR",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00f9 Rate Limit L1 Cache",
+      "name": "Sprint D \u00c3\u00b9 Rate Limit L1 Cache",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
@@ -85,7 +85,7 @@
       "name": "Service Role Key Not in Client Bundles",
       "category": "Security",
       "score": 1,
-      "evidence": "Clean \u2014 key not found in client bundles."
+      "evidence": "Clean \u00e2\u20ac\u201d key not found in client bundles."
     },
     {
       "name": "All API Routes Have Auth Guard",
@@ -109,31 +109,31 @@
       "name": "TypeScript Compiles (os-gateway)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u2014 clean compilation."
+      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
     },
     {
       "name": "TypeScript Compiles (JayeoneOS-Customer)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u2014 clean compilation."
+      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
     },
     {
       "name": "TypeScript Compiles (JayeoneOS-Native)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u2014 clean compilation."
+      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
     },
     {
       "name": "TypeScript Compiles (triaiiag-web)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u2014 clean compilation."
+      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
     },
     {
       "name": "TypeScript Compiles (simu)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u2014 clean compilation."
+      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
     },
     {
       "name": "Customer IDOR Fixed",
@@ -268,175 +268,175 @@
       "evidence": "Cancel found"
     },
     {
-      "name": "Sprint L \u2014 S1-A: OTP rate limited (dual-dimension)",
+      "name": "Sprint L \u00e2\u20ac\u201d S1-A: OTP rate limited (dual-dimension)",
       "category": "Security",
       "score": 1,
       "evidence": "Found 3 checkRateLimit calls (need >= 2)."
     },
     {
-      "name": "Sprint L \u2014 S1-C: farm-update queries 'farmers' table",
+      "name": "Sprint L \u00e2\u20ac\u201d S1-C: farm-update queries 'farmers' table",
       "category": "Security",
       "score": 1,
       "evidence": "correct_table=True, bug_table_present=False"
     },
     {
-      "name": "Sprint L \u2014 S2-A: Notary verifySignature is timing-safe",
+      "name": "Sprint L \u00e2\u20ac\u201d S2-A: Notary verifySignature is timing-safe",
       "category": "Security",
       "score": 1,
       "evidence": "timingSafeCompare=True, vulnerable_eq=False"
     },
     {
-      "name": "Sprint L \u2014 S2-B: Trust handshake uses HMAC (not btoa)",
+      "name": "Sprint L \u00e2\u20ac\u201d S2-B: Trust handshake uses HMAC (not btoa)",
       "category": "Security",
       "score": 1,
       "evidence": "generateHMAC=True, btoa_present=False"
     },
     {
-      "name": "Sprint L \u2014 S2-C: Notary payload bound to farmerId+purpose",
+      "name": "Sprint L \u00e2\u20ac\u201d S2-C: Notary payload bound to farmerId+purpose",
       "category": "Security",
       "score": 1,
       "evidence": "farmerId=True, purpose=True"
     },
     {
-      "name": "Sprint L \u2014 S2-D: All AI routes rate limited",
+      "name": "Sprint L \u00e2\u20ac\u201d S2-D: All AI routes rate limited",
       "category": "Security",
       "score": 1,
       "evidence": "All 5 AI routes rate limited."
     },
     {
-      "name": "Sprint L \u2014 S3-A: Coupon apply has auth guard",
+      "name": "Sprint L \u00e2\u20ac\u201d S3-A: Coupon apply has auth guard",
       "category": "Security",
       "score": 1,
       "evidence": "requireCustomerSession found."
     },
     {
-      "name": "Sprint L \u2014 S3-A: Coupon enforces per-customer uniqueness",
+      "name": "Sprint L \u00e2\u20ac\u201d S3-A: Coupon enforces per-customer uniqueness",
       "category": "Security",
       "score": 1,
       "evidence": "Per-customer check found."
     },
     {
-      "name": "Sprint L \u2014 S3-B: ReBAC farmer orders migration",
+      "name": "Sprint L \u00e2\u20ac\u201d S3-B: ReBAC farmer orders migration",
       "category": "Security",
       "score": 1,
       "evidence": "Found in: 20260814000005_rebac_and_storage_rls.sql"
     },
     {
-      "name": "Sprint L \u2014 S3-C: Storage RLS migration",
+      "name": "Sprint L \u00e2\u20ac\u201d S3-C: Storage RLS migration",
       "category": "Security",
       "score": 1,
       "evidence": "Found in: 20260814000005_rebac_and_storage_rls.sql"
     },
     {
-      "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
+      "name": "Sprint L \u00e2\u20ac\u201d PATCH 1: EXIF extracted before sharp()",
       "category": "Security",
       "score": 1,
       "evidence": "exifr at line 58, sharp at line 63. Order=CORRECT"
     },
     {
-      "name": "Sprint L \u2014 S3-D: Loyalty refund guarded by featureFlag",
+      "name": "Sprint L \u00e2\u20ac\u201d S3-D: Loyalty refund guarded by featureFlag",
       "category": "Security",
       "score": 1,
       "evidence": "featureFlags.loyaltyPoints guard found."
     },
     {
-      "name": "Sprint L \u2014 NEW: Farmer GPS fuzzed in API responses",
+      "name": "Sprint L \u00e2\u20ac\u201d NEW: Farmer GPS fuzzed in API responses",
       "category": "Security",
       "score": 1,
       "evidence": "Fuzzing found in products/route.ts"
     },
     {
-      "name": "Sprint M \u2014 T1-B: Financial crons use withCronLock",
+      "name": "Sprint M \u00e2\u20ac\u201d T1-B: Financial crons use withCronLock",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "All 3 financial crons have distributed lock."
     },
     {
-      "name": "Sprint M \u2014 T1-C: Ledger assertion cron exists",
+      "name": "Sprint M \u00e2\u20ac\u201d T1-C: Ledger assertion cron exists",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "rpc_call=True, cron_lock=True"
     },
     {
-      "name": "Sprint M \u2014 CR1: Shield GET uses server client (not browser)",
+      "name": "Sprint M \u00e2\u20ac\u201d CR1: Shield GET uses server client (not browser)",
       "category": "Security",
       "score": 1,
-      "evidence": "getSupabaseBrowserClient absent \u2014 server client used correctly."
+      "evidence": "getSupabaseBrowserClient absent \u00e2\u20ac\u201d server client used correctly."
     },
     {
-      "name": "Sprint M \u2014 CR3: Farmer context selects product name",
+      "name": "Sprint M \u00e2\u20ac\u201d CR3: Farmer context selects product name",
       "category": "Data Integrity",
       "score": 1,
       "evidence": "name_in_select=True, id_only_regression=False"
     },
     {
-      "name": "Sprint M \u00f9 Payout UPI Cooling",
+      "name": "Sprint M \u00c3\u00b9 Payout UPI Cooling",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint M \u00f9 Payout KYC",
+      "name": "Sprint M \u00c3\u00b9 Payout KYC",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint M \u00f9 Media Moderation AI",
+      "name": "Sprint M \u00c3\u00b9 Media Moderation AI",
       "category": "Protocol",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint K \u00f9 Product Activate Ownership",
+      "name": "Sprint K \u00c3\u00b9 Product Activate Ownership",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint K \u00f9 Product Activate Safety Gate",
+      "name": "Sprint K \u00c3\u00b9 Product Activate Safety Gate",
       "category": "Data Integrity",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00f9 Fetch Retry Timeout",
+      "name": "Sprint C \u00c3\u00b9 Fetch Retry Timeout",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u2014 Checkout Idempotency Redis Lock",
+      "name": "Sprint C \u00e2\u20ac\u201d Checkout Idempotency Redis Lock",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "redis_set=True, nx_flag=True"
     },
     {
-      "name": "Sprint C \u2014 AI Model Abort Controller",
+      "name": "Sprint C \u00e2\u20ac\u201d AI Model Abort Controller",
       "category": "Resilience",
       "score": 1,
       "evidence": "abort=True, timeout=True"
     },
     {
-      "name": "Sprint D \u00f9 Address IDOR Fixed",
+      "name": "Sprint D \u00c3\u00b9 Address IDOR Fixed",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00f9 Cancel Order IDOR",
+      "name": "Sprint D \u00c3\u00b9 Cancel Order IDOR",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u2014 Order Track Auth Required",
+      "name": "Sprint D \u00e2\u20ac\u201d Order Track Auth Required",
       "category": "Security",
       "score": 1,
       "evidence": "session_auth=True"
     },
     {
-      "name": "Sprint D \u00f9 Rate Limit L1 Cache",
+      "name": "Sprint D \u00c3\u00b9 Rate Limit L1 Cache",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."

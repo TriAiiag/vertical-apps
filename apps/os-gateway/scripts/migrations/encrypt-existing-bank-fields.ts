@@ -83,8 +83,12 @@ async function backfillFarmers(): Promise<void> {
         const { data, error } = await supabase
             .from('farmers')
             .select('id, bank_account_number, bank_ifsc_code, bank_account_number_encrypted, bank_ifsc_encrypted')
+            // 🔐 Round 10 (F5): the extra .not() below was ANDed with the .or()
+            // above (PostgREST ANDs top-level filters), collapsing the filter to
+            // "bank_account_number IS NOT NULL" — IFSC-only rows were never
+            // selected, never backfilled, and the migration's verification query
+            // (which uses OR) could never return 0.
             .or('bank_account_number.not.is.null,bank_ifsc_code.not.is.null')
-            .not('bank_account_number', 'is', null)
             .range(offset, offset + PAGE - 1);
         if (error) throw new Error(`farmers read failed: ${error.message}`);
         if (!data || data.length === 0) break;

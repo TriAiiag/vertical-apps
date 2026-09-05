@@ -201,8 +201,16 @@ export async function POST(req: NextRequest) {
         ? `+${cleanDigits}`
         : phone.trim();
 
-    // 🔐 PHONE OWNERSHIP CHECK (S-5): Verify phone against authenticated session
-    if (sessionRes.user.phone) {
+    // 🔐 PHONE OWNERSHIP CHECK (S-5): Verify phone against authenticated session.
+    // 🔐 Round 10 (F4): FAIL-CLOSED. Previously a session with no phone claim
+    // skipped the check entirely and could bind any unbound farmer row by
+    // supplying its phone number (farmer-takeover path).
+    if (!sessionRes.user.phone) {
+      return NextResponse.json({
+        error: "Forbidden: this session has no verified phone number. Verify a phone number on your account before onboarding."
+      }, { status: 403 });
+    }
+    {
       const userCleanDigits = sessionRes.user.phone.replace(/\D/g, '');
       const normalizedUserPhone = userCleanDigits.length === 10
         ? `+91${userCleanDigits}`
