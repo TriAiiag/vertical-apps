@@ -45,7 +45,10 @@ export const POST = withErrorMonitoring(async (
             return apiError("Order not found", 404);
         }
 
-        if (order.payment_status !== 'PAID' && order.payment_status !== 'COMPLETED') {
+        // The previous extra eligibility comparison used an order.status
+        // value that is not a payment_status value, so it never matched.
+        // Only PAID orders are refund-eligible.
+        if (order.payment_status !== 'PAID') {
             return apiError("Order is not eligible for refund", 400);
         }
         
@@ -56,12 +59,13 @@ export const POST = withErrorMonitoring(async (
         const refundAmount = amount ? amount : order.total_amount;
         originalStatus = order.payment_status;
 
-        // 2. Lock as REFUND_INITIATED atomically
+        // 2. Lock as REFUND_INITIATED atomically (value is now legal via
+        // the orders_payment_status_allowed constraint)
         const { data: updatedOrder, error: updateError } = await supabaseAdmin
             .from('orders')
             .update({ payment_status: 'REFUND_INITIATED' })
             .eq('id', orderId)
-            .in('payment_status', ['PAID', 'COMPLETED'])
+            .eq('payment_status', 'PAID')
             .select('id');
             
         if (updateError || !updatedOrder || updatedOrder.length === 0) {

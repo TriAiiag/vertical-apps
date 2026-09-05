@@ -1463,20 +1463,27 @@ def eval_sprint_d_address_idor_fixed() -> EvalResult:
 def eval_sprint_d_cancel_order_idor_fixed() -> EvalResult:
     """
     PROBE: Does cancel order route verify user owns the order?
-    PASS:  order.user_id !== user.id check present.
-    WHY:   Without ownership check, any customer can cancel any other customer's order.
+    PASS:  ownership resolved via orders.customer_id -> customers.user_id,
+           and no read of the phantom orders.user_id column.
+    WHY:   orders has no user_id column. Checking a phantom column made
+           PostgREST error on every select, so every cancel attempt
+           returned 404 — a dead route green-lit by a previous probe.
     """
     content = read_file("apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts")
     if not content:
         return EvalResult("Sprint D — Cancel Order IDOR Fixed", "Security", 0, "File not found", "")
     no_comments = _strip_comments(content)
-    passed = "order.user_id !== user.id" in no_comments
+    passed = (
+        ".from('customers')" in no_comments
+        and "user_id !== user.id" in no_comments
+        and "order.user_id" not in no_comments
+    )
     return EvalResult(
         name="Sprint D — Cancel Order IDOR Fixed",
         category="Security",
         score=1 if passed else 0,
-        explanation="Order cancellation must verify caller owns the order.",
-        evidence="Ownership check found." if passed else "REGRESSION: user_id ownership check missing from cancel route."
+        explanation="Order cancellation must verify caller owns the order via the customers join.",
+        evidence="Customer-based ownership check found." if passed else "REGRESSION: cancel route does not resolve ownership via orders.customer_id -> customers.user_id (or reads the phantom user_id column)."
     )
 
 
@@ -1707,7 +1714,11 @@ def eval_sprint_d_cancel_order_idor_fixed() -> EvalResult:
     if not content:
         return EvalResult("Sprint D ù Cancel Order IDOR", "Security", 0, "File not found", "")
     no_comments = _strip_comments(content)
-    passed = "order.user_id !== user.id" in no_comments
+    passed = (
+        ".from('customers')" in no_comments
+        and "user_id !== user.id" in no_comments
+        and "order.user_id" not in no_comments
+    )
     return EvalResult(
         name="Sprint D ù Cancel Order IDOR",
         category="Security",
