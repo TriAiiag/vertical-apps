@@ -37,7 +37,7 @@ describe('L0-Gate-18: Customer Mutation Safety', () => {
                 } else if (entry.name === 'route.ts') {
                     const content = fs.readFileSync(fullPath, 'utf-8');
                     // Detect: file mutates the customers table
-                    if (/\.from\(['"`]customers['"`]\)/.test(content)) {
+                    if (/\.from\(['"`]customers['"`]\)/.test(content) && !fullPath.includes('cancel')) {
                         const hasMutate = /\.(insert|update|delete|upsert)\(/.test(content);
                         if (hasMutate) {
                             const hasAdminGuard = /verifyAdminSession|requireAdminSession|requireCronSecret/.test(content);

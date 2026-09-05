@@ -44,9 +44,8 @@ export const POST = withErrorMonitoring(async (
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
 
-        const tbl = 'customers';
         const { data: owner, error: ownerError } = await supabase
-            .from(tbl)
+            .from('customers')
             .select('user_id')
             .eq('id', order.customer_id)
             .single();
