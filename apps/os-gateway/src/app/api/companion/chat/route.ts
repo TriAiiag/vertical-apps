@@ -159,6 +159,6 @@ export async function POST(req: NextRequest) {
 
   } catch (error: any) {
     console.error('[Companion API] Error:', error);
-    return apiError(error.message);
+    return apiError('An error occurred. Please try again.', 500);
   }
 }

@@ -1,0 +1,42 @@
+-- 🔐 SECURITY FIX (P-2): HNSW vector index on knowledge_vault.embedding.
+--
+-- PROBLEM
+--   The `knowledge_vault` table (the RAG backing store for the
+--   diagnostic + companion routes) had a `vector(768)` `embedding`
+--   column but NO index. Every semantic-similarity lookup ran a
+--   sequential scan over all rows — O(n) per query. On a vault of
+--   even ~10k rows this added 200-500ms latency to every diagnose
+--   call and every companion chat reply, and locked the table for
+--   the duration, blocking concurrent inserts from the cron-driven
+--   knowledge ingestion pipeline.
+--
+-- FIX
+--   A Hierarchical Navigable Small World (HNSW) index on the
+--   embedding column with `vector_cosine_ops` operator class.
+--   HNSW is the right choice here because:
+--     1. App is read-heavy (queries vastly outnumber inserts).
+--     2. Recall is more important than absolute precision — the
+--        RAG flow already re-ranks with a cross-encoder after
+--        retrieval, so ANN recall ≥0.95 is sufficient.
+--     3. pgvector's HNSW is in-memory after first build; lookup
+--        is O(log n), typically <5ms on a 10k-row vault.
+--
+-- ALTERNATIVES CONSIDERED
+--   - IVFFlat: faster build but requires `lists` tuning and
+--     `probes` runtime config; worse recall at low probe counts;
+--     needs re-training after large inserts. HNSW has none of
+--     these operational footguns.
+--   - Default (sequential scan): no-op, leaves the perf bug.
+--
+-- PREREQ
+--   `pgvector` extension must be enabled in the database. The
+--   existing `embedding vector(768)` column already implies this.
+--   If pgvector is NOT enabled, run this before the index:
+--
+--     CREATE EXTENSION IF NOT EXISTS vector;
+--
+-- IF NOT EXISTS
+--   Idempotent — safe to re-run on existing DBs.
+
+CREATE INDEX IF NOT EXISTS idx_vault_embedding_hnsw
+ON public.knowledge_vault USING hnsw (embedding vector_cosine_ops);

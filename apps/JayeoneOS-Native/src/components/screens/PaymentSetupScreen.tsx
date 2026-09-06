@@ -2,6 +2,10 @@
 /**
  * PaymentSetupScreen — UPI + Bank KYC + Account Lock (Modal)
  * Drop into: apps/JayeoneOS-Native/components/screens/PaymentSetupScreen.tsx
+ *
+ * 🔐 SECURITY FIX (L-5): All default props are SYNTHETIC placeholders.
+ *   Real farmer banking PII is loaded at runtime from the authenticated
+ *   session — never baked into the source bundle or git history.
  */
 import { useState } from "react";
 import { ArrowLeft, MoreHorizontal, Lock } from "lucide-react";
@@ -21,10 +25,10 @@ interface PaymentSetupScreenProps {
 }
 
 export function PaymentSetupScreen({
-  initialUpiId = "subbarao.kisan@sbi",
-  initialAccountHolder = "Subba Rao K",
-  initialAccountNumber = "12345678901234",
-  initialIfsc = "SBIN0004192",
+  initialUpiId = "farmer.example@upi",
+  initialAccountHolder = "Farmer Name",
+  initialAccountNumber = "00000000000000",
+  initialIfsc = "SBIN0000000",
   onBack,
   onSaveAndLock,
 }: PaymentSetupScreenProps) {
@@ -63,7 +67,7 @@ export function PaymentSetupScreen({
           onVerify={() => setUpiVerified(true)}
           verifyLabel={upiVerified ? "✓ Verified" : "⚡ Verify"}
           helpText={
-            upiVerified ? "✅ Subba Rao K — SBI Bank Narpala" : undefined
+            upiVerified ? "✅ Verified UPI — your registered bank" : undefined
           }
         />
 
@@ -89,7 +93,7 @@ export function PaymentSetupScreen({
           onVerify={() => setIfscVerified(true)}
           verifyLabel="🏦 Lookup"
           helpText={
-            ifscVerified ? "✅ SBI Narpala Branch" : undefined
+            ifscVerified ? "✅ Verified branch" : undefined
           }
         />
 

@@ -1,6 +1,6 @@
 {
-  "total": 90,
-  "passed": 90,
+  "total": 91,
+  "passed": 91,
   "score_pct": 100.0,
   "results": [
     {
@@ -542,6 +542,12 @@
       "category": "Security",
       "score": 1,
       "evidence": "Passed: 6, Failed: 0, Skipped: 0"
+    },
+    {
+      "name": "behavioral_PHASE5_p0s",
+      "category": "Phase 5",
+      "score": 1,
+      "evidence": "Passed: 15, Failed: 0, Skipped: 0"
     }
   ]
 }

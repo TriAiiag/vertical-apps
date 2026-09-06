@@ -155,11 +155,23 @@ export class OrderPersister {
 
     static async getCachedResponse(idempotencyKey: string): Promise<any | null> {
         const supabase = getSupabaseServerAdmin();
-        const { data: cached } = await supabase
+        const { data: cached, error } = await supabase
             .from('checkout_idempotency')
             .select('*')
             .eq('key', idempotencyKey)
             .single();
+
+        if (error) {
+            if (error.code === 'PGRST116' || error.code === 'PGRST100') {
+                return null;
+            }
+            console.error("[OrderPersister] getCachedResponse DB error:", {
+                key: idempotencyKey,
+                code: error.code,
+                message: error.message,
+            });
+            return { response: null, status: 503, error: true };
+        }
         
         return cached ? { response: cached.response_body, status: cached.status_code } : null;
     }

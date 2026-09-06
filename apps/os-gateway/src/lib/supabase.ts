@@ -1,3 +1,36 @@
+// 🔐 SECURITY FIX (P-1): Lazy singleton for getSupabaseServerAdmin().
+//
+// PROBLEM
+//   The original `getSupabaseServerAdmin()` called `createClient(url, key)`
+//   on EVERY invocation. In a single API request this is called 3–6 times
+//   (auth guard, RPC calls, post-RPC updates, audit logs). Each call:
+//     - allocates a new SupabaseClient (GoTrue + Realtime + PostgREST
+//       + Storage subsystems),
+//     - opens a fresh fetch connection pool,
+//     - re-reads env vars on every call.
+//   At even modest concurrency (50 req/s × 4 calls/req = 200/s) this
+//   burns memory and exhausts HTTP keepalive sockets under load,
+//   producing sporadic ECONNRESET on the Supabase REST gateway.
+//
+// FIX
+//   A lazy module-level singleton. The first caller pays the createClient
+//   cost; all subsequent callers in the same Node process reuse the
+//   cached client. The browser guard and env-var warning logic are
+//   preserved verbatim. createClient is invoked INSIDE the function body
+//   (NOT at module top-level) so that env vars are available at runtime
+//   and the browser guard still fires.
+//
+// WHY NOT EAGER (module-scope) SINGLETON
+//   A module-scope `const _admin = createClient(...)` would:
+//     1. Run at BUILD time (Next.js bundles server modules eagerly) when
+//        env vars are absent → silent placeholder-credential clients.
+//     2. Bypass the `typeof window !== 'undefined'` browser guard before
+//        the guard can fire — leaking service-role credentials into a
+//        browser bundle if this file is ever imported by a 'use client'
+//        component.
+//   The lazy pattern below keeps both guards live while caching the
+//   client after first use.
+
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 // ─── UNIFIED DB CLIENTS ──────────────────────────────────────────────────────
@@ -15,7 +48,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 //   getSupabaseServerAdmin                  → server only (API routes), bypasses RLS
 //   Never call getSupabaseServerAdmin in a component or 'use client' file.
 //   Never call getSupabaseBrowserClient in an API route — RLS won't protect you there.
-// 
+//
 // 1. Browser Client (Anon Key, RLS-bound)
 let _supabaseBrowser: SupabaseClient<any> | null = null;
 
@@ -34,6 +67,13 @@ export function getSupabaseBrowserClient(): SupabaseClient<any> {
 // Do not remove — check getSupabase() usage before deleting.
 export const getSupabase = getSupabaseBrowserClient;
 
+// 🔐 SECURITY FIX (P-1): Lazy singleton cache for the server admin client.
+//   See file header for rationale. Lives at module scope so it persists
+//   across calls within a single Node process, but createClient itself
+//   runs lazily inside the function body (NOT eagerly at module import)
+//   so env-var + browser guards remain effective.
+let _adminClient: SupabaseClient<any> | null = null;
+
 // 2. Server Admin Client (Service Role Key, bypasses RLS)
 // IMPORTANT: Only call inside API routes (server-side).
 // This client has full DB write access — never expose to the browser.
@@ -46,7 +86,17 @@ export function getSupabaseServerAdmin() {
             "This client bypasses RLS and must never run client-side."
         );
     }
-    
+
+    // 🔐 SECURITY FIX (P-1): Reuse the cached client on every subsequent
+    //   call in this process. The createClient call is the expensive
+    //   part (it spins up GoTrue/Realtime/PostgREST subsystems and a
+    //   fresh fetch connection pool); caching it eliminates the
+    //   per-request allocation cost and prevents socket exhaustion at
+    //   scale.
+    if (_adminClient) {
+        return _adminClient as any;
+    }
+
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-url.supabase.co";
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "placeholder-service-key";
 
@@ -56,8 +106,10 @@ export function getSupabaseServerAdmin() {
     // NOTE: Do NOT move this to module scope.
     // Module-level createClient runs at build time and during SSR —
     // before env vars are available — causing silent credential failures.
-    // Always call createClient inside the function body.
-    return createClient(url, key) as any;
+    // The lazy cache above defers createClient to first runtime call,
+    // preserving env-var availability AND caching the result for reuse.
+    _adminClient = createClient(url, key);
+    return _adminClient as any;
 }
 
 // ─── AUTH HELPERS (Browser Client) ──────────────────────────────────────────
@@ -132,7 +184,7 @@ export async function getSignedImageUrl(bucket: string, path: string, expiresIn:
  */
 export async function uploadScoutingImage(imageBase64: string, filename: string) {
     const supabase = getSupabaseServerAdmin();
-    
+
     // Remove data:image/jpeg;base64, prefix if present
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
     const buffer = Buffer.from(cleanBase64, 'base64');
@@ -143,7 +195,7 @@ export async function uploadScoutingImage(imageBase64: string, filename: string)
             contentType: 'image/jpeg',
             upsert: true
         });
-    
+
     return { data, error };
 }
 

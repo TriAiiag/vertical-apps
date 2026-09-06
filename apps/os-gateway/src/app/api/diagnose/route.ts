@@ -278,7 +278,7 @@ Farmer voice note details: ${safeVoiceNote || 'None'}
     console.error('[Diagnose API] CRITICAL ERROR:', error);
     return NextResponse.json({
       success: false,
-      error: error.message || 'Internal Server Error',
+      error: 'An error occurred during diagnosis. Please try again.',
       fallback: true,
     }, { status: 500 });
   }

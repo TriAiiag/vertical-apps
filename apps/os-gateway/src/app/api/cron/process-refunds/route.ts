@@ -1,3 +1,37 @@
+// 🔐 SECURITY FIX (C-3, AUDIT-CORRECTED): Cron lock TTL raised 120s → 360s.
+//   The stale-reclaim window in `claim_pending_refund` is 300s (any
+//   PROCESSING job older than 5 min is re-claimable). With the old 120s TTL
+//   the lock expired while a slow run was still in flight, so any tick after
+//   the job went stale (t+300s) could re-claim it → double refund. 360s > 300s
+//   covers runs up to 360s; note this raises the threshold, it does not
+//   eliminate the race for runs longer than 360s — the structural guards are
+//   the notes-based dedupe below plus the C-4 partial unique index and the
+//   atomic claim RPC at the DB layer.
+//
+// 🔐 SECURITY FIX (C-3, AUDIT-CORRECTED): Idempotency at the Razorpay layer.
+//   The original Phase-5 fix passed `X-Razorpay-Idempotency-Key` as a third
+//   argument to `razorpay.payments.refund()`. That is DEAD CODE — and worse —
+//   on razorpay-node@2.9.6 (the pinned version):
+//     1. `refund(paymentId, params, callback)` — the 3rd parameter is a
+//        CALLBACK. Passing `{ headers }` makes nodeify invoke it as a function
+//        inside `.then()` → TypeError → EVERY refund call rejects at runtime.
+//        (tsc catches this too: TS2353 'headers' does not exist in type
+//        '(err, data) => void'.)
+//     2. Even instance-level headers cannot deliver the key: the SDK's
+//        api.js filters ALL custom headers through an allowlist that contains
+//        only `X-Razorpay-Account` and `Content-Type`.
+//   So the HTTP-header route is structurally impossible on this SDK version.
+//   The working idempotency contract implemented here is notes-based:
+//     - every refund this cron creates carries `notes.idempotency_key`
+//       (= refund_<order_id>_<capturedPaymentId>);
+//     - before creating a refund we fetch the payment's existing refunds and
+//       replay (mark COMPLETED) if one already carries the same key. Refunds
+//       created by the pre-fix code already carry this note, so the check
+//       covers them retroactively.
+//   Backstops: Razorpay rejects a second FULL refund that exceeds the
+//   refundable amount, and the C-4 unique index + atomic claim prevent two
+//   in-flight claims of the same job.
+
 import { NextRequest } from 'next/server';
 import { requireCronSecret } from '@/lib/security/route-guards';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
@@ -11,12 +45,13 @@ export async function GET(req: NextRequest) {
     const guard = await requireCronSecret(req);
     if (guard) return guard;
 
-    const result = await withCronLock('process-refunds', 120, async () => {
+    // C-3: TTL 360s (> 300s stale-reclaim window). See file header.
+    const result = await withCronLock('process-refunds', 360, async () => {
         const supabase = getSupabaseServerAdmin();
-        
+
         // Atomic claim: picks PENDING jobs OR recovers PROCESSING jobs stuck >5min
         const { data: job } = await supabase.rpc('claim_pending_refund');
-        
+
         if (!job) return apiSuccess({ message: 'No pending refunds' });
 
         try {
@@ -43,39 +78,79 @@ export async function GET(req: NextRequest) {
                 throw new Error("No captured payment found for this order");
             }
 
-            const rzpRefund = await razorpay.payments.refund(capturedPaymentId, {
-                amount: job.amount * 100, // paise
-                notes: { idempotency_key: `refund_${job.order_id}_${capturedPaymentId}` }
-            });
+            // C-3: stable per (order_id, capturedPaymentId).
+            const idempotencyKey = `refund_${job.order_id}_${capturedPaymentId}`;
+
+            // ─── C-3 (AUDIT-CORRECTED): notes-based dedupe pre-check ───
+            // If a refund with this key already exists (created by a prior run,
+            // including pre-fix runs that already wrote the note), replay it
+            // instead of creating a second refund.
+            try {
+                const existing: any = await razorpay.payments.fetchMultipleRefund(
+                    capturedPaymentId,
+                    { count: 100 }
+                );
+                const already = (existing?.items || []).find(
+                    (r: any) => r?.notes?.idempotency_key === idempotencyKey
+                );
+                if (already) {
+                    await supabase.from('escrow_ledger')
+                        .update({
+                            status: 'COMPLETED',
+                            processed_at: new Date().toISOString(),
+                            metadata: { ...job.metadata, razorpay_refund_id: already.id }
+                        })
+                        .eq('id', job.id);
+                    await supabase.from('orders')
+                        .update({ payment_status: 'REFUNDED' })
+                        .eq('id', job.order_id);
+                    console.warn('[RefundCron] Idempotent replay — refund already exists:', already.id);
+                    return apiSuccess({ ran_at: new Date().toISOString(), replayed: true });
+                }
+            } catch (checkErr: any) {
+                // Dedupe check is best-effort: if the listing call fails, proceed —
+                // the C-4 unique index and the claim RPC remain the backstops.
+                console.warn('[RefundCron] Refund-list dedupe check failed (proceeding):', checkErr?.message);
+            }
+
+            // C-3 (AUDIT-CORRECTED): 2-arg SDK form — razorpay-node@2.9.6 has no
+            // per-request header support; the idempotency key lives in `notes`.
+            const rzpRefund = await razorpay.payments.refund(
+                capturedPaymentId,
+                {
+                    amount: job.amount * 100, // paise
+                    notes: { idempotency_key: idempotencyKey }
+                }
+            );
 
             await supabase.from('escrow_ledger')
-                .update({ 
-                    status: 'COMPLETED', 
+                .update({
+                    status: 'COMPLETED',
                     processed_at: new Date().toISOString(),
                     metadata: { ...job.metadata, razorpay_refund_id: rzpRefund.id }
                 })
                 .eq('id', job.id);
-                
+
             await supabase.from('orders')
                 .update({ payment_status: 'REFUNDED' })
                 .eq('id', job.order_id);
-                
+
         } catch (err: any) {
             console.error("[route] Error:", err);
             const newCount = (job.retry_count ?? 0) + 1;
             const newStatus = newCount >= 3 ? 'FAILED' : 'PENDING';
-            
+
             await supabase.from('escrow_ledger')
-                .update({ 
-                    status: newStatus, 
-                    retry_count: newCount, 
-                    error_log: err.message 
+                .update({
+                    status: newStatus,
+                    retry_count: newCount,
+                    error_log: err.message
                 })
                 .eq('id', job.id);
-                
+
             console.error('[RefundCron] Failed:', err.message);
         }
-        
+
         return apiSuccess({ ran_at: new Date().toISOString() });
     });
 

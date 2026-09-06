@@ -49,6 +49,12 @@ export class CheckoutService {
         // 🛡️ WAVE 6: Idempotency Check
         if (idempotencyKey) {
             const cached = await OrderPersister.getCachedResponse(idempotencyKey);
+            if (cached?.error) {
+                const err = new Error("Idempotency check unavailable — please retry");
+                (err as any).statusCode = 503;
+                (err as any).isRetryable = true;
+                throw err;
+            }
             if (cached) return cached;
         }
 

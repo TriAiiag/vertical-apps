@@ -104,6 +104,12 @@ BEHAVIORAL_EVALS = {
         "description": "Auth seam contract: requireRole reads Bearer JWT, creates authed client, preserves cookie path",
         "category": "Security",
     },
+    "PHASE5_p0s": {
+        "test_file": "test_phase5_p0s.py",
+        "p0_id": "L-4/L-5/C-3/C-4/C-5/P-1/P-2",
+        "description": "Phase 5 P0s: Remove DeepSeek/Qwen, PII, Fix idempotency headers, fail-closed cached, vector index",
+        "category": "Phase 5",
+    },
 }
 
 _TREAT_NOT_RUN_AS_PASS = os.environ.get("JAYEON_TREAT_NOT_RUN_AS_PASS") == "1"
