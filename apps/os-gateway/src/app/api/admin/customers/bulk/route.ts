@@ -1,18 +1,56 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
-import { verifyAdminSession } from "@/lib/security/route-guards";
+import { requireAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import { normalizePhone } from '@/lib/customers/phone-normalizer';
-import { logger } from '@/lib/logging/logger';
 
-const SESSION_COOKIE = "jayeone_admin_session";
+/**
+ * 🔐 SECURITY FIX (P-3, AUDIT-CORRECTED 2026-09-03): Bulk Customer Import
+ *
+ * THREE defects fixed in one pass (the Phase-7 zip fixed only the first):
+ *
+ *  1. OOM (the Phase-7 diagnosis — REAL):
+ *     The original did `.select('phone')` with NO where-clause — the ENTIRE
+ *     customers table was loaded into Node memory on every import. At 1M
+ *     customers that is an OOM. Fix: `.in('phone_number', batchPhones)` —
+ *     only the incoming batch is checked. (PostgREST upper-bounds `in()`
+ *     filters, and the route already caps batches at 500.)
+ *
+ *  2. WRONG COLUMN (the Phase-7 zip MISSED this — carried into their fix):
+ *     The customers table stores phone data in `phone_number` (init schema,
+ *     UNIQUE NOT NULL). A vestigial `phone` column was added later
+ *     (20260818100004) and is NEVER populated — every `.eq('phone')` /
+ *     `.in('phone', …)` on customers has been a silent no-op since.
+ *     Their Phase-7 "fixed" route queried `.in('phone', batchPhones)` —
+ *     a dedupe check that can never match anything. This route queries
+ *     `phone_number`. (A backfill migration 20260825000012 additionally
+ *     syncs the vestigial column so legacy readers keep working.)
+ *
+ *  3. PHANTOM INSERT KEYS (pre-existing, also missed):
+ *     The original inserted `{ name, phone, notes, … }` — but the table's
+ *     columns are `full_name` / `phone_number`, and `customers.notes` does
+ *     not exist. Every bulk insert ever attempted has failed with a
+ *     PostgREST "column not found" error. This route inserts real columns.
+ *
+ * Regressions in the Phase-7 zip deliberately NOT carried over:
+ *  - `normalizePhone` is KEPT (their zip dropped it → +91/0999999999-style
+ *    variants would slip past dedupe and then trip the UNIQUE constraint,
+ *    failing the whole batch).
+ *  - intra-batch duplicate detection is KEPT (their zip dropped it →
+ *    a CSV containing the same phone twice would fail the whole batch
+ *    on the phone_number UNIQUE constraint instead of skipping one row).
+ *  - structured per-row error reporting is KEPT (their zip flattened it
+ *    to bare strings, breaking the admin UI contract of the original).
+ */
+
+const MAX_BATCH = 500;
 
 interface BulkCustomerInput {
     name?: string;
     phone?: string;
     area?: string;
     address?: string;
-    notes?: string;
+    notes?: string; // accepted for API compatibility; NOT persisted (no such column)
 }
 
 interface BulkImportResult {
@@ -20,32 +58,12 @@ interface BulkImportResult {
     skipped_duplicate: number;
     skipped_invalid: number;
     errors: Array<{ row: number; name?: string; phone?: string; reason: string }>;
-    inserted_customers: Array<{ name: string; phone: string }>;
+    [key: string]: unknown;
 }
 
-/**
- * 🔧 PHASE 0 #2: Bulk Customer Import API (CSV/JSON)
- *
- * POST /api/admin/customers/bulk
- * Body: { customers: [{ name, phone, area?, address?, notes? }, ...] }
- *
- * - Normalizes all phone numbers before insert (prevents format-based dupes)
- * - Skips duplicates (phone already exists in DB OR appears earlier in this batch)
- * - Skips invalid rows (bad phone, missing name) with error reason in response
- * - Does NOT use a SQL transaction — each insert is independent so one failure
- *   doesn't block the rest. This is intentional: for 190 customers, we want
- *   partial success + a report of what failed, not all-or-nothing.
- *
- * Second-Order Thinker:
- *   Move 1: Brother uploads 190-row CSV → bulk endpoint processes all
- *   Move 2: Returns { inserted: 180, skipped_duplicate: 5, skipped_invalid: 5, errors: [...] }
- *   Move 3: Brother reviews errors, fixes the 5 invalid rows, re-uploads those 5
- *   Move 4: Second upload → 5 inserted, 0 errors (the 180 are skipped as duplicates)
- *   Move 5: CSV template download feature (future) — ensures correct column order
- */
 export async function POST(req: NextRequest) {
-    const sessionCookie = req.cookies.get(SESSION_COOKIE)?.value;
-    if (!await verifyAdminSession(sessionCookie)) return apiError("Unauthorized", 401);
+    const unauthorized = await requireAdminSession(req);
+    if (unauthorized) return unauthorized;
 
     let body: any;
     try {
@@ -60,38 +78,67 @@ export async function POST(req: NextRequest) {
         return apiError("Request body must include 'customers' array with at least 1 entry.", 400);
     }
 
-    if (customers.length > 500) {
-        return apiError("Maximum 500 customers per bulk import. Split your CSV and try again.", 400);
+    if (customers.length > MAX_BATCH) {
+        return apiError(`Maximum ${MAX_BATCH} customers per bulk import. Split your CSV and try again.`, 400);
     }
 
     const supabaseAdmin = getSupabaseServerAdmin();
 
-    // 1. Fetch all existing phones to check duplicates (single query, not N queries)
-    const { data: existingCustomers } = await supabaseAdmin
-        .from('customers')
-        .select('phone');
-    const existingPhones = new Set(
-        (existingCustomers || []).map((c: any) => c.phone)
+    // 1. Normalize every phone FIRST (so the dedupe query uses canonical form).
+    const normalizedRows = customers.map((row: BulkCustomerInput) => ({
+        ...row,
+        normalizedPhone: normalizePhone(row.phone),
+    }));
+
+    const batchPhones = Array.from(
+        new Set(
+            normalizedRows
+                .map((r: any) => r.normalizedPhone)
+                .filter((p: string | null): p is string => Boolean(p))
+        )
     );
 
-    // 2. Process each row
+    // 2. 🔐 P-3 FIX: check ONLY the incoming batch against the REAL column.
+    //    Before: `.select('phone')` → full table load (OOM) on a column that
+    //    is always NULL (dedupe was a no-op anyway).
+    //    After:  `.in('phone_number', batchPhones)` → ≤500-row lookup on the
+    //    indexed, actually-populated column (idx_customers_phone).
+    const existingPhones = new Set<string>();
+    if (batchPhones.length > 0) {
+        const { data: existingCustomers, error: existingError } = await supabaseAdmin
+            .from('customers')
+            .select('phone_number')
+            .in('phone_number', batchPhones);
+
+        if (existingError) {
+            return apiError(`Failed to check duplicates: ${existingError.message}`, 500);
+        }
+        for (const c of existingCustomers || []) {
+            if (c.phone_number) existingPhones.add(c.phone_number);
+        }
+    }
+
+    // 3. Process rows (validate → normalize → dedupe against DB AND batch).
     const result: BulkImportResult = {
         inserted: 0,
         skipped_duplicate: 0,
         skipped_invalid: 0,
         errors: [],
-        inserted_customers: [],
     };
 
-    // Track phones seen in THIS batch (prevents intra-batch duplicates)
-    const batchPhones = new Set<string>();
-    const rowsToInsert: Array<{ name: string; phone: string; area: string | null; address: string | null; notes: string | null; status: string }> = [];
+    const batchSeen = new Set<string>();
+    const rowsToInsert: Array<{
+        full_name: string;
+        phone_number: string;
+        area: string | null;
+        address: string | null;
+        status: string;
+    }> = [];
 
-    for (let i = 0; i < customers.length; i++) {
-        const row = customers[i] as BulkCustomerInput;
-        const rowNum = i + 2; // +2 because row 1 is the CSV header
+    for (let i = 0; i < normalizedRows.length; i++) {
+        const row = normalizedRows[i] as BulkCustomerInput & { normalizedPhone: string | null };
+        const rowNum = i + 2; // +2: row 1 is the CSV header
 
-        // Validate name
         if (!row.name || typeof row.name !== 'string' || row.name.trim().length < 2) {
             result.skipped_invalid++;
             result.errors.push({
@@ -103,9 +150,7 @@ export async function POST(req: NextRequest) {
             continue;
         }
 
-        // Normalize + validate phone
-        const normalizedPhone = normalizePhone(row.phone);
-        if (!normalizedPhone) {
+        if (!row.normalizedPhone) {
             result.skipped_invalid++;
             result.errors.push({
                 row: rowNum,
@@ -116,61 +161,49 @@ export async function POST(req: NextRequest) {
             continue;
         }
 
-        // Check duplicate in DB
-        if (existingPhones.has(normalizedPhone)) {
+        if (existingPhones.has(row.normalizedPhone)) {
             result.skipped_duplicate++;
             continue;
         }
 
-        // Check duplicate within this batch
-        if (batchPhones.has(normalizedPhone)) {
+        if (batchSeen.has(row.normalizedPhone)) {
             result.skipped_duplicate++;
             result.errors.push({
                 row: rowNum,
                 name: row.name,
-                phone: normalizedPhone,
+                phone: row.normalizedPhone,
                 reason: 'Duplicate phone within this batch (appears earlier in the CSV)',
             });
             continue;
         }
 
-        // Valid — queue for insert
-        batchPhones.add(normalizedPhone);
+        batchSeen.add(row.normalizedPhone);
         rowsToInsert.push({
-            name: row.name.trim(),
-            phone: normalizedPhone,
+            full_name: row.name.trim(),
+            phone_number: row.normalizedPhone,
             area: row.area?.trim() || null,
             address: row.address?.trim() || null,
-            notes: row.notes?.trim() || null,
             status: 'active',
         });
     }
 
-    // 3. Bulk insert all valid rows (single DB call)
+    // 4. Single batch insert (one DB call, real column names).
+    //    NOTE: `notes` is intentionally NOT inserted — customers.notes does
+    //    not exist in any migration. The original route's `notes` key is part
+    //    of why its inserts always failed.
     if (rowsToInsert.length > 0) {
         const { data: inserted, error: insertError } = await supabaseAdmin
             .from('customers')
             .insert(rowsToInsert)
-            .select('name, phone');
+            .select('id, full_name, phone_number');
 
         if (insertError) {
+            // The phone_number UNIQUE constraint is the final backstop. If it
+            // fires here, report per-batch failure honestly rather than 200.
             return apiError(`Bulk insert failed: ${insertError.message}`, 500);
         }
-
-        if (inserted) {
-            result.inserted = inserted.length;
-            result.inserted_customers = inserted;
-
-            // Log the batch import
-            logger.info('bulk customers imported', { 
-                insertedCount: inserted.length, 
-                adminId: "admin" // Hardcoded until Phase 1 #10 audit logging
-            });
-        }
+        result.inserted = inserted?.length ?? rowsToInsert.length;
     }
 
-    return apiSuccess({
-        ...result,
-        message: `Import complete: ${result.inserted} added, ${result.skipped_duplicate} duplicates skipped, ${result.skipped_invalid} invalid rows skipped.`
-    });
+    return apiSuccess(result);
 }
