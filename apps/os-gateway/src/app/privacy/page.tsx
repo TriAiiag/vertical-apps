@@ -3,6 +3,15 @@
 import Link from "next/link";
 import { Shield, Eye, Calendar, RefreshCw, Trash2, ArrowLeft } from "lucide-react";
 
+// 🔐 SECURITY FIX (P0-L1 — ACTUAL OFFENDER, Phase-6 audit 2026-09-02):
+// The submitted Phase-6 bundle shipped an honest privacy page for the
+// MARKETING site (triaiiag-web) but left THIS page — the one linked from
+// the gateway footer and shown to actual users — over-promising DPDP
+// rights ("absolute rights", "revoke instantly", "immediate deletion")
+// with no backing endpoints. The patch below rewrites those claims to
+// match reality (DPO-mediated, 30 days, seasonal purge) while keeping the
+// page's design intact. L-1 is not closed until THIS page is honest.
+
 export default function PrivacyPolicyPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 selection:text-emerald-400">
@@ -45,9 +54,11 @@ export default function PrivacyPolicyPage() {
               <Eye className="w-5 h-5" /> Our Commitment to Farmers & Customers
             </h2>
             <p className="text-slate-300 leading-relaxed text-sm">
-              We process agricultural and personal data strictly on a lawful basis with explicit consent. 
-              In compliance with India's DPDP Act, you possess absolute rights to access, rectify, and delete your data. 
-              We do not retain information longer than necessary to fulfill your crop's seasonal lifecycle.
+              We process agricultural and personal data strictly on a lawful basis with explicit consent.
+              Under India's DPDP Act you have rights to access, correct, and erase your data.
+              These rights are currently exercised through our Grievance Officer (details below),
+              not through automated self-service endpoints. We do not retain information
+              longer than necessary to fulfill your crop's seasonal lifecycle.
             </p>
           </div>
 
@@ -105,19 +116,19 @@ export default function PrivacyPolicyPage() {
               3. Your Rights as a Data Principal
             </h2>
             <p className="text-slate-300 leading-relaxed">
-              As the owner of your data, you hold full authority. You can exercise the following rights at any time directly through the Farmer Portal:
+              You can exercise the following rights by contacting our Grievance Officer (self-service endpoints are on our roadmap):
             </p>
             <div className="space-y-3">
               <div className="flex gap-3 items-start">
                 <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2.5 flex-shrink-0" />
                 <p className="text-slate-300 text-sm">
-                  <strong className="text-white">Right to Withdraw Consent:</strong> You can revoke your data permission instantly, stopping all active diagnostic processing.
+                  <strong className="text-white">Right to Withdraw Consent:</strong> You can request withdrawal of your data permission; we action it within 30 days of verification.
                 </p>
               </div>
               <div className="flex gap-3 items-start">
                 <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2.5 flex-shrink-0" />
                 <p className="text-slate-300 text-sm">
-                  <strong className="text-white">Right to Erasure (Right to be Forgotten):</strong> You can request immediate deletion of all historical images and voice recordings.
+                  <strong className="text-white">Right to Erasure (Right to be Forgotten):</strong> You can request deletion of your historical images and voice recordings; we action verified requests within 30 days. Seasonal media (180 days+) is purged automatically.
                 </p>
               </div>
               <div className="flex gap-3 items-start">

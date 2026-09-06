@@ -134,7 +134,12 @@ export class CheckoutService {
             razorpayOrderId: paymentOrder.id,
             requestIp: ip,
             items: orderItemsValidated,
-            clusterId: matchedCluster?.id || null
+            clusterId: matchedCluster?.id || null,
+            // 🔐 Round 10 (F3): engage the DB-level double-submit guard.
+            // orders.idempotency_key UNIQUE + the RPC's replay branch were dead
+            // because the key never reached the persister (P1 double-charge window).
+            idempotencyKey: idempotencyKey ?? null,
+            couponCode: params.couponCode ?? null
         });
 
         if (reservationId) {

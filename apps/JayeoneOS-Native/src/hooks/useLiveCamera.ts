@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as idb from 'idb-keyval';
-import { Preferences } from '@capacitor/preferences';
+import { secureGet, FARMER_ID_KEY } from '../lib/secure-storage';
 import { HarvestPayload } from '@jayeone/shared-logic';
 import { useCaptureFlow } from './useCaptureFlow';
 import { useVaultSync } from './useVaultSync';
@@ -54,6 +54,7 @@ export function useLiveCamera() {
         listingPrice, setListingPrice,
         listingQuantity, setListingQuantity,
         listingNotes, setListingNotes,
+        listingUnit, setListingUnit,
         handleListProduct: rawHandleListProduct
     } = useProduceListing();
 
@@ -321,7 +322,10 @@ export function useLiveCamera() {
         const boot = async () => {
             const granted = await requestPermissions();
             setHasPermission(granted);
-            const { value: fid } = await Preferences.get({ key: 'jayeone_farmer_id' });
+            // 🔐 Round 10 (F7): read from the secure vault like every other
+            // post-M-2 consumer. The legacy Preferences key is no longer written,
+            // so this was always null -> "Farmer Identity Missing" for fresh logins.
+            const fid = await secureGet(FARMER_ID_KEY);
             setFarmerId(fid);
         };
         boot();
@@ -337,13 +341,13 @@ export function useLiveCamera() {
     return {
         state: {
             hasPermission, ghostImage, currentLanguage, captureMode, isRecordingVideo, currentCrop,
-            selectedAction, appMode, showListingPortal, listingPrice, listingQuantity, listingNotes, isVaultOpen, isWisdomOpen,
+            selectedAction, appMode, showListingPortal, listingPrice, listingQuantity, listingNotes, listingUnit, isVaultOpen, isWisdomOpen,
             vaultContents, selectedPpe, isSecondaryOpen, secondaryQuestions, secondaryAnswers,
             pendingItem, captureStep, capturedImages, videoCountdown, resultPanel
         },
         actions: {
             setCurrentLanguage, setCaptureMode, setCurrentCrop, setSelectedAction, setAppMode,
-            setShowListingPortal, setListingPrice, setListingQuantity, setListingNotes, setIsVaultOpen, setIsWisdomOpen, setSelectedPpe,
+            setShowListingPortal, setListingPrice, setListingQuantity, setListingNotes, setListingUnit, setIsVaultOpen, setIsWisdomOpen, setSelectedPpe,
             setIsSecondaryOpen, setSecondaryAnswers, handleCapture, toggleVideoCapture, handleListProduct,
             handleListFromVault, handleAnalysis, handleVaultSync, handleClearSynced, setResultPanel
         }

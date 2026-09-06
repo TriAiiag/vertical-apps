@@ -1,9 +1,34 @@
+// ====================================================================
+// 🔐 SECURITY FIX (P0-M2 + P0-A11Y-2): App.tsx — Encrypted Token Storage
+//   + dynamic <html lang> — CORRECTED by Phase-6 audit (2026-09-02).
+//
+// CORRECTIONS vs the submitted bundle:
+//   1. Integrated the A11Y-2 dynamic-lang useEffect directly — the bundle
+//      shipped M-2 as an App.tsx REPLACEMENT while its A11Y-2 instructions
+//      patch the ORIGINAL App.tsx. Applying both as written would conflict.
+//      This file is the single integrated replacement.
+//   2. This file must be applied TOGETHER with the corrected versions of
+//      useArbiterClient.ts / useProduceListing.ts / useAuthenticatedFetch.ts
+//      (vault-based token reads) — otherwise wiping localStorage bricks
+//      every authenticated feature (scan, produce listing, go-live).
+// ====================================================================
+
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';   // 🔐 A11Y-2
 import { Camera, Video, Wifi, WifiOff, LogOut } from 'lucide-react';
 import LiveCameraFeed from './LiveCameraFeed';
 import { GoLiveScreen } from './components/screens/GoLiveScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { useNetworkSync } from './hooks/useNetworkSync';
+// 🔐 SECURITY FIX (P0-M2): Encrypted storage replaces localStorage
+import {
+    secureGet,
+    secureSet,
+    secureRemove,
+    migrateLegacyLocalStorage,
+    TOKEN_KEY,
+    FARMER_ID_KEY,
+} from './lib/secure-storage';
 
 type Tab = 'scan' | 'golive';
 
@@ -21,18 +46,12 @@ function isTokenValid(token: string | null): boolean {
 }
 
 function App() {
-    const [farmerId, setFarmerId] = useState<string | null>(() => {
-        const storedToken = localStorage.getItem('jayeone_access_token');
-        const storedId = localStorage.getItem('jayeone_farmer_id');
-        if (storedId && isTokenValid(storedToken)) {
-            return storedId;
-        }
-        return null;
-    });
-    const [accessToken, setAccessToken] = useState<string | null>(() => {
-        const storedToken = localStorage.getItem('jayeone_access_token');
-        return isTokenValid(storedToken) ? storedToken : null;
-    });
+    // 🔐 SECURITY FIX (P0-M2): Loading state while the async vault resolves.
+    // Until the vault is read, render a minimal splash so we never
+    // briefly flash the AuthScreen for a logged-in user (or vice versa).
+    const [vaultLoading, setVaultLoading] = useState<boolean>(true);
+    const [farmerId, setFarmerId] = useState<string | null>(null);
+    const [accessToken, setAccessToken] = useState<string | null>(null);
 
     const [activeTab, setActiveTab] = useState<Tab>('scan');
     const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -40,16 +59,60 @@ function App() {
     // Sync vault when network reconnects
     useNetworkSync();
 
-    const handleLoginSuccess = (id: string, token: string) => {
-        localStorage.setItem('jayeone_farmer_id', id);
-        localStorage.setItem('jayeone_access_token', token);
+    // 🔐 SECURITY FIX (P0-A11Y-2): Keep <html lang> in sync with the
+    // active i18next language so TalkBack / VoiceOver pick the right
+    // pronunciation engine and we satisfy WCAG 3.1.1 (Language of Page).
+    // Without this, Telugu text is read aloud with English phoneme rules.
+    const { i18n } = useTranslation();
+    useEffect(() => {
+        const lng = i18n.language || 'en-IN';
+        const htmlLang = lng.startsWith('te') ? 'te'
+                       : lng.startsWith('hi') ? 'hi'
+                       : 'en';
+        document.documentElement.lang = htmlLang;
+    }, [i18n.language]);
+
+    // 🔐 SECURITY FIX (P0-M2): One-time bootstrap of credentials from
+    // encrypted storage. Also migrates any legacy localStorage value.
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            // Move any pre-existing plaintext credentials into the vault
+            // and wipe the localStorage copies. Safe to call every boot.
+            await migrateLegacyLocalStorage();
+
+            const token = await secureGet(TOKEN_KEY);
+            const id = await secureGet(FARMER_ID_KEY);
+
+            if (cancelled) return;
+
+            if (id && isTokenValid(token)) {
+                setFarmerId(id);
+                setAccessToken(token);
+            } else {
+                // Stale or invalid — purge so we don't keep a dead token.
+                await secureRemove(TOKEN_KEY);
+                await secureRemove(FARMER_ID_KEY);
+                setFarmerId(null);
+                setAccessToken(null);
+            }
+            setVaultLoading(false);
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
+    const handleLoginSuccess = async (id: string, token: string) => {
+        // 🔐 SECURITY FIX (P0-M2): Persist via encrypted vault (not localStorage)
+        await secureSet(FARMER_ID_KEY, id);
+        await secureSet(TOKEN_KEY, token);
         setFarmerId(id);
         setAccessToken(token);
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('jayeone_farmer_id');
-        localStorage.removeItem('jayeone_access_token');
+    const handleLogout = async () => {
+        // 🔐 SECURITY FIX (P0-M2): Wipe from encrypted vault (not localStorage)
+        await secureRemove(FARMER_ID_KEY);
+        await secureRemove(TOKEN_KEY);
         setFarmerId(null);
         setAccessToken(null);
     };
@@ -65,6 +128,19 @@ function App() {
             window.removeEventListener('offline', handleOffline);
         };
     }, []);
+
+    // 🔐 SECURITY FIX (P0-M2): While the async vault is resolving, show a
+    // minimal splash. We do NOT pre-jump to AuthScreen because a logged-in
+    // user would see a one-frame flash of the login form.
+    if (vaultLoading) {
+        return (
+            <div className="phone-shell flex items-center justify-center">
+                <div className="w-10 h-10 rounded-lg bg-emerald-500 flex items-center justify-center animate-pulse">
+                    <span className="text-white font-bold text-base">J</span>
+                </div>
+            </div>
+        );
+    }
 
     // 🔐 AUTH SCREEN GATE (M-4): If no valid farmer session, render AuthScreen
     if (farmerId === null || !accessToken || !isTokenValid(accessToken)) {

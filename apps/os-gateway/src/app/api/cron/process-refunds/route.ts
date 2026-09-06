@@ -35,7 +35,7 @@
 import { NextRequest } from 'next/server';
 import { requireCronSecret } from '@/lib/security/route-guards';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
-import { apiSuccess } from '@/lib/api-utils';
+import { apiSuccess, apiError } from '@/lib/api-utils';
 import Razorpay from 'razorpay';
 import { withCronLock } from '@/lib/cron/with-cron-lock';
 
@@ -50,7 +50,14 @@ export async function GET(req: NextRequest) {
         const supabase = getSupabaseServerAdmin();
 
         // Atomic claim: picks PENDING jobs OR recovers PROCESSING jobs stuck >5min
-        const { data: job } = await supabase.rpc('claim_pending_refund');
+        // 🔐 Round 10 (F1): fail loud. A missing/dropped RPC previously degraded
+        // to a silent null and a false-green "No pending refunds" response while
+        // every real refund stayed PENDING forever.
+        const { data: job, error: claimError } = await supabase.rpc('claim_pending_refund');
+        if (claimError) {
+            console.error('[process-refunds] claim_pending_refund RPC failed:', claimError.message);
+            return apiError('Refund queue claim failed: ' + claimError.message, 500);
+        }
 
         if (!job) return apiSuccess({ message: 'No pending refunds' });
 

@@ -12,9 +12,11 @@ export interface GPSLocation {
 export type GPSErrorType = 'PERMISSION_DENIED' | 'TIMEOUT' | 'POSITION_UNAVAILABLE' | 'UNKNOWN';
 
 export class GPSError extends Error {
-    constructor(public type: GPSErrorType, message: string) {
+    type: GPSErrorType;
+    constructor(type: GPSErrorType, message: string) {
         super(message);
         this.name = 'GPSError';
+        this.type = type;
     }
 }
 

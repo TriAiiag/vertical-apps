@@ -21,7 +21,10 @@ export async function GET(req: NextRequest) {
         *,
         order_items(quantity, price_locked, products(name))
       `)
-      .in('status', ['PENDING_HARVEST', 'HARVESTED', 'confirmed']); // Include pending forms of checkout
+      // Active pre-completion order statuses. The previous third entry was
+      // a lowercase phantom that never matched a row; IN_VERIFICATION is
+      // the real status between PENDING_HARVEST and HARVESTED.
+      .in('status', ['PENDING_HARVEST', 'IN_VERIFICATION', 'HARVESTED']);
 
     if (error) {
       console.error("Supabase error fetching orders:", error);

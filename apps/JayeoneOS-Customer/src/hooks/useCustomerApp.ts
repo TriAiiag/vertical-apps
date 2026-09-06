@@ -313,6 +313,7 @@ export function useCustomerApp() {
     fetchProducts,
     addToCart,
     calculateTotal,
-    handleCheckout
+    handleCheckout,
+    fetchOrderHistory
   };
 }

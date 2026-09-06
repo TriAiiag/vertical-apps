@@ -25,10 +25,13 @@ export const POST = withErrorMonitoring(async (
         const orderId = params.id;
         const supabase = getSupabaseServerAdmin();
 
-        // IDOR Check: Ensure order belongs to this authenticated user
+        // IDOR Check: orders has NO user_id column — ownership is
+        // orders.customer_id -> customers.user_id. Selecting the phantom
+        // 'user_id' column made PostgREST error out, so every cancel
+        // attempt previously died with a 404.
         const { data: order, error: orderError } = await supabase
             .from('orders')
-            .select('user_id, payment_status, razorpay_order_id, payment_method, total_amount')
+            .select('customer_id, payment_status, razorpay_order_id, payment_method, total_amount')
             .eq('id', orderId)
             .single();
 
@@ -36,18 +39,33 @@ export const POST = withErrorMonitoring(async (
             return NextResponse.json({ error: 'Order not found' }, { status: 404 });
         }
 
-        if (order.user_id !== user.id) {
+        if (!order.customer_id) {
+            // Customer row deleted (ON DELETE SET NULL): treat as not owned
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+        }
+
+        const { data: owner, error: ownerError } = await supabase
+            .from('customers')
+            .select('user_id')
+            .eq('id', order.customer_id)
+            .single();
+
+        if (ownerError || !owner || owner.user_id !== user.id) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
 
         // STEP 1: Cancel order and restore stock via RPC
+        // (the RPC re-asserts the status whitelist and ownership in-DB —
+        // defense in depth against any future direct-RPC grant)
         const { data: rpcData, error: rpcError } = await supabase.rpc('cancel_order_and_restore_stock', {
             p_order_id: orderId
         });
 
         if (rpcError || (rpcData && rpcData.success === false)) {
             console.error('[Cancel Order] RPC Failed:', rpcError || rpcData?.reason);
-            return NextResponse.json({ error: rpcData?.reason || 'Failed to cancel order' }, { status: 400 });
+            const reason = rpcData?.reason || 'Failed to cancel order';
+            const statusCode = reason === 'order_not_cancellable' ? 409 : 400;
+            return NextResponse.json({ error: reason }, { status: statusCode });
         }
 
         // STEP 2: Queue refund if payment was captured

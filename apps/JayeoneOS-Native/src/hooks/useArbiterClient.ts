@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { HarvestPayload, ArbiterRequest, ArbiterResponse } from '@jayeone/shared-logic';
 import { fetchWithRetry } from '../lib/fetchWithRetry';
+import { secureGet, TOKEN_KEY } from '../lib/secure-storage'; // 🔐 P0-M2 seam fix (Phase-6 audit)
 
 export interface ArbiterResult {
     success: boolean;
@@ -62,7 +63,7 @@ export function useArbiterClient() {
                     whisper_note: item.whisper_note
                 };
 
-                const token = localStorage.getItem('jayeone_access_token');
+                const token = await secureGet(TOKEN_KEY); // 🔐 P0-M2: vault read (was localStorage — wiped by M-2 migration)
                 const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/arbiter`, {
                     method: 'POST',
                     headers: { 
@@ -111,7 +112,7 @@ export function useArbiterClient() {
 
     const requestSession = useCallback(async (farmerId: string): Promise<string | null> => {
         try {
-            const token = localStorage.getItem('jayeone_access_token');
+            const token = await secureGet(TOKEN_KEY); // 🔐 P0-M2: vault read (was localStorage — wiped by M-2 migration)
             const response = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/arbiter/session`, {
                 method: 'POST',
                 headers: { 

@@ -35,17 +35,28 @@ jobs:
       - name: Install Node Dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Run TypeScript Check (os-gateway)
-        run: cd apps/os-gateway && npx tsc --noEmit
+      # ── Why -b (round-4 audit, R4-4 / issue #28) ──────────────────────────────
+      # Vite-scaffolded apps (JayeoneOS-Native, JayeoneOS-Customer) use solution
+      # tsconfigs: { "files": [], "references": [...] }. Plain `tsc --noEmit` on
+      # such a config checks NOTHING and exits 0. `tsc -b` walks the references.
+      # Proven on broken main (be5de5d): old command exit 0; `tsc -b --noEmit`
+      # fails with GoLiveScreen.tsx(6) TS2307 (the REG-1 merge break).
+      # ─────────────────────────────────────────────────────────────────────────
+      - name: Build shared-logic (required before any typecheck)
+        run: npm run build -w apps/shared-logic
 
-      - name: Run TypeScript Check (JayeoneOS-Customer)
-        run: cd apps/JayeoneOS-Customer && npx tsc --noEmit
+      - name: "Guard — no tracked build artifacts or zips"
+        run: |
+          LEAKS=$(git ls-files | grep -E '\.tsbuildinfo$|\.zip$' || true)
+          if [ -n "$LEAKS" ]; then
+            echo "::error::Tracked build artifacts detected — untrack them (git rm --cached) and .gitignore them."
+            echo "$LEAKS"
+            exit 1
+          fi
 
-      - name: Run TypeScript Check (JayeoneOS-Native)
-        run: cd apps/JayeoneOS-Native && npx tsc --noEmit
-
-      - name: Run TypeScript Check (triaiiag-web)
-        run: cd apps/triaiiag-web && npx tsc --noEmit
+      # Gating: clean under `tsc -b` across all 7 projects in root solution tsconfig.
+      - name: TypeScript Check (whole monorepo, root solution tsc -b)
+        run: npx tsc -b --noEmit
 
       - name: Run Jayeon OS Behavioral Evals
         run: |

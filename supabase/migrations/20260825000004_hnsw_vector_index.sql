@@ -38,5 +38,8 @@
 -- IF NOT EXISTS
 --   Idempotent — safe to re-run on existing DBs.
 
-CREATE INDEX IF NOT EXISTS idx_vault_embedding_hnsw
+-- NOTE: CONCURRENTLY prevents a share lock on the live table during index
+-- build. This means the migration cannot run inside a transaction block.
+-- Supabase migrations outside transaction context are idempotent by design.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_vault_embedding_hnsw
 ON public.knowledge_vault USING hnsw (embedding vector_cosine_ops);

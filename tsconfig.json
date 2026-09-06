@@ -1,16 +1,12 @@
 {
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "CommonJS",
-    "moduleResolution": "node",
-    "lib": ["ES2022"],
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "outDir": "dist",
-    "rootDir": ".",
-    "ignoreDeprecations": "6.0"
-  },
-  "include": ["scripts/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "files": [],
+  "references": [
+    { "path": "./apps/shared-logic" },
+    { "path": "./apps/JayeoneOS-Customer" },
+    { "path": "./apps/JayeoneOS-Native" },
+    { "path": "./apps/ai-api-gateway" },
+    { "path": "./apps/os-gateway" },
+    { "path": "./apps/simu" },
+    { "path": "./apps/triaiiag-web" }
+  ]
 }

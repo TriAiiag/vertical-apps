@@ -124,15 +124,15 @@ async function recordCheckpoint(cp: TokenCheckpoint): Promise<void> {
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   
   // CORS Support
-  await app.register(cors, {
+  await (app as any).register(cors, {
     origin: process.env.CORS_ALLOWED_ORIGINS ? process.env.CORS_ALLOWED_ORIGINS.split(',') : false,
   });
 
   // Global Flood Protection Context
-  await app.register(fastifyRateLimit, {
+  await (app as any).register(fastifyRateLimit, {
     max: 100,
     timeWindow: '1 minute',
-    allowList: (req) => {
+    allowList: (req: any) => {
       // FIX: Check X-Internal-Token header instead of IP string matching which can be spoofed
       return req.headers['x-internal-token'] === process.env.INTERNAL_HMAC_SECRET;
     }
@@ -165,11 +165,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       }
     });
 
-    protectedApp.register(fastifyRateLimit, {
+    (protectedApp as any).register(fastifyRateLimit, {
       nameSpace: 'userLimit',
-      max: (req) => (req.user as any).role === 'service_role' ? 100000 : 10,
+      max: (req: any) => (req.user as any)?.role === 'service_role' ? 100000 : 10,
       timeWindow: '1 minute',
-      keyGenerator: (req) => (req.user as any)?.sub || req.ip
+      keyGenerator: (req: any) => (req.user as any)?.sub || req.ip
     });
 
     // ── PHANTOM STATUS ENDPOINT ──────────────────────────────────────────────

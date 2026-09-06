@@ -64,7 +64,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, o
                 <button onClick={() => onTrack(order.id)} className="text-[9px] font-black uppercase tracking-widest text-emerald-600 flex items-center gap-1">
                     Track <ChevronRight size={10} />
                 </button>
-                {(order.status === 'PENDING' || order.status === 'CONFIRMED') && (
+                {(order.status === OrderStatus.PENDING_HARVEST || order.status === OrderStatus.IN_VERIFICATION) && (
                     <button
                         onClick={async () => {
                             if (!confirm('Cancel this order?')) return;

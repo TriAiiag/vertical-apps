@@ -1,0 +1,25 @@
+# Line-ending normalization (round-3 audit F-6 / HYG-1b)
+# F-6 was claimed fixed in the phase-4 bundle but no commit in repo history
+# ever contained this file (verified: git log --all --full-history is empty).
+* text=auto eol=lf
+
+# Windows-only scripts must keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets — never normalize, never diff as text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.mp4 binary
+*.webm binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.keystore binary
+*.jks binary

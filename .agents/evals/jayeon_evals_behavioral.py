@@ -110,6 +110,12 @@ BEHAVIORAL_EVALS = {
         "description": "Phase 5 P0s: Remove DeepSeek/Qwen, PII, Fix idempotency headers, fail-closed cached, vector index",
         "category": "Phase 5",
     },
+    "PHASE6_compliance": {
+        "test_file": "test_phase6_compliance.py",
+        "p0_id": "L-1/L-2/L-3/L-7/L-8/L-9/M-2/A11Y-2",
+        "description": "Phase 6 Compliance P0s: Bank encryption, consent log, age verification, safe retention cron, native secure storage",
+        "category": "Compliance",
+    },
 }
 
 _TREAT_NOT_RUN_AS_PASS = os.environ.get("JAYEON_TREAT_NOT_RUN_AS_PASS") == "1"
