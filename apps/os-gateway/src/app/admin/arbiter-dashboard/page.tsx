@@ -299,7 +299,7 @@ export default function ArbiterDashboard() {
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-white font-bold text-sm">{item.crop} <span className="text-neutral-500 text-xs font-normal">— {item.disease || "Healthy"}</span></p>
+                                        <p className="text-white font-bold text-sm">{item.disease_name || "Disease"} <span className="text-neutral-500 text-xs font-normal">— Conf: {item.confidence || 0}%</span></p>
                                         <span className={`text-[10px] font-black uppercase tracking-widest ${item.confidence > 80 ? 'text-emerald-500' : 'text-amber-500'}`}>
                                             {item.confidence}% Conf.
                                         </span>

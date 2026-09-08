@@ -84,7 +84,9 @@ WITH CHECK (true);
 --   when convenient. (Backward compat: old query still works because
 --   tokens_used is a generated column on the base table.)
 
-CREATE OR REPLACE VIEW public.llm_usage_monthly AS
+CREATE OR REPLACE VIEW public.llm_usage_monthly
+WITH (security_invoker = true)
+AS
 SELECT
   user_id,
   DATE_TRUNC('month', created_at) AS month,
@@ -135,7 +137,7 @@ BEGIN
     WHERE user_id = NEW.user_id
       AND created_at >= month_start;
 
-    IF month_total + NEW.tokens_used > free_tier_cap THEN
+    IF month_total + (NEW.input_tokens + NEW.output_tokens) > free_tier_cap THEN
         RAISE EXCEPTION 'Free-tier cap exceeded: % tokens used this month (limit %)',
             month_total, free_tier_cap
             USING ERRCODE = 'U0003';

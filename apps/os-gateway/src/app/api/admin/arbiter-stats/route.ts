@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
 
             const { data: recentDetections, error: recentError } = await supabase
                 .from('disease_detections')
-                .select('id, crop_name, disease_name, confidence, created_at')
+                .select('id, disease_name, confidence, severity, created_at')
                 .order('created_at', { ascending: false })
                 .limit(10);
             if (recentError) throw recentError;
@@ -112,7 +112,7 @@ export async function GET(req: NextRequest) {
         // Query 4 (already bounded — unchanged from the original).
         const { data: recentDetections, error: recentError } = await supabase
             .from('disease_detections')
-            .select('id, crop_name, disease_name, confidence, created_at')
+            .select('id, disease_name, confidence, severity, created_at')
             .order('created_at', { ascending: false })
             .limit(10);
         if (recentError) throw recentError;
