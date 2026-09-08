@@ -17,6 +17,10 @@
 -- read-only aggregate helpers over RLS'd tables.
 -- ====================================================================
 
+ALTER TABLE public.arbiter_decisions
+  ADD COLUMN IF NOT EXISTS crop_name TEXT,
+  ADD COLUMN IF NOT EXISTS safety_override_fired BOOLEAN DEFAULT FALSE;
+
 CREATE OR REPLACE FUNCTION public.get_arbiter_confidence_trend(days_back INTEGER DEFAULT 30)
 RETURNS TABLE (day DATE, avg_confidence NUMERIC, count BIGINT) AS $$
   SELECT
