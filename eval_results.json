@@ -91,7 +91,7 @@
       "name": "All API Routes Have Auth Guard",
       "category": "Security",
       "score": 1,
-      "evidence": "All 94 routes protected."
+      "evidence": "All 95 routes protected."
     },
     {
       "name": "Hooks Use fetchWithRetry",

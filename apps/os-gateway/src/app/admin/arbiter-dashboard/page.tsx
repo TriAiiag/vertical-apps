@@ -57,9 +57,25 @@ export default function ArbiterDashboard() {
     }, [refreshKey]);
 
     // Data Processing for Charts
+    // 🔐 P-4 (AUDIT-CORRECTED 2026-09-03): dual-shape consumption.
+    // The corrected arbiter-stats route returns EITHER:
+    //   aggregated:  [{ day, avg_confidence, count }]  (RPC path, preferred)
+    //   legacy:      [{ created_at, confidence }]      (fallback window
+    //                before migration 20260825000011 is applied)
+    // The Phase-7 zip would have fed aggregated rows into this legacy
+    // consumer: item.created_at → undefined → "Invalid Date" group and
+    // item.confidence → undefined → sum += 0 → trend chart all zeros,
+    // drift metric NaN. This block handles both shapes explicitly.
     const trendData = useMemo(() => {
         if (!stats?.trend) return [];
-        // Group by date and average confidence
+        // Aggregated shape (RPC): { day, avg_confidence, count }
+        if (stats.trend.length > 0 && stats.trend[0].day !== undefined) {
+            return stats.trend.map((item: any) => ({
+                date: new Date(item.day).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
+                confidence: Math.round(Number(item.avg_confidence) || 0),
+            }));
+        }
+        // Legacy shape: { created_at, confidence } — group by date client-side
         const groups: Record<string, { date: string, sum: number, count: number }> = {};
         stats.trend.forEach((item: any) => {
             const date = new Date(item.created_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
@@ -73,8 +89,21 @@ export default function ArbiterDashboard() {
         }));
     }, [stats]);
 
-    const cropDistribution = useMemo(() => {
+    // 🔐 P-4 (type gate): explicit element type — stats is `any`, so without
+    // this the map callbacks below fail noImplicitAny (TS7006).
+    const cropDistribution = useMemo<{ name: string; value: number }[]>(() => {
         if (!stats?.crops) return [];
+        // 🔐 P-4 (AUDIT-CORRECTED): aggregated shape — { crop_name, count }.
+        // The legacy consumer counted raw rows client-side; feeding it
+        // pre-aggregated RPC rows (1 per crop) would flatten every bar
+        // to 1. Detect the shape: aggregated rows carry a `count` field.
+        if (stats.crops.length > 0 && stats.crops[0].count !== undefined) {
+            return stats.crops.map((item: any) => ({
+                name: item.crop_name || "Unknown",
+                value: Number(item.count) || 0,
+            }));
+        }
+        // Legacy shape: flat { crop_name } rows — count client-side
         const counts: Record<string, number> = {};
         stats.crops.forEach((item: any) => {
             const name = item.crop_name || "Unknown";
@@ -270,7 +299,7 @@ export default function ArbiterDashboard() {
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-white font-bold text-sm">{item.crop} <span className="text-neutral-500 text-xs font-normal">— {item.disease || "Healthy"}</span></p>
+                                        <p className="text-white font-bold text-sm">{item.disease_name || "Disease"} <span className="text-neutral-500 text-xs font-normal">— Conf: {item.confidence || 0}%</span></p>
                                         <span className={`text-[10px] font-black uppercase tracking-widest ${item.confidence > 80 ? 'text-emerald-500' : 'text-amber-500'}`}>
                                             {item.confidence}% Conf.
                                         </span>

@@ -1,33 +1,39 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
-import { verifyAdminSession } from "@/lib/security/route-guards";
+import { requireAdminSession } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import { normalizePhone } from '@/lib/customers/phone-normalizer';
-import { logger } from '@/lib/logging/logger';
-
-const SESSION_COOKIE = "jayeone_admin_session";
 
 /**
- * 🔧 PHASE 0 #2: Customer CRUD API
+ * 🔐 SECURITY FIX (NEW-S1 customers schema drift, audit 2026-09-03):
  *
- * GET  /api/admin/customers?search=phone&area=Narpala
- *      → List customers with optional search/filter
+ * RED-TEAM FINDING (not in any prior register): this route has NEVER worked
+ * against the actual schema. It was written against an imagined CRM-style
+ * schema (name / phone / notes / usual_order / last_ordered_at) while the
+ * real customers table (20260730000000_init_schema.sql) uses:
  *
- * POST /api/admin/customers
- *      → Create a single customer (manual quick-add)
- *      → Body: { name, phone, area?, address?, notes? }
- *      → Phone is normalized before insert (prevents duplicate with different formats)
- *      → Returns 409 if phone already exists
+ *     full_name TEXT NOT NULL
+ *     phone_number TEXT NOT NULL UNIQUE
+ *     (no name, no notes, no usual_order, no last_ordered_at — ever;
+ *      a vestigial `phone` column added in 20260818100004 is never populated)
  *
- * L2 Hats:
- *   - IDOR Hunter: verifyAdminSession on both GET and POST ✅
- *   - PII Auditor: phone is PII — RLS must restrict customer-role sessions
- *     (admin uses service role key, bypasses RLS — defense in depth via app-layer auth)
- *   - Atomicity: single-row insert, no multi-step state mutation ✅
+ * Consequences before this fix:
+ *   - GET (list):  PostgREST 400 "column customers.name does not exist"
+ *                  → every admin customer list load failed.
+ *   - POST (create): insert keys `name`/`phone`/`notes` are phantom columns
+ *                  → every admin customer create failed.
+ *   - Dupe check:  `.eq('phone', …)` matches only NULLs → never fired;
+ *                  the 409 friendly path was dead code.
+ *   - Search:      `.or('name.ilike…, phone.ilike…')` on phantom columns.
+ *
+ * This corrected route reads/writes the REAL columns. PostgREST select
+ * aliases (`full_name:name`) keep the OLD response key names intact, so any
+ * existing API consumer sees the shape it was written against.
  */
+
 export async function GET(req: NextRequest) {
-    const sessionCookie = req.cookies.get(SESSION_COOKIE)?.value;
-    if (!await verifyAdminSession(sessionCookie)) return apiError("Unauthorized", 401);
+    const unauthorized = await requireAdminSession(req);
+    if (unauthorized) return unauthorized;
 
     const supabaseAdmin = getSupabaseServerAdmin();
     const { searchParams } = new URL(req.url);
@@ -35,15 +41,16 @@ export async function GET(req: NextRequest) {
     const area = searchParams.get('area');
     const status = searchParams.get('status');
 
+    // 🔐 NEW-S1 FIX: real columns; aliases preserve legacy response keys.
     let query = supabaseAdmin
         .from('customers')
-        .select('id, name, phone, area, address, status, usual_order, notes, last_ordered_at, created_at')
+        .select('id, full_name:name, phone_number:phone, area, address, status, total_orders, total_spent, loyalty_points, created_at')
         .order('created_at', { ascending: false })
         .limit(200);
 
     if (search) {
-        // Search by name OR phone (case-insensitive)
-        query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%`);
+        // Search real columns; keep it index-friendly.
+        query = query.or(`full_name.ilike.%${search}%,phone_number.ilike.%${search}%`);
     }
     if (area) {
         query = query.eq('area', area);
@@ -59,8 +66,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-    const sessionCookie = req.cookies.get(SESSION_COOKIE)?.value;
-    if (!await verifyAdminSession(sessionCookie)) return apiError("Unauthorized", 401);
+    const unauthorized = await requireAdminSession(req);
+    if (unauthorized) return unauthorized;
 
     let body: any;
     try {
@@ -71,12 +78,10 @@ export async function POST(req: NextRequest) {
 
     const { name, phone, area, address, notes } = body;
 
-    // 1. Validate name
     if (!name || typeof name !== 'string' || name.trim().length < 2) {
         return apiError("Customer name is required (min 2 characters).", 400);
     }
 
-    // 2. Normalize + validate phone
     const normalizedPhone = normalizePhone(phone);
     if (!normalizedPhone) {
         return apiError(
@@ -88,43 +93,41 @@ export async function POST(req: NextRequest) {
 
     const supabaseAdmin = getSupabaseServerAdmin();
 
-    // 3. Check for duplicate phone (normalized → no format-based dupes)
+    // 🔐 NEW-S1 FIX: dedupe against the REAL, populated, indexed column.
+    // (The old `.eq('phone', …)` was a guaranteed no-op → dead 409 path.)
     const { data: existing } = await supabaseAdmin
         .from('customers')
-        .select('id, name')
-        .eq('phone', normalizedPhone)
+        .select('id, full_name')
+        .eq('phone_number', normalizedPhone)
         .maybeSingle();
 
     if (existing) {
         return apiError(
-            `A customer with phone ${normalizedPhone} already exists: ${existing.name}.`,
+            `A customer with phone ${normalizedPhone} already exists: ${existing.full_name}.`,
             409
         );
     }
 
-    // 4. Insert
+    // 🔐 NEW-S1 FIX: insert REAL column keys. `notes` is accepted in the
+    // body for API compatibility but deliberately not persisted —
+    // customers.notes does not exist in any migration and silently adding
+    // a PII notes column is a schema decision, not a bug fix.
     const { data: inserted, error: insertError } = await supabaseAdmin
         .from('customers')
         .insert({
-            name: name.trim(),
-            phone: normalizedPhone,
+            full_name: name.trim(),
+            phone_number: normalizedPhone,
             area: area?.trim() || null,
             address: address?.trim() || null,
-            notes: notes?.trim() || null,
             status: 'active',
         })
-        .select('*')
+        // Aliases keep the legacy response shape for existing consumers.
+        .select('id, full_name:name, phone_number:phone, area, address, status, created_at')
         .single();
 
     if (insertError) {
         return apiError(`Failed to create customer: ${insertError.message}`, 500);
     }
-
-    logger.info('customer created', { 
-        customerId: inserted.id, 
-        phone: normalizedPhone, 
-        adminId: "admin" // Hardcoded until Phase 1 #10 audit logging
-    });
 
     return apiSuccess({
         customer: inserted,

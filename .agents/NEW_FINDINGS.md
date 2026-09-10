@@ -116,3 +116,51 @@
 - Why it matters: Accessibility impact — false-negatives in a11y scanning
 - Fix applied: Narrowed exclusions to actual a11y attributes only: `role=|aria-label=|aria-hidden`
 - Suggested eval probe: Assert `.semgrep/jayeon-rules.yaml` pattern-not-regex does not contain CSS class names
+
+## 2026-09-08 — disease_detections queried for non-existent crop_name column (PR #30 review)
+- Status: [PENDING]
+- What I found: `arbiter-stats/route.ts` lines 91 and 115 called `.select('id, crop_name, disease_name, confidence, created_at')` on `disease_detections`. That table has no `crop_name` column (confirmed in `20260730000000_init_schema.sql:425-434`). Both the fallback path and the RPC path were broken. Also: the dashboard (`page.tsx:302`) referenced `item.crop` instead of `item.disease_name`.
+- Where: `apps/os-gateway/src/app/api/admin/arbiter-stats/route.ts:91,115` + `src/app/admin/arbiter-dashboard/page.tsx:302`
+- Why it matters: Critical — every call to GET /api/admin/arbiter-stats would return a PostgREST 42703 error (column does not exist), breaking the entire admin arbiter dashboard.
+- Fix applied: Changed `.select()` to `'id, disease_name, confidence, severity, created_at'` in both locations. Fixed `item.crop` → `item.disease_name` in the dashboard.
+- Suggested eval probe: `grep -rn "disease_detections" apps/ --include="*.ts" | grep "crop_name"` → must return 0 results.
+
+## 2026-09-08 — llm_usage_monthly view missing security_invoker=true (PR #30 review)
+- Status: [PENDING]
+- What I found: `20260825000010_llm_usage_events.sql` created a `CREATE OR REPLACE VIEW public.llm_usage_monthly AS ...` without `WITH (security_invoker = true)`. This violates AGENTS.md DB Rule #6. The view runs with definer's RLS context, meaning authenticated users could potentially read other users' token usage through this view.
+- Where: `supabase/migrations/20260825000010_llm_usage_events.sql:87` + `apps/os-gateway/supabase/migrations/20260825000010_llm_usage_events.sql:87`
+- Why it matters: Security impact — cross-user data leakage via view RLS bypass.
+- Fix applied: Added `WITH (security_invoker = true)` to the view CREATE statement in both migration trees.
+- Suggested eval probe: `grep -rn "CREATE.*VIEW public.llm_usage_monthly" supabase/ apps/` → must contain "security_invoker".
+
+## 2026-09-08 — Free-tier cap trigger reads generated column (always NULL in BEFORE INSERT)
+- Status: [PENDING]
+- What I found: `enforce_llm_free_tier_cap()` trigger (BEFORE INSERT on `llm_usage_events`) checked `month_total + NEW.tokens_used > free_tier_cap`. `tokens_used` is a `GENERATED ALWAYS AS (input_tokens + output_tokens) STORED` column. In a BEFORE INSERT trigger, generated columns are populated by the engine AFTER the trigger fires — so `NEW.tokens_used` is always NULL. `NULL > 500000` is UNKNOWN in SQL (falsy), meaning the cap check never fires.
+- Where: `supabase/migrations/20260825000010_llm_usage_events.sql:138` + `apps/os-gateway/supabase/migrations/20260825000010_llm_usage_events.sql:138`
+- Why it matters: Critical — the 500k token/month free-tier cap is completely ineffective. Any user can consume unlimited AI tokens.
+- Fix applied: Changed to `month_total + (NEW.input_tokens + NEW.output_tokens) > free_tier_cap` in both migration trees.
+- Suggested eval probe: SQL `grep "NEW\.tokens_used" supabase/ -r` → must return 0 results in trigger function bodies.
+
+## 2026-09-08 — cron stuck-in-running threshold ignores per-cron maxIntervalHours
+- Status: [PENDING]
+- What I found: In `cron-monitoring.ts:217`, the stuck-running detection uses a hardcoded 1h threshold: `if (lastRun.status === 'running' && hoursSinceRun > 1)`. But `simulate-tick` runs every 5 minutes — a 1h `running` tombstone means it's 12× overdue with no alert. The threshold should be `Math.max(1, cron.maxIntervalHours * 2)` consistent with the STALE check on line 224.
+- Where: `apps/os-gateway/src/lib/cron-monitoring.ts:217`
+- Why it matters: Medium — high-frequency crons would generate false STUCK alerts; low-frequency crons (24h) are correctly covered by the 1h floor.
+- Fix applied: Not fixed yet (Medium priority, does not cause data loss).
+- Suggested eval probe: Assert `cron-monitoring.ts` does not contain literal `> 1)` in the stuck-running check.
+
+## 2026-09-08 — Arbiter dashboard fetch has no error state (catch-pattern #10 violation)
+- Status: [PENDING]
+- What I found: `arbiter-dashboard/page.tsx:50-53` — the `fetchStats` catch block only calls `console.error()`. No `setError` state is set, no user-visible error message, no retry affordance. When the API fails, the dashboard renders empty charts with no explanation.
+- Where: `apps/os-gateway/src/app/admin/arbiter-dashboard/page.tsx:50-53`
+- Why it matters: Medium — violates catch-patterns.md #10 (loading/error/success triad mandatory). Admin may think the arbiter has no data.
+- Fix applied: Not fixed (Medium UX priority, pre-existing).
+- Suggested eval probe: Extend `eval_error_states_are_user_friendly` to cover `arbiter-dashboard/page.tsx`.
+
+## 2026-09-08 — Bulk PII import has no audit log (DPDP accountability gap)
+- Status: [PENDING]
+- What I found: `customers/bulk/route.ts` imports up to 500 customer records (name + phone) with no structured audit log of who imported what when. The inserted row counts are returned to the caller but not persisted in any audit trail table.
+- Where: `apps/os-gateway/src/app/api/admin/customers/bulk/route.ts`
+- Why it matters: Medium — DPDP Act (India) accountability principle requires bulk PII processing to be auditable. A rogue admin could import and later deny it.
+- Fix applied: Not fixed (Medium compliance priority, requires audit_log table design).
+- Suggested eval probe: Check that bulk import route writes to an audit table or calls a structured logger.

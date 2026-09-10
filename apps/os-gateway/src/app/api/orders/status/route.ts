@@ -44,13 +44,21 @@ export async function POST(req: NextRequest) {
         const supabase = getSupabaseServerAdmin();
 
         // Find customer by phone
-        const { data: customer, error: custError } = await supabase
+        // 🔐 NEW-S1 FIX (audit 2026-09-03): query the REAL column
+        // `phone_number` (UNIQUE, populated, indexed). The old `.eq('phone')`
+        // matched only NULLs — the vestigial `phone` column added in
+        // 20260818100004 has never been populated — so this lookup ALWAYS
+        // returned "no orders yet" for every real customer. This was a
+        // silent customer-facing feature breakage.
+        // `.single()` would error on 0 rows; keep tolerant semantics with
+        // `.maybeSingle()` so "not found" stays a non-error.
+        const { data: customer } = await supabase
             .from('customers')
             .select('id')
-            .eq('phone', phone)
-            .single();
+            .eq('phone_number', phone)
+            .maybeSingle();
 
-        if (custError || !customer) {
+        if (!customer) {
             // Not found is not an error — customer may not have ordered yet
             return apiSuccess({ order: null, orders: [] });
         }
