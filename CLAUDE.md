@@ -18,3 +18,8 @@ An AI must never self-certify completion without executing or providing machine 
 - **Security Oracle:** `python sca_v2.py` (0 High / Critical)
 - **Database Oracle:** `supabase db lint --level error` (0 Errors)
 - **Compilation Oracle:** `npx tsc --noEmit` in all app workspaces (Exit Code 0)
+
+## 3. AI-Debate Protocol (multi-AI review)
+Read `docs/ai-debate/PROTOCOL.md` before any work; debate before code (P0).
+Evidence standard: claim -> evidence -> confidence -> falsifier (P2).
+Secrets travel stdin/env only; never echo tokens (P9).
