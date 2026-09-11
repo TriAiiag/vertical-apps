@@ -8,9 +8,9 @@
 
 ## GAP-1 — Synchronous payout loop (root architectural flaw)
 
-**Status: registered · vehicle: issue #35 (linked, prerequisite)**
+**Status: implemented · vehicle: issue #35 (approved) → PR on `feat/async-payout` — see docs/payout/async-payout.md**
 
-The payout cron processes up to 50 payouts serially in one invocation
+The payout cron processed up to 50 payouts serially in one invocation
 (`cron/payout/route.ts:45`), with an intra-item crash window (TCS insert +
 turnover update land before the PROCESSED mark → next cycle can
 double-deduct; no UNIQUE(payout_id) on `tcs_remittance_log`) and an

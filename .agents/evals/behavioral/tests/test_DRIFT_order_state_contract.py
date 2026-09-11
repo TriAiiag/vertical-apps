@@ -109,20 +109,44 @@ def _final_function_body(migrations_dir: Path, fn_name: str) -> tuple[str, str]:
     return last_body, last_file
 
 
-def _final_check_vocabulary(migrations_dir: Path, column: str) -> set[str]:
+def _final_check_vocabulary(
+    migrations_dir: Path, column: str, table: str = "orders"
+) -> set[str]:
     """Vocabulary of the LAST CHECK constraint written for `column` on the
-    orders table across the chain (inline CHECKs and ADD CONSTRAINT CHECKs
-    both match; last wins)."""
+    given table across the chain (inline CREATE TABLE CHECKs and
+    ALTER TABLE ... ADD CONSTRAINT CHECKs both match; last wins).
+
+    Table attribution is positional: the nearest ALTER TABLE <t> /
+    CREATE TABLE <t> declaration BEFORE the CHECK match owns it. Before
+    #35 this scan was table-blind — two tables carrying a same-named
+    constrained column (orders.status vs payouts.status) silently
+    shadowed each other by filename order, mis-attributing the payouts
+    queue vocabulary to orders (d1/d2/d6 false DRIFTs).
+    """
     vocab: set[str] = set()
+    table_decl = re.compile(
+        r"(?:ALTER\s+TABLE|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+"
+        r"(?:public\.)?([A-Za-z_][A-Za-z0-9_]*)",
+        re.IGNORECASE,
+    )
     pattern = re.compile(
         r"CHECK\s*\(\s*" + re.escape(column) + r"\s+IN\s*\((.*?)\)",
         re.DOTALL | re.IGNORECASE,
     )
     for migration in sorted(migrations_dir.glob("*.sql")):
         sql = migration.read_text(encoding="utf-8", errors="replace")
+        decls = list(table_decl.finditer(sql))
         for m in pattern.finditer(sql):
             if column == "status" and "payment_status" in m.group(0)[:40]:
                 continue  # payment_status CHECK matched by loose prefix
+            owner = None
+            for d in decls:
+                if d.end() <= m.start():
+                    owner = d.group(1).lower()
+                else:
+                    break
+            if owner != table:
+                continue
             vocab = set(re.findall(r"'([A-Za-z_]+)'", m.group(1)))
     return vocab
 
@@ -368,7 +392,11 @@ def _auth_shim(_db_shape: str) -> str:
 
     conn = psycopg2.connect(_db_shape)
     cur = conn.cursor()
-    cur.execute("SELECT to_regproc('auth.uid()') IS NOT NULL")
+    # to_regprocedure, NOT to_regproc: for zero-argument schema-qualified
+    # functions to_regproc('auth.uid()') resolves to NULL on vanilla Postgres
+    # (regproc's positional-args parser quirk) — a false "no auth schema"
+    # signal that silently switched the whole suite onto the shim path.
+    cur.execute("SELECT to_regprocedure('auth.uid()') IS NOT NULL")
     has_real = cur.fetchone()[0]
     if not has_real:
         cur.execute("CREATE SCHEMA IF NOT EXISTS auth")
@@ -473,7 +501,8 @@ def _rpc_cancel(url: str, order_id: str, as_uid: str | None = None,
     shim = False
     conn = psycopg2.connect(url)
     cur = conn.cursor()
-    cur.execute("SELECT to_regproc('auth.uid()') IS NOT NULL")
+    # to_regprocedure for the same zero-arg resolution reason as _auth_shim.
+    cur.execute("SELECT to_regprocedure('auth.uid()') IS NOT NULL")
     has_real = cur.fetchone()[0]
     cur.close()
     conn.close()
@@ -494,12 +523,19 @@ def _rpc_cancel(url: str, order_id: str, as_uid: str | None = None,
     cur = conn.cursor()
     try:
         cur.execute("BEGIN")
-        if as_uid is not None and not shim:
+        if as_uid is not None:
+            # Least-privilege probe in BOTH modes: run as the authenticated
+            # role regardless of shim vs real auth.uid(). The old code only
+            # SET ROLE on the real-Supabase path — on the shim path the call
+            # silently ran as the superuser, so the T3a InsufficientPrivilege
+            # assertion could never fire (the test never executed pre-harness
+            # fix, so the defect was invisible).
             cur.execute("SET LOCAL ROLE authenticated")
-            cur.execute(
-                "SELECT set_config('request.jwt.claims', %s, true)",
-                (json.dumps({"sub": as_uid}),),
-            )
+            if not shim:
+                cur.execute(
+                    "SELECT set_config('request.jwt.claims', %s, true)",
+                    (json.dumps({"sub": as_uid}),),
+                )
         cur.execute(
             "SELECT public." + CANCEL_RPC + "(%s)", (order_id,)
         )

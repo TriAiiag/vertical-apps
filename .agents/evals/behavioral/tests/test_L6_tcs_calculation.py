@@ -79,31 +79,49 @@ def test_farmers_pan_and_turnover_columns_exist(migrations_dir: Path) -> None:
 
 
 # --------------------------------------------------------------------- #
-# 2. Cron must UPDATE cumulative_turnover (newline-tolerant)
+# 2. Turnover must advance on payout settle (newline-tolerant)
+#
+# #35 (Option A, ai/approved) moved the farmers.cumulative_turnover write
+# from the route's serial loop into the atomic settle_payout_tcs RPC. The
+# invariant is unchanged — turnover must advance exactly once per payout —
+# so the anchor now checks BOTH layers: the route drives the settle RPC,
+# and the RPC's migration SQL performs the UPDATE.
 # --------------------------------------------------------------------- #
 
-def test_cron_updates_cumulative_turnover(repo_root: Path) -> None:
-    """The payout cron reads AND must write farmers.cumulative_turnover.
+SETTLE_MIGRATION_REL = Path(
+    "supabase/migrations/20260911000000_async_payout_queue.sql")
 
-    Regex is DOTALL + bounded window so Prettier's line breaks between
-    `.from('farmers')` and `.update({ ... })` match correctly.
+
+def test_cron_updates_cumulative_turnover(repo_root: Path) -> None:
+    """The payout path must write farmers.cumulative_turnover.
+
+    Layer 1 (route): the payout cron calls settle_payout_tcs (the atomic
+    settle that owns the turnover write). Layer 2 (migration): the settle
+    RPC's SQL UPDATEs cumulative_turnover.
     """
     src = _strip_ts_comments(_read(repo_root, ROUTE_REL))
+    assert "settle_payout_tcs" in src, (
+        "L-6 BYPASS: the payout cron no longer calls settle_payout_tcs — "
+        "without the settle RPC there is no turnover write on the payout "
+        "path."
+    )
 
-    pattern = re.compile(
-        r"\.from\(\s*['\"]farmers['\"]\s*\)\s*"      # .from('farmers')
-        r"\.update\(\s*\{(?P<payload>[^}]{0,400})\}",  # .update({ ... })
-        re.DOTALL,
+    settle_sql = _strip_ts_comments(_read(repo_root, SETTLE_MIGRATION_REL))
+    settle_sql = re.sub(r"--.*$", "", settle_sql, flags=re.MULTILINE)
+    m = re.search(
+        r"CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.settle_payout_tcs"
+        r".*?AS\s*\$\$",
+        settle_sql, re.IGNORECASE | re.DOTALL,
     )
-    updates = [m.group("payload") for m in pattern.finditer(src)]
-    assert updates, (
-        "L-6 BYPASS: No `.from('farmers').update({...})` call found in the "
-        "payout cron — `cumulative_turnover` is read but never written, so "
-        "TCS is deducted at most once per farmer, ever."
+    assert m, (
+        "L-6 BYPASS: settle_payout_tcs RPC not found in the async payout "
+        "migration."
     )
-    assert any("cumulative_turnover" in u for u in updates), (
-        "L-6 BYPASS: The farmers UPDATE in the payout cron does not set "
-        "`cumulative_turnover`. FYTD turnover would never advance."
+    body = settle_sql[m.end():settle_sql.find("$$;", m.end())]
+    assert re.search(
+        r"UPDATE\s+public\.farmers\s+SET\s+cumulative_turnover", body), (
+        "L-6 BYPASS: neither the payout cron nor the settle RPC updates "
+        "`farmers.cumulative_turnover` — FYTD turnover would never advance."
     )
 
 
@@ -341,7 +359,8 @@ def test_payout_cron_calculates_tcs(
     import psycopg2
     c = _extract_tcs_constants(repo_root)
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     farmer_id = str(uuid.uuid4())
     try:
         cur = conn.cursor()
