@@ -129,11 +129,18 @@ export async function GET(req: NextRequest) {
 
             // C-3 (AUDIT-CORRECTED): 2-arg SDK form — razorpay-node@2.9.6 has no
             // per-request header support; the idempotency key lives in `notes`.
+            // Unit fix (issue #32 decisions comment §D): escrow_ledger.amount
+            // is ALREADY paise — both writers store paise (cancel route:
+            // order.total_amount; admin refund: refundAmount bounded by
+            // order.total_amount). The x100 was a rupee->paise
+            // double-conversion that attempted every refund at 100x the
+            // captured amount -> guaranteed Razorpay rejection -> silent
+            // FAILED-at-3 for every real refund.
             const rzpRefund = await fireWithPolicy(razorpayPolicy, () =>
                 razorpay.payments.refund(
                     capturedPaymentId,
                     {
-                        amount: job.amount * 100, // paise
+                        amount: job.amount, // paise (escrow_ledger.amount contract)
                         notes: { idempotency_key: idempotencyKey }
                     }
                 )
