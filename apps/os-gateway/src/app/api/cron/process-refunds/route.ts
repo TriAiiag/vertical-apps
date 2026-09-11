@@ -38,6 +38,7 @@ import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import Razorpay from 'razorpay';
 import { withCronLock } from '@/lib/cron/with-cron-lock';
+import { fireWithPolicy, rpcWithPolicy, razorpayPolicy } from '@/lib/resilience/policies';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +54,9 @@ export async function GET(req: NextRequest) {
         // 🔐 Round 10 (F1): fail loud. A missing/dropped RPC previously degraded
         // to a silent null and a false-green "No pending refunds" response while
         // every real refund stayed PENDING forever.
-        const { data: job, error: claimError } = await supabase.rpc('claim_pending_refund');
+        const { data: job, error: claimError } = await rpcWithPolicy<any>('claim_pending_refund', () =>
+            supabase.rpc('claim_pending_refund')
+        );
         if (claimError) {
             console.error('[process-refunds] claim_pending_refund RPC failed:', claimError.message);
             return apiError('Refund queue claim failed: ' + claimError.message, 500);
@@ -74,7 +77,9 @@ export async function GET(req: NextRequest) {
             let capturedPaymentId = job.metadata?.razorpay_refund_id;
 
             if (!capturedPaymentId && job.metadata?.razorpay_order_id) {
-                const payments = await razorpay.orders.fetchPayments(job.metadata.razorpay_order_id);
+                const payments = await fireWithPolicy(razorpayPolicy, () =>
+                    razorpay.orders.fetchPayments(job.metadata.razorpay_order_id)
+                );
                 const capturedPayment = payments.items.find((p: any) => p.status === 'captured');
                 if (capturedPayment) {
                     capturedPaymentId = capturedPayment.id;
@@ -93,9 +98,11 @@ export async function GET(req: NextRequest) {
             // including pre-fix runs that already wrote the note), replay it
             // instead of creating a second refund.
             try {
-                const existing: any = await razorpay.payments.fetchMultipleRefund(
-                    capturedPaymentId,
-                    { count: 100 }
+                const existing: any = await fireWithPolicy(razorpayPolicy, () =>
+                    razorpay.payments.fetchMultipleRefund(
+                        capturedPaymentId,
+                        { count: 100 }
+                    )
                 );
                 const already = (existing?.items || []).find(
                     (r: any) => r?.notes?.idempotency_key === idempotencyKey
@@ -122,12 +129,14 @@ export async function GET(req: NextRequest) {
 
             // C-3 (AUDIT-CORRECTED): 2-arg SDK form — razorpay-node@2.9.6 has no
             // per-request header support; the idempotency key lives in `notes`.
-            const rzpRefund = await razorpay.payments.refund(
-                capturedPaymentId,
-                {
-                    amount: job.amount * 100, // paise
-                    notes: { idempotency_key: idempotencyKey }
-                }
+            const rzpRefund = await fireWithPolicy(razorpayPolicy, () =>
+                razorpay.payments.refund(
+                    capturedPaymentId,
+                    {
+                        amount: job.amount * 100, // paise
+                        notes: { idempotency_key: idempotencyKey }
+                    }
+                )
             );
 
             await supabase.from('escrow_ledger')
