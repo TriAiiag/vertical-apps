@@ -257,9 +257,21 @@ def test_rpc_body_columns_exist(migrations_dir: Path) -> None:
 def test_process_checkout_callable_with_app_signature(
     real_postgres: str, migration_failures, repo_root: Path
 ) -> None:
-    """End-to-end: call process_checkout exactly as OrderPersister does
-    (13 named params) against a migration-built database. Must return a
-    UUID and decrement stock."""
+    """End-to-end: the checkout RPCs are callable exactly as OrderPersister
+    calls them, against a migration-built database.
+
+    Post-S-4 (migration 20260825000001) the contract is TWO RPCs:
+      * `process_checkout` — authenticated path, 10 params, derives
+        customer identity from auth.uid() IN THE DATABASE (caller-supplied
+        customer fields would be an IDOR impersonation vector);
+      * `process_guest_checkout` — guest COD "Pay on Harvest" path, 13
+        params including the verified customer fields, service-role client.
+
+    This test previously pinned the pre-S-4 13-param process_checkout —
+    stale since 20260825000001 overwrote it, but invisible because the DB
+    path never executed (harness connect bug). Now: (1) the authenticated
+    RPC must exist with the app's exact 10-param signature; (2) the guest
+    RPC must return a UUID and decrement stock end-to-end."""
     import psycopg2
     import uuid as _uuid
 
@@ -270,6 +282,21 @@ def test_process_checkout_callable_with_app_signature(
     phone = f"eval-{product_id[:8]}"
     try:
         cur = conn.cursor()
+
+        # (1) Authenticated-path signature pin (the app's exact call shape:
+        # order-persister.ts sends these 10 named params via supabaseUser).
+        cur.execute(
+            "SELECT pg_get_function_identity_arguments("
+            "  to_regprocedure('public.process_checkout("
+            "    integer, integer, text, text, uuid, text, text, text, text,"
+            "    jsonb)'))")
+        row = cur.fetchone()
+        assert row and row[0], (
+            "DRIFT-1 P0 (live): process_checkout does not exist with the "
+            "app's 10-param S-4 signature (order-persister.ts authenticated "
+            "path) — checkout would 500 at runtime."
+        )
+
         cur.execute(
             "INSERT INTO farmers (id, name, phone) VALUES (%s,%s,%s)",
             (farmer_id, "Eval Farmer", phone))
@@ -279,9 +306,10 @@ def test_process_checkout_callable_with_app_signature(
             "VALUES (%s,%s,%s,%s,%s,TRUE,TRUE)",
             (product_id, farmer_id, "Eval Product", 1000, 100))
 
+        # (2) Guest-path end-to-end (OrderPersister's guest COD call shape).
         cur.execute(
             """
-            SELECT process_checkout(
+            SELECT process_guest_checkout(
                 p_customer_name    := %s,
                 p_customer_phone   := %s,
                 p_customer_address := '',
@@ -303,7 +331,7 @@ def test_process_checkout_callable_with_app_signature(
         )
         order_id = cur.fetchone()[0]
         assert order_id and isinstance(order_id, (_uuid.UUID, str)), (
-            f"DRIFT-1 P0 (live): process_checkout returned {order_id!r} — "
+            f"DRIFT-1 P0 (live): process_guest_checkout returned {order_id!r} — "
             f"expected a UUID scalar."
         )
         cur.execute(
@@ -313,6 +341,10 @@ def test_process_checkout_callable_with_app_signature(
         assert qty == 98.0, f"Stock not decremented: {qty}"
         conn.commit()
     finally:
+        # Roll back any aborted transaction before cleanup DELETEs —
+        # an earlier failure used to cascade InFailedSqlTransaction here
+        # and mask the real assertion.
+        conn.rollback()
         cur = conn.cursor()
         cur.execute("DELETE FROM order_items WHERE product_id = %s", (product_id,))
         cur.execute(
