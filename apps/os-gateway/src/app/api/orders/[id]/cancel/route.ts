@@ -3,6 +3,7 @@ import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireCustomerSession, getSupabaseServerClient } from '@/lib/security/route-guards';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { rpcWithPolicy } from '@/lib/resilience/policies';
 
 export const POST = withErrorMonitoring(async (
     req: NextRequest,
@@ -57,9 +58,11 @@ export const POST = withErrorMonitoring(async (
         // STEP 1: Cancel order and restore stock via RPC
         // (the RPC re-asserts the status whitelist and ownership in-DB —
         // defense in depth against any future direct-RPC grant)
-        const { data: rpcData, error: rpcError } = await supabase.rpc('cancel_order_and_restore_stock', {
-            p_order_id: orderId
-        });
+        const { data: rpcData, error: rpcError } = await rpcWithPolicy<any>('cancel_order_and_restore_stock', () =>
+            supabase.rpc('cancel_order_and_restore_stock', {
+                p_order_id: orderId
+            })
+        );
 
         if (rpcError || (rpcData && rpcData.success === false)) {
             console.error('[Cancel Order] RPC Failed:', rpcError || rpcData?.reason);

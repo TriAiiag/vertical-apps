@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import crypto from "crypto";
 import * as Sentry from "@sentry/nextjs";
+import { rpcWithPolicy } from "@/lib/resilience/policies";
 
 
 /**
@@ -227,10 +228,12 @@ export async function POST(req: NextRequest) {
             if (!fetchError && order) {
                 // Release inventory for each item
                 for (const item of (order.order_items as any[]) || []) {
-                    await supabase.rpc('release_inventory', {
-                        p_product_id: item.product_id,
-                        p_quantity: item.quantity
-                    });
+                    await rpcWithPolicy('release_inventory', () =>
+                        supabase.rpc('release_inventory', {
+                            p_product_id: item.product_id,
+                            p_quantity: item.quantity
+                        })
+                    );
                 }
 
                 await supabase

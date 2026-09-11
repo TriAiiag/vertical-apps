@@ -1,4 +1,5 @@
 import Razorpay from "razorpay";
+import { fireWithPolicy, razorpayPolicy } from "@/lib/resilience/policies";
 
 export interface PaymentOrder {
     id: string;
@@ -33,11 +34,15 @@ export class PaymentProvider {
                 key_secret: RAZORPAY_SECRET,
             });
 
-            const rzpOrder = await instance.orders.create({
-                amount: Math.round(amount * 100), // in paise
-                currency: "INR",
-                receipt: `${receiptPrefix}_${Date.now()}`,
-            });
+            // #34 chaos layer: Razorpay order creation runs through the money-route
+            // breaker (report-only default — no behavior change until Phase-0 calibrates).
+            const rzpOrder = await fireWithPolicy(razorpayPolicy, () =>
+                instance.orders.create({
+                    amount: Math.round(amount * 100), // in paise
+                    currency: "INR",
+                    receipt: `${receiptPrefix}_${Date.now()}`,
+                })
+            );
 
             return {
                 id: rzpOrder.id,
