@@ -229,7 +229,8 @@ def test_webhook_for_missing_order_does_not_create_dlq_entry(
     response = _post_webhook(api_client, webhook_secret, event)
     assert response.status_code == 200
 
-    conn = psycopg2.connect(real_postgres, autocommit=True)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = True
     try:
         cur = conn.cursor()
         cur.execute(
@@ -269,7 +270,8 @@ def test_webhook_returns_503_on_db_error(
     test_payment_id = f"pay_{uuid.uuid4().hex[:14]}"
 
     # Insert a real order so the SELECT path is exercised.
-    conn = psycopg2.connect(real_postgres, autocommit=True)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = True
     try:
         cur = conn.cursor()
         # Insert minimal orders row (other columns have defaults).
@@ -290,7 +292,8 @@ def test_webhook_returns_503_on_db_error(
 
     # Revoke SELECT on orders from PUBLIC to simulate a DB error.
     # We grant back after the request to restore the fixture.
-    conn = psycopg2.connect(real_postgres, autocommit=True)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = True
     try:
         cur = conn.cursor()
         cur.execute("REVOKE SELECT ON orders FROM PUBLIC;")
@@ -304,7 +307,8 @@ def test_webhook_returns_503_on_db_error(
         response = _post_webhook(api_client, webhook_secret, event)
     finally:
         # Restore permissions and clean up the test row.
-        conn = psycopg2.connect(real_postgres, autocommit=True)
+        conn = psycopg2.connect(real_postgres)
+        conn.autocommit = True
         try:
             cur = conn.cursor()
             cur.execute("GRANT SELECT ON orders TO PUBLIC;")
@@ -338,7 +342,8 @@ def test_dlq_entry_created_on_transient_error(
     event_id = event["id"]
 
     # Revoke SELECT on webhook_events so the idempotency insert fails.
-    conn = psycopg2.connect(real_postgres, autocommit=True)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = True
     try:
         cur = conn.cursor()
         cur.execute("REVOKE INSERT ON webhook_events FROM PUBLIC;")
@@ -351,7 +356,8 @@ def test_dlq_entry_created_on_transient_error(
     try:
         _post_webhook(api_client, webhook_secret, event)
     finally:
-        conn = psycopg2.connect(real_postgres, autocommit=True)
+        conn = psycopg2.connect(real_postgres)
+        conn.autocommit = True
         try:
             cur = conn.cursor()
             cur.execute("GRANT INSERT ON webhook_events TO PUBLIC;")
@@ -363,7 +369,8 @@ def test_dlq_entry_created_on_transient_error(
             conn.close()
 
     # Verify a DLQ entry was created (we delete it AFTER checking).
-    conn = psycopg2.connect(real_postgres, autocommit=True)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = True
     try:
         cur = conn.cursor()
         cur.execute(

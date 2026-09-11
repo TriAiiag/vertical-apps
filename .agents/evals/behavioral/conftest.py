@@ -211,7 +211,14 @@ def real_postgres(migrations_dir: Path) -> Iterator[str]:
     last_err: Exception | None = None
     for _ in range(60):
         try:
-            conn = psycopg2.connect(url, autocommit=True)
+            # psycopg2 does not accept `autocommit` as a connect() kwarg —
+            # it would be folded into the DSN and rejected as an invalid
+            # connection option ("Postgres never became reachable" after 60
+            # retries). Set the attribute after connecting instead. (Latent
+            # bug surfaced by test_async_payout_queue, which is the first
+            # suite to exercise this fixture against a live DB.)
+            conn = psycopg2.connect(url)
+            conn.autocommit = True
             break
         except Exception as e:
             last_err = e

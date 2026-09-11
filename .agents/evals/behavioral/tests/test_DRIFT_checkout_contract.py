@@ -263,7 +263,8 @@ def test_process_checkout_callable_with_app_signature(
     import psycopg2
     import uuid as _uuid
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     product_id = str(_uuid.uuid4())
     farmer_id = str(_uuid.uuid4())
     phone = f"eval-{product_id[:8]}"
@@ -327,7 +328,8 @@ def test_checkout_idempotency_cache_writable(real_postgres: str) -> None:
     columns OrderPersister writes."""
     import psycopg2
     key = f"eval-{__import__('uuid').uuid4()}"
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     try:
         cur = conn.cursor()
         cur.execute(

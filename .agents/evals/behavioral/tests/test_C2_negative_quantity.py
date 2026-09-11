@@ -76,7 +76,8 @@ def seed_product(real_postgres: str) -> Dict[str, Any]:
     phone = f"eval-{product_id[:8]}"
     initial_qty = 100
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     cur = conn.cursor()
     try:
         cur.execute(
@@ -99,7 +100,8 @@ def seed_product(real_postgres: str) -> Dict[str, Any]:
         "initial_qty": initial_qty,
     }
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     cur = conn.cursor()
     try:
         cur.execute("DELETE FROM order_items WHERE product_id = %s", (product_id,))
@@ -148,7 +150,8 @@ def test_invalid_quantity_rejected(real_postgres: str, seed_product, qty) -> Non
     phone = seed_product["phone"]
     initial_qty = seed_product["initial_qty"]
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     raised = False
     try:
         try:
@@ -189,7 +192,8 @@ def test_negative_quantity_does_not_inflate_stock(real_postgres: str,
     phone = seed_product["phone"]
     initial_qty = seed_product["initial_qty"]
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     try:
         try:
             _call_process_checkout(conn, product_id, -1_000_000, phone)
@@ -223,7 +227,8 @@ def test_valid_quantity_decrements_stock(real_postgres: str, seed_product) -> No
     phone = seed_product["phone"]
     initial_qty = seed_product["initial_qty"]
 
-    conn = psycopg2.connect(real_postgres, autocommit=False)
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
     try:
         order_id = _call_process_checkout(conn, product_id, 5, phone)
         assert order_id, "process_checkout returned NULL for a valid order"
