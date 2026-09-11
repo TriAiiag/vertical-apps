@@ -30,6 +30,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             update: jest.fn().mockReturnThis(),
             insert: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
+            in: jest.fn().mockReturnThis(),
             single: jest.fn(),
             maybeSingle: jest.fn(),
             rpc: jest.fn().mockResolvedValue({ error: null }),

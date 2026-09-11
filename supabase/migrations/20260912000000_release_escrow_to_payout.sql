@@ -235,6 +235,18 @@ BEGIN
                                   'reason', 'active_dispute');
     END IF;
 
+    -- Audit-chain repair (idempotent, runs on EVERY path incl. replay):
+    -- flip the capture-time hold row when present. A webhook retry can
+    -- insert a hold row AFTER release ran (out-of-order delivery); the
+    -- replay path must still repair it.
+    UPDATE public.escrow_ledger
+       SET status = 'RELEASED',
+           processed_at = NOW(),
+           updated_at = NOW()
+     WHERE order_id = p_order_id
+       AND type = 'ESCROW_HOLD'
+       AND status = 'PENDING';
+
     -- Idempotency backstop: replay is a no-op with the prior outcome ------
     IF EXISTS (
         SELECT 1 FROM public.escrow_ledger e
@@ -316,14 +328,6 @@ BEGIN
         jsonb_build_object('farmer_breakdown', v_results)
     )
     ON CONFLICT (order_id) WHERE type = 'ESCROW_RELEASE' DO NOTHING;
-
-    UPDATE public.escrow_ledger
-       SET status = 'RELEASED',
-           processed_at = NOW(),
-           updated_at = NOW()
-     WHERE order_id = p_order_id
-       AND type = 'ESCROW_HOLD'
-       AND status = 'PENDING';
 
     RETURN jsonb_build_object(
         'order_id', p_order_id,

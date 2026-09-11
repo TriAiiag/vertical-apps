@@ -160,11 +160,14 @@ export async function POST(req: NextRequest) {
                 .single();
 
             if (orderDetails) {
+                // Gate on BOTH hold and release rows: a late webhook retry
+                // (out-of-order delivery) must never write a fresh PENDING
+                // hold row for an order the release scanner already released.
                 const { count } = await supabase
                     .from("escrow_ledger")
                     .select("*", { count: "exact", head: true })
                     .eq("order_id", orderDetails.id)
-                    .eq("type", "ESCROW_HOLD");
+                    .in("type", ["ESCROW_HOLD", "ESCROW_RELEASE"]);
 
                 if (!count || count === 0) {
                     // Per-farmer breakdown from the items actually ordered.
