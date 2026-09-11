@@ -26,7 +26,7 @@ const WRAPPED_SITES = [
   },
   {
     file: 'src/app/api/cron/process-refunds/route.ts',
-    expect: /rpcWithPolicy\('claim_pending_refund'/,
+    expect: /rpcWithPolicy(?:<any>)?\('claim_pending_refund'/,
     site: 'claim_pending_refund RPC (refund queue claim)',
   },
   {
@@ -51,7 +51,7 @@ const WRAPPED_SITES = [
   },
   {
     file: 'src/app/api/orders/[id]/cancel/route.ts',
-    expect: /rpcWithPolicy\('cancel_order_and_restore_stock'/,
+    expect: /rpcWithPolicy(?:<any>)?\('cancel_order_and_restore_stock'/,
     site: 'cancel_order_and_restore_stock RPC',
   },
   {
