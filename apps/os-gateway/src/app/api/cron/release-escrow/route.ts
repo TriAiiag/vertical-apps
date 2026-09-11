@@ -102,7 +102,7 @@ async function handleReleaseEscrow(req: NextRequest): Promise<Response> {
         // Refusal with a reason (window still open, dispute appeared,
         // payment flipped away from PAID between scan and release).
         // Not an error — the order simply re-enters the scan pool.
-        console.log(
+        console.warn(
           `[ReleaseEscrow Cron] order ${orderId} refused: ${outcome?.reason ?? "unknown_reason"}`
         );
         continue;

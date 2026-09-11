@@ -100,7 +100,7 @@ export async function POST(
       return apiError("Payout status changed concurrently. Please re-check.", 409);
     }
 
-    console.log(
+    console.warn(
       `[PayoutReview] payout ${payoutId} ${action === "approve" ? "approved" : "rejected"}` +
         (note ? ` (note: ${note})` : "")
     );
