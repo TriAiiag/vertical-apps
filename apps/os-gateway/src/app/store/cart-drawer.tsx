@@ -7,6 +7,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { MIN_ORDER_AMOUNT } from "../../lib/feature-flags";
 import Link from "next/link";
 import { SavedAddressSelector, saveAddress } from "./saved-address-selector";
+import { FloatingMic } from "./floating-mic";
+import { useVoiceCommand } from "./use-voice-command";
 
 const getSupabase = () => getSupabaseBrowserClient();
 
@@ -37,6 +39,13 @@ export function CartDrawer() {
     // Neighborhood Clustering State (CEO Request)
     const [matchedCluster, setMatchedCluster] = useState<{ id: string; name: string, members?: number } | null>(null);
     const [isApplyingTeamPrice, setIsApplyingTeamPrice] = useState(false);
+
+    // 🎙️ M-3 (issue #44): Telugu voice confirm — FloatingMic + parse route.
+    // Returns the model's Telugu `spoken` line for the status strip below the
+    // drawer header; validation failures surface through the existing
+    // formError UI so there is ONE source of truth for checkout validation.
+    const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
+    const [voiceBusy, setVoiceBusy] = useState(false);
 
     const checkNeighborhoodCluster = async (address: string) => {
         if (address.length < 5) return;
@@ -116,13 +125,16 @@ export function CartDrawer() {
         }
     };
 
-    const handlePlaceOrder = async () => {
-        if (isCheckingOut) return; // prevent double-submit
+    // Returns false on validation/order failure, true on success — so the
+    // voice path can stay silent and let formError speak (single source of
+    // truth, no duplicated validation to drift).
+    const handlePlaceOrder = async (): Promise<boolean> => {
+        if (isCheckingOut) return false; // prevent double-submit
         // Validate form
         setFormError("");
-        if (!customerName.trim()) { setFormError("Please enter your name"); return; }
-        if (customerPhone.replace(/\D/g, '').length < 10) { setFormError("Please enter a valid phone number"); return; }
-        if (!customerAddress.trim()) { setFormError("Please enter your delivery address"); return; }
+        if (!customerName.trim()) { setFormError("Please enter your name"); return false; }
+        if (customerPhone.replace(/\D/g, '').length < 10) { setFormError("Please enter a valid phone number"); return false; }
+        if (!customerAddress.trim()) { setFormError("Please enter your delivery address"); return false; }
 
         setIsCheckingOut(true);
 
@@ -154,7 +166,7 @@ export function CartDrawer() {
                 console.error("Order save failed:", result.error);
                 setFormError(result.error || "Unable to place order. Please try again.");
                 setIsCheckingOut(false);
-                return;
+                return false;
             }
 
             if (saveNewAddress) {
@@ -166,13 +178,65 @@ export function CartDrawer() {
             setReceiptToken(result.receiptToken || "");
             setStep("done");
             clearCart();
+            return true;
 
         } catch (e) {
             console.error("Network error placing order:", e);
             setFormError("Connection error. Please check your internet and try again.");
             setIsCheckingOut(false);
+            return false;
         }
     };
+
+    // 🎙️ M-3 (issue #44): voice "confirm order" — cart step advances to
+    // delivery details (₹100 minimum enforced first), details step places
+    // the order via the SAME handlePlaceOrder path as the button.
+    const handleVoiceTranscript = async (transcript: string) => {
+        if (voiceBusy || isCheckingOut) return;
+        setVoiceBusy(true);
+        setVoiceStatus("…");
+        try {
+            const res = await fetch("/api/store/voice-command", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ transcript, catalog: [] }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.success || !data?.result) {
+                setVoiceStatus(data?.error || "Please try again.");
+                return;
+            }
+            const parsed = data.result;
+            if (parsed.action === "confirm_order") {
+                if (step === "cart") {
+                    if (getTotal() < MIN_ORDER_AMOUNT) {
+                        setVoiceStatus(`కనీస ఆర్డర్ ₹${MIN_ORDER_AMOUNT}. (Minimum order is ₹${MIN_ORDER_AMOUNT}.)`);
+                        return;
+                    }
+                    handleProceedToDetails();
+                    setVoiceStatus(parsed.spoken || "Opening delivery details.");
+                } else if (step === "details") {
+                    const ok = await handlePlaceOrder();
+                    // On failure the existing formError banner speaks; keep the
+                    // spoken line only on the success path.
+                    setVoiceStatus(ok ? (parsed.spoken || "Placing your order.") : null);
+                } else {
+                    setVoiceStatus(parsed.spoken || null);
+                }
+            } else {
+                setVoiceStatus(parsed.spoken || "Say “confirm order” to place your order.");
+            }
+        } catch {
+            setVoiceStatus("Voice failed — please try again.");
+        } finally {
+            setVoiceBusy(false);
+        }
+    };
+
+    const { isRecording: micRecording, startListening, stopListening, voiceError: micError } = useVoiceCommand({
+        language: "Telugu",
+        onTranscript: (t) => { void handleVoiceTranscript(t); },
+    });
 
     const handleClose = () => {
         setStep("cart");
@@ -203,13 +267,35 @@ export function CartDrawer() {
                         {step === "details" && "Delivery Details"}
                         {step === "done" && "Order Confirmed"}
                     </h2>
-                    <button
-                        onClick={handleClose}
-                        className="p-2 rounded-full hover:bg-white/10 transition-colors group"
-                    >
-                        <X size={20} className="text-neutral-400 group-hover:text-white transition-colors" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                        {step !== "done" && (
+                            <FloatingMic
+                                onPress={() => (micRecording ? stopListening() : startListening())}
+                                isRecording={micRecording}
+                            />
+                        )}
+                        <button
+                            onClick={handleClose}
+                            className="p-2 rounded-full hover:bg-white/10 transition-colors group"
+                        >
+                            <X size={20} className="text-neutral-400 group-hover:text-white transition-colors" />
+                        </button>
+                    </div>
                 </div>
+
+                {/* 🎙️ M-3: voice status strip (spoken confirmations / errors) */}
+                {(voiceStatus || micError) && step !== "done" && (
+                    <div
+                        data-testid="voice-checkout-status"
+                        className="px-6 py-2 text-xs leading-relaxed text-emerald-300 bg-emerald-500/10 border-b border-white/10"
+                    >
+                        {micError
+                            ? (micError === "voice_unsupported"
+                                ? "Voice needs Chrome on Android"
+                                : "Didn't catch that — please try again")
+                            : voiceStatus}
+                    </div>
+                )}
 
                 {/* ===== STEP 1: CART ITEMS ===== */}
                 {step === "cart" && (

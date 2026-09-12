@@ -159,6 +159,7 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         # NOTE: /api/geo-cache POST and /api/coupons/apply REMOVED from whitelist
         # Sprint L adds auth guards to these routes. They must now be protected.
         "/api/discount/validate",# E-commerce cart calculation
+        "/api/store/voice-command",  # E-commerce storefront voice parse (M-3): anonymous-buyer surface, same context as discount/validate (no session exists pre-checkout). Abuse-bounded server-side: 20 req/min/IP rate limit, catalog capped at 24, strings length-bounded, model output re-validated (action allowlist, catalog-authority product_id, bounded quantity). No DB writes.
     }
     route_files = list((APPS_DIR / "os-gateway" / "src" / "app" / "api").rglob("route.ts"))
     missing_auth = []
