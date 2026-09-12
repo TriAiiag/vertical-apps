@@ -7,9 +7,13 @@
  * EITHER mode feeds `recordPolicySample`; `formatBaseline()` renders the
  * p50/p95/p99 + error-rate table that Phase-0 turns into
  * docs/chaos/breaker-thresholds.md's calibrated values (SLO derivation per
- * GAP-3). In-memory by design: samples live per warm instance; the Phase-0
- * procedure (docs/chaos/README.md) harvests them via the /api/chaos/baseline
- * log lines on a scheduled report-only deployment, not from this process.
+ * GAP-3). In-memory by design: samples live per warm instance.
+ *
+ * KNOWN GAP (registered: gap-register.md GAP-5): formatBaseline() has NO
+ * production caller — the harvest route this header historically promised
+ * does not exist. The M-4 calibration therefore ran the harness form (local
+ * PG + edge probes, receipts in breaker-thresholds.md); a production harvest
+ * path is a registered follow-up vehicle, not an assumed capability.
  */
 
 interface Sample {

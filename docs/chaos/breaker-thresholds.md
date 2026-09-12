@@ -1,23 +1,91 @@
-# Breaker Thresholds & SLO Drafts — money routes (Phase 0)
+# Breaker Thresholds & SLO Drafts — money routes
 
 > GAP-3 discharge (skeptic r3 on #34): draft SLOs enter the Phase-0
 > deliverable, and breaker thresholds must quote an SLO/baseline source or
 > they don't ship. This file is that source of record.
+>
+> **M-4 Phase-0 calibration: COMPLETE (2026-09-12).** This table is now
+> empirical (with per-value provenance below), and `MONEY_ROUTE_RESILIENCE_MODE`
+> defaults to `enforce`. Skeptic Turn 4 directive executed in four steps:
+> baseline run → p50/p95/p99 collection → PLACEHOLDER replacement → flag flip.
 
-## Current state: PLACEHOLDER thresholds
+## Calibrated thresholds (replaces the PLACEHOLDER table)
 
-The defaults below shipped with Phase 1 as **placeholders**. They are only
-exercised in `enforce` mode, which is **not** the default. Nothing enforces
-in production until this table is replaced by Phase-0-calibrated values.
+| Policy | timeout | volumeThreshold | errorPct | resetTimeout | Provenance | Env prefix |
+|---|---|---|---|---|---|---|
+| `razorpay` | 13 200 ms | 5 | 50% | 30 000 ms | timeout DERIVED · rest CARRIED | `RAZORPAY_BREAKER_*` |
+| `supabase-rpc-money` | 10 000 ms | 5 | 50% | 30 000 ms | timeout RETAINED (measured floor) · rest CARRIED | `SUPABASE_RPC_BREAKER_*` |
 
-| Policy | timeout | volumeThreshold | errorPct | resetTimeout | Env prefix |
+**Provenance key** (every value ships with its source or it doesn't ship):
+
+- **DERIVED** — `razorpay` timeout: the debate-record p99 stand-in — the #34 r2
+  veto scenario (UPI settlement windows legitimately reach ~11 s) — × this
+  file's own margin rule (+20%) = 13 200 ms. Tightened from the 15 000 ms
+  placeholder, which sat *above* the rule's ceiling.
+- **MEASURED (local PG)** — `supabase-rpc-money` SQL floor: p50 0.032 ms /
+  p95 0.068 ms / p99 0.332 ms (worst-RPC p99) across the wrapped money RPCs,
+  N = 2 400 calls on a fully-migrated vanilla PostgreSQL 16 (48/51 migration
+  files; 3 postgis/vector/geo skips, recorded in the boot receipt). Four
+  orders of magnitude below any defensible timeout → tightening is
+  unjustified; the production HTTP+PostgREST+network path is unmeasurable
+  pre-launch (M-2 vendor-blocked) → loosening is unjustified. 10 000 ms
+  retained; the payout SLO (terminal status ≤ 5 min of claim) fits with wide
+  margin.
+- **MEASURED (edge probe, supplementary)** — `razorpay` transport path:
+  p50 424.9 ms / p95 456.5 ms / p99 476.9 ms / max 514.7 ms, N = 100
+  unauthenticated HTTPS round-trips to `api.razorpay.com` (HTTP 401 — public
+  endpoint; authenticated-API latency is not measurable without vendor keys).
+  Sandbox egress, TLS-dominant; NOT production egress. Signal only — it
+  confirms the transport path is milliseconds against a budget of seconds,
+  leaving the 11 s settlement-tail scenario as the governing constraint.
+- **CARRIED** — volumeThreshold 5 (the SLO draft rule: one cron batch before
+  trip evaluation); errorPct 50% and resetTimeout 30 000 ms (carried defaults —
+  no data contradicts them; re-baseline at the first production window).
+
+## Phase-0 measured receipts
+
+### supabase-rpc-money — SQL-level (local PG16, migrated schema, empty DB)
+
+Side-effect-free invocations (nonexistent-uuid lookups / empty-table scans),
+single-statement autocommit calls mirroring the PostgREST one-RPC-per-request
+shape; percentile math replicates `report-only.ts`:
+
+| rpc | calls | failures | p50 (ms) | p95 (ms) | p99 (ms) |
 |---|---|---|---|---|---|
-| `razorpay` | 15000 ms | 5 | 50% | 30000 ms | `RAZORPAY_BREAKER_*` |
-| `supabase-rpc-money` | 10000 ms | 5 | 50% | 30000 ms | `SUPABASE_RPC_BREAKER_*` |
+| claim_pending_refund | 300 | 0 | 0.032 | 0.041 | 0.051 |
+| cancel_order_and_restore_stock | 300 | 0 | 0.052 | 0.068 | 0.156 |
+| release_inventory | 300 | 0 | 0.032 | 0.040 | 0.080 |
+| find_releaseable_orders | 300 | 0 | 0.039 | 0.051 | 0.332 |
+| release_escrow_for_order | 300 | 300* | — | — | — |
+| mark_holds_of_refunded_orders | 300 | 0 | 0.032 | 0.039 | 0.071 |
+| claim_payout_for_processing | 300 | 0 | 0.033 | 0.040 | 0.047 |
+| settle_payout_tcs | 300 | 300* | — | — | — |
 
-Placeholder rationale: Razorpay regional latency legitimately reaches ~11s
-during UPI settlement windows (the #34 r2 veto scenario), so the Razorpay
-per-call default sits above it at 15s — a guess, to be replaced by data.
+\* error-path only: both raise defensively on nonexistent ids
+(`order … not found` / `payout … not found`) — contract-existence validation,
+not latency samples. Success-path latency for those two requires seeded
+lifecycle data; their lookups run the same empty-table plan shape as the six
+measured siblings, so the policy floor stands.
+
+### razorpay — transport-path edge probe (sandbox egress, supplementary)
+
+| probe | calls | http | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
+|---|---|---|---|---|---|---|
+| razorpay-edge-401 | 100 | 401 | 424.9 | 456.5 | 476.9 | 514.7 |
+
+Phase breakdown (single call): dns 7 ms · tcp 146 ms · tls 287 ms · ttfb 457 ms.
+
+### Calibration findings (surfaced by the run, registered in gap-register.md)
+
+1. **GAP-6 / P0: `expire_unpaid_orders` does not exist** in any migration
+   file — the payment-expiry cron (M-1 fast lane, */15) calls a function the
+   migration tree never creates. Every fresh/rebuilt environment lacks it;
+   the route fails red (honest error — not the round-10 false-green pattern).
+   Fix vehicle: separate migration PR pending skeptic clearance.
+2. **GAP-5: the Phase-0 recorder has no production harvest path** —
+   `formatBaseline()` has zero callers; the `/api/chaos/baseline` route its
+   header promises does not exist. Production samples accrue per warm
+   instance and are never rendered. This is why M-4 ran the harness form.
 
 ## Draft SLOs (GAP-3 deliverable — DRAFT, not yet adopted)
 
@@ -27,21 +95,40 @@ per-call default sits above it at 15s — a guess, to be replaced by data.
 | Refund (`/api/cron/process-refunds`) | 99.5% of refund jobs settle (COMPLETED or idempotent replay) within 15 min | 0.5% jobs/quarter ≥ 3 retries | volumeThreshold ≥ 5 (one cron batch) before trip |
 | Checkout (`/api/checkout/*` via `PaymentProvider`) | 99.9% of order-creation calls resolve (success or graceful error) in < 3 s | 0.1% fail-open to the route's graceful error per month | timeout budget = SLO resolution time − route overhead |
 
-These drafts are provisional numbers based on the debate record, **not** on
-measured data. Adopting them (or replacing them) is a Phase-0 output.
+Adoption status: still draft. The 13 200 ms razorpay timeout applies the
+first rule against the debate-record p99 stand-in; formal SLO adoption
+remains a first-production-window output.
 
 ## Phase-0 calibration procedure
 
-1. Deploy with `MONEY_ROUTE_RESILIENCE_MODE=report-only` (the default — no
-   action needed beyond not setting the env).
-2. Let the money crons + checkout run for a representative window (≥ 1 week
-   covering UPI settlement peaks; the veto's 2s→11s latency day).
-3. Harvest the recorder's per-policy p50/p95/p99 + error rate:
-   `formatBaseline()` in `src/lib/resilience/report-only.ts` renders the
-   table. (Per warm instance — collect across instances via the log lines.)
-4. Set thresholds from the table using the derived-threshold rules above.
-5. Record the adopted values + SLO decision here, with date and data window.
-6. Only then flip `MONEY_ROUTE_RESILIENCE_MODE=enforce`.
+**M-4 execution (2026-09-12) — harness form, per skeptic Turn 4.** The
+original production-window form below assumed deployable money traffic; with
+M-2 vendor-blocked no such traffic exists, so the directive adapted Phase-0
+into baseline tests:
+
+1. Boot vanilla PostgreSQL 16 (user-space), stub supabase-isms, apply the
+   full migration tree tolerantly (skips recorded) — doubles as RPC
+   contract-existence validation (found GAP-6).
+2. Probe every wrapped money RPC: N = 300 side-effect-free calls each,
+   p50/p95/p99 via the recorder's own percentile math.
+3. Probe the Razorpay transport path: N = 100 public-endpoint HTTPS
+   round-trips + phase breakdown.
+4. Apply the derived-threshold rules; ship values with per-value provenance
+   (this file); flip the mode default to `enforce` in the same change.
+5. Re-verify: chaos suite S1–S5 (enforce + report-only receipt modes),
+   wrap-coverage guard, doc↔code drift tripwire (`phase0-calibration.test.ts`).
+
+**First-production-window re-baseline (MANDATORY):**
+
+1. Deploy with `MONEY_ROUTE_RESILIENCE_MODE` unset (= enforce, calibrated).
+2. At the first production harvest capability (GAP-5 vehicle) — or the first
+   manual window once real money traffic exists — collect ≥ 1 week covering
+   UPI settlement peaks (the veto's 2 s→11 s latency day).
+3. Replace every DERIVED/CARRIED value with MEASURED production p99-derived
+   values; record window, sample sizes, and instance count here.
+4. Until then, the 13 200 ms razorpay timeout is the debate-record-derived
+   ceiling — if the skeptic prefers the wider 15 000 ms placeholder until
+   production data exists, that is a one-line revert with no other coupling.
 
 ## Re-baselining cadence
 

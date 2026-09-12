@@ -23,18 +23,17 @@ historical record; the S1–S5 set supersedes it in coverage.
 
 ## The two modes (the Phase-0 discipline)
 
-`MONEY_ROUTE_RESILIENCE_MODE` (default `report-only`):
+`MONEY_ROUTE_RESILIENCE_MODE` (default `enforce` since the M-4 Phase-0
+calibration, 2026-09-12 — calibrated first, then flipped):
 
-- **`report-only`** — Phase-0 dry-run (skeptic r1 requirement, built in as the
-  default): every policy execution is timed and recorded (`report-only.ts`),
-  never tripped, never timed out. Deploy this first, harvest the p50/p95/p99
-  baseline, derive thresholds (see `breaker-thresholds.md`).
 - **`enforce`** — full Circuit Breaker semantics via the in-repo opossum
   wrapper (`src/lib/circuit-breaker.ts`): per-call timeout, trip after
   threshold, fail-fast when OPEN, half-open probe after `resetTimeout`.
-
-Production should not flip to `enforce` until the Phase-0 baseline exists
-(docs/chaos/breaker-thresholds.md records the derivation and cadence).
+  Calibrated thresholds + per-value provenance: `breaker-thresholds.md`.
+- **`report-only`** — dry-run: every policy execution is timed and recorded
+  (`report-only.ts`), never tripped, never timed out. The documented
+  emergency bypass for breaker incidents (`runbook.md`) and the mode to
+  re-deploy for calibration windows.
 
 ## Dependency note (P11 deviation, disclosed)
 
