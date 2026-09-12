@@ -3,6 +3,7 @@ import { Leaf } from "lucide-react";
 import { ThemeToggle } from "../../components/theme-toggle";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { CartDrawer } from "./cart-drawer";
+import { VoiceCartAssistant } from "./voice-cart-assistant";
 import { CartNavButton } from "./cart-nav-button";
 import { ProductGrid } from "./product-grid";
 import { AuthButton } from "./auth-button";
@@ -127,6 +128,10 @@ export default async function Storefront() {
             </header>
 
             <CartDrawer />
+
+            {/* 🎙️ M-3 (issue #44): Telugu voice cart — FloatingMic + te-IN Web
+                Speech + /api/store/voice-command against the visible catalog */}
+            <VoiceCartAssistant products={safeProducts} />
 
             {/* ===== PRODUCTS START IMMEDIATELY (like Amazon/PDD) ===== */}
             <main className="z-10 max-w-7xl mx-auto px-4 sm:px-6 mt-6 relative space-y-12">
