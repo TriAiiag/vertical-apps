@@ -35,7 +35,8 @@ export class PaymentProvider {
             });
 
             // #34 chaos layer: Razorpay order creation runs through the money-route
-            // breaker (report-only default — no behavior change until Phase-0 calibrates).
+            // breaker (enforce default since the M-4 Phase-0 calibration — hang
+            // protection is live; thresholds + provenance in docs/chaos/breaker-thresholds.md).
             const rzpOrder = await fireWithPolicy(razorpayPolicy, () =>
                 instance.orders.create({
                     amount: Math.round(amount * 100), // in paise

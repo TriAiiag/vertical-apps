@@ -83,3 +83,30 @@ offline queueing explicitly.
 | `maxDuration` in vercel.json | Withdrawn entirely (#34 r2 veto) | Static kill switch → Circuit Breaker instead. Design constraint kept as prose: per-call timeout must sit below the platform execution ceiling with margin for the FAILED/DLQ write. |
 | Cross-instance breaker state | Phase-2 candidate | Per-warm-instance state is the serverless reality; durable story is FAILED rows + reconciliation + dlq-monitor crons. |
 | P12 ledger blocks for #32/#34 | Pending recorder housekeeping | Docs-only trivial class; bundled with this issue's close-out. |
+
+## GAP-5 — No production harvest path for the Phase-0 recorder
+
+**Status: registered · vehicle: M-4 disclosure (skeptic Turn 4 scope excludes new routes) · found by the M-4 calibration run (2026-09-12)**
+
+`formatBaseline()` (report-only.ts) has zero callers in production code; the
+`/api/chaos/baseline` route its header promised does not exist (same
+docs-vs-code pattern GAP-2 flagged on `sw-geo.js`). With M-1's cron lanes
+live, production samples accrue into per-warm-instance memory and are never
+rendered — the production-window form of Phase-0 cannot complete even once
+real traffic exists. M-4 therefore ran the harness form (local PG16 + edge
+probe; receipts in breaker-thresholds.md). Follow-up vehicle: a harvest route
+or structured log-line, proposed separately.
+
+## GAP-6 — `expire_unpaid_orders` RPC missing from the migration tree (P0)
+
+**Status: registered · vehicle: separate migration PR pending skeptic clearance · found by the M-4 calibration run (2026-09-12)**
+
+No migration file creates `expire_unpaid_orders`; the payment-expiry cron
+(M-1 fast lane, */15) calls it via `rpcWithPolicy`. Every fresh/rebuilt
+environment (CI behavioral evals with DB, supabase reset, new deployments)
+lacks the function; the route fails red on the RPC error (honest failure —
+NOT the round-10 false-green pattern that hid claim_pending_refund's drop).
+Production state unverifiable from the Proposer seat; the drift monitor's
+ledger is the arbiter. The M-4 calibration environment (vanilla PG16 +
+tolerant migration apply) doubles as RPC contract-existence validation and
+will catch this class on every re-run.

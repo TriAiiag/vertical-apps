@@ -8,13 +8,12 @@
  *                             (claim_pending_refund, expire_unpaid_orders,
  *                              cancel_order_and_restore_stock, release_inventory)
  *
- * Threshold defaults are PLACEHOLDERS pending the Phase-0 baseline — they are
- * only ever exercised in `enforce` mode, which is NOT the default. Production
- * flipping to enforce before Phase-0 calibration runs is a process violation
- * (docs/chaos/breaker-thresholds.md documents the derivation and cadence).
+ * Threshold defaults are CALIBRATED (M-4 Phase-0, 2026-09-12 — see
+ * docs/chaos/breaker-thresholds.md for the measured receipts, provenance per
+ * value, and the mandatory first-production-window re-baseline).
  *
  * Env knobs (all optional; see docs/chaos/breaker-thresholds.md):
- *   MONEY_ROUTE_RESILIENCE_MODE = report-only (default) | enforce
+ *   MONEY_ROUTE_RESILIENCE_MODE = enforce (default since M-4) | report-only
  *   RAZORPAY_BREAKER_TIMEOUT_MS / _VOLUME_THRESHOLD / _ERROR_PCT / _RESET_MS
  *   SUPABASE_RPC_BREAKER_TIMEOUT_MS / _VOLUME_THRESHOLD / _ERROR_PCT / _RESET_MS
  */
@@ -23,17 +22,23 @@ import { createMoneyRouteBreaker, envInt, MoneyRouteBreaker } from './breaker';
 import { resetRecorder } from './report-only';
 
 export const razorpayPolicy: MoneyRouteBreaker<unknown> = createMoneyRouteBreaker('razorpay', () => ({
-    // Placeholder defaults — calibrate from Phase-0 p99 before enforcing.
-    // Razorpay regional latency can legitimately reach ~11s during UPI
-    // settlement windows (the veto scenario on #34 r2), so the default
-    // per-call timeout sits above it at 15s. Phase-0 replaces this guess.
-    timeout: envInt('RAZORPAY_BREAKER_TIMEOUT_MS', 15000),
+    // M-4 calibrated (DERIVED): debate-record p99 stand-in — the #34 r2 veto
+    // scenario (UPI settlement windows reach ~11s) — × the doc's +20% margin
+    // rule = 13 200 ms. Edge-probe transport path measured at p99 477 ms
+    // (sandbox egress, supplementary only). Retighten after the first
+    // production window — see breaker-thresholds.md.
+    timeout: envInt('RAZORPAY_BREAKER_TIMEOUT_MS', 13200),
     volumeThreshold: envInt('RAZORPAY_BREAKER_VOLUME_THRESHOLD', 5),
     errorThresholdPercentage: envInt('RAZORPAY_BREAKER_ERROR_PCT', 50),
     resetTimeout: envInt('RAZORPAY_BREAKER_RESET_MS', 30000),
 }));
 
 export const supabaseRpcPolicy: MoneyRouteBreaker<unknown> = createMoneyRouteBreaker('supabase-rpc-money', () => ({
+    // M-4 calibrated (RETAINED): measured SQL floor p99 = 0.33 ms (local PG16,
+    // migrated schema, N=2 400) — four orders of magnitude below any defensible
+    // timeout, so tightening is unjustified; production HTTP+PostgREST path is
+    // unmeasurable pre-launch, so loosening is unjustified. 10 s retained; the
+    // payout SLO (terminal status ≤ 5 min of claim) fits with wide margin.
     timeout: envInt('SUPABASE_RPC_BREAKER_TIMEOUT_MS', 10000),
     volumeThreshold: envInt('SUPABASE_RPC_BREAKER_VOLUME_THRESHOLD', 5),
     errorThresholdPercentage: envInt('SUPABASE_RPC_BREAKER_ERROR_PCT', 50),

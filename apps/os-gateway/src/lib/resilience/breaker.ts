@@ -3,13 +3,16 @@
  *
  * Wraps the EXISTING opossum-based `createCircuitBreaker` (src/lib/circuit-breaker.ts,
  * already in production use by the AI model router) with:
- *   1. Mode awareness — `report-only` (default, Phase-0 dry-run: observe + record,
- *      never trip) vs `enforce` (full breaker semantics: timeout, trip, fail-fast,
- *      half-open recovery). The mode default implements the skeptic Round-1
- *      requirement: calibrate before enforcing.
- *   2. Phase-0 baseline recording — every execution (either mode) feeds the
- *      report-only recorder so a p50/p95/p99 baseline can be produced before
- *      enforcement is ever switched on. See src/lib/resilience/report-only.ts.
+ *   1. Mode awareness — `enforce` (default since the M-4 Phase-0 calibration,
+ *      2026-09-12) vs `report-only` (dry-run: observe + record, never trip).
+ *      The mode default implements the skeptic Round-1 requirement in its
+ *      completed form: calibrate BEFORE enforcing — Phase-0 ran, the calibrated
+ *      thresholds shipped (docs/chaos/breaker-thresholds.md), then the default
+ *      flipped. `MONEY_ROUTE_RESILIENCE_MODE=report-only` remains the documented
+ *      emergency bypass (docs/chaos/runbook.md).
+ *   2. Baseline recording — every execution (either mode) feeds the Phase-0
+ *      recorder so re-baselining data accrues continuously. See
+ *      src/lib/resilience/report-only.ts.
  *
  * DEVIATION FROM THE APPROVED PROPOSAL (disclosed on #34 + PR, per P2/P11):
  *   The #34 debate approved adding `cockatiel@3.1.1` as a new dependency.
@@ -56,14 +59,16 @@ export interface MoneyRouteBreaker<T = unknown> {
 
 function readMode(): ResilienceMode {
     const raw = process.env.MONEY_ROUTE_RESILIENCE_MODE;
-    return raw === 'enforce' ? 'enforce' : 'report-only';
+    // M-4 flip (2026-09-12): default is now enforce — Phase-0 calibrated first
+    // (docs/chaos/breaker-thresholds.md). report-only is the documented bypass.
+    return raw === 'report-only' ? 'report-only' : 'enforce';
 }
 
 /**
  * Creates a named, mode-aware money-route breaker.
  * The opossum instance is constructed lazily on the first ENFORCE-mode call,
  * so threshold env vars are read at first enforced use (and re-read after
- * `reset()`), and report-only default deployments never construct one.
+ * `reset()`); a report-only deployment never constructs one.
  * `options` is a getter for the same reason: env is evaluated lazily, not at
  * module load (jest import hoisting would otherwise freeze defaults).
  */
