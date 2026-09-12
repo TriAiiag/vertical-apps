@@ -134,7 +134,7 @@ jobs:
           #    conflicts, the tree OID on line 1 is the best non-destructive
           #    approximation of GitHub's merge preview.
           # ---------------------------------------------------------------------------
-          mt = run(["git", "merge-tree", "--write-tree", merge_base, origin_main, head_sha], check=False)
+          mt = run(["git", "merge-tree", "--write-tree", "--merge-base", merge_base, origin_main, head_sha], check=False)
           mt_lines = mt.stdout.splitlines()
           if not mt_lines:
               print(f"ERROR: git merge-tree produced no output", file=sys.stderr)
