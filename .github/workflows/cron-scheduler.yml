@@ -1,0 +1,192 @@
+# M-1 (issue #44, skeptic-approved Turn 1 with modifications) — GitHub Actions
+# is the external scheduler + watchdog for the money-route cron endpoints.
+#
+# Why: 16 cron routes exist in the app, but nothing invokes them (no
+# vercel.json crons, no external scheduler). If release-escrow dies silently,
+# funds freeze with no signal. This workflow is the heartbeat.
+#
+# Alerting (skeptic modification — no new SaaS vendor): any failed step fails
+# the job → GitHub's native failure notification. The daily watchdog detects
+# *silent* stalls via business-state staleness, not just liveness.
+#
+# Secrets to set once (repo Settings → Secrets and variables → Actions):
+#   CRON_SECRET                — the value requireCronSecret() already checks
+#   SUPABASE_SERVICE_ROLE_KEY  — watchdog PostgREST queries
+#   NEXT_PUBLIC_SUPABASE_URL   — Supabase project URL (fallback for var)
+# Variable:
+#   SITE_URL                   — production origin, e.g. https://…vercel.app
+#
+# Fail-loud (Round-10 F1): missing secret → 401/503 → job FAILS = the alert.
+# A heartbeat that silently no-ops is worse than no heartbeat.
+#
+# Known limits (stated honestly): GitHub disables schedules after 60 days of
+# repo inactivity (re-enable: one click in Actions tab). If Actions itself
+# has a total outage, the watchdog dies with the lanes — the external
+# dead-man's switch (Healthchecks.io) stays the documented Phase-2 upgrade.
+
+name: Cron Scheduler
+
+on:
+  schedule:
+    # fast lane — payment-expiry (lock 60s), process-refunds (lock 120s)
+    - cron: "*/15 * * * *"
+    # mid lane — release-escrow (lock 120s), payout drain (lock 360s)
+    - cron: "*/30 * * * *"
+    # slow lane — payout-reconciliation, ledger-assert, dlq-monitor,
+    # activate-payout-upi (lock 300s each)
+    - cron: "0 * * * *"
+    # watchdog — daily 02:15 UTC
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: "Lane to run (fast/mid/slow/watchdog/all)"
+        required: false
+        default: "all"
+
+concurrency:
+  group: cron-scheduler-${{ github.event.schedule || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  invoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SITE_URL: ${{ vars.SITE_URL || secrets.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+    steps:
+      - name: Resolve lane
+        id: lane
+        run: |
+          set -eu
+          sched="${{ github.event.schedule }}"
+          input="${{ github.event.inputs.lane }}"
+          if [ -n "$input" ]; then lane="$input"
+          elif [ "$sched" = "*/15 * * * *" ]; then lane="fast"
+          elif [ "$sched" = "*/30 * * * *" ]; then lane="mid"
+          elif [ "$sched" = "0 * * * *" ]; then lane="slow"
+          elif [ "$sched" = "15 2 * * *" ]; then lane="watchdog"
+          else lane="all"; fi
+          echo "lane=$lane" >> "$GITHUB_OUTPUT"
+          echo "Resolved lane: $lane (schedule='$sched' input='$input')"
+
+      # ---------------- FAST LANE ----------------
+      - name: "Fast lane — payment-expiry, process-refunds"
+        if: steps.lane.outputs.lane == 'fast' || steps.lane.outputs.lane == 'all'
+        run: |
+          set -eu
+          fail=0
+          for route in payment-expiry process-refunds; do
+            echo "::group::GET $SITE_URL/api/cron/$route"
+            code=$(curl -sS -o "/tmp/$route.json" -w '%{http_code}' --max-time 120 \
+              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/$route") || code=000
+            echo "HTTP $code"; cat "/tmp/$route.json" 2>/dev/null || true; echo
+            echo "::endgroup::"
+            case "$code" in 2*) ;; *) echo "::error::$route returned HTTP $code"; fail=1;; esac
+          done
+          exit $fail
+
+      # ---------------- MID LANE ----------------
+      - name: "Mid lane — release-escrow, payout"
+        if: steps.lane.outputs.lane == 'mid' || steps.lane.outputs.lane == 'all'
+        run: |
+          set -eu
+          fail=0
+          for route in release-escrow payout; do
+            echo "::group::GET $SITE_URL/api/cron/$route"
+            code=$(curl -sS -o "/tmp/$route.json" -w '%{http_code}' --max-time 120 \
+              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/$route") || code=000
+            echo "HTTP $code"; cat "/tmp/$route.json" 2>/dev/null || true; echo
+            echo "::endgroup::"
+            # 'partial' (per-order RPC errors, isolated + retried next pass)
+            # is a 200 design outcome, not a lane failure — only non-2xx fails.
+            case "$code" in 2*) ;; *) echo "::error::$route returned HTTP $code"; fail=1;; esac
+          done
+          exit $fail
+
+      # ---------------- SLOW LANE ----------------
+      - name: "Slow lane — payout-reconciliation, ledger-assert, dlq-monitor, activate-payout-upi"
+        if: steps.lane.outputs.lane == 'slow' || steps.lane.outputs.lane == 'all'
+        run: |
+          set -eu
+          fail=0
+          for route in payout-reconciliation ledger-assert dlq-monitor activate-payout-upi; do
+            echo "::group::GET $SITE_URL/api/cron/$route"
+            code=$(curl -sS -o "/tmp/$route.json" -w '%{http_code}' --max-time 120 \
+              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/$route") || code=000
+            echo "HTTP $code"; cat "/tmp/$route.json" 2>/dev/null || true; echo
+            echo "::endgroup::"
+            case "$code" in 2*) ;; *) echo "::error::$route returned HTTP $code"; fail=1;; esac
+          done
+          exit $fail
+
+      # ---------------- WATCHDOG ----------------
+      # Business-state staleness probe (skeptic's falsifier, adapted to the
+      # real schema): eligible orders (COMPLETED + PAID, completed_at older
+      # than 72h — the D-1 48h window + 24h grace) exist AND the newest
+      # ESCROW_RELEASE row is older than 72h → the pipeline is stalled even
+      # if the routes answer 200. Confound, stated honestly: dispute-held
+      # orders are legitimate non-releases and can trigger this probe —
+      # the tracking issue asks for a human glance, which is the design.
+      - name: "Watchdog — release staleness probe"
+        if: steps.lane.outputs.lane == 'watchdog' || steps.lane.outputs.lane == 'all'
+        run: |
+          set -eu
+          grace=$(date -u -d '72 hours ago' --iso-8601=seconds)
+          echo "Eligibility cutoff (COMPLETED+PAID before): $grace"
+
+          hdr=(-H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY")
+
+          eligible=$(curl -sS --max-time 60 "${hdr[@]}" \
+            "$SUPABASE_URL/rest/v1/orders?select=id&status=eq.COMPLETED&payment_status=eq.PAID&completed_at=lt.$grace&limit=5" \
+            | jq -r 'if type=="array" then length else -1 end')
+          echo "Eligible unreleased-candidate orders (capped display 5): $eligible"
+
+          latest=$(curl -sS --max-time 60 "${hdr[@]}" \
+            "$SUPABASE_URL/rest/v1/escrow_ledger?select=created_at&type=eq.ESCROW_RELEASE&order=created_at.desc&limit=1" \
+            | jq -r '.[0].created_at // "never"')
+          echo "Newest ESCROW_RELEASE row: $latest"
+
+          if [ "$eligible" = "-1" ]; then
+            echo "::error::Watchdog could not read orders (PostgREST auth/shape failure — check secrets)"
+            exit 1
+          fi
+
+          if [ "$eligible" -gt 0 ]; then
+            if [ "$latest" = "never" ] || [ "$(date -u -d "$latest" +%s)" -lt "$(date -u -d "$grace" +%s)" ]; then
+              echo "STALLED=true" >> "$GITHUB_ENV"
+              echo "::warning::Stall signal: $eligible eligible order(s) but newest release ($latest) older than 72h"
+            else
+              echo "OK: releases flowing (newest $latest)"
+            fi
+          else
+            echo "OK: no eligible orders pending"
+          fi
+
+      - name: "Watchdog — file tracking issue on stall"
+        if: env.STALLED == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data } = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: "[WATCHDOG] Escrow release stall — eligible orders pending, no recent release activity",
+              labels: ["ai/needs-human"],
+              body: `Daily staleness probe failed at ${new Date().toISOString()}.
+            Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}
+            
+            Meaning: orders that are PAID + COMPLETED more than 72h ago exist, while
+            escrow_ledger has no ESCROW_RELEASE newer than 72h. Possible causes:
+            scheduler lanes dead, scanner failing, or all candidates legitimately
+            dispute-held (verify disputes before acting).
+            Investigate per docs/chaos/runbook.md and docs/payout/release-escrow.md.`
+            });
+            core.setFailed(`Watchdog detected a stall — tracking issue #${data.number} filed for the arbiter.`);
