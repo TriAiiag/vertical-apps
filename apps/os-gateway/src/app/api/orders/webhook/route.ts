@@ -129,7 +129,19 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ error: "Internal server error" }, { status: 500 });
             }
 
-            // 🛡️ FINANCIAL HARDENING: Insert into wallet_ledgers explicitly if the DB trigger hasn't already
+            // 🛡️ FINANCIAL HARDENING: record the capture-time escrow hold.
+            // F-1 fix (issue #32 comment 5641607859): this block previously
+            // inserted into wallet_ledgers with columns that do not exist on
+            // that table (farmer_id/order_id/amount/transaction_type/
+            // scheduled_release_at) and ignored the error — a silent no-op
+            // since inception. The hold now lives in escrow_ledger, the table
+            // that already has exactly this shape, as ONE row per order.
+            // Release amounts are ALWAYS aggregated from order_items x
+            // price_locked by release_escrow_for_order() (order_items is the
+            // system of record; this row is the capture-time audit trail,
+            // flipped to RELEASED by the release RPC, or REFUNDED by the
+            // release-escrow cron's housekeeping pass). farmer_tip stays in
+            // metadata unallocated (Q-1: no invented split rule).
             const { data: orderDetails } = await supabase
                 .from("orders")
                 .select(`
@@ -148,39 +160,60 @@ export async function POST(req: NextRequest) {
                 .single();
 
             if (orderDetails) {
+                // Gate on BOTH hold and release rows: a late webhook retry
+                // (out-of-order delivery) must never write a fresh PENDING
+                // hold row for an order the release scanner already released.
                 const { count } = await supabase
-                    .from("wallet_ledgers")
+                    .from("escrow_ledger")
                     .select("*", { count: "exact", head: true })
                     .eq("order_id", orderDetails.id)
-                    .eq("transaction_type", "ESCROW_HOLD");
+                    .in("type", ["ESCROW_HOLD", "ESCROW_RELEASE"]);
 
                 if (!count || count === 0) {
-                    const scheduledRelease = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
-                    let tipAllocated = false;
-
+                    // Per-farmer breakdown from the items actually ordered.
+                    const farmerTotals = new Map<string, number>();
                     for (const item of (orderDetails.order_items as any[]) || []) {
-                        const farmerId = item.products?.farmer_id;
-                        const itemTotal = Number(item.quantity) * Number(item.price_locked);
-
+                        const farmerId = item.products?.farmer_id as string | undefined;
                         if (farmerId) {
-                            await supabase.from("wallet_ledgers").insert({
-                                farmer_id: farmerId,
-                                order_id: orderDetails.id,
-                                amount: itemTotal,
-                                transaction_type: "ESCROW_HOLD",
-                                scheduled_release_at: scheduledRelease
-                            });
+                            const itemTotal = Number(item.quantity) * Number(item.price_locked);
+                            farmerTotals.set(farmerId, (farmerTotals.get(farmerId) ?? 0) + itemTotal);
+                        }
+                    }
 
-                            if (orderDetails.farmer_tip > 0 && !tipAllocated) {
-                                await supabase.from("wallet_ledgers").insert({
-                                    farmer_id: farmerId,
-                                    order_id: orderDetails.id,
-                                    amount: orderDetails.farmer_tip,
-                                    transaction_type: "FARMER_TIP_CREDIT",
-                                    scheduled_release_at: scheduledRelease
-                                });
-                                tipAllocated = true;
-                            }
+                    if (farmerTotals.size > 0) {
+                        const breakdown = Array.from(farmerTotals.entries()).map(
+                            ([farmer_id, amount]) => ({ farmer_id, amount })
+                        );
+                        const holdAmount = breakdown.reduce((sum, f) => sum + f.amount, 0);
+                        // Informational only — D-1's authoritative clock is
+                        // orders.completed_at + 48h (capture-time estimate of
+                        // the legacy wallet design, kept for ops visibility).
+                        const scheduledRelease = new Date(
+                            Date.now() + 48 * 60 * 60 * 1000
+                        ).toISOString();
+
+                        const { error: holdError } = await supabase
+                            .from("escrow_ledger")
+                            .insert({
+                                order_id: orderDetails.id,
+                                type: "ESCROW_HOLD",
+                                amount: holdAmount,
+                                status: "PENDING",
+                                metadata: {
+                                    farmer_breakdown: breakdown,
+                                    farmer_tip: orderDetails.farmer_tip ?? 0,
+                                    scheduled_release_at: scheduledRelease,
+                                },
+                            });
+                        // Loud, not fatal: payment state is already committed
+                        // above, the release scanner sources amounts from
+                        // order_items (hold rows are audit), and a Razorpay
+                        // retry re-enters this block via the count gate.
+                        if (holdError) {
+                            console.error(
+                                "[Webhook] escrow_ledger ESCROW_HOLD insert failed:",
+                                holdError.message
+                            );
                         }
                     }
                 }

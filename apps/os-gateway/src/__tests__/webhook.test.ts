@@ -30,6 +30,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             update: jest.fn().mockReturnThis(),
             insert: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
+            in: jest.fn().mockReturnThis(),
             single: jest.fn(),
             maybeSingle: jest.fn(),
             rpc: jest.fn().mockResolvedValue({ error: null }),
@@ -205,18 +206,28 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             razorpay_payment_id: PAYMENT_ID,
         });
 
-        // Verify wallet ledgers inserted for ESCROW_HOLD and FARMER_TIP_CREDIT
-        expect(mockSupabase.from).toHaveBeenCalledWith("wallet_ledgers");
+        // F-1 fix (issue #32 comment 5641607859): the hold is recorded in
+        // escrow_ledger — the OLD wallet_ledgers target had no such columns
+        // (farmer_id/order_id/amount/transaction_type/scheduled_release_at)
+        // and the insert silently never executed. ONE row per order, tip
+        // unallocated in metadata (Q-1).
+        expect(mockSupabase.from).toHaveBeenCalledWith("escrow_ledger");
         expect(mockSupabase.insert).toHaveBeenCalledWith(expect.objectContaining({
-            transaction_type: "ESCROW_HOLD",
+            order_id: "order_uuid",
+            type: "ESCROW_HOLD",
             amount: 200,
-            farmer_id: "farmer_1",
+            status: "PENDING",
+            metadata: expect.objectContaining({
+                farmer_breakdown: [{ farmer_id: "farmer_1", amount: 200 }],
+                farmer_tip: 150,
+                scheduled_release_at: expect.any(String),
+            }),
         }));
-        expect(mockSupabase.insert).toHaveBeenCalledWith(expect.objectContaining({
-            transaction_type: "FARMER_TIP_CREDIT",
-            amount: 150,
-            farmer_id: "farmer_1",
-        }));
+        // Q-1: no invented tip allocation — the phantom FARMER_TIP_CREDIT
+        // row (tip-to-first-farmer) is retired.
+        expect(mockSupabase.insert).not.toHaveBeenCalledWith(
+            expect.objectContaining({ transaction_type: "FARMER_TIP_CREDIT" })
+        );
 
         // Verify RPC stock decrement was NOT called (Feature #3/#10 removed it;
         // stock is reserved at checkout, not on payment capture).
