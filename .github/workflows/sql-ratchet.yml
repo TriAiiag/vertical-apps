@@ -56,7 +56,7 @@ jobs:
             "${FILES[@]}" \
             > lint-output.txt || true
 
-          if grep -q "Linting.*FAIL" lint-output.txt; then
+          if grep -q "FAIL" lint-output.txt; then
             echo "::error::sqlfluff found violations in changed SQL files."
             cat lint-output.txt
             exit 1
