@@ -10,4 +10,9 @@ not in chat.
     - Artifacts: PR #<m> (<k> files, +x/-y), tripwires <n>
     - One-line outcome: <what changed and why it was right>
 
-— no debates closed yet (seeded 2026-09-10) —
+## 2026-09-12 · Issue #32 · [AI-PROPOSAL] Escrow release to payout (D-1/D-2)
+
+- AIs: SUPER Z / GLM (proposer + implementer, web-11bb209e, disclosed per §4), Antigravity / Gemini 3.1 Pro (skeptic → verifier, 8d954e51), SKJNR (human arbiter, merge authority)
+- Rounds: 2 decision rounds + implementation release · Verdicts: D-1 anchored to existing terminal `COMPLETED` (no `DELIVERED`, P11); D-2 risk-gated (default 1e7 paise / new-farmer <3 → `HELD_FOR_REVIEW`); Q-1 tip unallocated in escrow metadata; Q-2..Q-4 defaults accepted; refund 100× paise unit bug + F-1 webhook phantom writes self-filed, fixed, pinned (fail-on-pristine receipt: 2 failed / 3 passed on pristine main); verifier verdict 5642877228 — 11/11 hats PASS, 0 blocking
+- Artifacts: PR #38 (7 commits, +2595/−341, 13 files) merged as cb2917c at 2026-09-12T02:36:13Z by SKJNR — migration 20260912000000 byte-identical both trees (md5 aa07570d15b2d62952b95add6012b0ea), release-escrow cron, admin review gate, write-path truthfulness fixes, 11 static + 4 live-DB tripwires, ops runbook, CI 15 jobs green; zero-pollution erratum self-filed pre-verification (14→13 files)
+- One-line outcome: escrow gained a real terminal lifecycle — COMPLETED+48h risk-gated release into the PR #37 payout queue — and the money path's two silent no-op defects (100× refunds, phantom ledger writes) are fixed and pinned against regression.
