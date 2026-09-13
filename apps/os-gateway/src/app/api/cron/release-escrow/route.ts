@@ -28,6 +28,7 @@ import { requireCronSecret } from "@/lib/security/route-guards";
 import { withCronLock } from "@/lib/cron/with-cron-lock";
 import { apiSuccess, apiError } from "@/lib/api-utils";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { NotificationSender } from "@/lib/services/notification-sender";
 import { rpcWithPolicy } from "@/lib/resilience/policies";
 
 export const dynamic = "force-dynamic";
@@ -114,6 +115,25 @@ async function handleReleaseEscrow(req: NextRequest): Promise<Response> {
         replayed: Boolean(outcome?.replayed),
       });
       if (outcome?.replayed) replayed.push(orderId);
+
+      // M-5 (issue #51) trigger 2: escrow released → farmer push.
+      // Non-fatal by design (T5 discipline: a notification outage must
+      // never fail a money-committed release pass). The sender owns
+      // farmer→user_id resolution AND skips the whole leg (DB included)
+      // when FCM is unconfigured. outcome.farmers is
+      // [{farmer_id, amount, ...}] per the release_escrow_for_order
+      // contract (20260912000000:184).
+      try {
+        const farmerEntries: Array<{ farmer_id?: string; amount?: number }> =
+          Array.isArray(outcome?.farmers) ? outcome.farmers : [];
+        await NotificationSender.escrowReleased({
+          farmerEntries: farmerEntries
+            .filter(f => f.farmer_id)
+            .map(f => ({ farmer_id: f.farmer_id as string, amount: f.amount ?? 0 })),
+        });
+      } catch (notifyErr) {
+        console.warn(`[ReleaseEscrow Cron] farmer push failed for order ${orderId} (non-fatal):`, notifyErr);
+      }
     }
 
     // F-1 housekeeping: refunded orders' hold rows -> REFUNDED.

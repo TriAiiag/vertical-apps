@@ -9,6 +9,7 @@ import Link from "next/link";
 import { SavedAddressSelector, saveAddress } from "./saved-address-selector";
 import { FloatingMic } from "./floating-mic";
 import { useVoiceCommand } from "./use-voice-command";
+import { useOnlineStatus } from "@/hooks/use-online-status";
 
 const getSupabase = () => getSupabaseBrowserClient();
 
@@ -17,6 +18,7 @@ type CheckoutStep = "cart" | "details" | "done";
 export function CartDrawer() {
     const { isOpen, items, toggleCart, updateQuantity, removeItem, getTotal, clearCart } = useCartStore();
     const [isCheckingOut, setIsCheckingOut] = useState(false);
+    const isOnline = useOnlineStatus();
     const [step, setStep] = useState<CheckoutStep>("cart");
     const [orderNumber, setOrderNumber] = useState("");
     const [receiptToken, setReceiptToken] = useState("");
@@ -130,6 +132,12 @@ export function CartDrawer() {
     // truth, no duplicated validation to drift).
     const handlePlaceOrder = async (): Promise<boolean> => {
         if (isCheckingOut) return false; // prevent double-submit
+        // M-5 T2 (issue #51): money mutations are unreachable offline — the
+        // SW never caches /api/orders/checkout, so the fetch would just hang
+        // or fail opaquely; fail fast with an honest message instead. This
+        // guard + disabled={isOnline ? ... : true} below are the two halves
+        // of the split-brain tripwire.
+        if (!isOnline) { setFormError("You are offline — connect to the internet to place an order."); return false; }
         // Validate form
         setFormError("");
         if (!customerName.trim()) { setFormError("Please enter your name"); return false; }
@@ -604,11 +612,13 @@ export function CartDrawer() {
                         <div className="p-6 border-t border-white/10 bg-black/40 flex flex-col gap-3">
                             <button
                                 onClick={handlePlaceOrder}
-                                disabled={isCheckingOut}
+                                disabled={isCheckingOut || !isOnline}
                                 className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {isCheckingOut ? (
                                     <><Loader2 size={18} className="animate-spin" /> Placing Order...</>
+                                ) : !isOnline ? (
+                                    "Offline — Reconnect to Order"
                                 ) : (
                                     "Place Order"
                                 )}

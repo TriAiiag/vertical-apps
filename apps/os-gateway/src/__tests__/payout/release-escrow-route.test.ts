@@ -34,6 +34,20 @@ jest.mock('@/lib/cron/with-cron-lock', () => ({
     },
 }));
 
+// M-5 (issue #51): the route now also notifies farmers via
+// NotificationSender after each committed release. Delivery semantics are
+// pinned by the sender's own suite (m5-notification-sender.test.ts); this
+// suite keeps its ROUTE-orchestration scope, so the sender is a no-op mock
+// (otherwise the farmers lookup would hit MSW's unhandled-request bypass
+// and hang against a nonexistent host).
+jest.mock('@/lib/services/notification-sender', () => ({
+    NotificationSender: {
+        escrowReleased: jest.fn().mockResolvedValue(undefined),
+        orderConfirmed: jest.fn().mockResolvedValue(undefined),
+        sendPushToUser: jest.fn().mockResolvedValue(undefined),
+    },
+}));
+
 let GET: (req: any) => Promise<Response>;
 
 const scanBodies: any[] = [];
