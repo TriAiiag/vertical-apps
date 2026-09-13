@@ -9,11 +9,14 @@
  * docs/chaos/breaker-thresholds.md's calibrated values (SLO derivation per
  * GAP-3). In-memory by design: samples live per warm instance.
  *
- * KNOWN GAP (registered: gap-register.md GAP-5): formatBaseline() has NO
- * production caller — the harvest route this header historically promised
- * does not exist. The M-4 calibration therefore ran the harness form (local
- * PG + edge probes, receipts in breaker-thresholds.md); a production harvest
- * path is a registered follow-up vehicle, not an assumed capability.
+ * GAP-5 CLOSED (2026-09-13, skeptic Turn 6 clearance): the harvest route
+ * this header historically promised now exists — GET /api/chaos/baseline
+ * (CRON_SECRET-guarded, read-only) renders both the structured rows
+ * (getBaseline) and the markdown table (formatBaseline). Scope remains
+ * per-warm-instance: samples live in this process's memory, so a fleet
+ * baseline fans harvests across warm instances (structured-log vehicle
+ * still the phase-2 candidate). The M-4 calibration ran the harness form
+ * (local PG + edge probes, receipts in breaker-thresholds.md).
  */
 
 interface Sample {
@@ -23,11 +26,16 @@ interface Sample {
 }
 
 const samples: Sample[] = [];
-const MAX_SAMPLES = 5000;
+export const MAX_SAMPLES = 5000;
 
 export function recordPolicySample(name: string, ok: boolean, ms: number): void {
     if (samples.length >= MAX_SAMPLES) samples.shift();
     samples.push({ name, ok, ms });
+}
+
+/** GAP-5 harvest-route companion: how full the ring buffer currently is. */
+export function sampleCount(): number {
+    return samples.length;
 }
 
 function percentile(sorted: number[], p: number): number {

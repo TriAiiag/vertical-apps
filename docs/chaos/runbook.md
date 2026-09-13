@@ -38,6 +38,7 @@
 | Global breaker bypass (emergency) | Set `MONEY_ROUTE_RESILIENCE_MODE=report-only` + redeploy | Removes hang protection; use only if the breaker itself is misbehaving |
 | Retune thresholds live | Set `*_BREAKER_TIMEOUT_MS` / `_VOLUME_THRESHOLD` / `_ERROR_PCT` / `_RESET_MS` env + redeploy | Thresholds without a fresh baseline (see breaker-thresholds.md) |
 | Reset a stuck warm instance | Redeploy (cold start resets breaker state to CLOSED) | None — state is per-instance by design |
+| Harvest current Phase-0 baseline | `curl -s -H "Authorization: Bearer $CRON_SECRET" <site>/api/chaos/baseline` | Read-only, no risk — but PER-WARM-INSTANCE: fan the call across warm instances and aggregate for a fleet view; see breaker-thresholds.md's re-baseline procedure |
 
 ## 4. DLQ drain procedures
 
