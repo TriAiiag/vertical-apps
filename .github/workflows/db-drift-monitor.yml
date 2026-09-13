@@ -5,6 +5,12 @@ on:
     - cron: '0 3 * * *' # Runs daily at 03:00 UTC
   workflow_dispatch: # Allows manual run anytime
 
+# Minute-reduction (2026-09-13): queue instead of cancel — never lose a
+# drift check to an overlapping run.
+concurrency:
+  group: db-drift-monitor
+  cancel-in-progress: false
+
 jobs:
   check-drift:
     name: Detect Live Database Drift vs Git

@@ -54,6 +54,18 @@ permissions:
 
 jobs:
   invoke:
+    # Minute-reduction kill switch (quota outage postmortem, 2026-09-13):
+    # the M-1 heartbeat has been failing LOUD since its first scheduled run
+    # — there is no production to heartbeat yet (M-2 vendor-blocked, no
+    # deploy), so every scheduled run bills ~1 min of curl attempts against
+    # a dormant SITE_URL. Default here preserves the skeptic-approved M-1
+    # behavior EXACTLY; the OWNER can pause the lanes without a PR via
+    # repo Settings -> Secrets and variables -> Actions -> Variables:
+    #     CRON_SCHEDULER_ENABLED = false
+    # A skipped job allocates no runner (zero billed minutes); manual
+    # workflow_dispatch runs are gated by the same variable. Re-enable by
+    # setting it to true or deleting the variable.
+    if: vars.CRON_SCHEDULER_ENABLED != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:

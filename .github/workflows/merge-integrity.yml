@@ -28,6 +28,11 @@ on:
   pull_request:
     branches: [main]
 
+# Minute-reduction (2026-09-13): cancel superseded runs per PR ref.
+concurrency:
+  group: merge-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

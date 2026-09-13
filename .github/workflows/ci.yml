@@ -1,10 +1,25 @@
 name: CI
 
 on:
+  # Minute-reduction (quota outage postmortem, 2026-09-13): this workflow
+  # bills 4 parallel jobs per run and previously fired on EVERY push/PR —
+  # including docs-only changes (the audit trail's register/runbook/
+  # threshold edits and the auto-generated inventory). Docs-only changes
+  # now skip the suite; any code/config change still runs it in full.
+  # Security lanes are NOT path-filtered (secrets-scan stays unconditional
+  # by design).
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.agents/CODEBASE_INVENTORY.md'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.agents/CODEBASE_INVENTORY.md'
 
 concurrency:
   group: ci-${{ github.ref }}
