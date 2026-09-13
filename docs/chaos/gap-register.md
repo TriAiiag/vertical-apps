@@ -86,7 +86,7 @@ offline queueing explicitly.
 
 ## GAP-5 — No production harvest path for the Phase-0 recorder
 
-**Status: registered · vehicle: M-4 disclosure (skeptic Turn 4 scope excludes new routes) · found by the M-4 calibration run (2026-09-12)**
+**Status: fixed · vehicle: `GET /api/chaos/baseline` harvest route (skeptic Turn 6 clearance) · found by the M-4 calibration run (2026-09-12)**
 
 `formatBaseline()` (report-only.ts) has zero callers in production code; the
 `/api/chaos/baseline` route its header promised does not exist (same
@@ -94,8 +94,26 @@ docs-vs-code pattern GAP-2 flagged on `sw-geo.js`). With M-1's cron lanes
 live, production samples accrue into per-warm-instance memory and are never
 rendered — the production-window form of Phase-0 cannot complete even once
 real traffic exists. M-4 therefore ran the harness form (local PG16 + edge
-probe; receipts in breaker-thresholds.md). Follow-up vehicle: a harvest route
-or structured log-line, proposed separately.
+probe; receipts in breaker-thresholds.md).
+
+**Fix (2026-09-13, skeptic Turn 6 directive):** the route now exists —
+`GET /api/chaos/baseline`, guarded by `requireCronSecret` (timing-safe
+bearer + audit-log on failure; CRON_SECRET chosen over service_role because
+the route is read-only with zero DB access), deliberately NOT registered in
+vercel.json (operator-invoked on-demand — a manual harvest must not write
+cron_runs rows or pollute the cron health lanes). It renders the structured
+rows (`getBaseline()`) and the markdown table (`formatBaseline()`) with the
+scope disclosure the serverless reality requires: `scope:
+"per-warm-instance"`, `instance_uptime_s` (the honest measurement-window
+length), and buffer fill vs capacity. Non-destructive by design — GET never
+clears the ring buffer. The per-warm-instance limitation itself is unchanged
+(cross-instance caveat stands): a fleet baseline means fanning harvests
+across warm instances; the structured-log vehicle remains the phase-2
+candidate. The P0-5 tripwire (phase0-calibration.test.ts) now catches this
+docs-vs-code class on every CI run. NOTE (register hygiene, disclosed not
+fixed): this register carries two distinct "GAP-5" entries — offline-first
+(above) and this harvest path. Renumbering would churn the audit trail the
+issue comments reference; the arbiter owns that call.
 
 ## GAP-6 — `expire_unpaid_orders` RPC missing from the migration tree (P0)
 

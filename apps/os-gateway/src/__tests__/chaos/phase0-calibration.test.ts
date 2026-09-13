@@ -205,3 +205,34 @@ describe('P0-4 — money-RPC migration existence guard (GAP-6 class)', () => {
         }
     });
 });
+
+describe('P0-5 — GAP-5 harvest-route existence guard (docs-vs-code drift)', () => {
+    // The recorder header and gap-register promised /api/chaos/baseline; it
+    // did not exist (GAP-5, the same docs-vs-code class GAP-2 flagged on
+    // sw-geo.js). This guard catches the route being silently deleted or
+    // disconnected from the recorder on every CI run.
+    const ROUTE_FILE = path.join(__dirname, '../../app/api/chaos/baseline/route.ts');
+    const REGISTER = fs.readFileSync(
+        path.join(__dirname, '../../../../../docs/chaos/gap-register.md'),
+        'utf8'
+    );
+
+    it('the promised route file exists', () => {
+        expect(fs.existsSync(ROUTE_FILE)).toBe(true);
+    });
+
+    it('the route renders the recorder behind requireCronSecret (guard + data source wired)', () => {
+        const content = fs.readFileSync(ROUTE_FILE, 'utf8');
+        expect(content).toContain('requireCronSecret');
+        expect(content).toMatch(/getBaseline|formatBaseline/);
+    });
+
+    it('gap-register records the harvest-path GAP-5 as fixed', () => {
+        // Anchored on the full heading: the register carries TWO distinct
+        // "GAP-5" entries (offline-first, and this harvest-path one) — the
+        // collision is disclosed in the register, renumbering is the
+        // arbiter's call.
+        const section = REGISTER.split('## GAP-5 — No production harvest path')[1]?.split('## GAP-6')[0] ?? '';
+        expect(section).toMatch(/Status:\s*fixed/);
+    });
+});

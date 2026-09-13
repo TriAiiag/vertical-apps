@@ -86,6 +86,9 @@ Phase breakdown (single call): dns 7 ms · tcp 146 ms · tls 287 ms · ttfb 457 
    `formatBaseline()` has zero callers; the `/api/chaos/baseline` route its
    header promises does not exist. Production samples accrue per warm
    instance and are never rendered. This is why M-4 ran the harness form.
+   **Closed 2026-09-13** (skeptic Turn 6 clearance): the route now exists —
+   CRON_SECRET-guarded, read-only, per-instance scope disclosed in the
+   response body; P0-5 tripwire guards the docs↔code contract.
 
 ## Draft SLOs (GAP-3 deliverable — DRAFT, not yet adopted)
 
@@ -121,9 +124,13 @@ into baseline tests:
 **First-production-window re-baseline (MANDATORY):**
 
 1. Deploy with `MONEY_ROUTE_RESILIENCE_MODE` unset (= enforce, calibrated).
-2. At the first production harvest capability (GAP-5 vehicle) — or the first
-   manual window once real money traffic exists — collect ≥ 1 week covering
-   UPI settlement peaks (the veto's 2 s→11 s latency day).
+2. Harvest via `GET /api/chaos/baseline` (Bearer CRON_SECRET) — the GAP-5
+   vehicle now exists — or the first manual window once real money traffic
+   exists — collecting ≥ 1 week covering UPI settlement peaks (the veto's
+   2 s→11 s latency day). The harvest is PER-WARM-INSTANCE: fan calls out
+   across warm instances and aggregate the per-instance windows (record the
+   instance count); the structured-log vehicle remains the phase-2 upgrade
+   path.
 3. Replace every DERIVED/CARRIED value with MEASURED production p99-derived
    values; record window, sample sizes, and instance count here.
 4. Until then, the 13 200 ms razorpay timeout is the debate-record-derived

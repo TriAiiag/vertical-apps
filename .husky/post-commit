@@ -6,9 +6,34 @@ echo "🔄 Updating codebase inventory (post-commit)..."
   python3 .agents/evals/generate_inventory.py --quiet 2>/dev/null \
     || python .agents/evals/generate_inventory.py --quiet 2>/dev/null
   if [ -f ".agents/CODEBASE_INVENTORY.md" ]; then
-    git add .agents/CODEBASE_INVENTORY.md 2>/dev/null
-    git commit --amend --no-edit --no-verify 2>/dev/null || true
-    echo "✅ Inventory updated."
+    # LOOP GUARD (2026-09-13, GAP-5 PR): the previous unconditional
+    # `git commit --amend` re-fired this hook on every iteration (amend →
+    # post-commit → regenerate → amend…), an infinite SHA-churn loop at
+    # ~13 s/cycle that silently diverged local history from what was
+    # pushed (observed post-#48: a clone left running the loop drifted
+    # past bc4fe08 and followed HEAD across checkouts). The guard compares
+    # the regenerated inventory against HEAD MODULO the volatile
+    # "Last generated:" timestamp line — the generator stamps wall-clock
+    # time on every run, so a raw diff would never be empty and the loop
+    # would never terminate. Amending only on real content change also
+    # makes the stamp honest: it now updates only when content does.
+    # POSIX sh (husky invokes `sh -e`): no process substitution — temp files.
+    committed_tmp=$(mktemp) || committed_tmp=""
+    regen_tmp=$(mktemp) || regen_tmp=""
+    if [ -n "$committed_tmp" ] && [ -n "$regen_tmp" ]; then
+      git show HEAD:.agents/CODEBASE_INVENTORY.md 2>/dev/null | grep -v 'Last generated' > "$committed_tmp" || true
+      grep -v 'Last generated' .agents/CODEBASE_INVENTORY.md > "$regen_tmp" || true
+      if ! diff "$committed_tmp" "$regen_tmp" >/dev/null 2>&1; then
+        git add .agents/CODEBASE_INVENTORY.md 2>/dev/null
+        git commit --amend --no-edit --no-verify 2>/dev/null || true
+        echo "✅ Inventory updated (content change folded in)."
+      else
+        # Identical modulo the timestamp — keep the committed copy, break the cycle.
+        git checkout -- .agents/CODEBASE_INVENTORY.md 2>/dev/null || true
+      fi
+    fi
+    [ -n "$committed_tmp" ] && rm -f "$committed_tmp"
+    [ -n "$regen_tmp" ] && rm -f "$regen_tmp"
   fi
 ) &
 disown $! 2>/dev/null || true
