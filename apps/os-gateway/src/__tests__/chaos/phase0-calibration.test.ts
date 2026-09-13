@@ -13,6 +13,17 @@
  *   P0-3  Mode flip receipt: with no env set, the default is enforce (the
  *         M-4 flip); MONEY_ROUTE_RESILIENCE_MODE=report-only remains the
  *         documented bypass and demonstrably never trips.
+ *   P0-4  Money-RPC existence guard (GAP-6 class, 2026-09-13): every RPC
+ *         the money routes call via rpcWithPolicy must be CREATED by some
+ *         file in the migration tree — the M-4 calibration run caught
+ *         expire_unpaid_orders missing this way; this spec catches it on
+ *         every CI run instead of every harness re-run. Also guards the
+ *         two-tree mirror discipline (root supabase/migrations must carry
+ *         the same files as apps/os-gateway's, identical modulo the 7
+ *         historical CRLF/LF line-ending artifacts — a dedicated
+ *         formatting-scrub PR is the vehicle for those, NOT this guard,
+ *         because dragging those files into a diff pulls ~100 grandfathered
+ *         sqlfluff violations into the ratchet's scope).
  *
  * The M-4 calibration itself ran OUTSIDE jest (local PG16 + edge probe —
  * receipts inlined in breaker-thresholds.md); this spec is the permanent
@@ -137,4 +148,60 @@ describe('P0-3 — mode default flip receipt (enforce) + report-only bypass', ()
         }
         expect(razorpayPolicy.isOpen()).toBe(false);
     }, 20000);
+});
+
+describe('P0-4 — money-RPC migration existence guard (GAP-6 class)', () => {
+    // Every RPC the money routes call via rpcWithPolicy (policies.ts header
+    // list). A missing CREATE in the migration tree = every fresh environment
+    // fails red at runtime — exactly how GAP-6 surfaced in the M-4 run.
+    const MONEY_RPCS = [
+        'claim_pending_refund',
+        'expire_unpaid_orders',
+        'cancel_order_and_restore_stock',
+        'release_inventory',
+    ];
+
+    const APP_MIG_DIR = path.join(__dirname, '../../../supabase/migrations');
+    const ROOT_MIG_DIR = path.join(__dirname, '../../../../../supabase/migrations');
+
+    function migrationText(): string {
+        return fs
+            .readdirSync(APP_MIG_DIR)
+            .filter((f) => f.endsWith('.sql'))
+            .map((f) => fs.readFileSync(path.join(APP_MIG_DIR, f), 'utf8'))
+            .join('\n');
+    }
+
+    it.each(MONEY_RPCS.map((n) => [n] as const))(
+        '%s: some migration file CREATEs the function',
+        (name) => {
+            const tree = migrationText();
+            const created = new RegExp(
+                `CREATE (OR REPLACE )?FUNCTION public\\.${name}\\s*\\(`
+            );
+            expect(tree).toMatch(created);
+        }
+    );
+
+    it('the two migration trees stay mirrored (same files, identical modulo historical CRLF/LF artifacts)', () => {
+        const appFiles = fs
+            .readdirSync(APP_MIG_DIR)
+            .filter((f) => f.endsWith('.sql'))
+            .sort();
+        const rootFiles = fs
+            .readdirSync(ROOT_MIG_DIR)
+            .filter((f) => f.endsWith('.sql'))
+            .sort();
+        expect(appFiles).toEqual(rootFiles);
+        // LF-normalized comparison: 7 app-tree files carry historical CRLF
+        // endings (root is all-LF). Content drift — the GAP-6 class, a
+        // function living in one tree only — still fails here; the
+        // line-ending artifact is deliberately tolerated (see header).
+        const lf = (b: Buffer) => b.toString('utf8').replace(/\r\n/g, '\n');
+        for (const f of appFiles) {
+            const appContent = lf(fs.readFileSync(path.join(APP_MIG_DIR, f)));
+            const rootContent = lf(fs.readFileSync(path.join(ROOT_MIG_DIR, f)));
+            expect(appContent).toBe(rootContent);
+        }
+    });
 });
