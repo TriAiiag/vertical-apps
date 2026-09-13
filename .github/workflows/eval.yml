@@ -1,10 +1,21 @@
 name: Jayeon OS Evals & Quality Gates
 
 on:
+  # Minute-reduction (quota outage postmortem, 2026-09-13): push fired on
+  # feat/* + fix/* AND pull_request fired on the same change once a PR was
+  # open — every branch push ran this workflow (Python + Node installs +
+  # evals + typecheck) TWICE. push is now main-only: PR events cover branch
+  # verification, push-on-main covers post-merge verification.
   push:
-    branches: [main, feat/*, fix/*]
+    branches: [main]
   pull_request:
     branches: [main]
+
+# Minute-reduction: cancel superseded runs on the same ref instead of
+# billing both to completion.
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   evals:
