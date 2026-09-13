@@ -37,7 +37,7 @@
 | 30 | `37.0_dispute_linkage.sql` | Core Entities | Tables: disputes; Alters: disputes; Indexes: 3 | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100000_consolidated_core_entities.sql` | INCLUDE |
 | 31 | `37.1_disputes_reason_code_backfill.sql` | Financial & Ledgers | Alters: disputes | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100002_consolidated_financial_ledgers.sql` | INCLUDE |
 | 32 | `38.0_arbiter_trust_fields.sql` | Core Entities | Alters: arbiter_decisions | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100000_consolidated_core_entities.sql` | INCLUDE |
-| 33 | `39.0_payment_verify_status.sql` | Financial & Ledgers | Funcs: expire_unpaid_orders | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100002_consolidated_financial_ledgers.sql` | INCLUDE |
+| 33 | `39.0_payment_verify_status.sql` | Financial & Ledgers | Funcs: expire_unpaid_orders | ✅ | **FALSE — never carried (GAP-6, see note †)** | 2026-07-15 | No | `20260913000000_expire_unpaid_orders.sql` (recreated 2026-09-13) | **FIXED** |
 | 34 | `40.0_dispute_sla.sql` | Core Entities | Alters: disputes; Funcs: escalate_sla_breached_disputes | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100000_consolidated_core_entities.sql` | INCLUDE |
 | 35 | `41.0_global_multi_tenancy.sql` | Core Entities | Tables: cluster_members, clusters; Alters: products, farmers, arbiter_decisions, orders, disputes; Indexes: 3 | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100000_consolidated_core_entities.sql` | INCLUDE |
 | 36 | `42.0_missing_schema_columns.sql` | Core Entities | Alters: arbiter_decisions, products | ✅ | Yes (Verified) | 2026-07-15 | No | `20260818100000_consolidated_core_entities.sql` | INCLUDE |
@@ -68,3 +68,18 @@
 | 61 | `batch1_fixes.sql` | Core Entities | Alters: orders | 🔁 | Yes (Verified) | 2026-07-15 | Yes (Duplicate unnumbered file) | `20260818100000_consolidated_core_entities.sql` | ARCHIVE |
 | 62 | `create_intelligence_vault.sql` | Vault & Geo | Tables: intelligence_vault; Alters: intelligence_vault; Indexes: 6 | 🔁 | Yes (Verified) | 2026-07-15 | Yes (Duplicate unnumbered file) | `20260818100006_consolidated_search_and_vault.sql` | ARCHIVE |
 | 63 | `enable_semantic_search.sql` | Vault & Geo | Alters: intelligence_vault; Funcs: match_knowledge; Indexes: 1 | 🔁 | Yes (Verified) | 2026-07-15 | Yes (Duplicate unnumbered file) | `20260818100006_consolidated_search_and_vault.sql` | ARCHIVE |
+---
+
+**† Row 33 correction (GAP-6, 2026-09-13):** the original matrix claimed
+`39.0_payment_verify_status.sql` was verified-INCLUDEd into
+`20260818100002_consolidated_financial_ledgers.sql` — it was not. No
+consolidated file ever carried `expire_unpaid_orders`; the M-4 Phase-0
+calibration run surfaced the absence when the payment-expiry cron's wrapped
+RPC had nothing to call (docs/chaos/gap-register.md, GAP-6). Recreated by
+`20260913000000_expire_unpaid_orders.sql` against the current state
+vocabulary (the legacy body's `AWAITING_PAYMENT`/`PAYMENT_EXPIRED`/`EXPIRED`
+literals exist in no current CHECK constraint and were not portable — the
+recreation's header documents the full translation). Lesson applied: an
+inventory row's "Verified" is a claim about file *contents*, and this
+matrix's verification pass evidently checked names, not bodies — the P0-4
+tripwire in `phase0-calibration.test.ts` now guards the whole class.

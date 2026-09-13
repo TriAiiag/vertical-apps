@@ -99,7 +99,7 @@ or structured log-line, proposed separately.
 
 ## GAP-6 — `expire_unpaid_orders` RPC missing from the migration tree (P0)
 
-**Status: registered · vehicle: separate migration PR pending skeptic clearance · found by the M-4 calibration run (2026-09-12)**
+**Status: fixed · vehicle: `20260913000000_expire_unpaid_orders.sql` (skeptic Turn 5 clearance, PR pending verification) · found by the M-4 calibration run (2026-09-12)**
 
 No migration file creates `expire_unpaid_orders`; the payment-expiry cron
 (M-1 fast lane, */15) calls it via `rpcWithPolicy`. Every fresh/rebuilt
@@ -110,3 +110,17 @@ Production state unverifiable from the Proposer seat; the drift monitor's
 ledger is the arbiter. The M-4 calibration environment (vanilla PG16 +
 tolerant migration apply) doubles as RPC contract-existence validation and
 will catch this class on every re-run.
+
+**Fix receipt (2026-09-13):** recreated zero-arg (the route's exact call
+shape) against the *current* state vocabulary — the legacy v39.0 body's
+`AWAITING_PAYMENT`/`PAYMENT_EXPIRED`/`EXPIRED` literals exist in no current
+CHECK constraint; a verbatim port would have matched zero rows silently.
+Recreation restores reserved inventory, releases the coupon reservation
+(`reserved` → `expired`, closing a second silent leak: checkout counts
+non-expired reservations against `max_uses` and nothing ever flipped them),
+and flips the order to `CANCELLED` + `FAILED` — which makes a late
+payment-verify fail cleanly with 409 via its existing optimistic lock.
+Root cause documented in docs/consolidation/inventory.md (row 33: the
+consolidation inventory claimed INCLUDE, contents never carried). Class
+guard added: P0-4 in `phase0-calibration.test.ts` asserts every
+`rpcWithPolicy` money RPC has a CREATE in the migration tree.
