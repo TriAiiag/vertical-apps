@@ -29,6 +29,8 @@ const API_ROOT = path.join(GATEWAY_ROOT, 'src/app/api');
 
 const SW = fs.readFileSync(SW_PATH, 'utf8');
 const CART = fs.readFileSync(CART_DRAWER_PATH, 'utf8');
+const SW_REG_PATH = path.join(GATEWAY_ROOT, 'src/components/layout/sw-registration.tsx');
+const SW_REG = fs.readFileSync(SW_REG_PATH, 'utf8');
 
 /* ------------------------------------------------------------------ */
 /* T2(b) — mechanical mutation-route census                            */
@@ -193,6 +195,27 @@ describe('T3 — consolidated sw.js hardening', () => {
         expect(SW).toMatch(/addEventListener\('notificationclick'/);
         expect(SW).toMatch(/openWindow\(/);
     });
+
+    it('deep links from push payloads are VALIDATED (M-5b STRIDE fix — no open redirect)', () => {
+        // Path-only links; protocol-relative '//evil.com' and absolute URLs
+        // are rejected BEFORE any navigate()/openWindow() call.
+        expect(SW).toMatch(/function isSafeDeepLink/);
+        expect(SW).toMatch(/link\.startsWith\('\/'\)\s*&&\s*!link\.startsWith\('\/\/'\)/);
+        // The payload link is routed through the validator, never used raw.
+        expect(SW).toMatch(/isSafeDeepLink\(rawLink\)/);
+    });
+
+    it('the backslash bypass is closed (M-5b adversarial self-review catch)', () => {
+        // WHATWG URL parsing turns '/\evil.com' into 'https://evil.com' —
+        // the validator must reject ANY backslash in the link.
+        expect(SW).toMatch(/!link\.includes\('\\\\'\)/);
+    });
+
+    it('notificationclick honors the deep link when the app is already open (F-M2)', () => {
+        expect(SW).toMatch(/client\.navigate\(deepLink\)/);
+        // Feature-detected — older browsers degrade to focus-only.
+        expect(SW).toMatch(/typeof client\.navigate === 'function'/);
+    });
 });
 
 /* ------------------------------------------------------------------ */
@@ -222,5 +245,21 @@ describe('N3 — geofence contract survives the SW consolidation', () => {
         expect(reg).not.toMatch(/register\('\/sw-geo\.js'\)/);
         // Ghost Pulse listener preserved client-side too.
         expect(reg).toContain("'GHOST_PULSE_INIT'");
+    });
+});
+
+/* ------------------------------------------------------------------ */
+/* A2 — enrollment pill is session-aware (M-5b)                       */
+/* ------------------------------------------------------------------ */
+
+describe('A2 — the enable-push pill renders only for authenticated users', () => {
+    it('pill visibility requires a local supabase session', () => {
+        expect(SW_REG).toMatch(/getSupabaseBrowserClient\(\)\.auth\.getSession\(/);
+        expect(SW_REG).toMatch(/if \(data\.session\) setShowEnablePill\(true\)/);
+    });
+
+    it('no session surface means no pill (safe default)', () => {
+        // The session check fails closed: catch() must NOT show the pill.
+        expect(SW_REG).not.toMatch(/catch\(\(\) => \{ setShowEnablePill\(true\) \}\)/);
     });
 });

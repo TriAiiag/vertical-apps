@@ -54,3 +54,11 @@ __pycache__/
 
 # Agent scratch directory
 .agents/scratch/
+
+# Firebase service-account credentials (M-5b / D-1): credentials live ONLY in
+# the FIREBASE_SERVICE_ACCOUNT_JSON env var (P9). These patterns are the
+# belt-and-suspenders net in case a downloaded key ever lands in the tree.
+firebase-admin.json
+firebase-service-account.json
+*-firebase-adminsdk-*.json
+serviceAccount*.json

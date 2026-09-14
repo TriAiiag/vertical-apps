@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 /**
  * SW registration + FCM push registration (M-5, issue #51).
@@ -13,8 +14,9 @@ import { useEffect, useState } from "react";
  * VAPID key are env-gated — with gate-0 pending everything degrades to
  * SW-only (offline cache still works; no push until the owner sets env).
  * Permission is requested ONLY from a user gesture: this component renders
- * a small "Enable notifications" pill while permission is undetermined,
- * visible after login. Guests never see it (NEW-1 — no guest push).
+ * a small "Enable notifications" pill while permission is undetermined —
+ * and ONLY for authenticated users (A2, M-5b): guests never see it because
+ * their token would be discarded by the register route anyway (NEW-1).
  */
 
 const FIREBASE_WEB_CONFIGURED = Boolean(
@@ -96,13 +98,21 @@ export function SWRegistration() {
                     });
 
                     // Offer push enrollment only when it can possibly work
-                    // AND the user hasn't already decided.
+                    // AND the user hasn't already decided AND they have a
+                    // session (A2, M-5b: guests never see the pill — the
+                    // register route would 401 and discard the token).
+                    // getSession() reads the local supabase session (no
+                    // network round-trip); any doubt = no pill (safe default).
                     if (
                         FIREBASE_WEB_CONFIGURED &&
                         typeof Notification !== 'undefined' &&
                         Notification.permission === 'default'
                     ) {
-                        setShowEnablePill(true);
+                        getSupabaseBrowserClient().auth.getSession()
+                            .then(({ data }) => {
+                                if (data.session) setShowEnablePill(true);
+                            })
+                            .catch(() => { /* no session surface — no pill */ });
                     }
                 })
                 .catch(err => console.error('❌ [Service Worker] Registration failed:', err));
