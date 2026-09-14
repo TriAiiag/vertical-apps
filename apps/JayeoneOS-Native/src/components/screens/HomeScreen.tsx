@@ -54,7 +54,6 @@ export function HomeScreen({
   forecast,
   mandiRates,
   plots,
-  notificationCount = 2,
   onNavigate,
   onMarkReady,
   onGoLive,
@@ -91,7 +90,6 @@ export function HomeScreen({
         farmer={farmer}
         cluster={cluster}
         forecast={forecast}
-        notificationCount={notificationCount}
         onBellPress={() => onNavigate("profile")}
       />
       <PhoneBody>

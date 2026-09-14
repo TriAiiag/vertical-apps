@@ -190,14 +190,20 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const link = (event.notification.data && event.notification.data.link) || '/';
+    
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
             for (const client of clientList) {
-                if ('focus' in client) {
-                    return client.focus();
+                if ('focus' in client && 'postMessage' in client) {
+                    client.focus();
+                    // ⚡ M-5b (F-M2): Send SPA navigation message instead of a hard refresh
+                    client.postMessage({ type: 'NAVIGATE', url: link });
+                    return;
                 }
             }
-            return self.clients.openWindow(link);
+            if (self.clients.openWindow) {
+                return self.clients.openWindow(link);
+            }
         })
     );
 });

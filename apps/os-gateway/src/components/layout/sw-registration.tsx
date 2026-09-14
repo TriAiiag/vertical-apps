@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 /**
  * SW registration + FCM push registration (M-5, issue #51).
@@ -66,16 +67,18 @@ async function registerForPush(swRegistration: ServiceWorkerRegistration): Promi
 export function SWRegistration() {
     const [showEnablePill, setShowEnablePill] = useState(false);
     const [busy, setBusy] = useState(false);
+    const router = useRouter();
 
     useEffect(() => {
         let regRef: ServiceWorkerRegistration | null = null;
+        let isMounted = true;
 
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker
                 .register('/sw.js')
-                .then(reg => {
+                .then(async (reg) => {
                     regRef = reg;
-                    console.warn('📡 [Service Worker] Registered:', reg.scope);
+                    console.warn('⚡ [Service Worker] Registered:', reg.scope);
 
                     // Ghost Pulse listener — preserved verbatim from the
                     // sw-geo.js contract (N3 tripwire pins this).
@@ -93,6 +96,12 @@ export function SWRegistration() {
                                 });
                             }
                         }
+                        // ⚡ M-5b (issue #51): Soft-navigation message handler.
+                        // Instead of sw.js doing a hard client.navigate() which
+                        // destroys local React state, it posts NAVIGATE here.
+                        if (event.data && event.data.type === 'NAVIGATE' && event.data.url) {
+                            router.push(event.data.url);
+                        }
                     });
 
                     // Offer push enrollment only when it can possibly work
@@ -102,13 +111,24 @@ export function SWRegistration() {
                         typeof Notification !== 'undefined' &&
                         Notification.permission === 'default'
                     ) {
-                        setShowEnablePill(true);
+                        // ⚡ M-5b (F-M1 / A2): Client-side session check.
+                        // Non-blocking (no hydration mismatch). Guests NEVER see it.
+                        import("@/lib/supabase").then(({ getSupabase }) => {
+                            getSupabase().auth.getSession().then(({ data: { session } }) => {
+                                if (isMounted && session?.user) {
+                                    setShowEnablePill(true);
+                                }
+                            });
+                        }).catch(err => console.error("Failed to load auth:", err));
                     }
                 })
                 .catch(err => console.error('❌ [Service Worker] Registration failed:', err));
         }
 
-        return () => { regRef = null; };
+        return () => { 
+            regRef = null; 
+            isMounted = false;
+        };
     }, []);
 
     const onEnableClick = async () => {

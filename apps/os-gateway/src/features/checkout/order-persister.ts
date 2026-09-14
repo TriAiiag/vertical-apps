@@ -1,6 +1,7 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getSupabaseServerClient } from "@/lib/security/route-guards";
 import { NotificationSender } from "@/lib/services/notification-sender";
+import { isFcmConfigured } from "@/lib/integrations/fcm-admin";
 
 export interface CheckoutItem {
     product_id: string | null;
@@ -134,7 +135,8 @@ export class OrderPersister {
         const productIds = params.items
             .map(i => i.product_id)
             .filter((id): id is string => Boolean(id));
-        if (productIds.length > 0) {
+
+        if (isFcmConfigured() && productIds.length > 0) {
             try {
                 const { data: farmerRows } = await getSupabaseServerAdmin()
                     .from('products')
