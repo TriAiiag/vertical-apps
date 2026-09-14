@@ -156,6 +156,25 @@ self.addEventListener('message', (event) => {
 /* Push — raw handler (C3 data-minimal rendering)                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A SAFE deep link is a same-origin PATH ONLY: must start with '/', must
+ * NOT start with '//' (protocol-relative URL = open redirect to an
+ * attacker origin), must contain NO backslash (WHATWG URL parsing treats
+ * '\\' as '/' for special schemes — '/\\evil.com' would resolve to
+ * 'https://evil.com' — the classic backslash bypass), and must not be bare
+ * '/' (nothing to navigate to). The link field arrives from the PUSH
+ * PAYLOAD — untrusted input — so a compromised sender must never be able
+ * to aim the app at a phishing page (STRIDE: information-spoofing via
+ * notificationclick, M-5b fix).
+ */
+function isSafeDeepLink(link) {
+    return typeof link === 'string'
+        && link.startsWith('/')
+        && !link.startsWith('//')
+        && !link.includes('\\')
+        && link !== '/';
+}
+
 self.addEventListener('push', (event) => {
     let payload = {};
     try {
@@ -189,15 +208,26 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const link = (event.notification.data && event.notification.data.link) || '/';
+    const rawLink = (event.notification.data && event.notification.data.link) || '/';
+    const deepLink = isSafeDeepLink(rawLink) ? rawLink : null;
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
             for (const client of clientList) {
                 if ('focus' in client) {
-                    return client.focus();
+                    // F-M2 (M-5b): focus the open app AND honor the deep link
+                    // (e.g. /track/<orderId>) instead of just focusing the
+                    // current view. navigate() is feature-detected — older
+                    // Safari degrades to focus-only.
+                    const focused = client.focus();
+                    if (deepLink && typeof client.navigate === 'function') {
+                        return focused.then(() => client.navigate(deepLink));
+                    }
+                    return focused;
                 }
             }
-            return self.clients.openWindow(link);
+            // Cold start: openWindow only ever receives '/' (validated) or a
+            // safe path — never an arbitrary absolute URL from the payload.
+            return self.clients.openWindow(deepLink || '/');
         })
     );
 });

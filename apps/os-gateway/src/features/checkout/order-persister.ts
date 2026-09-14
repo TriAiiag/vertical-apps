@@ -1,5 +1,6 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getSupabaseServerClient } from "@/lib/security/route-guards";
+import { isFcmConfigured } from "@/lib/integrations/fcm-admin";
 import { NotificationSender } from "@/lib/services/notification-sender";
 
 export interface CheckoutItem {
@@ -134,7 +135,10 @@ export class OrderPersister {
         const productIds = params.items
             .map(i => i.product_id)
             .filter((id): id is string => Boolean(id));
-        if (productIds.length > 0) {
+        // F-M3 (M-5b): skip the farmer lookup entirely when FCM is
+        // unconfigured — same zero-wasted-query discipline as the escrow
+        // path (pre-gate-0 this saves one DB round-trip per checkout).
+        if (productIds.length > 0 && isFcmConfigured()) {
             try {
                 const { data: farmerRows } = await getSupabaseServerAdmin()
                     .from('products')
