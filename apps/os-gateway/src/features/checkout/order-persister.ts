@@ -1,6 +1,6 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getSupabaseServerClient } from "@/lib/security/route-guards";
-import { sendWhatsAppMessage } from "@/lib/integrations/whatsapp";
+import { NotificationSender } from "@/lib/services/notification-sender";
 
 export interface CheckoutItem {
     product_id: string | null;
@@ -125,13 +125,47 @@ export class OrderPersister {
         }
 
         const shortId = orderId.slice(-6).toUpperCase();
-        await sendWhatsAppMessage({
-            to: customerPhone,
-            text: `✅ Order #${shortId} confirmed!\n\n` +
-                  `Items: ${params.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}\n` +
-                  `Total: ₹${params.totalAmount}\n` +
-                  `Track: ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`
-        }).catch(err => console.error('[WhatsApp] Order confirm failed:', err));
+
+        // M-5 (issue #51): unified sender — WhatsApp bedrock (identical text
+        // to the pre-M-5 behavior, ALWAYS attempted) + FCM overlay for
+        // registered recipients (customer when authenticated, each farmer
+        // whose products are in the order). Guests: WhatsApp only (NEW-1).
+        let farmerUserIds: string[] = [];
+        const productIds = params.items
+            .map(i => i.product_id)
+            .filter((id): id is string => Boolean(id));
+        if (productIds.length > 0) {
+            try {
+                const { data: farmerRows } = await getSupabaseServerAdmin()
+                    .from('products')
+                    .select('farmer_id, farmers!inner(user_id)')
+                    .in('id', productIds);
+                farmerUserIds = [...new Set(
+                    (farmerRows ?? [])
+                        .map((r: any) => r.farmers?.user_id)
+                        .filter((uid: string | null | undefined): uid is string => Boolean(uid))
+                )] as string[];
+            } catch (farmerLookupErr) {
+                console.warn('[OrderPersister] farmer user lookup failed (non-fatal):', farmerLookupErr);
+            }
+        }
+
+        const whatsappText = `✅ Order #${shortId} confirmed!\n\n` +
+              `Items: ${params.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}\n` +
+              `Total: ₹${params.totalAmount}\n` +
+              `Track: ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`;
+
+        await NotificationSender.orderConfirmed({
+            customerPhone,
+            customerUserId: user ? user.id : null,
+            farmerUserIds,
+            shortId,
+            itemsSummary: params.items.map(i => `${i.name} ×${i.quantity}`).join(', '),
+            totalAmount: params.totalAmount,
+            orderId,
+            siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? '',
+            whatsappText,
+        }).catch(err => console.error('[NotificationSender] orderConfirmed failed:', err));
 
         const LARGE_ORDER_ALERT_RS = 5000;
         if (params.totalAmount >= LARGE_ORDER_ALERT_RS && process.env.RESEND_API_KEY) {

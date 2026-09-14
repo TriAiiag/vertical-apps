@@ -26,14 +26,26 @@ unprocessed tail visible to no sweeper (this cron never writes
 
 ## GAP-2 — No farmer-facing status channel (push notifications)
 
-**Status: registered · vehicle: Phase-2 scope line**
+**Status: fixed · vehicle: M-5 push foundation (issue #51, PR feat/m5-push-offline) · closed 2026-09-13**
 
 DLQ routing without a farmer-visible status is incomplete: client-side S1
 (the farmer retrying into an unresponsive app on 2G) is NOT solved by this
 layer — only server-side S1 is. Existing primitives to build on:
 `build.gradle:54` google-services plugin slot (json absent today), Sentry +
-PostHog telemetry channels. `sw-geo.js:3`'s push-handling claim is a
+PostHog telemetry channels. `sw-geo.js:3`'s push-handling claim was a
 vaporware header (59 lines, zero push code) — docs-hygiene cleanup owed.
+
+**M-5 closure receipt:** the push foundation shipped — `fcm_tokens` table
++ `sync_fcm_token` RPC (service-role only), `/api/notifications/register`
+(session-authenticated, rate-limited), `NotificationSender` (WhatsApp
+bedrock + FCM overlay), triggers wired at `order-persister` and
+`cron/release-escrow`, and the consolidated root `sw.js` with a raw push
+handler. The `sw-geo.js` vaporware file is DELETED (absorbed into the
+consolidated SW — geofence contract preserved verbatim); the
+`build.gradle:54` google-services slot remains open and rides M-5b (native
+Capacitor push, deferred per P8 — farmers register via the web store
+until then). Gap closed for the web surface; native remains a declared
+deferred scope line.
 
 ## GAP-3 — No SLOs / error budgets
 
