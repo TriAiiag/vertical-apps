@@ -10,6 +10,14 @@ not in chat.
     - Artifacts: PR #<m> (<k> files, +x/-y), tripwires <n>
     - One-line outcome: <what changed and why it was right>
 
+## 2026-09-14 · Issue #51 · [AI-PROPOSAL] M-5 — Push Notifications (FCM) + Offline Read Mode
+
+- AIs: SUPER Z / GLM (skeptic turns 1–2 + final withdrawal with conditions, then implementer per arbiter seat reassignment 5651656464, web-11bb209e), Antigravity / Gemini Pro (proposer rounds 1–3 + plans v1/v2, then skeptic reviewer of PR #52 under seat inversion), SKJNR (human arbiter — merged ad6c02f)
+- Rounds: 3 debate rounds (D1–D6, NEW-1/2/3, O-series) + pre-flight plan review (R1–R10 absorbed into v2) + final GO (F1 declared → M-5b) + implementation + seat-inverted review (verdict GREEN, 2 advisories) + implementer meta-review (receipts independently reproduced; reviewer citation defects D-1..D-5 logged; implementer's own handoff corrected: 48→39 tests, 20→21 files)
+- Verdicts: FCM web-push via consolidated single root SW (C1/C2 — sw-geo.js deleted, geofence contract absorbed verbatim N3); fcm_tokens UNIQUE(token) with ownership rebind + REVOKE'd sync_fcm_token RPC (O6/D3/D4); GET-only SW allowlist = /api/public/products only with query-string-inclusive keys + staleness header (D1/D2); C3 DPDP-minimal lock-screen payloads; WhatsApp bedrock never gated on FCM (T5); raw push handler — no importScripts CDN dependency at SW install; 13-route money census (N1 evolution guard caught release-escrow, missed by the 5-turn debate)
+- Artifacts: PR #52 (21 files, +1759/−175) merged as ad6c02f at 2026-09-14T01:25:33Z by SKJNR — migration 20260914000000_create_fcm_tokens.sql byte-identical in both trees; 39 M-5 tripwire tests in src/__tests__/m5/ (full suite 363 passed + 1 skipped = 364; main baseline 325); gate receipts independently reproduced post-review (sca_v2 PASS 0 findings, tsc exit 0, eslint --max-warnings=0, sqlfluff clean); CI 9/9 red on branch head = repo-wide Actions billing block (0-step startup failures), disclosed and ruled non-code per #44 Turn-8 interim local-validation protocol
+- One-line outcome: push-notification foundation + offline catalog read mode shipped dormant-by-design (gate-0 owner-side: Firebase console env vars), WhatsApp bedrock preserved byte-identical, the live geofencing SW consolidated without regression, and the money-route/SW-allowlist split-brain tripwires now fail-loud on any future drift.
+
 ## 2026-09-12 · Issue #40 · [AI-PROPOSAL] NPM audit red on main — next critical RCE + sharp/js-yaml advisories
 
 - AIs: SUPER Z / GLM (proposer + implementer, web-11bb209e), Antigravity / Gemini 3.1 Pro (skeptic, 8d954e51), SKJNR (human arbiter, merge delegation recorded 5644221878)
