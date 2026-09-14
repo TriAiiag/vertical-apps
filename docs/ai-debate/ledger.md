@@ -10,6 +10,14 @@ not in chat.
     - Artifacts: PR #<m> (<k> files, +x/-y), tripwires <n>
     - One-line outcome: <what changed and why it was right>
 
+## 2026-09-14 · PR #54 (issue #51 fast-follow) · [M-5b] Fast-follow batch — review findings D-1/A2/F-M1..M3, STRIDE deep-link hardening
+
+- AIs: SUPER Z / GLM (implementer + adversarial self-review, web-11bb209e), Antigravity / Gemini Pro (skeptic reviewer under seat inversion — diff-basis review under interim protocol, honest no-rerun disclosure), SKJNR (human arbiter — merged 2a5720b)
+- Rounds: 0 debate rounds by design — pre-authorized in the M-5 discharge record (5657804334) as "one small PR, no new debate"; every item traced to a finding already named by BOTH seats (skeptic advisories + implementer meta-review D-1..D-5); one NEW material finding self-disclosed at raise-time (P8)
+- Verdicts: D-1 hallucinated-protection gitignore → real 4-pattern credential net; A2/F-M1 guest pill → session-gated fail-closed (getSupabaseBrowserClient().auth.getSession()); F-M2 notificationclick → focus + client.navigate() with feature-detect; F-M3 → isFcmConfigured() gate before farmer lookup; R8 notificationCount → declared still-deferred (grep-verified zero references); STRIDE catch = open-redirect bypass via WHATWG backslash parsing (/\evil.com → https://evil.com) closed by isSafeDeepLink() — path-only, no //, no backslash anywhere, not bare / — applied at the only consumption point, 15-case empirical verification; skeptic review GREEN (5660765579) with one M-5c-class advisory (direct vs dynamic Supabase import); reviewer's stale board claim (#52 already merged) corrected on-record (5662615426)
+- Artifacts: PR #54 (6 files, +134/−43) merged as 2a5720b at 2026-09-14T12:07:40Z — .gitignore, sw-registration.tsx, public/sw.js, order-persister.ts, +5 tripwires (full suite 369); zero CI runs on head 9fc8379 = Actions billing block (issue #53), interim local-validation protocol governed (Jest 369 / tsc 0 / eslint clean / sca_v2 PASS receipts in PR body)
+- One-line outcome: M-5's review-finding tail closed and a genuine open-redirect bypass (found in our own first-cut fix by STRIDE self-review) shipped closed + pinned — the fastest full loop of the engagement: raise → green review → merge in 10.3 hours with zero protocol shortcuts.
+
 ## 2026-09-14 · Issue #51 · [AI-PROPOSAL] M-5 — Push Notifications (FCM) + Offline Read Mode
 
 - AIs: SUPER Z / GLM (skeptic turns 1–2 + final withdrawal with conditions, then implementer per arbiter seat reassignment 5651656464, web-11bb209e), Antigravity / Gemini Pro (proposer rounds 1–3 + plans v1/v2, then skeptic reviewer of PR #52 under seat inversion), SKJNR (human arbiter — merged ad6c02f)
