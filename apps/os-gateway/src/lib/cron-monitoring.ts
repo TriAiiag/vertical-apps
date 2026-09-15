@@ -171,6 +171,8 @@ export async function withCronMonitoring(
 //   simulate-tick         "star/5 star star"     5-minutely   →  1h  ← was unmonitored
 //   dlq-monitor           (hourly, REGISTERED BY THIS BUNDLE — previously
 //                          absent from vercel.json)                →  1h
+//   payout-digest         "0 13 star star star"   daily (GH-Actions
+//                          digest lane, cron-scheduler.yml)        → 24h
 export async function checkCronHealth(): Promise<CronResult> {
     const supabase = getSupabaseServerAdmin();
     const crons = [
@@ -188,6 +190,11 @@ export async function checkCronHealth(): Promise<CronResult> {
         { name: 'update-prices', maxIntervalHours: 24 },
         { name: 'simulate-tick', maxIntervalHours: 1 },
         { name: 'dlq-monitor', maxIntervalHours: 1 },
+        // A1 (issue #55): daily WhatsApp escrow-release digest — 13:00 UTC
+        // lane in cron-scheduler.yml; the route is withCronMonitoring-wrapped
+        // so its cron_runs rows exist from day one (unlike release-escrow,
+        // which predates the wrapper and has no rows to monitor).
+        { name: 'payout-digest', maxIntervalHours: 24 },
     ];
 
     const alerts: string[] = [];

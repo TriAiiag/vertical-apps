@@ -69,7 +69,9 @@ const mutationRoutes = allRouteFiles
 /**
  * The debate-approved money-mutation census (Round 3, 12 routes) — plus
  * /api/cron/release-escrow, which this guard itself flagged on first run
- * (it inserts payouts rows = a money mutation the Round 3 list missed).
+ * (it inserts payouts rows = a money mutation the Round 3 list missed),
+ * and /api/cron/payout-digest (A1, issue #55: SELECTs payouts + writes
+ * payout_digest_log claim rows via POST-exporting route).
  * /api/cron/activate-payout-upi mutates money VIA GET (verb-disobedient)
  * and is therefore asserted in its own named list below, not here.
  */
@@ -81,6 +83,7 @@ const KNOWN_MONEY_ROUTES = [
     '/api/admin/payouts/[id]/review',
     '/api/coupons/apply',
     '/api/cron/payout',
+    '/api/cron/payout-digest',
     '/api/cron/payout-reconciliation',
     '/api/cron/release-escrow',
     '/api/farmer/payout-setup',

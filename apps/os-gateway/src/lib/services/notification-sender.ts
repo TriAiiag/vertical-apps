@@ -150,9 +150,22 @@ class NotificationSenderImpl {
      * orchestration layer, and the WHOLE leg (including DB lookups) is
      * skipped when FCM is unconfigured — zero wasted queries per cron pass
      * while gate-0 is pending.
+     *
+     * #56 (issue audit, 2026-09-14): the body is STATUS-AWARE. The
+     * release_escrow_for_order RPC returns farmers as
+     * [{farmer_id, amount, status}] (20260912000000:307-311) and the route
+     * now passes status through. A HELD_FOR_REVIEW payout must never be
+     * announced as "released to your account" — the farmer would check
+     * their bank, find nothing, and lose trust in every future message:
+     *   * HELD_*              → neutral, no amount, no "released"
+     *   * PENDING/PROCESSING/PROCESSED → escrow-phrased with the amount
+     *     (matches the A1 digest's wording discipline: money left escrow;
+     *     the payout drain decides arrival time)
+     *   * status absent (null) → legacy text (backward-compatible shape
+     *     for status-less callers; the RPC always sends status today)
      */
     async escrowReleased(params: {
-        farmerEntries: Array<{ farmer_id: string; amount: number }>;
+        farmerEntries: Array<{ farmer_id: string; amount: number; status?: string | null }>;
     }): Promise<void> {
         try {
             if (!isFcmConfigured()) return;
@@ -170,23 +183,85 @@ class NotificationSenderImpl {
                 return;
             }
 
-            const amountByFarmer = new Map(
-                params.farmerEntries.map(f => [f.farmer_id, f.amount])
+            const entryByFarmer = new Map(
+                params.farmerEntries.map(f => [f.farmer_id, f])
             );
 
             for (const row of farmerUsers ?? []) {
                 if (!row.user_id) continue; // no app account — no push surface
-                const amountPaise = amountByFarmer.get(row.id) ?? 0;
+                const entry = entryByFarmer.get(row.id);
+                const amountPaise = entry?.amount ?? 0;
+                const status = entry?.status ?? null;
                 const rupees = Math.round(amountPaise / 100).toLocaleString('en-IN');
+
+                let body: string;
+                if (status && status.startsWith('HELD')) {
+                    // #56: held payouts — neutral wording, zero amount on
+                    // the lock screen (C3/DPDP minimality for bad news).
+                    body = 'Escrow update available — see your account.';
+                } else if (status) {
+                    // #56: escrow-phrased truth — released FROM escrow; the
+                    // digest's wording discipline extended to push.
+                    body = `₹${rupees} released from escrow.`;
+                } else {
+                    body = `₹${rupees} released to your account.`; // legacy (#56 compat)
+                }
+
                 await this.sendPushToUser(row.user_id as string, {
                     title: 'Jayeon OS',
-                    body: `₹${rupees} released to your account.`,
+                    body,
                     link: '/account',
                 });
             }
         } catch (e) {
             console.error('[FCM] escrowReleased error (non-fatal):', e);
         }
+    }
+
+    /**
+     * A1 (issue #55, approved Design A′) — daily WhatsApp escrow-release
+     * digest: one template message per farmer per day carrying ONLY that
+     * farmer's own aggregates (total + order count).
+     *
+     * TEMPLATE PATH ONLY (R-1): the digest is a business-initiated message
+     * outside Meta's 24h customer-service window — free-form text does not
+     * deliver there. It MUST ride the pre-approved `escrow_release_digest`
+     * template (utility category; owner-side approval is on the #53
+     * checklist — same sitting that sets the two WhatsApp env vars).
+     *
+     * DPDP minimality (C-5): template parameters carry ONLY the rupee
+     * total and the order count — no names, no phone numbers in the
+     * payload body. The template's FIRST line is defined neutral on the
+     * Meta side (no amount on WhatsApp previews) — that first-line shape
+     * is part of the #53 template-approval item.
+     *
+     * Returns true when Meta accepts the send, false otherwise — the
+     * route's claim-first retry semantics (attempts, takeover) live in
+     * payout_digest_log, not here.
+     */
+    async sendEscrowReleaseDigest(params: {
+        farmerPhone: string;
+        totalNetPaise: number;
+        orderCount: number;
+    }): Promise<boolean> {
+        // Telugu-first user base (M-3); sendSundayBlast's language-code
+        // house pattern. The template body itself is bilingual (owner-side
+        // definition in the Meta console).
+        const rupees = Math.round(params.totalNetPaise / 100).toLocaleString('en-IN');
+        return sendWhatsAppMessage({
+            to: params.farmerPhone,
+            template: {
+                name: 'escrow_release_digest',
+                language: { code: 'te' },
+                components: [{
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: rupees },
+                        { type: 'text', text: String(params.orderCount) },
+                    ],
+                }],
+            },
+        });
     }
 }
 

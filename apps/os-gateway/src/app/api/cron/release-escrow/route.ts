@@ -121,15 +121,21 @@ async function handleReleaseEscrow(req: NextRequest): Promise<Response> {
       // never fail a money-committed release pass). The sender owns
       // farmer→user_id resolution AND skips the whole leg (DB included)
       // when FCM is unconfigured. outcome.farmers is
-      // [{farmer_id, amount, ...}] per the release_escrow_for_order
-      // contract (20260912000000:184).
+      // [{farmer_id, amount, status}] per the release_escrow_for_order
+      // contract (20260912000000:184) — status passes through untouched
+      // so the sender can apply the #56 status-aware wording (a
+      // HELD_FOR_REVIEW payout must never read "released to your account").
       try {
-        const farmerEntries: Array<{ farmer_id?: string; amount?: number }> =
+        const farmerEntries: Array<{ farmer_id?: string; amount?: number; status?: string | null }> =
           Array.isArray(outcome?.farmers) ? outcome.farmers : [];
         await NotificationSender.escrowReleased({
           farmerEntries: farmerEntries
             .filter(f => f.farmer_id)
-            .map(f => ({ farmer_id: f.farmer_id as string, amount: f.amount ?? 0 })),
+            .map(f => ({
+              farmer_id: f.farmer_id as string,
+              amount: f.amount ?? 0,
+              status: f.status ?? null,
+            })),
         });
       } catch (notifyErr) {
         console.warn(`[ReleaseEscrow Cron] farmer push failed for order ${orderId} (non-fatal):`, notifyErr);

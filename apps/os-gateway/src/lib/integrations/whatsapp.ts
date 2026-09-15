@@ -62,6 +62,11 @@ export async function sendWhatsAppMessage(payload: WhatsAppMessage): Promise<boo
                 "Content-Type": "application/json",
             },
             body: JSON.stringify(body),
+            // A1 (issue #55) hardening: without a deadline a hung Meta call
+            // stalls a per-farmer cron loop past its lock TTL — after which
+            // a takeover runner can double-send. 15s > any sane Cloud API
+            // p99; applies to every WhatsApp caller (bedrock included).
+            signal: AbortSignal.timeout(15_000),
         });
 
         const data = await response.json();
