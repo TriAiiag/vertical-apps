@@ -60,8 +60,12 @@ const DIGEST_BATCH_CAP = 100;
 // Lock TTL must exceed the worst-case capped loop (~120s above); 300s
 // matches the slow-lane TTLs with headroom. withCronLock has no watchdog
 // by design — if the TTL expires mid-run and a second runner enters, the
-// claim RPC's UNIQUE(farmer_id, digest_date) + sent_at-NULL takeover
-// predicate is the correctness backstop, not the lock.
+// claim RPC's LEASE-GATED takeover is the correctness backstop, not the
+// lock (#61 hotfix: a claim younger than 1800s is takeover-proof — see
+// 20260915000002_payout_digest_claim_lease.sql. The PRE-hotfix comment
+// here claimed the bare sent_at-NULL takeover predicate was the
+// backstop; that predicate was the hole, not the backstop — a concurrent
+// runner took over rows the origin was still sending).
 const DIGEST_LOCK_TTL_SECONDS = 300;
 
 /** WhatsApp bedrock config gate (issue #53 gate-0; isFcmConfigured precedent). */

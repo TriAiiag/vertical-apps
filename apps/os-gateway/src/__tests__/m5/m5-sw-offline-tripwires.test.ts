@@ -214,10 +214,89 @@ describe('T3 — consolidated sw.js hardening', () => {
         expect(SW).toMatch(/!link\.includes\('\\\\'\)/);
     });
 
+    it('the WHATWG whitespace bypass is closed (#61 hotfix — \\t \\n \\r rejected before any check)', () => {
+        // WHATWG URL parsing STRIPS tab/newline/CR before resolution: the
+        // raw string '/\n/evil.com' passes the startsWith('//') string
+        // check, but the browser strips and resolves it as the
+        // protocol-relative '//evil.com'. Node's URL (same spec) proves
+        // the parser-level attack — see the T3b behavioral suite below.
+        expect(SW).toMatch(/!\s*\/\[\\t\\n\\r\]\/\.test\(link\)/);
+    });
+
+    it('the same-origin parser oracle is in the chain (#61 — future-proof against WHATWG normalization quirks)', () => {
+        expect(SW).toMatch(/new URL\(link, self\.location\.href\)/);
+        expect(SW).toMatch(/u\.origin === self\.location\.origin/);
+        expect(SW).toMatch(/isSameOriginAfterParse\(link\)/);
+    });
+
     it('notificationclick honors the deep link when the app is already open (F-M2)', () => {
         expect(SW).toMatch(/client\.navigate\(deepLink\)/);
         // Feature-detected — older browsers degrade to focus-only.
         expect(SW).toMatch(/typeof client\.navigate === 'function'/);
+    });
+});
+
+/* ------------------------------------------------------------------ */
+/* T3b — #61 hotfix: isSafeDeepLink BEHAVIOR (source-extracted)        */
+/* ------------------------------------------------------------------ */
+
+describe('T3b — #61 hotfix: isSafeDeepLink behavior against the WHATWG parser', () => {
+    /**
+     * Extracts the validator from the SHIPPED sw.js source and runs it
+     * against a stubbed SW `self` — the shipped file IS the contract
+     * (phase0 idiom); no test-only reimplementation to drift from.
+     */
+    const extractValidator = () => {
+        const grab = (name: string) => {
+            const m = SW.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
+            expect(m).toBeTruthy();
+            return m![0];
+        };
+        const factory = new Function(
+            'self',
+            `${grab('isSameOriginAfterParse')}\n${grab('isSafeDeepLink')}\nreturn isSafeDeepLink;`
+        );
+        return factory({
+            location: { href: 'https://app.example.com/sw.js', origin: 'https://app.example.com' },
+        }) as (link: unknown) => boolean;
+    };
+
+    it('the parser-level attack is REAL (falsifier — Node implements the same WHATWG spec)', () => {
+        expect(new URL('/\n/evil.com', 'https://good.com').href).toBe('https://evil.com/');
+        expect(new URL('/\t/evil.com', 'https://good.com').href).toBe('https://evil.com/');
+        expect(new URL('/\r/evil.com', 'https://good.com').href).toBe('https://evil.com/');
+        // Scope exactness: vertical tab is NOT in the stripped class —
+        // it percent-encodes and stays same-origin (a harmless 404 path,
+        // never an attacker origin).
+        expect(new URL('/\v/evil.com', 'https://good.com').href).toBe('https://good.com/%0B/evil.com');
+    });
+
+    it('rejects every whitespace bypass payload', () => {
+        const isSafe = extractValidator();
+        expect(isSafe('/\n/evil.com')).toBe(false);
+        expect(isSafe('/\t/evil.com')).toBe(false);
+        expect(isSafe('/\r/evil.com')).toBe(false);
+        // Even a benign destination: raw control whitespace = reject
+        // (fail-closed — we do not "helpfully" strip and navigate).
+        expect(isSafe('/\n/account')).toBe(false);
+    });
+
+    it('accepts legitimate same-origin deep links (path, query, hash)', () => {
+        const isSafe = extractValidator();
+        expect(isSafe('/account')).toBe(true);
+        expect(isSafe('/track/00000000-0000-0000-0000-000000000001')).toBe(true);
+        expect(isSafe('/store?q=2#results')).toBe(true);
+    });
+
+    it('still rejects the full M-5b + #61 adversarial corpus', () => {
+        const isSafe = extractValidator();
+        expect(isSafe('//evil.com')).toBe(false);            // protocol-relative
+        expect(isSafe('/\\evil.com')).toBe(false);            // backslash normalization
+        expect(isSafe('https://evil.com')).toBe(false);       // absolute URL
+        expect(isSafe('/')).toBe(false);                      // bare slash
+        expect(isSafe('')).toBe(false);
+        expect(isSafe(123 as unknown as string)).toBe(false); // non-string
+        expect(isSafe(null as unknown as string)).toBe(false);
     });
 });
 

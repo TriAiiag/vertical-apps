@@ -256,3 +256,58 @@ describe('NEW-1 — guests never receive push', () => {
         expect(sendMock).not.toHaveBeenCalled(); // no FCM leg for a guest
     });
 });
+
+/* ------------------------------------------------------------------ */
+/* #61 hotfix — FCM send timeout (checkout-path hang)                  */
+/* ------------------------------------------------------------------ */
+
+describe('#61 hotfix — FCM send timeout (firebase-admin messaging.send has no AbortSignal)', () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it('a never-resolving messaging.send resolves via the 15s race — the caller (checkout awaits this inline) can never hang forever', async () => {
+        jest.useFakeTimers();
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            mockedConfigured.mockReturnValue(true);
+            mockMessaging(jest.fn().mockReturnValue(new Promise(() => {}))); // hung FCM connection
+            mockSupabase({ tokenRows: [{ id: 't1', token: 'a'.repeat(140) }] });
+
+            const pending = NotificationSender.sendPushToUser('user-1', { title: 'T', body: 'B' });
+            await jest.advanceTimersByTimeAsync(15_000);
+            await expect(pending).resolves.toBeUndefined(); // fail-soft, caller freed
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('a timed-out send KEEPS the token (timeout is not an unregistered verdict) and warns non-fatally', async () => {
+        jest.useFakeTimers();
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            mockedConfigured.mockReturnValue(true);
+            mockMessaging(jest.fn().mockReturnValue(new Promise(() => {})));
+            const { deleteMock } = mockSupabase({ tokenRows: [{ id: 't1', token: 'a'.repeat(140) }] });
+
+            const pending = NotificationSender.sendPushToUser('user-1', { title: 'T', body: 'B' });
+            await jest.advanceTimersByTimeAsync(15_000);
+            await pending;
+
+            expect(deleteMock).not.toHaveBeenCalled();
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('timed out'));
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('a fast send resolves on the happy path without firing the timer', async () => {
+        mockedConfigured.mockReturnValue(true);
+        mockMessaging(jest.fn().mockResolvedValue('msg-id'));
+        mockSupabase({ tokenRows: [{ id: 't1', token: 'a'.repeat(140) }] });
+
+        await expect(
+            NotificationSender.sendPushToUser('user-1', { title: 'T', body: 'B' })
+        ).resolves.toBeUndefined();
+    });
+});
