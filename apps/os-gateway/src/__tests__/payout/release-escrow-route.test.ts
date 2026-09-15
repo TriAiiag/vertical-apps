@@ -36,17 +36,20 @@ jest.mock('@/lib/cron/with-cron-lock', () => ({
 
 // M-5 (issue #51): the route now also notifies farmers via
 // NotificationSender after each committed release. Delivery semantics are
-// pinned by the sender's own suite (m5-notification-sender.test.ts); this
-// suite keeps its ROUTE-orchestration scope, so the sender is a no-op mock
-// (otherwise the farmers lookup would hit MSW's unhandled-request bypass
-// and hang against a nonexistent host).
+// pinned by the sender's own suite (m5-notification-sender.test.ts +
+// a1-notification-sender.test.ts); this suite keeps its ROUTE-orchestration
+// scope, so the sender is a no-op mock (otherwise the farmers lookup would
+// hit MSW's unhandled-request bypass and hang against a nonexistent host).
 jest.mock('@/lib/services/notification-sender', () => ({
     NotificationSender: {
         escrowReleased: jest.fn().mockResolvedValue(undefined),
         orderConfirmed: jest.fn().mockResolvedValue(undefined),
         sendPushToUser: jest.fn().mockResolvedValue(undefined),
+        sendEscrowReleaseDigest: jest.fn().mockResolvedValue(true),
     },
 }));
+
+import { NotificationSender } from '@/lib/services/notification-sender';
 
 let GET: (req: any) => Promise<Response>;
 
@@ -148,6 +151,13 @@ describe('GET /api/cron/release-escrow (D-1/D-2 producer)', () => {
         // F-1 housekeeping ran
         expect(housekeepingCalls.length).toBe(1);
         expect(body.holds_marked_refunded).toBe(2);
+        // #56 (issue audit): the RPC's per-farmer payout STATUS passes
+        // through the route untouched — the sender needs it for the
+        // status-aware wording (HELD_FOR_REVIEW must never read
+        // "released to your account").
+        expect(NotificationSender.escrowReleased).toHaveBeenCalledWith({
+            farmerEntries: [{ farmer_id: 'farmer-1', amount: 6700, status: 'HELD_FOR_REVIEW' }],
+        });
     });
 
     it('honors PAYOUT_AUTO_APPROVE_THRESHOLD_PAISE env override', async () => {

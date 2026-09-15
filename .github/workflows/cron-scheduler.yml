@@ -35,12 +35,16 @@ on:
     # slow lane — payout-reconciliation, ledger-assert, dlq-monitor,
     # activate-payout-upi (lock 300s each)
     - cron: "0 * * * *"
+    # digest lane — payout-digest (lock 300s): A1 (issue #55), daily
+    # 13:00 UTC = 18:30 IST — one WhatsApp digest per farmer per day,
+    # money-arrival news at a human hour
+    - cron: "0 13 * * *"
     # watchdog — daily 02:15 UTC
     - cron: "15 2 * * *"
   workflow_dispatch:
     inputs:
       lane:
-        description: "Lane to run (fast/mid/slow/watchdog/all)"
+        description: "Lane to run (fast/mid/slow/digest/watchdog/all)"
         required: false
         default: "all"
 
@@ -84,6 +88,7 @@ jobs:
           elif [ "$sched" = "*/15 * * * *" ]; then lane="fast"
           elif [ "$sched" = "*/30 * * * *" ]; then lane="mid"
           elif [ "$sched" = "0 * * * *" ]; then lane="slow"
+          elif [ "$sched" = "0 13 * * *" ]; then lane="digest"
           elif [ "$sched" = "15 2 * * *" ]; then lane="watchdog"
           else lane="all"; fi
           echo "lane=$lane" >> "$GITHUB_OUTPUT"
@@ -132,6 +137,33 @@ jobs:
           for route in payout-reconciliation ledger-assert dlq-monitor activate-payout-upi; do
             echo "::group::GET $SITE_URL/api/cron/$route"
             code=$(curl -sS -o "/tmp/$route.json" -w '%{http_code}' --max-time 120 \
+              -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/$route") || code=000
+            echo "HTTP $code"; cat "/tmp/$route.json" 2>/dev/null || true; echo
+            echo "::endgroup::"
+            case "$code" in 2*) ;; *) echo "::error::$route returned HTTP $code"; fail=1;; esac
+          done
+          exit $fail
+
+      # ---------------- DIGEST LANE ----------------
+      # A1 (issue #55, approved Design A′): daily WhatsApp escrow-release
+      # digest — one message per farmer per day. 'dormant' (WhatsApp envs
+      # unset, #53 gate-0) and 'idle' (nothing to digest) are 200 design
+      # outcomes, not lane failures; 207 'partial' (some farmers' sends
+      # refused) is covered by the 2* wildcard — the daily lane retries
+      # via the attempts/takeover semantics in payout_digest_log.
+      # curl budget 240s > the route's own 120s worst-case loop budget:
+      # day-one post-activation is a full 100-farmer batch by design, and
+      # an alert fired while the function still completes server-side is
+      # the alert-fatigue failure mode the cron-monitoring header warns
+      # about (O-2 correction note #2).
+      - name: "Digest lane — payout-digest"
+        if: steps.lane.outputs.lane == 'digest' || steps.lane.outputs.lane == 'all'
+        run: |
+          set -eu
+          fail=0
+          for route in payout-digest; do
+            echo "::group::GET $SITE_URL/api/cron/$route"
+            code=$(curl -sS -o "/tmp/$route.json" -w '%{http_code}' --max-time 240 \
               -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/$route") || code=000
             echo "HTTP $code"; cat "/tmp/$route.json" 2>/dev/null || true; echo
             echo "::endgroup::"
