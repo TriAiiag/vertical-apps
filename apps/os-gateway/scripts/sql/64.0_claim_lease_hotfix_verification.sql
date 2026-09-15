@@ -18,6 +18,10 @@
 --   V4  Sent rows are never re-claimed (unchanged A1 invariant).
 --   V5  Dynamic grants — both RPCs' EXECUTE is service_role-only for
 --       EVERY overload (finding 3).
+--   V6  Deadlock guard — candidate order is DETERMINISTIC under exact
+--       oldest_at ties (PR #62 review fix: ORDER BY ... , farmer_id):
+--       two sessions observe the identical sequence, so concurrent
+--       runners can never invert their lock order.
 -- Cleanup at the bottom reverts everything (test-safe).
 -- ====================================================================
 
@@ -120,6 +124,48 @@ WHERE n.nspname = 'public'
   AND p.proname IN ('claim_payout_digest_batch', 'mark_payout_digest_sent');
 
 -- --------------------------------------------------------------------
+-- V6 — deadlock guard: deterministic candidate order under ties
+--      (PR #62 review fix — ORDER BY e.oldest_at ASC, e.farmer_id ASC)
+-- --------------------------------------------------------------------
+-- [A] three farmers whose oldest payouts share ONE timestamp (the
+-- bulk-release tie shape: payouts.created_at is DEFAULT NOW(), and
+-- NOW() is fixed within a transaction, so a single batch insert stamps
+-- exact ties).
+BEGIN;
+INSERT INTO public.farmers (id, phone, payout_digest_opt_out) VALUES
+  ('33333333-3333-3333-3333-333333333331', '919000000011', NULL),
+  ('33333333-3333-3333-3333-333333333332', '919000000012', NULL),
+  ('33333333-3333-3333-3333-333333333333', '919000000013', NULL)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.payouts (id, farmer_id, amount, status, created_at) VALUES
+  ('44444444-4444-4444-4444-444444444441', '33333333-3333-3333-3333-333333333331', 10000, 'PROCESSED', now() - interval '2 hours'),
+  ('44444444-4444-4444-4444-444444444442', '33333333-3333-3333-3333-333333333332', 10000, 'PROCESSED', now() - interval '2 hours'),
+  ('44444444-4444-4444-4444-444444444443', '33333333-3333-3333-3333-333333333333', 10000, 'PROCESSED', now() - interval '2 hours')
+ON CONFLICT (id) DO NOTHING;
+COMMIT;
+
+-- [A] EXPECTED: 3 rows in farmer_id ASC sequence (all oldest_at tied;
+-- the tie-breaker is the ONLY ordering input left) — note the sequence.
+SELECT farmer_id FROM public.claim_payout_digest_batch(
+  current_date, now() - interval '7 days', 10);
+
+-- [B] age the claims past the lease, claim again — EXPECTED the SAME
+-- sequence as [A]. Pre-fix, tied oldest_at could permute between
+-- sessions; two runners with permuted orders = lock-order inversion
+-- = ERROR 40P01 aborting both batches.
+UPDATE public.payout_digest_log
+SET claimed_at = now() - interval '31 minutes'
+WHERE farmer_id::text LIKE '33333333-%' AND digest_date = current_date;
+SELECT farmer_id FROM public.claim_payout_digest_batch(
+  current_date, now() - interval '7 days', 10);
+
+-- (either session) static confirmation the DEPLOYED function carries
+-- the guard — belt to the a1 suite's file-level pin.
+SELECT position('ORDER BY e.oldest_at ASC, e.farmer_id ASC' IN
+  pg_get_functiondef('public.claim_payout_digest_batch(date,timestamptz,integer)'::regprocedure)) > 0
+  AS tiebreaker_present;  -- EXPECTED: true
+
+-- --------------------------------------------------------------------
 -- CLEANUP (revert to pre-test state)
 -- --------------------------------------------------------------------
 DELETE FROM public.payout_digest_log
@@ -128,3 +174,9 @@ DELETE FROM public.payouts
 WHERE id = '22222222-2222-2222-2222-222222222221';
 DELETE FROM public.farmers
 WHERE id = '11111111-1111-1111-1111-111111111111';
+DELETE FROM public.payout_digest_log
+WHERE farmer_id::text LIKE '33333333-%';
+DELETE FROM public.payouts
+WHERE id::text LIKE '44444444-%';
+DELETE FROM public.farmers
+WHERE id::text LIKE '33333333-%';

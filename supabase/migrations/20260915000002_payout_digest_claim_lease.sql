@@ -31,6 +31,17 @@
 -- semantics are UNCHANGED from 20260915000000 (window-free,
 -- status-filtered, anti-join coverage) — pinned by the a1 suites.
 --
+-- Deadlock guard (PR #62 Antigravity review, 2026-09-15): the claim
+-- loop takes conflict-target row locks per farmer, in candidate order,
+-- HELD UNTIL RPC COMMIT. payouts.created_at is DEFAULT NOW() — fixed
+-- within a transaction — so bulk escrow releases stamp exact ties and
+-- MIN(created_at) ties across farmers. Without a total candidate order
+-- two runners can permute tied rows and invert their lock order:
+-- ERROR 40P01 (deadlock) aborts the whole batch. The farmer_id
+-- tie-breaker makes every runner lock in the same sequence — pinned by
+-- a1-claim-lease-hotfix ("deadlock guard"). #35's queue RPC is exempt
+-- by construction: FOR UPDATE SKIP LOCKED never waits.
+--
 -- Finding 3 (CLAUDE.md §1 law "Dynamic Function Introspection ... Never
 -- hardcode signatures"): the A1 migration's signature-pinned REVOKE/GRANT
 -- statements are re-asserted here DYNAMICALLY. The sharper defect beyond
@@ -112,7 +123,7 @@ BEGIN
     FROM eligible e
     JOIN public.farmers f ON f.id = e.farmer_id
     WHERE f.payout_digest_opt_out IS NOT TRUE
-    ORDER BY e.oldest_at ASC
+    ORDER BY e.oldest_at ASC, e.farmer_id ASC
     LIMIT p_limit
   LOOP
     -- RETURNING INTO leaves the variable UNCHANGED when no row lands —

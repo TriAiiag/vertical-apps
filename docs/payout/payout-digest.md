@@ -45,8 +45,10 @@ settlement; the message says "payout processing continues", never "paid".
 - **Duplicate window**: if the lock TTL (300s) is overrun and a second
   runner takes over mid-loop, a farmer may receive one rare duplicate
   message. Accepted by the debate (at-least-once for money communication).
-- **Batch cap 100/run** ordered by oldest uncovered payout: a capped pass
-  is a checkpoint — the tail is first in line tomorrow.
+- **Batch cap 100/run** ordered by oldest uncovered payout (ties broken
+  deterministically by farmer_id — the concurrent lock-order guard from
+  the PR #62 review): a capped pass is a checkpoint — the tail is first
+  in line tomorrow.
 
 ## Activation (gate-0, issue #53)
 

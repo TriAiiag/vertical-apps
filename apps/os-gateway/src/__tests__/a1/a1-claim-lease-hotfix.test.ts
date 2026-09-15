@@ -97,6 +97,18 @@ describe('#61 hotfix — digest claim lease + dynamic grants (migration contract
         expect(routeSrc).toContain('20260915000002_payout_digest_claim_lease.sql');
     });
 
+    it('deadlock guard — candidate order is a TOTAL order (farmer_id tie-breaker; PR #62 Antigravity review)', () => {
+        // The claim loop acquires conflict-target row locks per farmer,
+        // in candidate order, HELD UNTIL RPC COMMIT. A non-total ORDER BY
+        // lets two concurrent runners see tied oldest_at rows permuted
+        // (payouts.created_at DEFAULT NOW() is fixed per transaction, so
+        // bulk escrow releases stamp exact ties) and invert their lock
+        // order -> ERROR 40P01 aborts the whole batch. The farmer_id
+        // tie-breaker makes every runner lock in the same sequence.
+        expect(appSql).toMatch(/ORDER BY e\.oldest_at ASC, e\.farmer_id ASC/);
+        expect(appSql).not.toMatch(/ORDER BY e\.oldest_at ASC\s+LIMIT/);
+    });
+
     it('two-tree mirror — byte-identical in both trees', () => {
         expect(appSql).toBe(rootSql);
     });
