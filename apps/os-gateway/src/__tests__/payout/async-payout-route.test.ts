@@ -18,7 +18,7 @@
  *   4. Stale reclaim → behavioral eval (DB)
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
@@ -54,30 +54,30 @@ let settleError: boolean = false;
 
 const server = setupServer(
     // claim_payout_for_processing RPC — drains claimQueue
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/claim_payout_for_processing', (_req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/claim_payout_for_processing', () => {
         claimCalls.push({ call: claimCalls.length });
-        if (claimError) return res(ctx.status(500), ctx.json({ message: 'rpc dropped' }));
+        if (claimError) return HttpResponse.json({ message: 'rpc dropped' }, { status: 500 });
         const job = claimQueue.length > 0 ? claimQueue.shift() : null;
-        return res(ctx.json(job)); // null → queue drained
+        return HttpResponse.json(job); // null → queue drained
     }),
     // settle_payout_tcs RPC — captures payload
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/settle_payout_tcs', (req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/settle_payout_tcs', ({ request: req }) => {
         return req.json().then((body: any) => {
             settleBodies.push(body);
-            if (settleError) return res(ctx.status(500), ctx.json({ message: 'settle boom' }));
-            return res(ctx.json(settleResponse));
+            if (settleError) return HttpResponse.json({ message: 'settle boom' }, { status: 500 });
+            return HttpResponse.json(settleResponse);
         });
     }),
     // farmers read (PostgREST single-row GET — .single() returns an object)
-    rest.get('https://mocked-project.supabase.co/rest/v1/farmers', (_req, res, ctx) => {
-        if (farmerError) return res(ctx.status(500), ctx.json({ message: 'farmer fetch failed' }));
-        return res(ctx.json(farmerRow));
+    http.get('https://mocked-project.supabase.co/rest/v1/farmers', () => {
+        if (farmerError) return HttpResponse.json({ message: 'farmer fetch failed' }, { status: 500 });
+        return HttpResponse.json(farmerRow);
     }),
     // payouts failure-path PATCH (retry/FAILED transitions)
-    rest.patch('https://mocked-project.supabase.co/rest/v1/payouts', (req, res, ctx) => {
+    http.patch('https://mocked-project.supabase.co/rest/v1/payouts', ({ request: req }) => {
         return req.json().then((body: any) => {
             payoutPatches.push(body);
-            return res(ctx.status(204));
+            return new HttpResponse(null, { status: 204 });
         });
     })
 );

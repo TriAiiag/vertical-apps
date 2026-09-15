@@ -13,7 +13,7 @@
  *   full degradation and the timing assertion fails — by design.
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
 import crypto from 'crypto';
 
@@ -36,22 +36,20 @@ let webhookInserts = 0;
 
 const server = setupServer(
     // maybeSingle pre-check: no prior event found (all 10 racers see "not seen")
-    rest.get(`${SUPABASE}/rest/v1/webhook_events`, (_req, res, ctx) => res(ctx.json([]))),
+    http.get(`${SUPABASE}/rest/v1/webhook_events`, () => HttpResponse.json([])),
     // Unique-constraint claim: FIRST insert wins; racers get 23505
-    rest.post(`${SUPABASE}/rest/v1/webhook_events`, (_req, res, ctx) => {
+    http.post(`${SUPABASE}/rest/v1/webhook_events`, () => {
         webhookInserts += 1;
         if (webhookInserts === 1) {
-            return res(ctx.status(201), ctx.json([{}]));
+            return HttpResponse.json([{}], { status: 201 });
         }
-        return res(
-            ctx.status(400),
-            ctx.json({ code: '23505', message: 'duplicate key value violates unique constraint "webhook_events_event_id_key"' })
-        );
+        return HttpResponse.json({ code: '23505', message: 'duplicate key value violates unique constraint "webhook_events_event_id_key"' }, { status: 400 });
     }),
     // Degraded Supabase for S1b: RPC fails slowly
-    rest.post(`${SUPABASE}/rest/v1/rpc/release_inventory`, (_req, res, ctx) =>
-        res(ctx.delay(3000), ctx.status(500), ctx.json({ message: 'connection unavailable' }))
-    )
+    http.post(`${SUPABASE}/rest/v1/rpc/release_inventory`, async () => {
+        await delay(3000);
+        return HttpResponse.json({ message: 'connection unavailable' }, { status: 500 });
+    })
 );
 
 beforeAll(() => {

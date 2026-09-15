@@ -13,7 +13,7 @@
  * the fail-on-pristine receipt required by the PR template.
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse, delay } from 'msw';
 import { setupServer } from 'msw/node';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
@@ -105,29 +105,31 @@ const escrowPatches: any[] = [];
 
 const server = setupServer(
     // claim_pending_refund returns a job on its 3rd retry (next failure → FAILED)
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/claim_pending_refund', (_req, res, ctx) =>
-        res(
-            ctx.json({
-                id: 'escrow-job-1',
-                order_id: 'order_1',
-                amount: 100,
-                retry_count: 2,
-                metadata: { razorpay_refund_id: 'pay_HANG', razorpay_order_id: 'order_1' },
-            })
-        )
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/claim_pending_refund', () =>
+        HttpResponse.json({
+            id: 'escrow-job-1',
+            order_id: 'order_1',
+            amount: 100,
+            retry_count: 2,
+            metadata: { razorpay_refund_id: 'pay_HANG', razorpay_order_id: 'order_1' },
+        })
     ),
-    // Capture the FAILED transition
-    rest.patch('https://mocked-project.supabase.co/rest/v1/escrow_ledger', (req, res, ctx) => {
-        escrowPatches.push((req as any).body);
-        return res(ctx.status(204));
-    }),
+    // Capture the FAILED transition (msw v2: request body is a stream — parse it)
+    http.patch('https://mocked-project.supabase.co/rest/v1/escrow_ledger', ({ request: req }) =>
+        req.json().then((body: any) => {
+            escrowPatches.push(body);
+            return new HttpResponse(null, { status: 204 });
+        })
+    ),
     // 🔥 CHAOS: Razorpay hangs for 15s on both the dedupe pre-check and the refund
-    rest.get('https://api.razorpay.com/v1/payments/:id/refunds', (_req, res, ctx) =>
-        res(ctx.delay(15000), ctx.status(500))
-    ),
-    rest.post('https://api.razorpay.com/v1/payments/:id/refund', (_req, res, ctx) =>
-        res(ctx.delay(15000), ctx.status(500))
-    )
+    http.get('https://api.razorpay.com/v1/payments/:id/refunds', async () => {
+        await delay(15000);
+        return new HttpResponse(null, { status: 500 });
+    }),
+    http.post('https://api.razorpay.com/v1/payments/:id/refund', async () => {
+        await delay(15000);
+        return new HttpResponse(null, { status: 500 });
+    })
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));

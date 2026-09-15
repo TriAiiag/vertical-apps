@@ -24,7 +24,7 @@
  *   +   lock/TTL pins       → cron:payout-digest @ 300s
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
@@ -80,33 +80,33 @@ let markReturnsFalse = false;
 
 const server = setupServer(
     // withCronMonitoring start-row insert (real wrapper, real client)
-    rest.post('https://mocked-project.supabase.co/rest/v1/cron_runs', (req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/cron_runs', ({ request: req }) => {
         return req.json().then((body: any) => {
             cronRunInserts.push(body);
-            return res(ctx.json({ id: 'run-1' }));
+            return HttpResponse.json({ id: 'run-1' });
         });
     }),
     // withCronMonitoring completion update
-    rest.patch('https://mocked-project.supabase.co/rest/v1/cron_runs', (req, res, ctx) => {
+    http.patch('https://mocked-project.supabase.co/rest/v1/cron_runs', ({ request: req }) => {
         return req.json().then((body: any) => {
             cronRunUpdates.push(body);
-            return res(ctx.json([]));
+            return HttpResponse.json([]);
         });
     }),
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/claim_payout_digest_batch', (req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/claim_payout_digest_batch', ({ request: req }) => {
         return req.json().then((body: any) => {
             claimBodies.push(body);
-            if (claimError) return res(ctx.status(500), ctx.json({ message: 'claim dropped' }));
+            if (claimError) return HttpResponse.json({ message: 'claim dropped' }, { status: 500 });
             const next = claimQueue.length > 0 ? claimQueue.shift() : [];
-            return res(ctx.json(next));
+            return HttpResponse.json(next);
         });
     }),
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/mark_payout_digest_sent', (req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/mark_payout_digest_sent', ({ request: req }) => {
         return req.json().then((body: any) => {
             markBodies.push(body);
-            if (markError) return res(ctx.status(500), ctx.json({ message: 'mark boom' }));
-            if (markReturnsFalse) return res(ctx.json(false));
-            return res(ctx.json(true));
+            if (markError) return HttpResponse.json({ message: 'mark boom' }, { status: 500 });
+            if (markReturnsFalse) return HttpResponse.json(false);
+            return HttpResponse.json(true);
         });
     })
 );
