@@ -108,7 +108,13 @@ const server = setupServer(
             if (markReturnsFalse) return HttpResponse.json(false);
             return HttpResponse.json(true);
         });
-    })
+    }),
+    // #60 review fix 3 (SRE veto): stub the route-guards audit fetch
+    // (POST /api/logs) — msw v2's passthrough actually connects where v1's
+    // never resolved within the suite lifetime, so the unauthorized-cron
+    // tests surfaced ECONNREFUSED console noise (verified pre-fix on this
+    // branch). The audit trail is not this suite's subject.
+    http.post('*/api/logs', () => HttpResponse.json({}))
 );
 
 beforeAll(() => {

@@ -94,7 +94,15 @@ const server = setupServer(
         housekeepingCalls.push(housekeepingCalls.length);
         if (housekeepingError) return HttpResponse.json({ message: 'housekeeping boom' }, { status: 500 });
         return HttpResponse.json(2);
-    })
+    }),
+    // #60 review fix 3 (SRE veto): the route-guards audit fetch (POST /api/logs,
+    // fire-and-forget) passthrough-'bypass'ed to localhost:3000 in the
+    // unauthorized-cron tests — msw v2's passthrough actually connects where
+    // v1's never resolved within the suite lifetime, surfacing ECONNREFUSED
+    // console noise (including "Cannot log after tests are done" post-teardown
+    // flushes, verified on this branch pre-fix). Stub it: the audit trail is
+    // not this suite's subject.
+    http.post('*/api/logs', () => HttpResponse.json({}))
 );
 
 beforeAll(() => {

@@ -13,8 +13,9 @@
  * the fail-on-pristine receipt required by the PR template.
  */
 
-import { http, HttpResponse, delay } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { hang, settleHangTimers } from './hang-timers';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
@@ -50,7 +51,7 @@ describe('S3a — Circuit Breaker lifecycle: hang → trip → fail-fast → hal
         'trips OPEN after threshold hangs, fails fast without invoking the action, recovers via half-open probe',
         async () => {
             const slowFn = jest.fn(
-                () => new Promise<string>((resolve) => setTimeout(() => resolve('too-late'), 15000))
+                () => hang(15000).then(() => 'too-late')
             );
 
             // Three hangs (each cut at the 250ms policy timeout, not 15s)
@@ -83,7 +84,7 @@ describe('S3a — Circuit Breaker lifecycle: hang → trip → fail-fast → hal
         async () => {
             if (!RECEIPT) return; // skipped unless CHAOS_RECEIPT=report-only
             const slowFn = jest.fn(
-                () => new Promise<string>((resolve) => setTimeout(() => resolve('late'), 3000))
+                () => hang(3000).then(() => 'late')
             );
             for (let i = 0; i < 4; i++) {
                 await razorpayPolicy.fire(slowFn);
@@ -122,18 +123,24 @@ const server = setupServer(
         })
     ),
     // 🔥 CHAOS: Razorpay hangs for 15s on both the dedupe pre-check and the refund
+    // (#60 review fix 2: hang() = same fault semantics as msw delay(), but the
+    // timer is discardable — the policy cuts these at 250ms and the abandoned
+    // 15s timers were leaking as Jest open handles.)
     http.get('https://api.razorpay.com/v1/payments/:id/refunds', async () => {
-        await delay(15000);
+        await hang(15000);
         return new HttpResponse(null, { status: 500 });
     }),
     http.post('https://api.razorpay.com/v1/payments/:id/refund', async () => {
-        await delay(15000);
+        await hang(15000);
         return new HttpResponse(null, { status: 500 });
     })
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+    settleHangTimers(); // #60 review fix 2 — early-settle policy-cut hangs (timers stop, requests complete, sockets drain)
+    server.resetHandlers();
+});
 afterAll(() => server.close());
 
 describe('S3b — process-refunds under a 15s Razorpay hang (route level)', () => {

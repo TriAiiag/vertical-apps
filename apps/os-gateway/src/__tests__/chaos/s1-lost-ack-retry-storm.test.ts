@@ -13,9 +13,10 @@
  *   full degradation and the timing assertion fails — by design.
  */
 
-import { http, HttpResponse, delay } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import crypto from 'crypto';
+import { hang, settleHangTimers } from './hang-timers';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
@@ -46,8 +47,9 @@ const server = setupServer(
         return HttpResponse.json({ code: '23505', message: 'duplicate key value violates unique constraint "webhook_events_event_id_key"' }, { status: 400 });
     }),
     // Degraded Supabase for S1b: RPC fails slowly
+    // (#60 review fix 2: hang() — discardable timer, same fault semantics)
     http.post(`${SUPABASE}/rest/v1/rpc/release_inventory`, async () => {
-        await delay(3000);
+        await hang(3000);
         return HttpResponse.json({ message: 'connection unavailable' }, { status: 500 });
     })
 );
@@ -57,6 +59,7 @@ beforeAll(() => {
     server.listen({ onUnhandledRequest: 'bypass' });
 });
 afterEach(() => {
+    settleHangTimers(); // #60 review fix 2 — early-settle policy-cut hangs (timers stop, requests complete, sockets drain)
     server.resetHandlers();
     webhookInserts = 0;
 });
