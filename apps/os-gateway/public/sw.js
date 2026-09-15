@@ -161,18 +161,40 @@ self.addEventListener('message', (event) => {
  * NOT start with '//' (protocol-relative URL = open redirect to an
  * attacker origin), must contain NO backslash (WHATWG URL parsing treats
  * '\\' as '/' for special schemes — '/\\evil.com' would resolve to
- * 'https://evil.com' — the classic backslash bypass), and must not be bare
- * '/' (nothing to navigate to). The link field arrives from the PUSH
- * PAYLOAD — untrusted input — so a compromised sender must never be able
- * to aim the app at a phishing page (STRIDE: information-spoofing via
- * notificationclick, M-5b fix).
+ * 'https://evil.com' — the classic backslash bypass), must carry NO
+ * WHATWG-stripped control whitespace (tab/newline/CR are removed by the
+ * URL parser BEFORE resolution — '/\n/evil.com' passes the raw-string
+ * '//' check yet resolves to 'https://evil.com' — the #61 hotfix catch),
+ * and must not be bare '/' (nothing to navigate to). The link field
+ * arrives from the PUSH PAYLOAD — untrusted input — so a compromised
+ * sender must never be able to aim the app at a phishing page (STRIDE:
+ * information-spoofing via notificationclick, M-5b fix + #61 hardening).
  */
 function isSafeDeepLink(link) {
     return typeof link === 'string'
+        && !/[\t\n\r]/.test(link)
+        && !link.includes('\\')
         && link.startsWith('/')
         && !link.startsWith('//')
-        && !link.includes('\\')
-        && link !== '/';
+        && link !== '/'
+        && isSameOriginAfterParse(link);
+}
+
+/**
+ * #61 hotfix (finding 2): the same-origin parser oracle. The raw-string
+ * checks above are fast-path surgery; this validates the URL the browser
+ * will ACTUALLY navigate — parsed with the same WHATWG algorithm — so
+ * any normalization quirk the string checks miss (tab/newline/CR
+ * stripping today, something new tomorrow) still cannot leave our
+ * origin. Fail-closed on parse errors.
+ */
+function isSameOriginAfterParse(link) {
+    try {
+        const u = new URL(link, self.location.href);
+        return u.origin === self.location.origin;
+    } catch (_e) {
+        return false;
+    }
 }
 
 self.addEventListener('push', (event) => {

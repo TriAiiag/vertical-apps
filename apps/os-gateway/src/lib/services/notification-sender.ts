@@ -35,6 +35,37 @@ const FCM_PRUNE_CODES = new Set([
     'messaging/registration-token-not-registered',
 ]);
 
+/**
+ * #61 hotfix (finding 4) — FCM send timeout. firebase-admin's
+ * messaging.send() accepts no AbortSignal, so a stalled FCM connection
+ * would otherwise hang the caller indefinitely. The callers include the
+ * CHECKOUT path (order-persister.ts awaits orderConfirmed inline), so
+ * this race is money-route load-bearing. 15s matches the WhatsApp
+ * discipline (whatsapp.ts AbortSignal.timeout). Helper shape follows
+ * the model-router.ts withTimeout house pattern; the timer is cleared
+ * on BOTH settle paths so no handle leaks.
+ */
+const FCM_SEND_TIMEOUT_MS = 15_000;
+
+function withFcmSendTimeout<T>(promise: Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(
+            () => reject(new Error(`[FCM] send timed out after ${FCM_SEND_TIMEOUT_MS}ms`)),
+            FCM_SEND_TIMEOUT_MS
+        );
+        promise.then(
+            (value) => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            (err) => {
+                clearTimeout(timer);
+                reject(err);
+            }
+        );
+    });
+}
+
 class NotificationSenderImpl {
     /**
      * Sends an FCM notification to every device registered by one user.
@@ -75,7 +106,13 @@ class NotificationSenderImpl {
             await Promise.all(
                 tokenRows.map(async (row: { id: string; token: string }) => {
                     try {
-                        await messaging.send({ ...message, token: row.token });
+                        // #61: timeout-wrapped — a hung FCM connection must
+                        // never hang the caller (checkout awaits this path
+                        // inline via orderConfirmed). Timeout is NOT a
+                        // prune verdict — the token is kept.
+                        await withFcmSendTimeout(
+                            messaging.send({ ...message, token: row.token })
+                        );
                     } catch (e: any) {
                         if (e?.code && FCM_PRUNE_CODES.has(e.code)) {
                             staleIds.push(row.id);
