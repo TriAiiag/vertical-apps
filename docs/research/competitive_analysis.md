@@ -1,3 +1,5 @@
+> **STATUS: DRAFT HYPOTHESIS** - Pending full dual-coder calibration per [Methodology Charter #66](https://github.com/TriAiiag/vertical-apps/issues/66).
+
 # Competitive Analysis: UI & UX Patterns
 
 ## UI Patterns Identified
