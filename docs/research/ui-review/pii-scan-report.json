@@ -1,0 +1,10 @@
+{
+ "method": "regex over human-authored fields; machine fields (sha256/phash/shot_id/group) excluded as hex tokens",
+ "adjudication": "6 raw hits inspected: all digit substrings of hex hashes (phash/sha256) - false positives, no PII present",
+ "files": {
+  "MANIFEST.jsonl": 0,
+  "apps-metadata.json": 0,
+  "calibration-sample.jsonl": 0
+ },
+ "hits_total": 0
+}
