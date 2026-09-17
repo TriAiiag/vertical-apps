@@ -1,0 +1,211 @@
+{
+ "capture_date": "2026-09-16",
+ "play_data_fetched": "2026-09-17",
+ "s2_thresholds_provisional": {
+  "max_staleness_months": 12,
+  "min_downloads": "100K+"
+ },
+ "s2_threshold_note": "Provisional rubric (R4): pattern-eligible iff last_updated within 12 months of capture date AND downloads >= 100K. Thresholds debatable - skeptic may counter-propose; raw fields recorded so any re-thresholding is a re-label, not a re-fetch.",
+ "apps": [
+  {
+   "app": "Plantix",
+   "shots_total": 155,
+   "shots_unique": 146,
+   "package": "com.peat.GartenBank",
+   "s2_status": "pattern-eligible",
+   "play_title": "Plantix - your crop doctor",
+   "last_updated": "Sep 12, 2026",
+   "downloads": "10M+",
+   "rating": "4.2",
+   "reviews": "130K",
+   "developer": null
+  },
+  {
+   "app": "AgriBegri Kisan Krishi",
+   "shots_total": 119,
+   "shots_unique": 99,
+   "package": "com.agribegri",
+   "s2_status": "pattern-eligible",
+   "play_title": "AgriBegri Kisan Krishi App",
+   "last_updated": "Sep 10, 2026",
+   "downloads": "500K+",
+   "rating": "4.2",
+   "reviews": "5.42K",
+   "developer": "AgriBegri Trade Link Private Limited"
+  },
+  {
+   "app": "Bayer FarmRise",
+   "shots_total": 104,
+   "shots_unique": 91,
+   "package": "com.climate.farmrise",
+   "s2_status": "pattern-eligible",
+   "play_title": "Bayer FarmRise",
+   "last_updated": "Sep 9, 2026",
+   "downloads": "10M+",
+   "rating": "4.3",
+   "reviews": "20.4K",
+   "developer": "Farmrise"
+  },
+  {
+   "app": "YaraFarmcare",
+   "shots_total": 85,
+   "shots_unique": 82,
+   "package": "com.yara.farmhealth.production",
+   "s2_status": "pattern-eligible",
+   "play_title": "YaraFarmcare: A Farming App",
+   "last_updated": "Sep 5, 2026",
+   "downloads": "5M+",
+   "rating": "3.8",
+   "reviews": "5.38K",
+   "developer": "Yara International ASA"
+  },
+  {
+   "app": "BigHaat",
+   "shots_total": 79,
+   "shots_unique": 76,
+   "package": "com.BigHaat",
+   "s2_status": "pattern-eligible",
+   "play_title": "BigHaat Smart Farming App",
+   "last_updated": "Sep 4, 2026",
+   "downloads": "1M+",
+   "rating": "4.4",
+   "reviews": "14.6K",
+   "developer": "BigHaat"
+  },
+  {
+   "app": "AgroAI",
+   "shots_total": 50,
+   "shots_unique": 46,
+   "package": "com.agroia.app",
+   "s2_status": "observation-only",
+   "s2_reason": "downloads 10K+ below 100K threshold; only 38 total reviews (fails S3 L6 minimum)",
+   "play_title": "AgroAI – Plant Diagnosis",
+   "last_updated": "Sep 14, 2026",
+   "downloads": "10K+",
+   "rating": "4.2",
+   "reviews": "38",
+   "developer": "APPSIA07"
+  },
+  {
+   "app": "Plant Identifier",
+   "shots_total": 36,
+   "shots_unique": 31,
+   "package": null,
+   "s2_status": "observation-only",
+   "s2_reason": "exact Play listing unresolved among lookalike apps; S2 fields unverifiable"
+  },
+  {
+   "app": "FarmsApp",
+   "shots_total": 27,
+   "shots_unique": 25,
+   "package": "com.farmsapp",
+   "s2_status": "pattern-eligible",
+   "play_title": "FarmsApp",
+   "last_updated": "Sep 14, 2026",
+   "downloads": "500K+",
+   "rating": "3.8",
+   "reviews": "531",
+   "developer": null
+  },
+  {
+   "app": "Alibaba.com",
+   "shots_total": 21,
+   "shots_unique": 17,
+   "package": "com.alibaba.intl.android.apps.poseidon",
+   "s2_status": "pattern-eligible",
+   "s2_reason": "B2B reference app, not India-agri-specific",
+   "play_title": "Alibaba.com - B2B marketplace",
+   "last_updated": "Sep 15, 2026",
+   "downloads": "500M+",
+   "rating": "4.4",
+   "reviews": "3.06M",
+   "developer": "Alibaba Mobile"
+  },
+  {
+   "app": "FarmerChat",
+   "shots_total": 18,
+   "shots_unique": 16,
+   "package": "org.digitalgreen.farmer.chat",
+   "s2_status": "pattern-eligible",
+   "play_title": "FarmerChat – Kisan Sahayak",
+   "last_updated": "Sep 8, 2026",
+   "downloads": "1M+",
+   "rating": "3.8",
+   "reviews": "1.62K",
+   "developer": null
+  },
+  {
+   "app": "Soul Organic",
+   "shots_total": 8,
+   "shots_unique": 8,
+   "package": "com.soul.farmer",
+   "s2_status": "observation-only",
+   "s2_reason": "last updated May 6, 2024 (>2 years stale at capture date) - dead app per S2",
+   "play_title": "Soul Organic Farming Kisan App",
+   "last_updated": "May 6, 2024",
+   "downloads": "10K+",
+   "rating": "4.3",
+   "reviews": "103",
+   "developer": "SOUL Societe of Organic Living"
+  },
+  {
+   "app": "Katyayani Krishi Direct",
+   "shots_total": 8,
+   "shots_unique": 8,
+   "package": "com.katyayani.krishisevakendra",
+   "s2_status": "pattern-eligible",
+   "play_title": "Katyayani Krishi Direct",
+   "last_updated": "Jul 17, 2026",
+   "downloads": "1M+",
+   "rating": "3.8",
+   "reviews": "1.66K",
+   "developer": "Katyayani Organics"
+  },
+  {
+   "app": "Khatabook",
+   "shots_total": 5,
+   "shots_unique": 4,
+   "package": "com.vaibhavkalpe.android.khatabook",
+   "s2_status": "pattern-eligible",
+   "s2_reason": "verified vs knockoff com.khatabook.split.khatabook (10+ downloads, SphereLix Apps); real listing: 50M+",
+   "play_title": "Khatabook Credit Account Book",
+   "last_updated": "Sep 11, 2026",
+   "downloads": "50M+",
+   "rating": "4.5",
+   "reviews": "590K",
+   "developer": null
+  },
+  {
+   "app": "unknown",
+   "shots_total": 3,
+   "shots_unique": 3,
+   "package": null,
+   "s2_status": "n/a",
+   "s2_reason": "unattributed"
+  },
+  {
+   "app": "Crop Doctor (photo-of-screen)",
+   "shots_total": 1,
+   "shots_unique": 1,
+   "package": null,
+   "s2_status": "observation-only",
+   "s2_reason": "camera photo of a screen, not a Play-verified attribution"
+  },
+  {
+   "app": "unknown (photo-of-screen)",
+   "shots_total": 1,
+   "shots_unique": 1,
+   "package": null,
+   "s2_status": "n/a",
+   "s2_reason": "unattributed camera photo"
+  },
+  {
+   "app": "Qwen Studio",
+   "shots_total": 1,
+   "shots_unique": 1,
+   "package": null,
+   "s2_status": "observation-only",
+   "s2_reason": "not a Google Play app (AI web studio); S2 n/a per charter"
+  }
+ ]
+}
