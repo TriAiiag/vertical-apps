@@ -1,0 +1,25 @@
+{
+  "step": "r63-instrument-regression",
+  "derived": "deterministically re-derived from the 593-row checkpoint after reset #10",
+  "original_ledger_record": "issue #66 comment 5839110973 (reset #8 relaunch record)",
+  "sample": "enriched DP sub-sample, 18 rows (ids fixed on the ledger, comment 5740198732)",
+  "benchmarks": {
+    "r62b_raw_flags": "7/18",
+    "r62b_post_adjudication": "4/18",
+    "skeptic_d6_blind": "3/18 YES",
+    "acceptance_band_raw": "5-9"
+  },
+  "results": {
+    "coded": 18,
+    "raw_flags": "7/18",
+    "post_adjudication": "2/18",
+    "anchor_rows_clean": "3/3",
+    "raw_tag_mix": {
+      "pre_ticked_default": 5,
+      "hidden_costs": 1,
+      "obstacle": 1
+    },
+    "verdict": "PASS"
+  },
+  "ts": "2026-09-27T13:32:21.330879+00:00"
+}
