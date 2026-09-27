@@ -13,9 +13,10 @@
  *   full degradation and the timing assertion fails — by design.
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import crypto from 'crypto';
+import { hang, settleHangTimers } from './hang-timers';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
@@ -36,22 +37,21 @@ let webhookInserts = 0;
 
 const server = setupServer(
     // maybeSingle pre-check: no prior event found (all 10 racers see "not seen")
-    rest.get(`${SUPABASE}/rest/v1/webhook_events`, (_req, res, ctx) => res(ctx.json([]))),
+    http.get(`${SUPABASE}/rest/v1/webhook_events`, () => HttpResponse.json([])),
     // Unique-constraint claim: FIRST insert wins; racers get 23505
-    rest.post(`${SUPABASE}/rest/v1/webhook_events`, (_req, res, ctx) => {
+    http.post(`${SUPABASE}/rest/v1/webhook_events`, () => {
         webhookInserts += 1;
         if (webhookInserts === 1) {
-            return res(ctx.status(201), ctx.json([{}]));
+            return HttpResponse.json([{}], { status: 201 });
         }
-        return res(
-            ctx.status(400),
-            ctx.json({ code: '23505', message: 'duplicate key value violates unique constraint "webhook_events_event_id_key"' })
-        );
+        return HttpResponse.json({ code: '23505', message: 'duplicate key value violates unique constraint "webhook_events_event_id_key"' }, { status: 400 });
     }),
     // Degraded Supabase for S1b: RPC fails slowly
-    rest.post(`${SUPABASE}/rest/v1/rpc/release_inventory`, (_req, res, ctx) =>
-        res(ctx.delay(3000), ctx.status(500), ctx.json({ message: 'connection unavailable' }))
-    )
+    // (#60 review fix 2: hang() — discardable timer, same fault semantics)
+    http.post(`${SUPABASE}/rest/v1/rpc/release_inventory`, async () => {
+        await hang(3000);
+        return HttpResponse.json({ message: 'connection unavailable' }, { status: 500 });
+    })
 );
 
 beforeAll(() => {
@@ -59,6 +59,7 @@ beforeAll(() => {
     server.listen({ onUnhandledRequest: 'bypass' });
 });
 afterEach(() => {
+    settleHangTimers(); // #60 review fix 2 — early-settle policy-cut hangs (timers stop, requests complete, sockets drain)
     server.resetHandlers();
     webhookInserts = 0;
 });

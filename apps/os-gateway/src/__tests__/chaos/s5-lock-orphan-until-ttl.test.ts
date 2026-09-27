@@ -34,7 +34,7 @@ jest.mock('@upstash/redis', () => ({
 // The reconciliation route's telemetry client — neutralized for the pin.
 jest.mock('@/lib/posthog-node', () => ({ default: null }));
 
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { withCronLock } from '../../lib/cron/with-cron-lock';
 import { GET as payoutReconciliation } from '../../app/api/cron/payout-reconciliation/route';
@@ -86,9 +86,9 @@ describe('S5a — orphaned lock (crash mid-transaction) blocks duplicates until 
 const capturedUrls: string[] = [];
 
 const server = setupServer(
-    rest.get('https://mocked-project.supabase.co/rest/v1/escrow_ledger', (req, res, ctx) => {
+    http.get('https://mocked-project.supabase.co/rest/v1/escrow_ledger', ({ request: req }) => {
         capturedUrls.push(req.url.toString());
-        return res(ctx.json([])); // no stale rows — we pin the QUERY, not the rows
+        return HttpResponse.json([]); // no stale rows — we pin the QUERY, not the rows
     })
 );
 

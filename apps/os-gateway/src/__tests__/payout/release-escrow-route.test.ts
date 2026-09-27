@@ -17,7 +17,7 @@
  *   6. F-1 housekeeping     → mark_holds_of_refunded_orders called each pass
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
@@ -71,30 +71,38 @@ let releaseErrorIds: Set<string> = new Set();
 let housekeepingError: boolean = false;
 
 const server = setupServer(
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/find_releaseable_orders', (req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/find_releaseable_orders', ({ request: req }) => {
         return req.json().then((body: any) => {
             scanBodies.push(body);
-            if (scanError) return res(ctx.status(500), ctx.json({ message: 'scan dropped' }));
-            return res(ctx.json(scanResponse));
+            if (scanError) return HttpResponse.json({ message: 'scan dropped' }, { status: 500 });
+            return HttpResponse.json(scanResponse);
         });
     }),
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/release_escrow_for_order', (req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/release_escrow_for_order', ({ request: req }) => {
         return req.json().then((body: any) => {
             releaseBodies.push(body);
             const id = body?.p_order_id;
             if (releaseErrorIds.has(id)) {
-                return res(ctx.status(500), ctx.json({ message: 'release boom' }));
+                return HttpResponse.json({ message: 'release boom' }, { status: 500 });
             }
-            return res(ctx.json(
+            return HttpResponse.json(
                 releaseResponses[id] ?? { order_id: id, released: false, reason: 'unknown' }
-            ));
+            );
         });
     }),
-    rest.post('https://mocked-project.supabase.co/rest/v1/rpc/mark_holds_of_refunded_orders', (_req, res, ctx) => {
+    http.post('https://mocked-project.supabase.co/rest/v1/rpc/mark_holds_of_refunded_orders', () => {
         housekeepingCalls.push(housekeepingCalls.length);
-        if (housekeepingError) return res(ctx.status(500), ctx.json({ message: 'housekeeping boom' }));
-        return res(ctx.json(2));
-    })
+        if (housekeepingError) return HttpResponse.json({ message: 'housekeeping boom' }, { status: 500 });
+        return HttpResponse.json(2);
+    }),
+    // #60 review fix 3 (SRE veto): the route-guards audit fetch (POST /api/logs,
+    // fire-and-forget) passthrough-'bypass'ed to localhost:3000 in the
+    // unauthorized-cron tests — msw v2's passthrough actually connects where
+    // v1's never resolved within the suite lifetime, surfacing ECONNREFUSED
+    // console noise (including "Cannot log after tests are done" post-teardown
+    // flushes, verified on this branch pre-fix). Stub it: the audit trail is
+    // not this suite's subject.
+    http.post('*/api/logs', () => HttpResponse.json({}))
 );
 
 beforeAll(() => {

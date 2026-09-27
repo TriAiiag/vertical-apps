@@ -11,8 +11,9 @@
  * the budget assertion fails — the call eats the full 8s delay.
  */
 
-import { rest } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { hang, settleHangTimers } from './hang-timers';
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
@@ -27,13 +28,19 @@ const RECEIPT = process.env.CHAOS_RECEIPT === 'report-only';
 
 const server = setupServer(
     // 🔥 CHAOS: Razorpay order creation crawls at 8s (degraded network)
-    rest.post('https://api.razorpay.com/v1/orders', (_req, res, ctx) =>
-        res(ctx.delay(8000), ctx.status(200), ctx.json({ id: 'order_slow', amount: 10000, currency: 'INR' }))
+    // (#60 review fix 2: hang() — discardable timer, same fault semantics)
+    http.post('https://api.razorpay.com/v1/orders', async () => {
+        await hang(8000);
+        return HttpResponse.json({ id: 'order_slow', amount: 10000, currency: 'INR' }, { status: 200 });
+    }
     )
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+    settleHangTimers(); // #60 review fix 2 — early-settle policy-cut hangs (timers stop, requests complete, sockets drain)
+    server.resetHandlers();
+});
 afterAll(() => server.close());
 
 describe('S4 — checkout order creation under an 8s slow-network hang', () => {
