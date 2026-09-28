@@ -1,0 +1,21 @@
+{
+  "step": "corpus-reprovision-receipts",
+  "ts": "2026-09-27T13:33:25.202004+00:00",
+  "hf_repo": "han-jisso/mobile-ui-competitor-screenshots",
+  "hf_rev_now": "0b2d38932f06796136f85d041e63aa05e623a621",
+  "hf_rev_g1_ingest": "0b2d38932f06796136f85d041e63aa05e623a621",
+  "rev_unchanged": true,
+  "parquet": {
+    "file": "data/train-00000-of-00001.parquet",
+    "size_bytes": 307622622,
+    "sha256": "66ca1358a322aadb67cd50162a273e179b2c668f2c6186c37db49539b6adad3a",
+    "verified_against": "HF LFS oid (= G1 ingest pin); exact match at every reprovision (resets #6-#10)"
+  },
+  "extraction": "721/721 shots byte-verified vs g1-analysis/MANIFEST.jsonl sha256+size pins at every rebuild; zero mismatches",
+  "verification_chain_ledger": [
+    "reset #6/#7 chain: #66 comments 5740198732, 5760345550",
+    "reset #8 chain: #66 comment 5839110973",
+    "reset #9 chain: run resumed from g2/checkpoint-sealed (sha256 49e933bd...7b327 verified at restore)",
+    "final state: sealed branch commit 80e286a2e8 (593 rows)"
+  ]
+}
