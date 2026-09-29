@@ -322,3 +322,10 @@ and composes with paths B/C.
 - **The leaked credential:** a PAT pasted into an issue to "unblock" the
   other AI. Killed by P9 — and by actual incident history: tokens have
   traveled stdin-only in this engagement since round 10.
+
+
+## 8.1 Industry Grounding Updates (Sep 2025)
+1. **Anthropic Engineering (Jun 2025):** Multi-agent orchestrator-worker patterns outperformed single-agent by 90.2% on internal evals; explicitly defining role duties prevents duplicate work.
+2. **arXiv 2509 (Sep 2025):** Empirical validation that 3-round budgets and mandatory counter-arguments mitigate premature convergence (sycophancy).
+3. **MetaGPT:** Structured artifacts handed between roles reduce error propagation.
+4. **agents.md Convention:** A root AGENTS.md provides machine-readable session guidance for ecosystem agents (Copilot/Cursor).
