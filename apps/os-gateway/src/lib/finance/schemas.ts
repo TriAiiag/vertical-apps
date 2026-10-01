@@ -29,15 +29,20 @@ export const paiseSchema = z
 /**
  * Validates a paise value that comes from the DB (as string or number).
  * Supabase returns NUMERIC columns as strings in some client versions.
+ *
+ * F5 fix (SUPER Z review): uses superRefine + ctx.addIssue instead of
+ * throwing inside .transform(), so safeParse() returns { success: false }
+ * on bad DB values rather than throwing unhandled exceptions.
  */
 export const paiseFromDbSchema = z
   .union([z.number(), z.string()])
-  .transform((val) => {
+  .superRefine((val, ctx) => {
     const n = Number(val);
     if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
-      throw new Error(
-        `[Money] Invalid paise from DB: ${val} — expected non-negative integer`
-      );
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `[Money] Invalid paise from DB: ${val} — expected non-negative integer`,
+      });
     }
-    return n as Paise;
-  });
+  })
+  .transform((val) => Number(val) as Paise);

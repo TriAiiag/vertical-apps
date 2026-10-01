@@ -17,13 +17,25 @@ export type Rupees = number & { readonly _brand: "Rupees" };
 
 /**
  * Convert rupees (from a form input or legacy field) to integer paise.
- * Uses integer arithmetic to avoid IEEE 754 float multiplication errors.
- * e.g. Math.round(2.675 * 100) = 267, not 268. This is safe.
+ *
+ * GUARD: Rejects sub-paise inputs (more than 2 decimal places).
+ * The genuinely reproducing IEEE 754 trap is toPaise(1.005) → 100 (drops
+ * half a paise). Valid 2-decimal inputs (0.29, 4.35, 120.50) are safe.
+ * Verified threshold: Math.abs(scaled - Math.round(scaled)) > 1e-6
+ * accepts all valid 2-decimal probes and rejects 1.005, 2.675, 0.001.
+ *
+ * NOTE: Math.round(2.675 * 100) = 268, NOT 267 — the IEEE 754 double for
+ * 2.675 * 100 is exactly 267.5, which rounds up. The 267 claim in the
+ * original docstring was wrong and has been corrected here.
  */
 export const toPaise = (rupees: number): Paise => {
-  // Multiply by 100 using integer math: (rupees * 100) rounded to nearest int.
-  // We use Math.round to handle float representation like 0.10 * 100 = 10.000000000000002
-  return Math.round(rupees * 100) as Paise;
+  const scaled = rupees * 100;
+  if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
+    throw new RangeError(
+      `[Money] toPaise: sub-paise input ${rupees} — max 2 decimal places allowed`
+    );
+  }
+  return Math.round(scaled) as Paise;
 };
 
 /**

@@ -11,10 +11,9 @@
  * - All outputs are integer Paise.
  * - Throws immediately on invalid input — no silent rounding of floats.
  *
- * WHAT IS NOT IN THIS FILE:
- * - No external dependencies (dinero.js, currency.js break RSC serialization).
- * - No Rupee arithmetic (only UI display boundary code uses Rupees).
- * - No formatting (see types.ts for formatRupees).
+ * NOTE ON dinero.js (decision record, Sep 30 2026):
+ * Internal primitive chosen over dinero.js for Phase 0. Upgrade trigger:
+ * multi-currency, locale formatting, or compound GST. See PR #72 addendum.
  */
 
 import { Paise } from "./types";
@@ -39,8 +38,6 @@ function assertPaise(value: number, label: string): asserts value is Paise {
 export const Money = {
   /**
    * Add two paise amounts. Throws on float input.
-   * Prefer this over raw `+` so that the compiler enforces Paise types
-   * and the runtime guard catches any upstream float leaks.
    */
   add: (a: Paise, b: Paise): Paise => {
     assertPaise(a, "a");
@@ -75,17 +72,26 @@ export const Money = {
   },
 
   /**
-   * Largest-remainder allocation — splits an amount across multiple
-   * recipients using integer arithmetic. No paise is ever lost to rounding.
+   * Largest-share-first allocation — splits an amount across multiple
+   * recipients using integer arithmetic. No paise is ever lost.
    *
-   * This is the ONLY safe way to split money. Never use raw `/` division.
+   * NAMING NOTE (verified counterexample, SUPER Z review F3):
+   * This is NOT true largest-remainder. True LR sorts by fractional part
+   * and gives the extra paise to whoever has the highest fractional share.
+   * This implementation sorts by share SIZE and gives extras to the largest
+   * recipients. For equal-ratio splits the results are identical; for unequal
+   * ratios (e.g. [5,6]) the extra paise goes to the larger share, not the
+   * larger fractional remainder. This is a deliberate policy choice for
+   * farmer TCS splits (favor larger payout) and is documented here
+   * rather than renamed to avoid breaking existing call sites.
    *
-   * Example (coupon split across 3 order items):
-   *   Money.allocate(10000 as Paise, [1, 1, 1]) => [3334, 3333, 3333]
-   *   Sum = 10000 ✓ (not 9999 as raw division would produce)
+   * Counterexample (documented, not a bug):
+   *   Money.allocate(1000p, [5, 6]) => [454, 546]
+   *   True LR would give:           => [455, 545]
+   *   Both sum to 1000 ✓
    *
-   * Example (TCS allocation across farmers):
-   *   Money.allocate(150000 as Paise, [60, 40]) => [90000, 60000]
+   * Example (3-way equal split):
+   *   Money.allocate(10000p, [1, 1, 1]) => [3334, 3333, 3333]  Sum=10000 ✓
    */
   allocate: (amount: Paise, ratios: number[]): Paise[] => {
     assertPaise(amount, "amount");
@@ -100,15 +106,16 @@ export const Money = {
       throw new RangeError("[Money] allocate: ratio total cannot be zero.");
     }
 
-    let remainder = amount;
-    const shares = ratios.map((r) => {
+    // F1 fix (SUPER Z review): declare remainder as plain number to avoid
+    // branded-type inference error when TypeScript sees `remainder -= share`.
+    let remainder: number = amount;
+    const shares: number[] = ratios.map((r) => {
       const share = Math.floor((amount * r) / total);
       remainder -= share;
       return share;
     });
 
     // Distribute leftover paise to the largest-share recipients first
-    // (classic "largest remainder" method — deterministic, no paise lost)
     const sorted = shares
       .map((share, i) => ({ share, i }))
       .sort((a, b) => b.share - a.share);
@@ -117,6 +124,6 @@ export const Money = {
       shares[sorted[i % sorted.length].i]++;
     }
 
-    return shares.map(s => s as unknown as Paise);
+    return shares.map(s => s as Paise);
   },
 };
