@@ -195,7 +195,7 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                 <div className="bg-white/[0.03] border border-white/10 backdrop-blur-xl rounded-3xl p-6 mb-8">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-3xl font-bold text-white">₹{order.total_amount.toFixed(2)}</p>
+                            <p className="text-3xl font-bold text-white">₹{(order.total_amount / 100).toFixed(2)}</p>
                             <p className="text-neutral-500 text-xs mt-1">
                                 Placed {new Date(order.created_at).toLocaleDateString('en-IN', {
                                     day: 'numeric', month: 'short', year: 'numeric',

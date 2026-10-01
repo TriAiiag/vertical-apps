@@ -243,7 +243,7 @@ export default async function FarmerPage() {
                       </p>
                     )}
                   </div>
-                  <p className="text-emerald-400 text-xl font-black">₹{p.price_per_unit}</p>
+                  <p className="text-emerald-400 text-xl font-black">₹{(p.price_per_unit / 100).toFixed(2)}</p>
                 </div>
               ))}
             </div>

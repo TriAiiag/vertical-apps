@@ -219,15 +219,18 @@ async function runSimulationTick(req: NextRequest) {
 
             // Downstream auto-listing logic for top-grade crops
             if (health >= 85 && pest < 10 && farmer.auto_list_products) {
+                // Phase 0a: integer-paise contract — base prices are paise
+                // (75 → 7500p = ₹75/kg etc.). The old rupee-magnitude seeds
+                // fed the split-brain from the simulation side.
                 const basePrices: Record<string, number> = {
-                    "Groundnut": 75,
-                    "Chilli": 140,
-                    "Sugarcane": 40,
-                    "Onion": 30,
-                    "Wheat": 32,
-                    "Cotton": 65
+                    "Groundnut": 7500,
+                    "Chilli": 14000,
+                    "Sugarcane": 4000,
+                    "Onion": 3000,
+                    "Wheat": 3200,
+                    "Cotton": 6500
                 };
-                const price = basePrices[plot.crop_name] || 90;
+                const price = basePrices[plot.crop_name] || 9000;
 
                 await supabase.from("products").upsert({
                     farmer_id: farmer.id,

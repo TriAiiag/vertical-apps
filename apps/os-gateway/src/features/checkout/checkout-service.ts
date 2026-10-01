@@ -85,6 +85,9 @@ export class CheckoutService {
 
         let reservationId: string | null = null;
         // ── Step 2b: Apply coupon discount (Saga Reservation)
+        // Phase 0a: serverComputedTotal and coupon.min_order_value are both
+        // integer paise; fixed-value coupon.discount_value is paise too
+        // (see migration 20261001000000_paise_unification.sql).
         if (coupon && serverComputedTotal >= (coupon.min_order_value || 0)) {
             let discountAmount = coupon.discount_type === 'percentage'
                 ? serverComputedTotal * (coupon.discount_value / 100)
@@ -116,20 +119,26 @@ export class CheckoutService {
         }
 
         // ── Step 2: Sanity check (Log discrepancies)
+        // Phase 0a: both sides of this comparison are integer paise now —
+        // the client sends totalAmount in paise (cart prices flow from
+        // price_per_unit). Tolerance 1000p = ₹10, matching the old rupee-side intent.
         const parsedClientTotal = typeof clientTotal === "number" ? clientTotal : Number(clientTotal || 0);
-        if (Math.abs(serverComputedTotal - parsedClientTotal) > 10) {
-            console.warn(`[CheckoutService] Price discrepancy: Client ₹${parsedClientTotal}, Server ₹${serverComputedTotal}. IP: ${ip}`);
+        if (Math.abs(serverComputedTotal - parsedClientTotal) > 1000) {
+            console.warn(`[CheckoutService] Price discrepancy: Client ${parsedClientTotal}p, Server ${serverComputedTotal}p. IP: ${ip}`);
         }
 
-        // ── Step 3: Payment Initialization
-        const paymentOrder = await PaymentProvider.createOrder(serverComputedTotal + farmerTip);
+        // ── Step 3: Payment Initialization (integer paise in and out)
+        const paymentOrder = await PaymentProvider.createOrder(Math.round(serverComputedTotal + farmerTip));
 
         // ── Step 4: Persist Order (Atomic RPC)
         const orderId = await OrderPersister.persistOrder({
             customerName,
             customerPhone: cleanPhone,
             customerAddress,
-            totalAmount: Math.round((serverComputedTotal + farmerTip) * 100) / 100,
+            // Phase 0a: orders.total_amount is INTEGER PAISE (the refund,
+            // release, digest and farmer-display consumers all read paise;
+            // the historical 2-decimal rounding was the rupee-side artifact).
+            totalAmount: Math.round(serverComputedTotal + farmerTip),
             farmerTip,
             razorpayOrderId: paymentOrder.id,
             requestIp: ip,
@@ -157,7 +166,7 @@ export class CheckoutService {
             receiptToken: receiptToken,
             razorpayOrderId: paymentOrder.id,
             razorpayKeyId: paymentOrder.key,
-            verifiedTotal: Math.round(serverComputedTotal * 100) / 100,
+            verifiedTotal: Math.round(serverComputedTotal),
             farmerTip: farmerTip,
         };
 

@@ -61,7 +61,11 @@ export function AddProductForm() {
                     name: formData.name,
                     category: activeCropData.category,
                     description: activeCropData.description, // Auto-Generated NLP Description
-                    price_per_unit: parseFloat(formData.price_per_unit),
+                    // Phase 0a: products.price_per_unit is INTEGER PAISE —
+                    // match the farmer form's ×100 conversion. The historical
+                    // raw-rupee write here was the admin-side half of the
+                    // rupee/paise split-brain (audit T0-2).
+                    price_per_unit: Math.round(parseFloat(formData.price_per_unit) * 100),
                     unit: activeCropData.unit,
                     stock_available: parseFloat(formData.stock_available), // This acts as the pre-harvest estimate
                     available_quantity: parseFloat(formData.stock_available),

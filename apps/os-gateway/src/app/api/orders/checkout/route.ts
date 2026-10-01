@@ -18,10 +18,14 @@ const checkoutPayloadSchema = z.object({
     customerPhone: z.string().min(10).max(20),
     customerAddress: z.string().min(5).max(500),
     items: z.array(checkoutItemSchema).min(1).max(50),
-    totalAmount: z.number().nonnegative(),
+    // Phase 0a: totalAmount (client display total) and farmerTip are INTEGER
+    // PAISA. Tip ceiling 5000p = ₹50 (the storefront's largest preset tip);
+    // the old max(1000) bound was rupee-magnitude and would reject every
+    // paise tip above ₹10.
+    totalAmount: z.number().int().nonnegative(),
     matchedCluster: z.object({ id: z.string().min(1) }).optional().nullable(),
     isApplyingTeamPrice: z.boolean().optional(),
-    farmerTip: z.number().min(0).max(1000).optional(),
+    farmerTip: z.number().int().min(0).max(5000).optional(),
     couponCode: z.string().optional(),
 }).strict();
 

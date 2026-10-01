@@ -66,7 +66,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, idx, onAddToCart
 
       <div className="flex justify-between items-center mt-4">
         <div className="flex flex-col">
-          <span className="text-sm font-bold text-stone-900">₹{Number(item.price).toFixed(2)}</span>
+          {/* Phase 0a: price is integer paise from /api/public/products */}
+          <span className="text-sm font-bold text-stone-900">₹{(Number(item.price) / 100).toFixed(2)}</span>
           <span className="text-[10px] text-stone-400 font-medium">/ {item.unit}</span>
         </div>
         <button 

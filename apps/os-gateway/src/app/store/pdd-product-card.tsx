@@ -346,8 +346,9 @@ export function PDDProductCard({ product: initialProduct }: { product: PDDCardPr
                         )}
                     </div>
                     <div className="text-right">
-                        <div className="text-[10px] text-neutral-500 line-through">₹{product.price}</div>
-                        <div className="text-xl font-black text-white">₹{osTeamPrice}</div>
+                        {/* Phase 0a: paise → rupees (file currently unreferenced — dead code, flagged for 0e) */}
+                        <div className="text-[10px] text-neutral-500 line-through">₹{(product.price / 100).toFixed(2)}</div>
+                        <div className="text-xl font-black text-white">₹{(osTeamPrice / 100).toFixed(2)}</div>
                     </div>
                 </div>
 

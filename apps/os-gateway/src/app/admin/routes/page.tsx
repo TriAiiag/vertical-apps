@@ -115,7 +115,8 @@ export default function RoutesPage() {
           </div>
           <div>
             <div style={{ fontSize: 11, opacity: 0.7, textTransform: "uppercase" }}>Total Revenue</div>
-            <div style={{ fontSize: 22, fontWeight: 700 }}>₹{totalAmount}</div>
+            {/* Phase 0a: paise → rupees */}
+            <div style={{ fontSize: 22, fontWeight: 700 }}>₹{(totalAmount / 100).toFixed(2)}</div>
           </div>
           <div>
             <div style={{ fontSize: 11, opacity: 0.7, textTransform: "uppercase" }}>Customers</div>
@@ -142,7 +143,7 @@ export default function RoutesPage() {
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
               <div style={{ textAlign: "right" }}>
-                <div style={{ fontSize: 13, opacity: 0.8 }}>{group.total_kg.toFixed(1)} kg  ·  ₹{group.total_amount}</div>
+                <div style={{ fontSize: 13, opacity: 0.8 }}>{group.total_kg.toFixed(1)} kg  ·  ₹{(group.total_amount / 100).toFixed(2)}</div>
               </div>
               {expanded[group.city] ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </div>
@@ -162,7 +163,7 @@ export default function RoutesPage() {
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontWeight: 700, color: group.colour }}>₹{order.total_amount}</div>
+                      <div style={{ fontWeight: 700, color: group.colour }}>₹{(order.total_amount / 100).toFixed(2)}</div>
                       <div style={{ fontSize: 12, color: "#888" }}>{order.total_kg.toFixed(1)} kg</div>
                     </div>
                   </div>
