@@ -65,10 +65,22 @@ export const Money = {
    * Result is rounded to the nearest integer paise.
    *
    * Example: Money.multiply(10000p, 1.18) = 11800p (₹100 × 18% GST)
+   *
+   * F7 FIX: Scalar must be finite and non-negative.
    */
   multiply: (amount: Paise, scalar: number): Paise => {
     assertPaise(amount, "amount");
-    return Math.round(amount * scalar) as Paise;
+    if (!Number.isFinite(scalar)) {
+      throw new RangeError(`[Money] multiply: scalar must be finite, got ${scalar}`);
+    }
+    if (scalar < 0) {
+      throw new RangeError(`[Money] multiply: scalar cannot be negative, got ${scalar}`);
+    }
+    const result = Math.round(amount * scalar);
+    if (!Number.isSafeInteger(result)) {
+      throw new RangeError(`[Money] multiply: result exceeded safe integer limits.`);
+    }
+    return result as Paise;
   },
 
   /**

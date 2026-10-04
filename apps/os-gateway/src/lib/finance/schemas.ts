@@ -35,7 +35,7 @@ export const paiseSchema = z
  * on bad DB values rather than throwing unhandled exceptions.
  */
 export const paiseFromDbSchema = z
-  .union([z.number(), z.string()])
+  .union([z.number(), z.string().regex(/^-?\d+$/)])
   .superRefine((val, ctx) => {
     const n = Number(val);
     if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {

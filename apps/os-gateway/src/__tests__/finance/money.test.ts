@@ -83,6 +83,18 @@ describe("Money.multiply", () => {
   it("toPaise(1) * 2.675 = 268 (correct, pins SUPER Z F4 correction)", () => {
     expect(Money.multiply(toPaise(1), 2.675)).toBe(268);
   });
+
+  it("throws on NaN scalar (SUPER Z F7)", () => {
+    expect(() => Money.multiply(toPaise(100), NaN)).toThrow("[Money] multiply");
+  });
+
+  it("throws on Infinity scalar (SUPER Z F7)", () => {
+    expect(() => Money.multiply(toPaise(100), Infinity)).toThrow("[Money] multiply");
+  });
+
+  it("throws on negative scalar (SUPER Z F7)", () => {
+    expect(() => Money.multiply(toPaise(100), -1)).toThrow("[Money] multiply");
+  });
 });
 
 // ---------------------------------------------------------------------------

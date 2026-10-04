@@ -24,9 +24,13 @@ export type Rupees = number & { readonly _brand: "Rupees" };
  * Verified threshold: Math.abs(scaled - Math.round(scaled)) > 1e-6
  * accepts all valid 2-decimal probes and rejects 1.005, 2.675, 0.001.
  *
+ *
  * NOTE: Math.round(2.675 * 100) = 268, NOT 267 — the IEEE 754 double for
  * 2.675 * 100 is exactly 267.5, which rounds up. The 267 claim in the
  * original docstring was wrong and has been corrected here.
+ *
+ * F8 LIMIT: Validated for inputs <= ₹100 crore; above ~₹1e9 rupees the x100 
+ * double error can exceed the guard threshold and valid inputs will throw.
  */
 export const toPaise = (rupees: number): Paise => {
   const scaled = rupees * 100;
