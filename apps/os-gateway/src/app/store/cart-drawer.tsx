@@ -218,7 +218,7 @@ export function CartDrawer() {
             if (parsed.action === "confirm_order") {
                 if (step === "cart") {
                     if (getTotal() < MIN_ORDER_AMOUNT) {
-                        setVoiceStatus(`కనీస ఆర్డర్ ₹${MIN_ORDER_AMOUNT}. (Minimum order is ₹${MIN_ORDER_AMOUNT}.)`);
+                        setVoiceStatus(`కనీస ఆర్డర్ ₹${MIN_ORDER_AMOUNT / 100}. (Minimum order is ₹${MIN_ORDER_AMOUNT / 100}.)`);
                         return;
                     }
                     handleProceedToDetails();
