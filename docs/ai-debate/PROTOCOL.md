@@ -94,6 +94,7 @@ A **round** = one skeptic turn plus the proposer's reply. The 3-round budget
 | **Implementer** | writes the PR after APPROVED | never (must differ from the **proposer**; in a 2-AI team the *proposer* implements and the *skeptic* reviews — see below) |
 | **Verifier** | runs gates + falsifiability checks, posts runnable receipts (P10) | never; in a 3-AI team a third instance, in a 2-AI team the **skeptic** doubles as verifier — receipts must be re-runnable commands, never self-attestation |
 | **Arbiter (human)** | tiebreaks after 3 rounds; owns decisions D-\* | — |
+| **Agronomist (human)** | gates production advisory content; AI cannot hold this seat (KVK mandate). AI only writes code that renders already-reviewed content. | — |
 | **Recorder** | appends each closed issue to the debate ledger (§7) | n/a |
 
 Rules: **one role per AI per issue** (the value is friction, not consensus).
@@ -322,3 +323,10 @@ and composes with paths B/C.
 - **The leaked credential:** a PAT pasted into an issue to "unblock" the
   other AI. Killed by P9 — and by actual incident history: tokens have
   traveled stdin-only in this engagement since round 10.
+
+
+## 8.1 Industry Grounding Updates (Sep 2025)
+1. **Anthropic Engineering (Jun 2025):** Multi-agent orchestrator-worker patterns outperformed single-agent by 90.2% on internal evals; explicitly defining role duties prevents duplicate work.
+2. **arXiv 2509 (Sep 2025):** Empirical validation that 3-round budgets and mandatory counter-arguments mitigate premature convergence (sycophancy).
+3. **MetaGPT:** Structured artifacts handed between roles reduce error propagation.
+4. **agents.md Convention:** A root AGENTS.md provides machine-readable session guidance for ecosystem agents (Copilot/Cursor).
