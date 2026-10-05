@@ -135,18 +135,32 @@ export async function POST(req: NextRequest) {
                 Sentry.captureMessage(msg, "warning");
             }
 
-            // 1. Update order status to PAID
-            const { error: updateError } = await supabase
+            // 1. Update order status to PAID — B-6 (skeptic review, PR #71
+            //    comment 5978400774): the UPDATE itself carries the
+            //    state-machine guard (PENDING-only transition). Two
+            //    concurrent webhooks for the same order can both pass the
+            //    read-check above, but only one UPDATE matches; the loser
+            //    sees zero rows and skips fulfillment (idempotent ack).
+            const { data: transitioned, error: updateError } = await supabase
                 .from("orders")
                 .update({
                     payment_status: "PAID",
                     razorpay_payment_id: razorpayPaymentId,
                 })
-                .eq("razorpay_order_id", razorpayOrderId);
+                .eq("razorpay_order_id", razorpayOrderId)
+                .eq("payment_status", "PENDING")
+                .select("id");
 
             if (updateError) {
                 console.error("[Webhook] Database update failed:", updateError);
                 return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+            }
+
+            if (!transitioned || transitioned.length === 0) {
+                console.warn(
+                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING — skipping fulfillment.`
+                );
+                return NextResponse.json({ success: true });
             }
 
             // 🛡️ FINANCIAL HARDENING: record the capture-time escrow hold.
