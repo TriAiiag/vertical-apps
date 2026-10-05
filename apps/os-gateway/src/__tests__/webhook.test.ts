@@ -182,6 +182,16 @@ describe("Razorpay Webhook Route Unit Tests", () => {
                 error: null,
             }));
 
+        // B-6 (skeptic review 5978400774): the PAID transition is now a
+        // guarded UPDATE (.eq payment_status PENDING) + .select(id) whose
+        // result gates fulfillment. In this test insert() is mocked to
+        // resolve directly (bypassing the thenable), so the FIRST direct
+        // chainable await is the guarded transition itself — it must
+        // resolve one transitioned row so fulfillment proceeds. The count
+        // query later in the flow falls back to the default empty result.
+        mockSupabase.then.mockImplementationOnce((resolve: any) =>
+            resolve({ data: [{ id: "order_uuid" }], error: null }));
+
 
 
         const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
@@ -232,6 +242,69 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         // Verify RPC stock decrement was NOT called (Feature #3/#10 removed it;
         // stock is reserved at checkout, not on payment capture).
         expect(mockSupabase.rpc).not.toHaveBeenCalledWith("decrement_stock", expect.anything());
+    });
+
+    it("B-6: skips fulfillment when the PENDING-transition UPDATE matches zero rows (concurrent webhook won the race)", async () => {
+        const payloadText = JSON.stringify({
+            id: EVENT_ID,
+            event: "payment.captured",
+            payload: {
+                payment: {
+                    entity: {
+                        id: PAYMENT_ID,
+                        order_id: ORDER_ID,
+                        amount: 10000,
+                    }
+                }
+            }
+        });
+        const signature = generateSignature(payloadText);
+
+        // 1. Webhook_events check: not exists
+        mockSupabase.maybeSingle.mockResolvedValue({ data: null, error: null });
+        // 2. Webhook_events insert: success
+        mockSupabase.insert.mockResolvedValue({ error: null });
+        // 3. Orders fetch: still PENDING on read (race window)
+        mockSupabase.single.mockImplementationOnce(() => Promise.resolve({
+            data: {
+                payment_status: "PENDING",
+                razorpay_payment_id: null,
+                total_amount: 10000,
+            },
+            error: null,
+        }));
+        // 4. The guarded transition resolves ZERO rows: a concurrent
+        // webhook already moved the order out of PENDING between our read
+        // and our UPDATE. Fulfillment (escrow hold, ledgers) must be
+        // skipped entirely and the event acknowledged (idempotent).
+        // insert() resolves directly in this test, so the transition is the
+        // first thenable await — the mock default already resolves
+        // { data: [], error: null }, which is exactly the race outcome.
+        // (No explicit override needed.)
+
+        const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+            method: "POST",
+            body: payloadText,
+            headers: {
+                "x-razorpay-signature": signature,
+            },
+        });
+
+        const res = await POST(req);
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.success).toBe(true);
+
+        // The guarded UPDATE was attempted (with the state-machine predicate)...
+        expect(mockSupabase.update).toHaveBeenCalledWith({
+            payment_status: "PAID",
+            razorpay_payment_id: PAYMENT_ID,
+        });
+        // ...but no fulfillment work happened — no escrow hold, no ledger write.
+        expect(mockSupabase.from).not.toHaveBeenCalledWith("escrow_ledger");
+        expect(mockSupabase.insert).not.toHaveBeenCalledWith(
+            expect.objectContaining({ type: "ESCROW_HOLD" })
+        );
     });
 
     it("should release inventory and cancel order for payment.failed event", async () => {
