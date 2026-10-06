@@ -31,13 +31,9 @@ export function useFieldFeedback() {
     });
     const [lastScanId, setLastScanId] = useState<string | null>(null);
 
-    const speakText = useCallback((text: string, lang: string) => {
-        if (!window.speechSynthesis) return;
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = lang;
-        utterance.rate = 0.9;
-        window.speechSynthesis.speak(utterance);
+    const speakText = useCallback(async (text: string, lang: string) => {
+        console.log(`[Bhashini Stub] Synthesizing ${lang}: ${text}`);
+        // TODO: Integrate actual Bhashini TTS endpoint
     }, []);
 
     const handleFeedback = useCallback(async (helpful: boolean, scanId: string | null) => {

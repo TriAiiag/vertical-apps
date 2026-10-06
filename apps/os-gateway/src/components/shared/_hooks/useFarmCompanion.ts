@@ -53,21 +53,12 @@ export function useFarmCompanion() {
   }, []);
 
   const speakText = useCallback(
-    (text: string) => {
-      if (!("speechSynthesis" in window)) {
-        setState("idle");
-        return;
-      }
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang =
-        language === "Telugu" ? "te-IN" : language === "Hindi" ? "hi-IN" : language === "Kannada" ? "kn-IN" : "en-IN";
-      utter.rate = 0.85;
-      utter.pitch = 1.1;
-      window.speechSynthesis.speak(utter);
-      utter.onend = () => setState("idle");
+    async (text: string) => {
+      console.warn(`[Bhashini Stub] Synthesizing ${language}: ${text}`);
+      // Simulate playback
+      setTimeout(() => setState("idle"), 2000);
     },
-    [language]
+    [language, setState]
   );
 
   const greetFarmer = (f: FarmerContext) => {

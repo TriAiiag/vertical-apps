@@ -4,6 +4,7 @@
  * Drop into: apps/JayeoneOS-Native/components/ui/AppHeader.tsx
  */
 import { Bell } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { Farmer, Cluster, ForecastDay } from "../../lib/types";
 import { cn, weatherIcon } from "../../lib/utils";
 
@@ -30,6 +31,7 @@ export function AppHeader({
   avatarEmoji,
   hideWeather = false,
 }: AppHeaderProps) {
+  const { t } = useTranslation();
   const initials = farmer.name
     .split(" ")
     .slice(0, 2)
@@ -38,14 +40,14 @@ export function AppHeader({
     .toUpperCase();
 
   const langCode: Record<string, string> = {
-    te: "తె",
-    hi: "हि",
-    kn: "ಕನ",
-    ta: "தமி",
-    mr: "म",
-    gu: "ગુ",
-    pa: "ਪੰ",
-    bn: "ব",
+    te: t('lang.te', 'తె'),
+    hi: t('lang.hi', 'हि'),
+    kn: t('lang.kn', 'ಕನ'),
+    ta: t('lang.ta', 'தமி'),
+    mr: t('lang.mr', 'म'),
+    gu: t('lang.gu', 'ગુ'),
+    pa: t('lang.pa', 'ਪੰ'),
+    bn: t('lang.bn', 'ব'),
   };
 
   return (
@@ -60,7 +62,7 @@ export function AppHeader({
           {avatarEmoji ?? initials}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="bilingual-telugu">నమస్కారం, {farmer.name.split(" ")[0]}</div>
+          <div className="bilingual-telugu">{t('greeting.hello', 'నమస్కారం')}, {farmer.name.split(" ")[0]}</div>
           <div className="bilingual-eng">Namaskaram, {farmer.name}</div>
         </div>
         <div className="rounded-lg border border-border bg-cream-200 px-2 py-1 text-[10px] font-bold">

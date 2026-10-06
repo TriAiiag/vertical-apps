@@ -63,7 +63,7 @@ function App() {
     // active i18next language so TalkBack / VoiceOver pick the right
     // pronunciation engine and we satisfy WCAG 3.1.1 (Language of Page).
     // Without this, Telugu text is read aloud with English phoneme rules.
-    const { i18n } = useTranslation();
+    const { t, i18n } = useTranslation();
     useEffect(() => {
         const lng = i18n.language || 'en-IN';
         const htmlLang = lng.startsWith('te') ? 'te'
@@ -156,14 +156,14 @@ function App() {
                         <span className="text-white font-bold text-sm">J</span>
                     </div>
                     <div>
-                        <h1 className="text-ink font-bold text-base leading-tight">జయోన్ ఫామ్</h1>
+                        <h1 className="text-ink font-bold text-base leading-tight">{t('app.title', 'జయోన్ ఫామ్')}</h1>
                         <p className="text-ink-muted text-[10px] leading-tight">Jayeone Farms</p>
                     </div>
                 </div>
                 {/* Online/Offline indicator */}
                 <div className={`badge ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                     {isOnline ? <Wifi size={12} className="mr-1" /> : <WifiOff size={12} className="mr-1" />}
-                    {isOnline ? 'ఆన్‌లైన్' : 'ఆఫ్‌లైన్'}
+                    {isOnline ? t('common.online', 'ఆన్‌లైన్') : t('common.offline', 'ఆఫ్‌లైన్')}
                 </div>
             </header>
 
@@ -185,7 +185,7 @@ function App() {
                 >
                     <Camera size={22} strokeWidth={activeTab === 'scan' ? 2.5 : 2} />
                     <span className="text-[10px] font-semibold">
-                        {activeTab === 'scan' ? 'స్కాన్' : 'స్కాన్'}
+                        {t('nav.scan', 'స్కాన్')}
                     </span>
                     <span className="text-[9px] text-ink-muted">Scan</span>
                 </button>
@@ -200,7 +200,7 @@ function App() {
                 >
                     <Video size={22} strokeWidth={activeTab === 'golive' ? 2.5 : 2} />
                     <span className="text-[10px] font-semibold">
-                        {activeTab === 'golive' ? 'లైవ్' : 'లైవ్'}
+                        {t('nav.golive', 'లైవ్')}
                     </span>
                     <span className="text-[9px] text-ink-muted">Go Live</span>
                 </button>
