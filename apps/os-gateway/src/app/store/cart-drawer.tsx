@@ -218,7 +218,7 @@ export function CartDrawer() {
             if (parsed.action === "confirm_order") {
                 if (step === "cart") {
                     if (getTotal() < MIN_ORDER_AMOUNT) {
-                        setVoiceStatus(`కనీస ఆర్డర్ ₹${MIN_ORDER_AMOUNT}. (Minimum order is ₹${MIN_ORDER_AMOUNT}.)`);
+                        setVoiceStatus(`కనీస ఆర్డర్ ₹${MIN_ORDER_AMOUNT / 100}. (Minimum order is ₹${MIN_ORDER_AMOUNT / 100}.)`);
                         return;
                     }
                     handleProceedToDetails();
@@ -322,7 +322,8 @@ export function CartDrawer() {
                                             <div>
                                                 <h3 className="font-semibold text-white text-base">{item.name}</h3>
                                                 <p className="text-neutral-400 text-xs mt-0.5">
-                                                    ₹{isApplyingTeamPrice ? item.teamPrice : item.individualPrice} per {item.unit}
+                                                    {/* Phase 0a: cart prices are integer paise; render rupees */}
+                                                    ₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) / 100).toFixed(2)} per {item.unit}
                                                     {isApplyingTeamPrice && <span className="ml-2 text-emerald-500 font-bold">(Team Price)</span>}
                                                 </p>
                                             </div>
@@ -350,7 +351,7 @@ export function CartDrawer() {
                                                 </button>
                                             </div>
                                             <span className="font-bold text-white text-lg">
-                                                ₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity).toFixed(2)}
+                                                ₹{(((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}
                                             </span>
                                         </div>
                                     </div>
@@ -377,20 +378,18 @@ export function CartDrawer() {
                                     </div>
                                 </div>
                             )}
-                            <div className="flex justify-between items-end mb-1">
+                            <div className="flex justify-between items-end mb-4">
                                 <span className="text-neutral-400 font-medium text-sm uppercase">Subtotal</span>
-                                <span className="text-xl font-bold text-white">₹{getTotal(isApplyingTeamPrice).toFixed(2)}</span>
+                                <span className="text-xl font-bold text-white">₹{(getTotal(isApplyingTeamPrice) / 100).toFixed(2)}</span>
                             </div>
 
-                            {/* Phase 3: Logistics Fee Logic */}
-                            <div className="flex justify-between items-center mb-4 text-xs">
-                                <span className="text-neutral-500 uppercase tracking-widest font-bold">
-                                    {isApplyingTeamPrice ? "Shared Logistics (Disc.)" : "Direct Convenience Fee"}
-                                </span>
-                                <span className={isApplyingTeamPrice ? "text-emerald-500 font-bold" : "text-amber-500 font-bold"}>
-                                    {isApplyingTeamPrice ? "- ₹20.00" : "+ ₹50.00"}
-                                </span>
-                            </div>
+                            {/* Phase 0a honest-total: the historical "Logistics
+                                Fee" block (+₹50 / −₹20) was client-only fiction
+                                — the server never charged it, so the drawer
+                                showed a total the checkout would not compute.
+                                Removed per the honest-UX mandate; introducing a
+                                REAL fee is a server-side product decision for
+                                the Arbiter, not a client-side constant. */}
 
                             {/* Coupon Code Section */}
                             <div className="mb-4 pt-3 border-t border-white/5">
@@ -418,7 +417,7 @@ export function CartDrawer() {
                                     <div className="flex justify-between items-center bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-xl">
                                         <div className="flex flex-col">
                                             <span className="text-xs text-emerald-500 font-bold">Coupon Applied: {appliedCoupon.code}</span>
-                                            <span className="text-[10px] text-emerald-400">-₹{appliedCoupon.discount.toFixed(2)}</span>
+                                            <span className="text-[10px] text-emerald-400">-₹{(appliedCoupon.discount / 100).toFixed(2)}</span>
                                         </div>
                                         <button onClick={() => setAppliedCoupon(null)} className="text-xs text-neutral-400 hover:text-white px-2">Remove</button>
                                     </div>
@@ -430,18 +429,18 @@ export function CartDrawer() {
                                 <div className="text-right">
                                     {isApplyingTeamPrice && (
                                         <p className="text-[10px] text-emerald-500 font-black uppercase mb-1">
-                                            Saved ₹{(getTotal(false) + 50 - (getTotal(true) - 20)).toFixed(2)}
+                                            Saved ₹{((getTotal(false) - getTotal(true)) / 100).toFixed(2)}
                                         </p>
                                     )}
                                     <span className="text-3xl font-black text-white">
-                                        ₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50) - (appliedCoupon?.discount || 0)).toFixed(2)}
+                                        ₹{((getTotal(isApplyingTeamPrice) - (appliedCoupon?.discount || 0)) / 100).toFixed(2)}
                                     </span>
                                 </div>
                             </div>
 
                             {getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT && (
                                 <p className="text-xs text-amber-400 text-center mb-3 font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
-                                    ⚠️ Minimum order ₹{MIN_ORDER_AMOUNT}. Add ₹{(MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)).toFixed(0)} more.
+                                    ⚠️ Minimum order ₹{MIN_ORDER_AMOUNT / 100}. Add ₹{((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0)} more.
                                 </p>
                             )}
 
@@ -539,7 +538,8 @@ export function CartDrawer() {
                                     100% of this tip goes directly to the farmer to support their transition to natural farming.
                                 </p>
                                 <div className="flex gap-2">
-                                    {[10, 20, 50].map((amount) => (
+                                    {/* Phase 0a: tip values are integer paise (1000p = ₹10) */}
+                                    {[1000, 2000, 5000].map((amount) => (
                                         <button
                                             key={amount}
                                             onClick={() => setFarmerTip(farmerTip === amount ? 0 : amount)}
@@ -547,7 +547,7 @@ export function CartDrawer() {
                                                 ? 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20' 
                                                 : 'bg-white/5 border-white/10 text-neutral-400 hover:border-white/20'}`}
                                         >
-                                            ₹{amount}
+                                            ₹{amount / 100}
                                         </button>
                                     ))}
                                     <button
@@ -577,28 +577,30 @@ export function CartDrawer() {
                                 {items.map((item: CartItem) => (
                                     <div key={item.id} className="flex justify-between text-sm py-1">
                                         <span className="text-neutral-300">{item.name} × {item.quantity}</span>
-                                        <span className="text-white font-medium">₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity).toFixed(2)}</span>
+                                        <span className="text-white font-medium">₹{(((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}</span>
                                     </div>
                                 ))}
                                 <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">
                                     <span className="text-white font-bold text-sm uppercase">Items Total</span>
-                                    <span className="text-white font-bold">₹{getTotal(isApplyingTeamPrice).toFixed(2)}</span>
+                                    <span className="text-white font-bold">₹{(getTotal(isApplyingTeamPrice) / 100).toFixed(2)}</span>
                                 </div>
                                 {farmerTip > 0 && (
                                     <div className="flex justify-between text-emerald-500 text-xs mt-1">
                                         <span>Farmer Support Tip</span>
-                                        <span>+ ₹{farmerTip.toFixed(2)}</span>
+                                        <span>+ ₹{(farmerTip / 100).toFixed(2)}</span>
                                     </div>
                                 )}
                                 {appliedCoupon && (
                                     <div className="flex justify-between text-emerald-500 text-xs mt-1">
                                         <span>Coupon ({appliedCoupon.code})</span>
-                                        <span>- ₹{appliedCoupon.discount.toFixed(2)}</span>
+                                        <span>- ₹{(appliedCoupon.discount / 100).toFixed(2)}</span>
                                     </div>
                                 )}
                                 <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">
                                     <span className="text-white font-bold">Grand Total</span>
-                                    <span className="text-emerald-500 font-bold text-xl">₹{(getTotal(isApplyingTeamPrice) + (isApplyingTeamPrice ? -20 : 50) + farmerTip - (appliedCoupon?.discount || 0)).toFixed(2)}</span>
+                                    {/* Phase 0a honest-total: matches the server's
+                                        verifiedTotal = serverComputedTotal + tip − coupon. */}
+                                    <span className="text-emerald-500 font-bold text-xl">₹{((getTotal(isApplyingTeamPrice) + farmerTip - (appliedCoupon?.discount || 0)) / 100).toFixed(2)}</span>
                                 </div>
                             </div>
 

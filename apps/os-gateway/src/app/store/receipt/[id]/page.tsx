@@ -146,7 +146,8 @@ export default async function ReceiptPage({
                                 <div>
                                     <h4 className="text-lg font-bold text-white">{item.products.name}</h4>
                                     <p className="text-neutral-500 text-xs font-medium uppercase tracking-widest mt-1">
-                                        Quantity: {item.quantity} · ₹{item.price_locked}
+                                        {/* Phase 0a: price_locked is integer paise */}
+                                        Quantity: {item.quantity} · ₹{(item.price_locked / 100).toFixed(2)}
                                     </p>
                                 </div>
                                 <div className="px-2 py-1 bg-emerald-500/10 rounded-lg text-[8px] font-black text-emerald-400 uppercase tracking-widest border border-emerald-500/20">
@@ -190,19 +191,17 @@ export default async function ReceiptPage({
                     ))}
                 </div>
 
-                {/* Summary Table */}
+                {/* Summary Table — Phase 0a: total_amount is integer paise.
+                    The historical "Eco-Packaging Mandate" line item was a
+                    fabrication on a financial document: the checkout RPC never
+                    charged any packaging fee, so the receipt subtracted ₹50
+                    that does not exist in the escrow ledger. Removed per the
+                    honest-UX mandate; a real fee must be charged server-side
+                    before it may appear on a receipt. */}
                 <div className="bg-white/[0.03] border border-white/10 rounded-[32px] p-8 space-y-4">
-                    <div className="flex justify-between text-sm">
-                        <span className="text-neutral-500">Subtotal</span>
-                        <span className="font-mono">₹{order.total_amount - (order.eco_packaging_fee || 50)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                        <span className="text-neutral-500">Eco-Packaging Mandate</span>
-                        <span className="font-mono">₹{order.eco_packaging_fee || 50}</span>
-                    </div>
                     <div className="pt-4 border-t border-white/10 flex justify-between items-end">
                         <span className="text-xs font-black uppercase tracking-widest">Total Secured</span>
-                        <span className="text-3xl font-black italic tracking-tighter text-emerald-400">₹{order.total_amount}</span>
+                        <span className="text-3xl font-black italic tracking-tighter text-emerald-400">₹{(order.total_amount / 100).toFixed(2)}</span>
                     </div>
                 </div>
 

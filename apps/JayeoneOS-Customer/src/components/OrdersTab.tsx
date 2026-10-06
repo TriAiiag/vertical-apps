@@ -52,7 +52,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, o
           return (
             <div key={order.id} className="premium-card flex justify-between items-center">
               <div>
-                <p className="text-sm font-bold">₹{Number(order.total_amount).toFixed(2)}</p>
+                {/* Phase 0a: total_amount is integer paise */}
+                <p className="text-sm font-bold">₹{(Number(order.total_amount) / 100).toFixed(2)}</p>
                 <p className="text-[10px] text-stone-400 font-medium mt-1">
                   {new Date(order.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>

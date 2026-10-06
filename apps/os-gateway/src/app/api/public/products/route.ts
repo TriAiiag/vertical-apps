@@ -49,7 +49,11 @@ export async function GET(req: NextRequest) {
         id: p.id,
         name: p.name,
         source: (p.farmers as any)?.name || 'Sovereign Farm',
-        price: `₹${p.price_per_unit}`,
+        // Phase 0a: INTEGER PAISE number (products.price_per_unit contract).
+        // The old `₹${...}` string broke the Vite client's Number() parse
+        // (₹NaN, audit T1-7); clients now divide by 100 for display.
+        price: Math.round(Number(p.price_per_unit)),
+        price_paise: Math.round(Number(p.price_per_unit)),
         unit: p.unit || 'kg',
         status: p.arbiter_status === 'SAFE'
           ? 'Verified Clean'

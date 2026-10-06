@@ -176,7 +176,7 @@ export function OrdersDashboard() {
         if (!message) return;
 
         const customerPhone = order.customer_phone || '';
-        const fullMessage = `*Jayeone Farms - Order Update*\n\n${message}\n\nOrder Total: ₹${order.total_amount.toFixed(2)}\n\nQuestions? Reply to this message.`;
+        const fullMessage = `*Jayeone Farms - Order Update*\n\n${message}\n\nOrder Total: ₹${(order.total_amount / 100).toFixed(2)}\n\nQuestions? Reply to this message.`;
 
         if (customerPhone) {
             window.open(`https://wa.me/${customerPhone}?text=${encodeURIComponent(fullMessage)}`, '_blank');
