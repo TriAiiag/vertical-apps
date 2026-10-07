@@ -47,7 +47,7 @@ describe("Gateway Security Proxy Unit Tests", () => {
 
     it("should redirect protected page routes to login page if cookie is tampered", async () => {
         const req = new NextRequest("http://localhost:3000/admin/dashboard");
-        req.cookies.set(ADMIN_SESSION_COOKIE, `authenticated:${Date.now()}.badsignature12345`);
+        req.cookies.set(ADMIN_SESSION_COOKIE, `admin:${Date.now()}.badsignature12345`);
 
         const res = await proxy(req);
         expect(res.status).toBe(307);
@@ -64,7 +64,7 @@ describe("Gateway Security Proxy Unit Tests", () => {
     });
 
     it("should allow protected page routes if valid signed session cookie is present", async () => {
-        const value = `authenticated:${Date.now()}`;
+        const value = `admin:${Date.now()}`;
         const signature = generateSignature(value, SECRET);
         const cookieValue = `${value}.${signature}`;
 
@@ -76,7 +76,7 @@ describe("Gateway Security Proxy Unit Tests", () => {
     });
 
     it("should allow protected API routes if valid signed session cookie is present", async () => {
-        const value = `authenticated:${Date.now()}`;
+        const value = `admin:${Date.now()}`;
         const signature = generateSignature(value, SECRET);
         const cookieValue = `${value}.${signature}`;
 

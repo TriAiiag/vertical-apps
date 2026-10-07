@@ -100,7 +100,11 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  const isPublic = PUBLIC_ROUTES.some(route => pathname.startsWith(route));
+  // Segment-exact matching: a route matches itself or its children only —
+  // prevents prefix collisions like /api/orders/track/publicX sneaking in.
+  const isPublic = PUBLIC_ROUTES.some(route =>
+    pathname === route || pathname.startsWith(route.endsWith('/') ? route : route + '/')
+  );
   if (pathname.startsWith('/api/') && !isAdminApi && !isPublic) {
     const hasCookie = request.cookies.has(ADMIN_SESSION_COOKIE);
     
