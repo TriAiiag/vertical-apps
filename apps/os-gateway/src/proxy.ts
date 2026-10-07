@@ -10,7 +10,8 @@ const PUBLIC_ROUTES = [
   '/api/public/',            // All public storefront/marketing endpoints
   '/api/sms-ingest',         // Twilio Webhooks
   '/api/orders/checkout',    // Stripe/Checkout initiation
-  '/api/orders/payment-verify' // Stripe webhooks
+  '/api/orders/payment-verify', // Stripe webhooks
+  '/api/orders/track/public' // Public order tracking (rate-limited 10/min)
 ];
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)
@@ -24,7 +25,10 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
   const valueParts = value.split(':');
   if (valueParts.length !== 2) return false;
   const [role, timestampStr] = valueParts;
-  if (role !== 'authenticated') return false;
+  // F16 fix: the admin auth route signs `admin:${ts}` and the Node-side verifier
+  // (route-guards.verifyAdminSession) requires role === 'admin'. This edge verifier
+  // was the lone outlier demanding 'authenticated' - which nothing ever signs.
+  if (role !== 'admin') return false;
 
   const timestamp = parseInt(timestampStr, 10);
   if (isNaN(timestamp) || Date.now() - timestamp > 8 * 60 * 60 * 1000) return false;

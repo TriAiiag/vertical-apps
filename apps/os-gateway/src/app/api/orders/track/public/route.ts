@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     const { data: orders, error } = await supabase
         .from('orders')
         .select(`id, status, payment_status, created_at, total_amount,
-                 order_items ( quantity, unit, products ( name, unit ) )`)
+                 order_items ( quantity, products ( name, unit ) )`)
         .or(`customer_phone.eq.${phone10},customer_phone.eq.+91${phone10},customer_phone.eq.91${phone10}`)
         .order('created_at', { ascending: false })
         .limit(10);
