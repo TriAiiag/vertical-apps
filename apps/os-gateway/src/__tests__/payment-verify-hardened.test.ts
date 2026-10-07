@@ -107,6 +107,35 @@ describe('Payment Verification Hardened Tests', () => {
         expect(mockSupabase.update).not.toHaveBeenCalled();
     });
 
+    // r89 pin — never resurrect a cancelled/expired order (the optimistic lock
+    // only guards payment_status; a CANCELLED order with payment_status PENDING
+    // would otherwise flip back to PENDING_HARVEST on a late verify)
+    it('should return 409 and NOT update a CANCELLED order even with a valid signature', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', status: 'CANCELLED', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(409);
+        expect(data.success).toBe(false);
+        expect(mockSupabase.update).not.toHaveBeenCalled();
+    });
+
     it('should return 409 if order is NOT in PENDING state (optimistic lock fail)', async () => {
         (parseAndValidateJson as jest.Mock).mockResolvedValue({
             data: {

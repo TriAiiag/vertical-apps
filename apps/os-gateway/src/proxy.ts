@@ -11,7 +11,8 @@ const PUBLIC_ROUTES = [
   '/api/sms-ingest',         // Twilio Webhooks
   '/api/orders/checkout',    // Stripe/Checkout initiation
   '/api/orders/payment-verify', // Stripe webhooks
-  '/api/orders/track/public' // Public order tracking (rate-limited 10/min)
+  '/api/orders/track/public', // Public order tracking (rate-limited 10/min)
+  '/api/orders/webhook'      // Razorpay server-to-server webhook (route self-verifies HMAC-SHA256 signature)
 ];
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)
@@ -63,6 +64,11 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
   }
 }
 
+async function sha256Hex(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function middleware(request: NextRequest) {
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -111,11 +117,27 @@ export async function middleware(request: NextRequest) {
     let isBearerValid = false;
     const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
     if (authHeader && authHeader.startsWith('Bearer ')) {
-      // Import dynamically to avoid top-level issues in edge middleware if any
-      const { getAuthenticatedUser } = await import('@/lib/security/auth-utils');
-      const user = await getAuthenticatedUser(request);
-      if (user) {
+      const token = authHeader.slice('Bearer '.length);
+      // Cron lanes (GitHub Actions / Vercel) authenticate with the raw CRON_SECRET
+      // bearer - a Supabase JWT will never match. Accept it at the edge ONLY for
+      // /api/cron/*; requireCronSecret re-verifies timing-safely inside each route,
+      // so this pass-through is not an auth grant.
+      let isCronBearer = false;
+      if (pathname.startsWith('/api/cron/')) {
+        const cronSecret = process.env.CRON_SECRET;
+        // Hash both sides before comparing (constant-length hex) - avoids a
+        // length/timing oracle on the raw secret at the edge.
+        isCronBearer = !!cronSecret && (await sha256Hex(token)) === (await sha256Hex(cronSecret));
+      }
+      if (isCronBearer) {
         isBearerValid = true;
+      } else {
+        // Import dynamically to avoid top-level issues in edge middleware if any
+        const { getAuthenticatedUser } = await import('@/lib/security/auth-utils');
+        const user = await getAuthenticatedUser(request);
+        if (user) {
+          isBearerValid = true;
+        }
       }
     }
     

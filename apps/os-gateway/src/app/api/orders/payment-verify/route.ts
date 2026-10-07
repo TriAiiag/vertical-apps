@@ -81,12 +81,23 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         const supabase = getSupabaseServerAdmin();
         const { data: order, error: fetchError } = await supabase
             .from('orders')
-            .select('id, status, payment_status, coupon_reservation_id')
+            // coupon_reservation_id omitted: column only exists after migration
+            // 20260807000000 is applied - selecting it on the live DB returns
+            // PGRST204 -> 404 'Order not found' on EVERY verify (r89 P2 proof).
+            // The coupon saga below safely no-ops while it is undefined.
+            .select('id, status, payment_status')
             .eq('razorpay_order_id', razorpay_order_id)
             .single();
 
         if (fetchError || !order) {
             return apiError('Order not found.', 404);
+        }
+
+        // Guard: never resurrect a cancelled/expired order. The optimistic lock
+        // below only guards payment_status - a CANCELLED order with
+        // payment_status PENDING would otherwise flip back to PENDING_HARVEST.
+        if (order.status === 'CANCELLED') {
+            return apiError('Order was cancelled or expired.', 409);
         }
 
         // 5. Idempotency: if already paid, return success (handles duplicate callbacks)

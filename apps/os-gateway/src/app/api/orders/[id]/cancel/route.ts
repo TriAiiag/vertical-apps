@@ -71,15 +71,26 @@ export const POST = withErrorMonitoring(async (
             return NextResponse.json({ error: reason }, { status: statusCode });
         }
 
-        // STEP 2: Queue refund if payment was captured
+        // STEP 2: Queue refund if payment was captured (fail-loud: a missing
+        // escrow_ledger table previously made this insert fail SILENTLY - the
+        // customer was told success while the refund was never queued)
         if (order.payment_method === 'RAZORPAY' && order.payment_status === 'PAID') {
-            await supabase.from('escrow_ledger').insert({
+            const { error: refundQueueError } = await supabase.from('escrow_ledger').insert({
                 order_id: orderId,
                 type: 'ESCROW_REFUND',
                 amount: order.total_amount,
                 status: 'PENDING',
                 metadata: { razorpay_order_id: order.razorpay_order_id }
             });
+            if (refundQueueError) {
+                console.error('[Cancel Order] Refund queue write failed (refund NOT queued):', refundQueueError);
+                return NextResponse.json({
+                    success: true,
+                    refund_queued: false,
+                    warning: 'Order cancelled and stock restored, but the refund could NOT be queued. Support must process this refund manually.'
+                });
+            }
+            return NextResponse.json({ success: true, refund_queued: true });
         }
 
 
