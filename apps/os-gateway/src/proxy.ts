@@ -6,6 +6,7 @@ const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
 const PUBLIC_ROUTES = [
   '/api/health',             // Health checks
   '/api/admin/auth',         // Login endpoint
+  '/api/auth/',              // Farmer Auth endpoints
   '/api/public/',            // All public storefront/marketing endpoints
   '/api/sms-ingest',         // Twilio Webhooks
   '/api/orders/checkout',    // Stripe/Checkout initiation
@@ -59,6 +60,16 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
 }
 
 export async function middleware(request: NextRequest) {
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-correlation-id',
+  };
+
+  if (request.method === 'OPTIONS') {
+    return NextResponse.json({}, { headers: corsHeaders });
+  }
+
   const { pathname } = request.nextUrl;
   const correlationId = request.headers.get("x-correlation-id") || `corr_${Math.random().toString(36).substring(2, 11)}`;
 
@@ -115,6 +126,11 @@ export async function middleware(request: NextRequest) {
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('X-Permitted-Cross-Domain-Policies', 'none');
+  
+  // Apply CORS headers to actual response
+  Object.entries(corsHeaders).forEach(([key, value]) => {
+    response.headers.set(key, value);
+  });
 
   return response;
 }

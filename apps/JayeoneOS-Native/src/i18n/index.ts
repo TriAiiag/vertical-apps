@@ -187,6 +187,7 @@ i18n
             escapeValue: false, // React already escapes values
         },
         partialBundledLanguages: true,
+        react: { useSuspense: false },
         resources: {
             'en-IN': {
                 translation: englishShellStrings

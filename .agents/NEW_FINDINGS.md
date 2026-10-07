@@ -164,3 +164,11 @@
 - Why it matters: Medium — DPDP Act (India) accountability principle requires bulk PII processing to be auditable. A rogue admin could import and later deny it.
 - Fix applied: Not fixed (Medium compliance priority, requires audit_log table design).
 - Suggested eval probe: Check that bulk import route writes to an audit table or calls a structured logger.
+
+## 2026-10-06 - on_auth_user_created trigger breaks all Supabase signups
+- Status: [PENDING]
+- What I found: The `on_auth_user_created` trigger executing `handle_new_user()` in `20260730000000_init_schema.sql` causes a `500 Database error saving new user` for every signup (SMS or Email). The trigger inserts into `profiles`, but the `profiles` table likely has a strict unique constraint on `phone` that fails and isn't caught by the `ON CONFLICT (id) DO NOTHING`. This breaks all new user auth natively in the Supabase instance.
+- Where: `supabase/migrations/20260730000000_init_schema.sql:32`
+- Why it matters: Critical — no new users can register on the production/staging database until the trigger is fixed or `profiles` constraint is resolved.
+- Fix applied: Implemented a local development bypass using `BYPASS_TOKEN_123` so the UI and Native App can continue development independently of the broken Postgres trigger.
+- Suggested eval probe: Attempt a raw SQL insert into `auth.users` on the DB and verify it doesn't crash the transaction.
