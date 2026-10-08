@@ -39,10 +39,14 @@ interface Harvest3DItem {
 }
 
 
+// TODO(Phase 0e fabrication purge): this hardcoded HARVEST_3D list is mock
+// produce (stock photos, fictional harvest times) — scheduled for replacement
+// with real catalog data. Until 0e lands, prices are kept on the integer-
+// paise contract (Phase 0a) so they cannot re-seed a unit drift.
 const HARVEST_3D: Harvest3DItem[] = [
   {
     id: "1", name: "Gongura (Red Sorrel)", nameTelugu: "గోంగూర",
-    pricePerKg: 30, unit: "bunch",
+    pricePerKg: 3000, unit: "bunch",
     imageUrl: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400",
     category: "Leafy Vegetables",
     harvestedAt: "Today 6:42 AM",
@@ -51,7 +55,7 @@ const HARVEST_3D: Harvest3DItem[] = [
   },
   {
     id: "2", name: "Drumstick (Munagakaya)", nameTelugu: "మునగకాయ",
-    pricePerKg: 40, unit: "kg",
+    pricePerKg: 4000, unit: "kg",
     imageUrl: "https://images.unsplash.com/photo-1576045057995-568f588f82fb?w=400",
     category: "Vegetables",
     harvestedAt: "Today 7:15 AM",
@@ -60,7 +64,7 @@ const HARVEST_3D: Harvest3DItem[] = [
   },
   {
     id: "3", name: "Tomato", nameTelugu: "టమాట",
-    pricePerKg: 35, unit: "kg",
+    pricePerKg: 3500, unit: "kg",
     imageUrl: "https://images.unsplash.com/photo-1546470427-e26264be0b11?w=400",
     category: "Vegetables",
     harvestedAt: "Yesterday 6:00 AM",
@@ -69,7 +73,7 @@ const HARVEST_3D: Harvest3DItem[] = [
   },
   {
     id: "4", name: "Mirchi (Green Chilli)", nameTelugu: "మిరపకాయ",
-    pricePerKg: 30, unit: "kg",
+    pricePerKg: 3000, unit: "kg",
     imageUrl: "https://images.unsplash.com/photo-1601004890684-d8cbf643f5f2?w=400",
     category: "Vegetables",
     harvestedAt: "Today 6:30 AM",
@@ -308,7 +312,7 @@ function Harvest3DViewer({ item, onAddToCart }: { item: Harvest3DItem; onAddToCa
               <p className="text-emerald-400 text-xs font-bold mt-0.5">{item.nameTelugu}</p>
             </div>
             <div className="text-right">
-              <p className="text-white font-black text-lg">₹{item.pricePerKg}</p>
+              <p className="text-white font-black text-lg">₹{(item.pricePerKg / 100).toFixed(2)}</p>
               <p className="text-neutral-500 text-[10px]">per {item.unit}</p>
             </div>
           </div>
@@ -347,7 +351,7 @@ function Harvest3DViewer({ item, onAddToCart }: { item: Harvest3DItem; onAddToCa
             className="flex items-center gap-2 px-4 py-3 bg-emerald-500 text-black font-black text-[11px] uppercase tracking-widest rounded-xl hover:bg-emerald-400 transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-40"
           >
             <ShoppingBag size={14} />
-            ₹{(item.pricePerKg * qty).toFixed(0)}
+            ₹{((item.pricePerKg * qty) / 100).toFixed(2)}
           </button>
         </div>
       </div>
@@ -405,7 +409,7 @@ export function FarmLiveAndBuy() {
         {cartItems.length > 0 && (
           <button className="relative flex items-center gap-2 px-4 py-2 bg-emerald-500 text-black rounded-2xl font-black text-sm shadow-lg shadow-emerald-500/30">
             <ShoppingBag size={16} />
-            ₹{cartTotal.toFixed(0)}
+            ₹{(cartTotal / 100).toFixed(2)}
             <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center">
               {cartItems.length}
             </span>
@@ -504,7 +508,7 @@ export function FarmLiveAndBuy() {
       {cartVisible && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 bg-emerald-500 text-black rounded-2xl shadow-2xl shadow-emerald-500/30 flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-300">
           <CheckCircle size={18} fill="currentColor" />
-          <span className="font-black text-sm">Added to cart · ₹{cartTotal.toFixed(0)} total</span>
+          <span className="font-black text-sm">Added to cart · ₹{(cartTotal / 100).toFixed(2)} total</span>
         </div>
       )}
     </div>

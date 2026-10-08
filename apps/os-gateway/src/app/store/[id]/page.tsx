@@ -121,11 +121,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             </p>
                         </div>
 
-                        {/* Price Block */}
+                        {/* Price Block — Phase 0a: price_per_unit is integer paise */}
                         <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5">
                             <div className="flex items-end gap-3">
-                                <span className="text-4xl font-bold text-white">₹{product.price_per_unit}</span>
-                                <span className="text-lg text-neutral-500 line-through mb-1">₹{Math.round(product.price_per_unit * 1.4)}</span>
+                                <span className="text-4xl font-bold text-white">₹{(product.price_per_unit / 100).toFixed(2)}</span>
+                                <span className="text-lg text-neutral-500 line-through mb-1">₹{Math.round(product.price_per_unit * 1.4 / 100)}</span>
                                 <span className="text-sm text-emerald-400 font-bold mb-1 bg-emerald-500/10 px-2 py-0.5 rounded">
                                     {Math.round((1 - product.price_per_unit / (product.price_per_unit * 1.4)) * 100)}% OFF
                                 </span>

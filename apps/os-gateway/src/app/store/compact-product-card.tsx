@@ -9,7 +9,8 @@ import { AddToCartButton } from "./add-to-cart-button";
 export function CompactProductCard({ product, priority = false }: { product: any; priority?: boolean }) {
   // Safe defaults
   const image = product.image || "https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80";
-  const price = product.price_per_unit || product.price || 0;
+  // Phase 0a: price_per_unit is integer paise — render rupees.
+  const pricePaise = product.price_per_unit || product.price || 0;
   
   return (
     <div className="bg-[#1c1c1e] border border-white/5 rounded-2xl overflow-hidden hover:border-emerald-500/30 transition-all flex flex-col h-full">
@@ -36,14 +37,14 @@ export function CompactProductCard({ product, priority = false }: { product: any
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
         <div>
           <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">{product.name}</h3>
-          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{price}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
+          <p className="text-emerald-400 font-black text-sm mt-0.5">₹{(pricePaise / 100).toFixed(2)}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
         </div>
         
         <AddToCartButton 
             productId={product.id}
             productName={product.name}
-            individualPrice={price}
-            teamPrice={product.team_price || price}
+            individualPrice={pricePaise}
+            teamPrice={product.team_price || pricePaise}
             unit={product.unit || 'kg'}
         />
       </div>

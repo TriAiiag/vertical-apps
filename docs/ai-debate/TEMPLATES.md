@@ -43,12 +43,16 @@ labels: ["ai/proposed"]
 - Staged-set assertion (exact file list):
 - Secrets handling: stdin/env only
 
-## Rollback (one command)
+## Rollback & Reversibility (One command)
+
+- Reversibility: [One-way door / Two-way door]
+- Command: 
 
 ## Checklist for APPROVED
 
 - [ ] Claims enumerated with falsifiers
 - [ ] Skeptic turn landed (>=1 substantive objection or "no objection after checking X,Y,Z" — X/Y/Z are repo paths/commands)
+- [ ] Two-way door waived ONLY if explicitly ACK'd by Skeptic or Arbiter
 - [ ] Cost stated
 - [ ] Tripwires named
 - [ ] Landing plan + staged-set stated

@@ -108,7 +108,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   Opening Payment...
                 </>
               ) : (
-                <>Pay ₹{total + 10} · Proceed</>
+                <>Pay ₹{((total + 1000) / 100).toFixed(2)} · Proceed</>
               )}
             </button>
           </motion.div>

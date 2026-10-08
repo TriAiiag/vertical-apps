@@ -374,8 +374,10 @@ export default function AccountPage() {
                                 <div key={order.id} className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-6 flex justify-between items-center hover:bg-white/[0.05] transition-colors">
                                     <div>
                                         <p className="text-white font-semibold">
-                                            ₹{order.total_amount.toFixed(2)}
-                                            {order.eco_packaging_fee ? `incl. ₹${order.eco_packaging_fee} eco-box` : ''}
+                                            {/* Phase 0a: paise → rupees; the "eco-box" fee
+                                                mention removed — no such fee exists in the
+                                                ledger (see receipt-page note). */}
+                                            ₹{(order.total_amount / 100).toFixed(2)}
                                         </p>
                                         <p className="text-neutral-500 text-xs mt-1">
                                             {new Date(order.created_at).toLocaleDateString('en-IN', {

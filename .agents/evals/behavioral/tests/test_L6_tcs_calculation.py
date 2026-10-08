@@ -230,7 +230,11 @@ def _extract_tcs_constants(repo_root: Path) -> Dict[str, float]:
 
 def _calculate_tcs_mirror(constants: Dict[str, float], payout_amount: int,
                           cumulative_turnover: int, has_pan: bool) -> float:
-    """Faithful Python mirror of calculateTCS() (tcs-service.ts:27-48)."""
+    """Faithful Python mirror of calculateTCS() (tcs-service.ts).
+
+    Phase 0a: all amounts are INTEGER PAISE; tcs_amount rounds to integer
+    paise (the TS side is Math.round(taxable * rate)).
+    """
     prior = max(0, cumulative_turnover)
     new_cumulative = prior + payout_amount
     threshold = constants["threshold"]
@@ -241,18 +245,21 @@ def _calculate_tcs_mirror(constants: Dict[str, float], payout_amount: int,
         else:
             taxable = new_cumulative - threshold
     rate = constants["std_rate"] if has_pan else constants["nopan_rate"]
-    return round(taxable * rate * 100) / 100
+    return round(taxable * rate)
 
 
 def test_tcs_below_threshold_is_zero(repo_root: Path) -> None:
     c = _extract_tcs_constants(repo_root)
-    assert c["threshold"] == 5_000_000, (
-        f"L-6: 50-lakh threshold drifted: {c['threshold']}"
+    # Phase 0a: ₹50 lakh = 500,000,000 paise (the pre-0a 5_000_000 constant
+    # was read against paise payouts — an effective ₹50,000 threshold).
+    assert c["threshold"] == 500_000_000, (
+        f"L-6: 50-lakh paise threshold drifted: {c['threshold']}"
     )
     assert c["std_rate"] == 0.001, f"L-6: standard rate drifted: {c['std_rate']}"
     assert c["nopan_rate"] == 0.05, f"L-6: no-PAN rate drifted: {c['nopan_rate']}"
 
-    tcs = _calculate_tcs_mirror(c, 100_000, 4_000_000, has_pan=True)
+    # ₹40L prior + ₹1,000 payout — below the line, no TCS.
+    tcs = _calculate_tcs_mirror(c, 100_000, 400_000_000, has_pan=True)
     assert tcs == 0, (
         f"L-6 BYPASS: TCS was {tcs} below the 50-lakh threshold. Expected 0."
     )
@@ -260,20 +267,22 @@ def test_tcs_below_threshold_is_zero(repo_root: Path) -> None:
 
 def test_tcs_above_threshold_with_pan(repo_root: Path) -> None:
     c = _extract_tcs_constants(repo_root)
-    # 49L prior + 2L payout = 51L -> 1L excess at 0.1% = 100 paise-rupees
-    tcs = _calculate_tcs_mirror(c, 200_000, 4_900_000, has_pan=True)
-    assert tcs == 100, (
+    # ₹49L prior (490,000,000p) + ₹2L payout (20,000,000p) = ₹51L →
+    # ₹1L excess (10,000,000p) at 0.1% = 10,000 paise (₹100)
+    tcs = _calculate_tcs_mirror(c, 20_000_000, 490_000_000, has_pan=True)
+    assert tcs == 10_000, (
         f"L-6 BYPASS: TCS was {tcs} for 1-lakh excess at 0.1% (with PAN). "
-        f"Expected 100."
+        f"Expected 10,000 paise."
     )
 
 
 def test_tcs_above_threshold_without_pan(repo_root: Path) -> None:
     c = _extract_tcs_constants(repo_root)
-    tcs = _calculate_tcs_mirror(c, 200_000, 4_900_000, has_pan=False)
-    assert tcs == 5_000, (
+    # Same crossing without PAN: ₹1L excess at 5% = 500,000 paise (₹5,000)
+    tcs = _calculate_tcs_mirror(c, 20_000_000, 490_000_000, has_pan=False)
+    assert tcs == 500_000, (
         f"L-6 BYPASS: TCS was {tcs} for 1-lakh excess at 5% (no PAN, "
-        f"Sec 206CC). Expected 5,000."
+        f"Sec 206CC). Expected 500,000 paise."
     )
 
 
@@ -368,20 +377,22 @@ def test_payout_cron_calculates_tcs(
             "INSERT INTO farmers (id, name, phone, pan_number, "
             "cumulative_turnover) VALUES (%s,%s,%s,%s,%s)",
             (farmer_id, "Eval Farmer", f"eval-{farmer_id[:8]}",
-             "ABCDE1234F", 4_900_000),
+             "ABCDE1234F", 490_000_000),
         )
         cur.execute(
             "INSERT INTO payouts (farmer_id, amount, status) "
             "VALUES (%s, %s, 'PENDING') RETURNING id",
-            (farmer_id, 200_000),
+            (farmer_id, 20_000_000),
         )
         payout_id = cur.fetchone()[0]
         conn.commit()
 
-        tcs = _calculate_tcs_mirror(c, 200_000, 4_900_000, has_pan=True)
-        assert tcs == 100, (
+        # Phase 0a fixtures in paise: prior ₹49L (490,000,000p), payout ₹2L
+        # (20,000,000p) -> ₹1L excess at 0.1% with PAN = 10,000 paise.
+        tcs = _calculate_tcs_mirror(c, 20_000_000, 490_000_000, has_pan=True)
+        assert tcs == 10_000, (
             f"L-6 BYPASS: TCS math on seeded live data gave {tcs}, "
-            f"expected 100."
+            f"expected 10,000 paise."
         )
     finally:
         cur = conn.cursor()
