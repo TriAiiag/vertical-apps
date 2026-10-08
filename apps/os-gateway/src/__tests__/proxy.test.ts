@@ -134,6 +134,7 @@ describe("Gateway Security Proxy Unit Tests", () => {
         });
         const res = await proxy(req);
         expect(res.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+        expect(res.headers.get("Vary")).toBe("Origin");
     });
 
     it("should NOT set Access-Control-Allow-Origin header for unauthorized origins", async () => {
@@ -142,6 +143,8 @@ describe("Gateway Security Proxy Unit Tests", () => {
         });
         const res = await proxy(req);
         expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+        // Vary is unconditional: even rejected origins produce an Origin-keyed response.
+        expect(res.headers.get("Vary")).toBe("Origin");
     });
 
     it("should set Access-Control-Allow-Origin header for Capacitor 8 Android origins", async () => {
@@ -150,5 +153,32 @@ describe("Gateway Security Proxy Unit Tests", () => {
         });
         const res = await proxy(req);
         expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://localhost");
+        expect(res.headers.get("Vary")).toBe("Origin");
+    });
+
+    it("should answer OPTIONS preflight with CORS headers for the iOS Capacitor origin", async () => {
+        const req = new NextRequest("http://localhost:3000/api/health", {
+            method: "OPTIONS",
+            headers: { origin: "capacitor://localhost" }
+        });
+        const res = await proxy(req);
+        expect(res.headers.get("Access-Control-Allow-Origin")).toBe("capacitor://localhost");
+        expect(res.headers.get("Access-Control-Allow-Methods")).toBe("GET, POST, PUT, DELETE, OPTIONS");
+        expect(res.headers.get("Vary")).toBe("Origin");
+    });
+
+    it("should reflect env-configured SPA origins (NEXT_PUBLIC_CUSTOMER_APP_URL)", async () => {
+        const prev = process.env.NEXT_PUBLIC_CUSTOMER_APP_URL;
+        process.env.NEXT_PUBLIC_CUSTOMER_APP_URL = "https://customer.example.com";
+        try {
+            const req = new NextRequest("http://localhost:3000/api/health", {
+                headers: { origin: "https://customer.example.com" }
+            });
+            const res = await proxy(req);
+            expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://customer.example.com");
+        } finally {
+            if (prev === undefined) delete process.env.NEXT_PUBLIC_CUSTOMER_APP_URL;
+            else process.env.NEXT_PUBLIC_CUSTOMER_APP_URL = prev;
+        }
     });
 });

@@ -76,7 +76,12 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
     }
     const targetRole = role || 'farmer';
 
-    if (process.env.NODE_ENV !== 'development' || token !== '123456') {
+    // R2-5 symmetry: the dev-bypass else-branch below must fire only under
+    // the SAME triple gate that issues the bypass session. Otherwise, in dev
+    // with the flag OFF, a real OTP that happens to equal '123456' would be
+    // routed into the bypass upsert (display_name 'Dev Bypass') and skip
+    // farmer provisioning.
+    if (process.env.NODE_ENV !== 'development' || token !== '123456' || process.env.ENABLE_DEV_BYPASS !== 'true') {
         // Ensure the user exists in the farmers table if farmer role
         const { data: farmer } = await supabaseAdmin
             .from('farmers')
