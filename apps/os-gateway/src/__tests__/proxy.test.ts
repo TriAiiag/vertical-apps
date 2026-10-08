@@ -127,4 +127,28 @@ describe("Gateway Security Proxy Unit Tests", () => {
         const res = await proxy(req);
         expect(res.status).toBe(401);
     });
+
+    it("should set Access-Control-Allow-Origin header for allowed dev origins", async () => {
+        const req = new NextRequest("http://localhost:3000/api/health", {
+            headers: { origin: "http://localhost:5173" }
+        });
+        const res = await proxy(req);
+        expect(res.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    });
+
+    it("should NOT set Access-Control-Allow-Origin header for unauthorized origins", async () => {
+        const req = new NextRequest("http://localhost:3000/api/health", {
+            headers: { origin: "http://attacker.com" }
+        });
+        const res = await proxy(req);
+        expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    });
+
+    it("should set Access-Control-Allow-Origin header for Capacitor 8 Android origins", async () => {
+        const req = new NextRequest("http://localhost:3000/api/health", {
+            headers: { origin: "https://localhost" }
+        });
+        const res = await proxy(req);
+        expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://localhost");
+    });
 });

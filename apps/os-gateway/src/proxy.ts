@@ -74,17 +74,22 @@ export async function middleware(request: NextRequest) {
   const origin = request.headers.get('origin') || '';
   const allowedOrigins = [
     process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXT_PUBLIC_CUSTOMER_APP_URL,
+    process.env.NEXT_PUBLIC_FARMER_APP_URL,
     'http://localhost:5173',
     'capacitor://localhost',
-    'http://localhost'
+    'http://localhost',
+    'https://localhost'
   ].filter(Boolean);
 
-  const isAllowedOrigin = allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development';
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': isAllowedOrigin ? origin : 'null',
+  const isAllowedOrigin = allowedOrigins.includes(origin);
+  const corsHeaders: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-correlation-id',
   };
+  if (isAllowedOrigin && origin) {
+    corsHeaders['Access-Control-Allow-Origin'] = origin;
+  }
 
   if (request.method === 'OPTIONS') {
     return NextResponse.json({}, { headers: corsHeaders });
