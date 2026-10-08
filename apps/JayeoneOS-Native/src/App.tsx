@@ -35,7 +35,7 @@ type Tab = 'scan' | 'golive';
 function isTokenValid(token: string | null): boolean {
     if (!token) return false;
     // dY"? SECURITY FIX: Only allow bypass token in local development
-    if (import.meta.env.DEV && token === 'BYPASS_TOKEN_123') return true;
+    if (import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_BYPASS === 'true' && token === 'BYPASS_TOKEN_123') return true;
     try {
         const parts = token.split('.');
         if (parts.length !== 3) return false;

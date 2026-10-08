@@ -38,7 +38,7 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
     let sessionData = null;
     let userId = null;
 
-    if (process.env.NODE_ENV === 'development' && token === '123456') {
+    if (process.env.NODE_ENV === 'development' && process.env.ENABLE_DEV_BYPASS === 'true' && token === '123456') {
         sessionData = {
             access_token: 'BYPASS_TOKEN_123',
             refresh_token: 'BYPASS_TOKEN_123',
