@@ -299,7 +299,7 @@ function App() {
           <motion.div initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }} className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-6">
             <button className="w-full bg-emerald-600 text-white rounded-2xl py-4 px-6 flex justify-between items-center shadow-xl shadow-emerald-900/20 font-bold hover:bg-emerald-500 active:scale-95 transition-all" onClick={() => setShowCheckout(true)}>
               <span>View My Basket ({cart.reduce((acc, curr) => acc + curr.qty, 0)})</span>
-              <span>₹{calculateTotal()}</span>
+              <span>₹{(calculateTotal() / 100).toFixed(2)}</span>
             </button>
           </motion.div>
         )}

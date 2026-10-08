@@ -14,15 +14,20 @@ export interface TCSCalculationResult {
     net_payout: number;
 }
 
-// Statutory ₹50 Lakh Threshold (5,000,000 INR = 50,00,000 INR)
-export const TCS_THRESHOLD_50LAKH = 5_000_000;
+// Statutory ₹50 Lakh Threshold — in INTEGER PAISE (Phase 0a):
+// ₹50,00,000 = 500,000,000 paise. The old 5_000_000 constant was read
+// against paise payout amounts, making the effective threshold ₹50,000
+// — 100× too low (audit T0-2 family).
+export const TCS_THRESHOLD_50LAKH = 500_000_000;
 
 // Statutory TCS Rates
 export const TCS_STANDARD_RATE = 0.001; // 0.1% with valid PAN
 export const TCS_NO_PAN_RATE = 0.05;    // 5.0% without PAN (Sec 206CC)
 
 /**
- * Calculates statutory TCS on payout turnover exceeding ₹50 lakh in current financial year (FYTD).
+ * Calculates statutory TCS on payout turnover exceeding ₹50 lakh in current
+ * financial year (FYTD). Phase 0a: `payout_amount`, `cumulative_turnover_fytd`
+ * and the returned amounts are all INTEGER PAISE.
  */
 export function calculateTCS(
     payout_amount: number,
@@ -44,7 +49,7 @@ export function calculateTCS(
     }
 
     const tcs_rate = has_pan ? TCS_STANDARD_RATE : TCS_NO_PAN_RATE;
-    const tcs_amount = Math.round(taxable_amount * tcs_rate * 100) / 100;
+    const tcs_amount = Math.round(taxable_amount * tcs_rate); // integer paise
     const net_payout = Math.max(0, payout_amount - tcs_amount);
 
     return {

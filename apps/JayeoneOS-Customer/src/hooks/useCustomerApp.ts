@@ -200,7 +200,8 @@ export function useCustomerApp() {
             individualPrice: c.item.price
           })),
           totalAmount: calculateTotal(),
-          farmerTip: 10
+          // Phase 0a: integer paise — fixed ₹10 support tip = 1000p
+          farmerTip: 1000
         })
       });
 
@@ -221,7 +222,10 @@ export function useCustomerApp() {
         }
 
         const rzpKey = data.razorpayKeyId || import.meta.env.VITE_RAZORPAY_KEY_ID || '';
-        const totalPaise = Math.round((data.verifiedTotal + (data.farmerTip ?? 10)) * 100);
+        // Phase 0a: verifiedTotal and farmerTip are already INTEGER PAISE —
+        // the old ×100 here assumed rupees from the server and would have
+        // charged 100× the verified total.
+        const totalPaise = Math.round(data.verifiedTotal + (data.farmerTip ?? 1000));
 
         interface RazorpayResponse {
           razorpay_order_id: string;

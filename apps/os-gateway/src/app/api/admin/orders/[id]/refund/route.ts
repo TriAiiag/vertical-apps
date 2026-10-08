@@ -56,6 +56,9 @@ export const POST = withErrorMonitoring(async (
             return apiError("Refund exceeds order total", 400);
         }
 
+        // Phase 0a: `amount` (request body) and order.total_amount are INTEGER
+        // PAISE. Full refund = total_amount verbatim; partial-refund amounts
+        // from admin tooling must also be sent in paise.
         const refundAmount = amount ? amount : order.total_amount;
         originalStatus = order.payment_status;
 
@@ -106,7 +109,8 @@ export const POST = withErrorMonitoring(async (
                 .single();
                 
             if (orderDetails && orderDetails.customer_id) {
-                const pointsToReverse = Math.floor(refundAmount / 10); // Example rule: 1 point per ₹10
+                // Phase 0a: refundAmount is paise — 1 point per ₹10 = per 1000p.
+                const pointsToReverse = Math.floor(refundAmount / 1000);
                 await supabaseAdmin
                     .from('loyalty_ledger')
                     .insert({

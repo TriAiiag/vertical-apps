@@ -40,7 +40,9 @@ export const FEATURE_FLAGS = {
 } as const;
 
 // Minimum order value in INR
-export const MIN_ORDER_AMOUNT = 100;
+// Phase 0a: integer paise — ₹100 minimum = 10000p. Cart totals flow from
+// products.price_per_unit (paise), so this bound compares like with like.
+export const MIN_ORDER_AMOUNT = 10000;
 
 // Farmer contact for WhatsApp
 export const FARMER_WHATSAPP = process.env.NEXT_PUBLIC_FARMER_WHATSAPP || '919999999999';

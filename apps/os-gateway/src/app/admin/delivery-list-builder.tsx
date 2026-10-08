@@ -263,7 +263,7 @@ export function DeliveryListBuilder({ areaName, orders, onMarkDelivered }: Deliv
                                             {order.customer_name || 'Unknown customer'}
                                         </p>
                                         <p className="text-neutral-400 text-xs truncate">
-                                            ₹{Number(order.total_amount).toFixed(0)}
+                                            ₹{(Number(order.total_amount) / 100).toFixed(0)}
                                             {order.customer_address ? ` · ${order.customer_address}` : ''}
                                         </p>
                                     </div>
@@ -308,7 +308,7 @@ export function DeliveryListBuilder({ areaName, orders, onMarkDelivered }: Deliv
                                     <li key={order.id} className="flex items-center gap-2 text-neutral-500 text-xs">
                                         <Check size={10} className="text-emerald-500/50" />
                                         <span className="truncate">
-                                            {order.customer_name || 'Unknown'} — ₹{Number(order.total_amount).toFixed(0)}
+                                            {order.customer_name || 'Unknown'} — ₹{(Number(order.total_amount) / 100).toFixed(0)}
                                         </span>
                                     </li>
                                 ))}

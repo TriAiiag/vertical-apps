@@ -302,7 +302,7 @@ function Harvest3DViewer({ item, onAddToCart }: { item: Harvest3DItem; onAddToCa
               <p className="text-emerald-400 text-xs font-bold mt-0.5 tracking-wide">{item.nameTelugu}</p>
             </div>
             <div className="text-right">
-              <p className="text-white font-black text-xl">₹{item.pricePerKg}</p>
+              <p className="text-white font-black text-xl">₹{(item.pricePerKg / 100).toFixed(2)}</p>
               <p className="text-neutral-500 text-[10px] font-bold tracking-wider">PER {item.unit.toUpperCase()}</p>
             </div>
           </div>
@@ -424,7 +424,7 @@ export default function FarmLiveAndBuyPage() {
             className="hidden sm:flex items-center gap-2 px-5 py-2.5 bg-emerald-500 text-black rounded-full font-black text-sm shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:scale-105 transition-transform"
           >
             <ShoppingBag size={16} />
-            ₹{cartTotal.toFixed(0)}
+            ₹{(cartTotal / 100).toFixed(2)}
             <span className="ml-2 w-5 h-5 bg-black text-white text-[10px] font-black rounded-full flex items-center justify-center">
               {cartItems.length}
             </span>
@@ -537,7 +537,7 @@ export default function FarmLiveAndBuyPage() {
               className="w-full flex justify-between items-center px-6 py-4 bg-emerald-500 text-black rounded-2xl font-black text-sm shadow-[0_10px_30px_rgba(16,185,129,0.3)] active:scale-95 transition-transform"
             >
                 <span className="flex items-center gap-2"><ShoppingBag size={18} /> View Cart ({cartItems.length})</span>
-                <span>₹{cartTotal.toFixed(0)}</span>
+                <span>₹{(cartTotal / 100).toFixed(2)}</span>
             </button>
          </div>
       )}
@@ -548,7 +548,7 @@ export default function FarmLiveAndBuyPage() {
           <div className="w-8 h-8 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center shrink-0">
               <CheckCircle size={16} fill="currentColor" className="text-black" />
           </div>
-          <span className="font-black text-sm tracking-wide">Item added · Cart total: <span className="text-emerald-400">₹{cartTotal.toFixed(0)}</span></span>
+          <span className="font-black text-sm tracking-wide">Item added · Cart total: <span className="text-emerald-400">₹{(cartTotal / 100).toFixed(2)}</span></span>
         </div>
       )}
     </div>

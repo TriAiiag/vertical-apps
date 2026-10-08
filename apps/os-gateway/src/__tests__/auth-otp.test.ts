@@ -1,13 +1,18 @@
 import { NextRequest } from "next/server";
 import { POST as sendOtp } from "../app/api/auth/otp/send/route";
 import { POST as verifyOtp } from "../app/api/auth/otp/verify/route";
-import { getSupabaseServerAdmin } from "../lib/supabase";
+import { getSupabaseServerAdmin, getSupabaseBrowserClient } from "../lib/supabase";
 
 jest.mock("../lib/supabase", () => ({
-    getSupabaseServerAdmin: jest.fn()
+    getSupabaseServerAdmin: jest.fn(),
+    // 34da1b5 switched the OTP routes to the anon/browser client for the
+    // auth flows (service-role key 401s on signInWithOtp). The mock must
+    // cover both factories or the routes throw before reaching the asserts.
+    getSupabaseBrowserClient: jest.fn()
 }));
 
 const mockGetSupabaseServerAdmin = getSupabaseServerAdmin as jest.MockedFunction<typeof getSupabaseServerAdmin>;
+const mockGetSupabaseBrowserClient = getSupabaseBrowserClient as jest.MockedFunction<typeof getSupabaseBrowserClient>;
 
 function createMockRequest(body: any): NextRequest {
     return {
@@ -33,6 +38,7 @@ describe("Auth OTP API Endpoints", () => {
             upsert: jest.fn().mockResolvedValue({})
         };
         mockGetSupabaseServerAdmin.mockReturnValue(mockSupabase);
+        mockGetSupabaseBrowserClient.mockReturnValue(mockSupabase);
     });
 
     afterEach(() => {

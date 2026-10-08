@@ -13,18 +13,21 @@ interface Props {
 }
 
 export function ProductDetailClient({ productId, productName, price: individualPrice, unit, stockAvailable, description }: Props) {
-    const teamPrice = Math.round(individualPrice * 0.8);
+    // Phase 0a: `price` is integer paise; team discount mirrors the server's
+    // PriceResolver.TEAM_DISCOUNT = 0.70 (30% off) — the old 0.8 constant
+    // drifted from what the server actually charges at checkout.
+    const teamPrice = Math.round(individualPrice * 0.70);
 
     const handleShare = async () => {
         const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
-        const shareText = `🌿 Check out ${productName} from Jayeone Farms!\n₹${individualPrice}/${unit} — , AI-scanned\n\n${shareUrl}`;
+        const shareText = `🌿 Check out ${productName} from Jayeone Farms!\n₹${(individualPrice / 100).toFixed(2)}/${unit} — , AI-scanned\n\n${shareUrl}`;
 
         // Use native share if available (mobile), else WhatsApp fallback
         if (navigator.share) {
             try {
                 await navigator.share({
                     title: `${productName} — Jayeone Farms`,
-                    text: `🌿 ${productName} at ₹${individualPrice}/${unit}. , Zero Middlemen.`,
+                    text: `🌿 ${productName} at ₹${(individualPrice / 100).toFixed(2)}/${unit}. , Zero Middlemen.`,
                     url: shareUrl,
                 });
             } catch {

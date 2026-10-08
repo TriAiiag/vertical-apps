@@ -65,7 +65,14 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             refresh_token: data.session.refresh_token,
             expires_at: data.session.expires_at
         };
-        userId = data.user.id;
+        // Supabase types data.user as User | null; the session embeds the
+        // user as well, so prefer the explicit field and fall back rather
+        // than dereferencing a null (tsc TS18047 fix; fail-loud below).
+        userId = data.user?.id ?? data.session.user?.id ?? null;
+    }
+
+    if (!userId) {
+        return apiError("Session verified but no user id was returned.", 500);
     }
     const targetRole = role || 'farmer';
 

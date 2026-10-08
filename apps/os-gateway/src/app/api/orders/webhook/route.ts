@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
             // 🛡️ IDEMPOTENCY: Check if order is already paid or exists
             const { data: order, error: fetchError } = await supabase
                 .from("orders")
-                .select("payment_status, razorpay_payment_id")
+                .select("payment_status, razorpay_payment_id, total_amount")
                 .eq("razorpay_order_id", razorpayOrderId)
                 .single();
 
@@ -115,18 +115,52 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ success: true });
             }
 
-            // 1. Update order status to PAID
-            const { error: updateError } = await supabase
+            // 🛡️ Phase 0a AMOUNT RECONCILIATION (both sides integer paise):
+            // the captured payment must cover the order total. Overpayment is
+            // accepted (marked PAID + CRITICAL alert for manual reconciliation);
+            // UNDERPAYMENT IS NOT — the order stays PENDING (never silently
+            // "success-without-pay"), the event is acknowledged to stop
+            // Razorpay redelivery, and ops gets a loud signal instead of a
+            // 30-minute auto-expiry doing the damage quietly.
+            const capturedAmount = Number(payment.amount || 0);
+            const orderTotal = Number(order.total_amount || 0);
+            if (capturedAmount < orderTotal) {
+                const msg = `[Webhook] AMOUNT MISMATCH (underpayment): order ${razorpayOrderId} total ${orderTotal}p, captured ${capturedAmount}p — NOT marking PAID. Manual reconciliation required.`;
+                console.error(msg);
+                Sentry.captureMessage(msg, "error");
+                return NextResponse.json({ success: true, underpaid: true });
+            } else if (capturedAmount > orderTotal) {
+                const msg = `[Webhook] Amount mismatch (overpayment): order ${razorpayOrderId} total ${orderTotal}p, captured ${capturedAmount}p — marking PAID, manual reconciliation required.`;
+                console.warn(msg);
+                Sentry.captureMessage(msg, "warning");
+            }
+
+            // 1. Update order status to PAID — B-6 (skeptic review, PR #71
+            //    comment 5978400774): the UPDATE itself carries the
+            //    state-machine guard (PENDING-only transition). Two
+            //    concurrent webhooks for the same order can both pass the
+            //    read-check above, but only one UPDATE matches; the loser
+            //    sees zero rows and skips fulfillment (idempotent ack).
+            const { data: transitioned, error: updateError } = await supabase
                 .from("orders")
                 .update({
                     payment_status: "PAID",
                     razorpay_payment_id: razorpayPaymentId,
                 })
-                .eq("razorpay_order_id", razorpayOrderId);
+                .eq("razorpay_order_id", razorpayOrderId)
+                .eq("payment_status", "PENDING")
+                .select("id");
 
             if (updateError) {
                 console.error("[Webhook] Database update failed:", updateError);
                 return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+            }
+
+            if (!transitioned || transitioned.length === 0) {
+                console.warn(
+                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING — skipping fulfillment.`
+                );
+                return NextResponse.json({ success: true });
             }
 
             // 🛡️ FINANCIAL HARDENING: record the capture-time escrow hold.

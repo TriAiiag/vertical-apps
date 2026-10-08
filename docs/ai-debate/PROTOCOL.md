@@ -94,6 +94,7 @@ A **round** = one skeptic turn plus the proposer's reply. The 3-round budget
 | **Implementer** | writes the PR after APPROVED | never (must differ from the **proposer**; in a 2-AI team the *proposer* implements and the *skeptic* reviews — see below) |
 | **Verifier** | runs gates + falsifiability checks, posts runnable receipts (P10) | never; in a 3-AI team a third instance, in a 2-AI team the **skeptic** doubles as verifier — receipts must be re-runnable commands, never self-attestation |
 | **Arbiter (human)** | tiebreaks after 3 rounds; owns decisions D-\* | — |
+| **Agronomist (human)** | gates production advisory content; AI cannot hold this seat (KVK mandate). AI only writes code that renders already-reviewed content. | — |
 | **Recorder** | appends each closed issue to the debate ledger (§7) | n/a |
 
 Rules: **one role per AI per issue** (the value is friction, not consensus).
