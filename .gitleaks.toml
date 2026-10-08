@@ -1,0 +1,21 @@
+# Gitleaks config (auto-loaded by `gitleaks detect` at repo root).
+#
+# Why this exists (r90 retarget, 2026-10-08): the Firebase
+# google-services.json committed in e14a533 trips the generic-api-key
+# entropy rule. That file is a CLIENT IDENTIFIER shipped inside every
+# Android app by design (Google commits it in their own quickstarts);
+# it is not a server-side secret. The finding had never been scanned
+# against main because no money-primitive-lineage PR targeted main
+# before the retarget.
+#
+# Scope is deliberately narrow: only this exact path. The pinned
+# gitleaks 8.18.4 predates .gitleaksignore (v8.19+), so a path-scoped
+# allowlist in the config is the surgical mechanism available.
+# Owner option remains: rotate the Firebase Android key and delete
+# this allowlist — the two actions are independent and both safe.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Firebase client config (google-services.json) is a shipped app identifier, not a secret"
+paths = ['''google-services\.json$''']
