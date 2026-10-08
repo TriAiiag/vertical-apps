@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "794490958296",
+    "project_id": "jayeone-os",
+    "storage_bucket": "jayeone-os.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:794490958296:android:33fd63ba52042f8b83c2ad",
+        "android_client_info": {
+          "package_name": "com.jayeone.os"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBp4edCy9zxex3p3-hb5v43zBUUfijCxLc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

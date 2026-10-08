@@ -1,0 +1,1 @@
+﻿import * as Sentry from '@sentry/capacitor'; import * as SentryReact from '@sentry/react'; Sentry.init({ dsn: import.meta.env.VITE_SENTRY_DSN, environment: import.meta.env.MODE, tracesSampleRate: import.meta.env.PROD ? 0.2 : 0, release: import.meta.env.VITE_APP_VERSION }, SentryReact.init);

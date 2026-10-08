@@ -9,25 +9,9 @@
 import { SCOUTING_LOCALES } from "@jayeone/shared-logic";
 
 export class HapticVoiceRelay {
-    private isVoiceSupported = false;
-    private synth: SpeechSynthesis | null = null;
-    private teluguVoice: SpeechSynthesisVoice | null = null;
+    private isVoiceSupported = true;
 
-    constructor() {
-        if (typeof window !== 'undefined') {
-            this.isVoiceSupported = 'speechSynthesis' in window;
-            if (this.isVoiceSupported) {
-                this.synth = window.speechSynthesis;
-                // Preload voices to find a suitable Telugu/Hindi voice if available
-                window.speechSynthesis.onvoiceschanged = () => {
-                    const voices = this.synth?.getVoices() || [];
-                    this.teluguVoice = voices.find(v => v.lang.includes('te-IN')) ||
-                        voices.find(v => v.lang.includes('hi-IN')) ||
-                        voices[0];
-                };
-            }
-        }
-    }
+    constructor() {}
 
     /**
      * Triggers a specific vibration pattern.
@@ -44,14 +28,7 @@ export class HapticVoiceRelay {
      * @param text The string to speak.
      */
     public speak(text: string) {
-        console.warn(`[Haptic-Voice] 🗣️ Synthesizing: "${text}"`);
-        if (this.synth && this.isVoiceSupported) {
-            const utterance = new SpeechSynthesisUtterance(text);
-            if (this.teluguVoice) {
-                utterance.voice = this.teluguVoice;
-            }
-            this.synth.speak(utterance);
-        }
+        console.warn(`[Bhashini Stub] Synthesizing: ${text}`);
     }
 
     // ------------------------------------------------------------------------

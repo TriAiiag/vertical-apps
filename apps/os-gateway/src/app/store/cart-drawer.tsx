@@ -10,12 +10,14 @@ import { SavedAddressSelector, saveAddress } from "./saved-address-selector";
 import { FloatingMic } from "./floating-mic";
 import { useVoiceCommand } from "./use-voice-command";
 import { useOnlineStatus } from "@/hooks/use-online-status";
+import { useTranslation } from "@/lib/i18n";
 
 const getSupabase = () => getSupabaseBrowserClient();
 
 type CheckoutStep = "cart" | "details" | "done";
 
 export function CartDrawer() {
+    const { t } = useTranslation();
     const { isOpen, items, toggleCart, updateQuantity, removeItem, getTotal, clearCart } = useCartStore();
     const [isCheckingOut, setIsCheckingOut] = useState(false);
     const isOnline = useOnlineStatus();
@@ -218,7 +220,10 @@ export function CartDrawer() {
             if (parsed.action === "confirm_order") {
                 if (step === "cart") {
                     if (getTotal() < MIN_ORDER_AMOUNT) {
-                        setVoiceStatus(`కనీస ఆర్డర్ ₹${MIN_ORDER_AMOUNT / 100}. (Minimum order is ₹${MIN_ORDER_AMOUNT / 100}.)`);
+                        // Retarget resolution: keep the i18n t() call (e14a533) but
+                        // feed it main's Phase 0a unit contract — MIN_ORDER_AMOUNT and
+                        // getTotal() are integer paise; displays take rupees (/100).
+                        setVoiceStatus(t("cart.min_order_voice", { amount: MIN_ORDER_AMOUNT / 100 }));
                         return;
                     }
                     handleProceedToDetails();
@@ -440,7 +445,8 @@ export function CartDrawer() {
 
                             {getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT && (
                                 <p className="text-xs text-amber-400 text-center mb-3 font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
-                                    ⚠️ Minimum order ₹{MIN_ORDER_AMOUNT / 100}. Add ₹{((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0)} more.
+                                    {/* Retarget resolution: t() call with Phase 0a paise->rupee conversion. */}
+                                    {t("cart.min_order_warning", { amount: MIN_ORDER_AMOUNT / 100, diff: ((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0) })}
                                 </p>
                             )}
 

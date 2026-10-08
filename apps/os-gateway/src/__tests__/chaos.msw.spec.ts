@@ -7,11 +7,16 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key';
 
-// 1. Configure MSW to intercept Supabase REST API calls (MSW v2 syntax)
+// 1. Configure MSW to intercept Supabase REST API calls (MSW v2 syntax:
+//    `http` handlers returning HttpResponse; the previous `rest`/`res(ctx)`
+//    v1 API no longer exists in the installed msw ^2.15)
 const server = setupServer(
-  http.get('https://mocked-project.supabase.co/rest/v1/products', ({ request: req }) => {
+  http.get('https://mocked-project.supabase.co/rest/v1/products', () => {
     // 🔥 CHAOS INJECTION: Simulate a complete database outage (HTTP 500)
-    return HttpResponse.json({ message: 'Database connection failed' }, { status: 500 });
+    return HttpResponse.json(
+      { message: 'Database connection failed' },
+      { status: 500 }
+    );
   })
 );
 

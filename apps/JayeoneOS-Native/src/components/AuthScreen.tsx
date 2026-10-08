@@ -18,10 +18,12 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
+            const formattedPhone = phone.length === 10 && !phone.startsWith('+') ? `+91${phone}` : phone;
+            
             const res = await fetch(`${GATEWAY}/api/auth/otp/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone })
+                body: JSON.stringify({ phone: formattedPhone })
             });
             const data = await res.json();
             
@@ -41,10 +43,12 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
         setLoading(true);
         setError(null);
         try {
+            const formattedPhone = phone.length === 10 && !phone.startsWith('+') ? `+91${phone}` : phone;
+
             const res = await fetch(`${GATEWAY}/api/auth/otp/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone, token: otp })
+                body: JSON.stringify({ phone: formattedPhone, token: otp })
             });
             const data = await res.json();
             
@@ -82,6 +86,8 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                         <div className="relative">
                             <Smartphone className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 w-5 h-5" />
                             <input
+                                id="phone"
+                                name="phone"
                                 type="tel"
                                 placeholder="+91 99999 99999"
                                 value={phone}
@@ -101,6 +107,8 @@ export function AuthScreen({ onLoginSuccess }: AuthScreenProps) {
                 ) : (
                     <div className="w-full flex flex-col gap-4">
                         <input
+                            id="otp-pin"
+                            name="otp"
                             type="text"
                             placeholder="6-digit PIN"
                             maxLength={6}

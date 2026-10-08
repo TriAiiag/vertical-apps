@@ -6,10 +6,12 @@ const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
 const PUBLIC_ROUTES = [
   '/api/health',             // Health checks
   '/api/admin/auth',         // Login endpoint
+  '/api/auth/',              // Farmer Auth endpoints
   '/api/public/',            // All public storefront/marketing endpoints
   '/api/sms-ingest',         // Twilio Webhooks
   '/api/orders/checkout',    // Stripe/Checkout initiation
-  '/api/orders/payment-verify' // Stripe webhooks
+  '/api/orders/payment-verify', // Stripe webhooks
+  '/api/orders/track/public' // Public order tracking (rate-limited 10/min)
 ];
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)
@@ -23,7 +25,10 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
   const valueParts = value.split(':');
   if (valueParts.length !== 2) return false;
   const [role, timestampStr] = valueParts;
-  if (role !== 'authenticated') return false;
+  // F16 fix: the admin auth route signs `admin:${ts}` and the Node-side verifier
+  // (route-guards.verifyAdminSession) requires role === 'admin'. This edge verifier
+  // was the lone outlier demanding 'authenticated' - which nothing ever signs.
+  if (role !== 'admin') return false;
 
   const timestamp = parseInt(timestampStr, 10);
   if (isNaN(timestamp) || Date.now() - timestamp > 8 * 60 * 60 * 1000) return false;
@@ -59,6 +64,16 @@ async function verifyAdminSessionEdge(signedValue: string | undefined, secret: s
 }
 
 export async function middleware(request: NextRequest) {
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-correlation-id',
+  };
+
+  if (request.method === 'OPTIONS') {
+    return NextResponse.json({}, { headers: corsHeaders });
+  }
+
   const { pathname } = request.nextUrl;
   const correlationId = request.headers.get("x-correlation-id") || `corr_${Math.random().toString(36).substring(2, 11)}`;
 
@@ -85,7 +100,11 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  const isPublic = PUBLIC_ROUTES.some(route => pathname.startsWith(route));
+  // Segment-exact matching: a route matches itself or its children only —
+  // prevents prefix collisions like /api/orders/track/publicX sneaking in.
+  const isPublic = PUBLIC_ROUTES.some(route =>
+    pathname === route || pathname.startsWith(route.endsWith('/') ? route : route + '/')
+  );
   if (pathname.startsWith('/api/') && !isAdminApi && !isPublic) {
     const hasCookie = request.cookies.has(ADMIN_SESSION_COOKIE);
     
@@ -115,6 +134,11 @@ export async function middleware(request: NextRequest) {
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('X-Permitted-Cross-Domain-Policies', 'none');
+  
+  // Apply CORS headers to actual response
+  Object.entries(corsHeaders).forEach(([key, value]) => {
+    response.headers.set(key, value);
+  });
 
   return response;
 }

@@ -8,12 +8,14 @@ export const teluguShellStrings = {
     'common.cancel': 'రద్దు చేయి',
     'common.loading': 'లోడ్ అవుతోంది...',
     'common.retry': 'మళ్ళీ ప్రయత్నించండి',
-    'common.offline': 'ఆఫ్‌లైన్ మోడ్',
+    'common.online': 'ఆన్‌లైన్',
+    'common.offline': 'ఆఫ్‌లైన్',
     'common.back': 'వెనుకకు',
     'common.soon': 'త్వరలో',
     'common.offline_queue': 'ఆఫ్‌లైన్ వరుస',
     'common.sync_now': 'వెంటనే సింక్ చేయండి',
     'common.dismiss': 'రద్దు చేయి',
+    'app.title': 'జయోన్ ఫామ్',
     'home.title': 'జయన్ ఓఎస్',
     'settings.language': 'భాష',
     'auth.login': 'లాగిన్',
@@ -21,6 +23,8 @@ export const teluguShellStrings = {
     'nav.home': 'హోమ్',
     'nav.tools': 'పనిముట్లు',
     'nav.profile': 'ప్రొఫైల్',
+    'nav.scan': 'స్కాన్',
+    'nav.golive': 'లైవ్',
     'hud.target_sector': 'లక్ష్య విభాగం',
     'hud.crop_placeholder': 'పంట పేరు నమోదు చేయండి...',
     'hud.ppe_status': 'రక్షణ స్థితి (PPE)',
@@ -44,7 +48,16 @@ export const teluguShellStrings = {
     'result.verified_for_sale': 'విక్రయానికి ఆమోదించబడింది',
     'result.unverified': 'ధృవీకరించబడలేదు',
     'result.recovery_journey': 'నాణ్యత మెరుగుదల ప్రయాణం',
-    'result.feedback_prompt': 'ఈ విశ్లేషణ మీకు ఉపయోగపడిందా?'
+    'result.feedback_prompt': 'ఈ విశ్లేషణ మీకు ఉపయోగపడిందా?',
+    'lang.te': 'తె',
+    'lang.hi': 'హి',
+    'lang.kn': 'కన',
+    'lang.ta': 'తమి',
+    'lang.mr': 'మ',
+    'lang.gu': 'గు',
+    'lang.pa': 'పం',
+    'lang.bn': 'బ',
+    'greeting.hello': 'నమస్కారం'
 };
 
 export const hindiShellStrings = {
@@ -52,12 +65,14 @@ export const hindiShellStrings = {
     'common.cancel': 'रद्द करें',
     'common.loading': 'लोड हो रहा है...',
     'common.retry': 'पुनः प्रयास करें',
-    'common.offline': 'ऑफ़लाइन मोड',
+    'common.online': 'ऑनलाइन',
+    'common.offline': 'ऑफ़लाइन',
     'common.back': 'पीछे',
     'common.soon': 'शीघ्र',
     'common.offline_queue': 'ऑफ़लाइन कतार',
     'common.sync_now': 'अभी सिंक करें',
     'common.dismiss': 'खारिज करें',
+    'app.title': 'जायोन फार्म',
     'home.title': 'जायोन ओएस',
     'settings.language': 'भाषा',
     'auth.login': 'लॉग इन',
@@ -65,6 +80,8 @@ export const hindiShellStrings = {
     'nav.home': 'होम',
     'nav.tools': 'उपकरण',
     'nav.profile': 'प्रोफ़ाइल',
+    'nav.scan': 'स्कैन',
+    'nav.golive': 'लाइव',
     'hud.target_sector': 'लक्षित क्षेत्र',
     'hud.crop_placeholder': 'फसल का नाम लिखें...',
     'hud.ppe_status': 'सुरक्षा स्थिति (PPE)',
@@ -88,7 +105,16 @@ export const hindiShellStrings = {
     'result.verified_for_sale': 'बिक्री के लिए स्वीकृत',
     'result.unverified': 'असत्यापित',
     'result.recovery_journey': 'गुणवत्ता सुधार कदम',
-    'result.feedback_prompt': 'क्या यह विश्लेषण मददगार था?'
+    'result.feedback_prompt': 'क्या यह विश्लेषण मददगार था?',
+    'lang.te': 'ते',
+    'lang.hi': 'हि',
+    'lang.kn': 'कन्नड़',
+    'lang.ta': 'तमिल',
+    'lang.mr': 'म',
+    'lang.gu': 'गु',
+    'lang.pa': 'पं',
+    'lang.bn': 'ब',
+    'greeting.hello': 'नमस्ते'
 };
 
 export const englishShellStrings = {
@@ -96,12 +122,14 @@ export const englishShellStrings = {
     'common.cancel': 'Cancel',
     'common.loading': 'Loading...',
     'common.retry': 'Retry',
-    'common.offline': 'Offline Mode',
+    'common.online': 'Online',
+    'common.offline': 'Offline',
     'common.back': 'Back',
     'common.soon': 'soon',
     'common.offline_queue': 'OFFLINE QUEUE',
     'common.sync_now': 'Sync Now',
     'common.dismiss': 'Dismiss',
+    'app.title': 'Jayeon Farm',
     'home.title': 'Jayeon OS',
     'settings.language': 'Language',
     'auth.login': 'Login',
@@ -109,6 +137,8 @@ export const englishShellStrings = {
     'nav.home': 'Home',
     'nav.tools': 'Tools',
     'nav.profile': 'Profile',
+    'nav.scan': 'Scan',
+    'nav.golive': 'Live',
     'hud.target_sector': 'Target Sector',
     'hud.crop_placeholder': 'Type crop name...',
     'hud.ppe_status': 'PPE Status',
@@ -132,7 +162,16 @@ export const englishShellStrings = {
     'result.verified_for_sale': 'VERIFIED FOR SALE',
     'result.unverified': 'UNVERIFIED',
     'result.recovery_journey': 'Recovery Journey',
-    'result.feedback_prompt': 'Was this analysis helpful?'
+    'result.feedback_prompt': 'Was this analysis helpful?',
+    'lang.te': 'Te',
+    'lang.hi': 'Hi',
+    'lang.kn': 'Kn',
+    'lang.ta': 'Ta',
+    'lang.mr': 'Mr',
+    'lang.gu': 'Gu',
+    'lang.pa': 'Pa',
+    'lang.bn': 'Bn',
+    'greeting.hello': 'Hello'
 };
 
 i18n
@@ -148,6 +187,7 @@ i18n
             escapeValue: false, // React already escapes values
         },
         partialBundledLanguages: true,
+        react: { useSuspense: false },
         resources: {
             'en-IN': {
                 translation: englishShellStrings
