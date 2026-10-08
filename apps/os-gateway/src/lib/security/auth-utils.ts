@@ -15,7 +15,11 @@ export async function getAuthenticatedUser(
     const token = req.headers.get("Authorization")?.replace("Bearer ", "");
     if (!token) return null;
 
-    if (process.env.NODE_ENV === 'development' && token === 'BYPASS_TOKEN_123') {
+    // R2-2: acceptance must be gated as strictly as issuance (verify/route.ts
+    // triple-gates the bypass session). NODE_ENV alone is a misconfig-shaped
+    // trust root: a prod image run with NODE_ENV=development would otherwise
+    // accept a static bearer at the Zero-Trust edge with no flag opt-in.
+    if (process.env.NODE_ENV === 'development' && process.env.ENABLE_DEV_BYPASS === 'true' && token === 'BYPASS_TOKEN_123') {
         return {
             id: '00000000-0000-0000-0000-000000000000',
             app_metadata: {},

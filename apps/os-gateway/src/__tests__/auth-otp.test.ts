@@ -171,7 +171,9 @@ describe("Auth OTP API Endpoints", () => {
 
         it("dev bypass should still guarantee profiles.role for the bypass identity", async () => {
             const prevEnv = process.env.NODE_ENV;
+            const prevFlag = process.env.ENABLE_DEV_BYPASS;
             process.env.NODE_ENV = "development";
+            process.env.ENABLE_DEV_BYPASS = "true";
             try {
                 const req = createMockRequest({ phone: "+1234567890", token: "123456" });
                 const response = await verifyOtp(req);
@@ -185,6 +187,38 @@ describe("Auth OTP API Endpoints", () => {
                 );
             } finally {
                 process.env.NODE_ENV = prevEnv;
+                if (prevFlag === undefined) delete process.env.ENABLE_DEV_BYPASS;
+                else process.env.ENABLE_DEV_BYPASS = prevFlag;
+            }
+        });
+
+        it("dev bypass must NOT fire when ENABLE_DEV_BYPASS is unset, even in development", async () => {
+            const prevEnv = process.env.NODE_ENV;
+            const prevFlag = process.env.ENABLE_DEV_BYPASS;
+            process.env.NODE_ENV = "development";
+            delete process.env.ENABLE_DEV_BYPASS;
+            // Real-verify path must run and fail closed: un-mocked verifyOtp
+            // resolves undefined and would 500, so pin the error contract.
+            mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
+                data: { user: null, session: null },
+                error: { message: "Invalid OTP." }
+            });
+            try {
+                const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+                const response = await verifyOtp(req);
+
+                expect(response.status).toBe(401);
+                // Proves the REAL Supabase path executed (not another 401 source).
+                expect(mockSupabase.auth.verifyOtp).toHaveBeenCalledWith({
+                    phone: "+1234567890",
+                    token: "123456",
+                    type: "sms"
+                });
+                expect(mockSupabase.upsert).not.toHaveBeenCalled();
+            } finally {
+                process.env.NODE_ENV = prevEnv;
+                if (prevFlag === undefined) delete process.env.ENABLE_DEV_BYPASS;
+                else process.env.ENABLE_DEV_BYPASS = prevFlag;
             }
         });
 
