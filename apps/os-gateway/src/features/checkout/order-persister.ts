@@ -156,7 +156,7 @@ export class OrderPersister {
 
         const whatsappText = `✅ Order #${shortId} confirmed!\n\n` +
               `Items: ${params.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}\n` +
-              `Total: ₹${params.totalAmount}\n` +
+              `Total: ₹${(params.totalAmount / 100).toFixed(2)}\n` +
               `Track: ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`;
 
         await NotificationSender.orderConfirmed({
@@ -171,8 +171,8 @@ export class OrderPersister {
             whatsappText,
         }).catch(err => console.error('[NotificationSender] orderConfirmed failed:', err));
 
-        const LARGE_ORDER_ALERT_RS = 5000;
-        if (params.totalAmount >= LARGE_ORDER_ALERT_RS && process.env.RESEND_API_KEY) {
+        const LARGE_ORDER_ALERT_PAISE = 500000;
+        if (params.totalAmount >= LARGE_ORDER_ALERT_PAISE && process.env.RESEND_API_KEY) {
             fetch('https://api.resend.com/emails', {
                 method: 'POST',
                 headers: {
@@ -183,7 +183,7 @@ export class OrderPersister {
                     from: 'orders@jayeon.farm',
                     to: 'operations@jayeon.farm',
                     subject: `High Value Order Alert: ${shortId}`,
-                    text: `A large order was just placed.\nAmount: Rs. ${params.totalAmount}\nCustomer: ${customerName}\nPhone: ${customerPhone}`
+                    text: `A large order was just placed.\nAmount: Rs. ${(params.totalAmount / 100).toFixed(2)}\nCustomer: ${customerName}\nPhone: ${customerPhone}`
                 })
             }).catch(err => console.error('[Resend] Alert failed:', err));
         }
