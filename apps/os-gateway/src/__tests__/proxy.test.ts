@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { middleware as proxy } from "../proxy";
 import crypto from "crypto";
 
+// Dynamic import inside middleware: intercept it so bearer-path tests never
+// touch the real Supabase client.
+jest.mock("@/lib/security/auth-utils", () => ({
+    getAuthenticatedUser: jest.fn().mockResolvedValue(null),
+}));
+
 describe("Gateway Security Proxy Unit Tests", () => {
     const SECRET = "test-session-secret-key-2026";
     const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
@@ -15,6 +21,7 @@ describe("Gateway Security Proxy Unit Tests", () => {
 
     beforeEach(() => {
         process.env.ADMIN_SESSION_SECRET = SECRET;
+        process.env.CRON_SECRET = "cron-secret-64-hex-test-value-0000000000000000";
         jest.clearAllMocks();
     });
 
@@ -85,5 +92,39 @@ describe("Gateway Security Proxy Unit Tests", () => {
 
         const res = await proxy(req);
         expect(res.headers.get("x-middleware-next")).toBe("1");
+    });
+
+    // r89 pins — money-flow kill fixes (P3/P4 runtime proofs)
+
+    it("should allow /api/orders/webhook (Razorpay server-to-server) without auth — route self-verifies HMAC", async () => {
+        const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+            method: "POST",
+            body: JSON.stringify({ event: "payment.captured" }),
+        });
+        const res = await proxy(req);
+        expect(res.headers.get("x-middleware-next")).toBe("1");
+    });
+
+    it("should accept Bearer CRON_SECRET at the edge for /api/cron/* (requireCronSecret re-verifies inside the route)", async () => {
+        const req = new NextRequest("http://localhost:3000/api/cron/health-check");
+        req.headers.set("Authorization", `Bearer ${process.env.CRON_SECRET}`);
+        const res = await proxy(req);
+        expect(res.headers.get("x-middleware-next")).toBe("1");
+    });
+
+    it("should reject a WRONG bearer on /api/cron/* with 401 Zero-Trust", async () => {
+        const req = new NextRequest("http://localhost:3000/api/cron/health-check");
+        req.headers.set("Authorization", "Bearer definitely-not-the-cron-secret");
+        const res = await proxy(req);
+        expect(res.status).toBe(401);
+        const data = await res.json();
+        expect(data.error).toBe("Unauthorized Access Blocked by Zero-Trust Proxy");
+    });
+
+    it("should NOT accept a CRON_SECRET bearer outside /api/cron/*", async () => {
+        const req = new NextRequest("http://localhost:3000/api/orders/status");
+        req.headers.set("Authorization", `Bearer ${process.env.CRON_SECRET}`);
+        const res = await proxy(req);
+        expect(res.status).toBe(401);
     });
 });

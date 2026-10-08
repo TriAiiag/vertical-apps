@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { verifyAdminSession } from "@/lib/security/route-guards";
@@ -75,8 +75,11 @@ export const POST = withErrorMonitoring(async (
              return apiError("Order status changed concurrently. Please try again.", 409);
         }
 
-        // 3. Queue the refund — cron will process it safely
-        await supabaseAdmin
+        // 3. Queue the refund — cron will process it safely (fail-loud + status
+        // rollback: a missing escrow_ledger table previously made this insert fail
+        // SILENTLY while the route answered {queued:true} and stranded the order at
+        // REFUND_INITIATED with nothing queued - r89 P7 runtime proof)
+        const { error: refundQueueError } = await supabaseAdmin
             .from('escrow_ledger')
             .insert({
                 order_id: orderId,
@@ -85,6 +88,17 @@ export const POST = withErrorMonitoring(async (
                 status: 'PENDING',
                 metadata: { razorpay_order_id: order.razorpay_order_id }
             });
+        if (refundQueueError) {
+            console.error('[Admin Refund] Refund queue write failed (rolling back status):', refundQueueError);
+            await supabaseAdmin.from('orders')
+                .update({ payment_status: originalStatus })
+                .eq('id', orderId);
+            return NextResponse.json({
+                success: false,
+                queued: false,
+                error: 'Refund queue is unavailable (escrow_ledger write failed). Order status was restored - fix the table before retrying.'
+            }, { status: 503 });
+        }
 
         // 4. Loyalty points reversal
         if (featureFlags.loyaltyPoints) {
