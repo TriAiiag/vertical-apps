@@ -70,11 +70,29 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 export async function middleware(request: NextRequest) {
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
+
+  const origin = request.headers.get('origin') || '';
+  const allowedOrigins = [
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXT_PUBLIC_CUSTOMER_APP_URL,
+    process.env.NEXT_PUBLIC_FARMER_APP_URL,
+    'http://localhost:5173',
+    'capacitor://localhost',
+    'http://localhost',
+    'https://localhost'
+  ].filter(Boolean);
+
+  const isAllowedOrigin = allowedOrigins.includes(origin);
+  const corsHeaders: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-correlation-id',
+    // RC-5: ACAO presence varies with the request Origin, so every cache in
+    // the path must key on it — set unconditionally, preflight included.
+    'Vary': 'Origin',
   };
+  if (isAllowedOrigin && origin) {
+    corsHeaders['Access-Control-Allow-Origin'] = origin;
+  }
 
   if (request.method === 'OPTIONS') {
     return NextResponse.json({}, { headers: corsHeaders });
