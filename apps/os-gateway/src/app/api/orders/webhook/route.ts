@@ -169,6 +169,7 @@ export async function POST(req: NextRequest) {
             .insert({
                 event_id: eventId,
                 event_type: eventName,
+                provider: "razorpay",
                 payload: event
             });
 
@@ -356,6 +357,7 @@ export async function POST(req: NextRequest) {
             await supabase.from("webhook_dead_letter").insert({
                 event_id: parsedEvent?.id || `failed_${Date.now()}`,
                 event_type: parsedEvent?.event || "unknown_failure",
+                provider: "razorpay",
                 payload: parsedEvent || { raw_body: rawBody },
                 error_message: err?.message || String(err)
             });

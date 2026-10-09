@@ -22,3 +22,9 @@ CREATE TABLE IF NOT EXISTS public.webhook_dead_letter (
 -- Add indexes
 CREATE INDEX IF NOT EXISTS idx_webhook_events_event_id ON public.webhook_events (event_id);
 CREATE INDEX IF NOT EXISTS idx_webhook_dead_letter_event_id ON public.webhook_dead_letter (event_id);
+
+-- P0 Security Fix: Enable RLS and revoke REST API access
+ALTER TABLE public.webhook_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webhook_dead_letter ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.webhook_events FROM anon, authenticated;
+REVOKE ALL ON public.webhook_dead_letter FROM anon, authenticated;
