@@ -10,6 +10,76 @@ import { rpcWithPolicy } from "@/lib/resilience/policies";
  * This endpoint receives server-to-server notifications from Razorpay
  * about payment status changes (captured, failed, etc.)
  */
+/**
+ * Ensures the ESCROW_HOLD row is written for the given order if it is missing.
+ * Used by the early-exit path when an order is already PAID (e.g. by payment-verify)
+ * to prevent the audit trail from being silently dropped due to race conditions.
+ */
+async function ensureEscrowHold(supabase: any, razorpayOrderId: string) {
+    const { data: orderDetails } = await supabase
+        .from("orders")
+        .select(`
+            id,
+            farmer_tip,
+            order_items (
+                quantity,
+                price_locked,
+                product_id,
+                products (
+                    farmer_id
+                )
+            )
+        `)
+        .eq("razorpay_order_id", razorpayOrderId)
+        .single();
+
+    if (orderDetails) {
+        const { count } = await supabase
+            .from("escrow_ledger")
+            .select("*", { count: "exact", head: true })
+            .eq("order_id", orderDetails.id)
+            .in("type", ["ESCROW_HOLD", "ESCROW_RELEASE"]);
+
+        if (!count || count === 0) {
+            const farmerTotals = new Map<string, number>();
+            for (const item of (orderDetails.order_items as any[]) || []) {
+                const farmerId = item.products?.farmer_id as string | undefined;
+                if (farmerId) {
+                    const itemTotal = Number(item.quantity) * Number(item.price_locked);
+                    farmerTotals.set(farmerId, (farmerTotals.get(farmerId) ?? 0) + itemTotal);
+                }
+            }
+
+            if (farmerTotals.size > 0) {
+                const breakdown = Array.from(farmerTotals.entries()).map(
+                    ([farmer_id, amount]) => ({ farmer_id, amount })
+                );
+                const holdAmount = breakdown.reduce((sum, f) => sum + f.amount, 0);
+                const scheduledRelease = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+
+                const { error: holdError } = await supabase
+                    .from("escrow_ledger")
+                    .insert({
+                        order_id: orderDetails.id,
+                        type: "ESCROW_HOLD",
+                        amount: holdAmount,
+                        status: "PENDING",
+                        metadata: {
+                            farmer_breakdown: breakdown,
+                            farmer_tip: orderDetails.farmer_tip ?? 0,
+                            scheduled_release_at: scheduledRelease,
+                        },
+                    });
+                if (holdError) {
+                    console.error("[Webhook] escrow_ledger ESCROW_HOLD insert failed:", holdError.message);
+                } else {
+                    console.warn(`[Webhook] Wrote missing ESCROW_HOLD for order ${razorpayOrderId}`);
+                }
+            }
+        }
+    }
+}
+
 export async function POST(req: NextRequest) {
     // 🔧 FEATURE #4 FIX: Read body ONCE before try block so it's accessible in catch.
     // Previously body was read inside try (line 14) and again in catch (line 246).
@@ -112,6 +182,7 @@ export async function POST(req: NextRequest) {
 
             if (order.payment_status === "PAID" || order.razorpay_payment_id === razorpayPaymentId) {
                 console.warn(`[Webhook] Order ${razorpayOrderId} already processed. Skipping.`);
+                await ensureEscrowHold(supabase, razorpayOrderId);
                 return NextResponse.json({ success: true });
             }
 
@@ -176,82 +247,7 @@ export async function POST(req: NextRequest) {
             // flipped to RELEASED by the release RPC, or REFUNDED by the
             // release-escrow cron's housekeeping pass). farmer_tip stays in
             // metadata unallocated (Q-1: no invented split rule).
-            const { data: orderDetails } = await supabase
-                .from("orders")
-                .select(`
-                    id,
-                    farmer_tip,
-                    order_items (
-                        quantity,
-                        price_locked,
-                        product_id,
-                        products (
-                            farmer_id
-                        )
-                    )
-                `)
-                .eq("razorpay_order_id", razorpayOrderId)
-                .single();
-
-            if (orderDetails) {
-                // Gate on BOTH hold and release rows: a late webhook retry
-                // (out-of-order delivery) must never write a fresh PENDING
-                // hold row for an order the release scanner already released.
-                const { count } = await supabase
-                    .from("escrow_ledger")
-                    .select("*", { count: "exact", head: true })
-                    .eq("order_id", orderDetails.id)
-                    .in("type", ["ESCROW_HOLD", "ESCROW_RELEASE"]);
-
-                if (!count || count === 0) {
-                    // Per-farmer breakdown from the items actually ordered.
-                    const farmerTotals = new Map<string, number>();
-                    for (const item of (orderDetails.order_items as any[]) || []) {
-                        const farmerId = item.products?.farmer_id as string | undefined;
-                        if (farmerId) {
-                            const itemTotal = Number(item.quantity) * Number(item.price_locked);
-                            farmerTotals.set(farmerId, (farmerTotals.get(farmerId) ?? 0) + itemTotal);
-                        }
-                    }
-
-                    if (farmerTotals.size > 0) {
-                        const breakdown = Array.from(farmerTotals.entries()).map(
-                            ([farmer_id, amount]) => ({ farmer_id, amount })
-                        );
-                        const holdAmount = breakdown.reduce((sum, f) => sum + f.amount, 0);
-                        // Informational only — D-1's authoritative clock is
-                        // orders.completed_at + 48h (capture-time estimate of
-                        // the legacy wallet design, kept for ops visibility).
-                        const scheduledRelease = new Date(
-                            Date.now() + 48 * 60 * 60 * 1000
-                        ).toISOString();
-
-                        const { error: holdError } = await supabase
-                            .from("escrow_ledger")
-                            .insert({
-                                order_id: orderDetails.id,
-                                type: "ESCROW_HOLD",
-                                amount: holdAmount,
-                                status: "PENDING",
-                                metadata: {
-                                    farmer_breakdown: breakdown,
-                                    farmer_tip: orderDetails.farmer_tip ?? 0,
-                                    scheduled_release_at: scheduledRelease,
-                                },
-                            });
-                        // Loud, not fatal: payment state is already committed
-                        // above, the release scanner sources amounts from
-                        // order_items (hold rows are audit), and a Razorpay
-                        // retry re-enters this block via the count gate.
-                        if (holdError) {
-                            console.error(
-                                "[Webhook] escrow_ledger ESCROW_HOLD insert failed:",
-                                holdError.message
-                            );
-                        }
-                    }
-                }
-            }
+            await ensureEscrowHold(supabase, razorpayOrderId);
 
             // 2. Deduct stock for each item in the order
             const { data: paidOrder } = await supabase
