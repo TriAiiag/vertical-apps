@@ -125,6 +125,10 @@ export async function POST(req: NextRequest) {
     // Previously body was read inside try (line 14) and again in catch (line 246).
     // The second read returned "" (stream already consumed) → DLQ always got empty body.
     let body = "";
+    // S2 (#89): the claim's event id is hoisted so the catch path can
+    // release the claim even when the failure happens before the event
+    // object is fully destructured below.
+    let claimedEventId: string | null = null;
     try {
         body = await req.text();
         const signature = req.headers.get("x-razorpay-signature");
@@ -152,6 +156,7 @@ export async function POST(req: NextRequest) {
 
         const event = JSON.parse(body);
         const { event: eventName, payload, id: eventId } = event;
+        claimedEventId = eventId ?? null;
 
         if (!eventId) {
             console.error("[Webhook] Event ID missing from payload.");
@@ -193,7 +198,12 @@ export async function POST(req: NextRequest) {
                 console.warn(`[Webhook] Concurrent duplicate event ID detected: ${eventId}. Skipping.`);
                 return NextResponse.json({ success: true, duplicated: true });
             }
-            console.error("[Webhook] Failed to insert event ID into webhook_events:", insertError);
+            // S2/R3 (#89): the idempotency layer is unavailable — process the
+            // event WITHOUT its dedup guard would risk double-applying money
+            // transitions on a retry. Fail loud (503) so Razorpay redelivers
+            // and the event re-enters through a healthy claim path.
+            console.error("[Webhook] Failed to claim event in webhook_events:", insertError);
+            return NextResponse.json({ error: "Failed to claim event" }, { status: 503 });
         }
 
         if (eventName === "payment.captured") {
@@ -422,11 +432,35 @@ export async function POST(req: NextRequest) {
             }
         }
 
+        // R4 hygiene (#89): if a previous delivery of this event was DLQ'd
+        // and THIS delivery succeeded, clear the stale row so ops doesn't
+        // re-replay an already-applied event. Best-effort — failures here
+        // must not fail an otherwise-successful processing pass.
+        try {
+            await supabase.from("webhook_dead_letter").delete().eq("event_id", eventId);
+        } catch (dlqCleanupErr) {
+            console.warn(`[Webhook] Stale-DLQ cleanup failed for ${eventId}:`, dlqCleanupErr);
+        }
+
         return NextResponse.json({ success: true });
 
     } catch (err: any) {
         console.error("[Webhook] Processing error:", err);
         Sentry.captureException(err);
+
+        // S2 (#89): release the claim BEFORE the retry arrives — the old
+        // claim-before-process ordering made every Razorpay retry short-
+        // circuit on the existing claim row ("duplicate" no-op), so any
+        // transient processing failure permanently lost the event.
+        try {
+            const supabase = getSupabaseServerAdmin();
+            if (claimedEventId) {
+                await supabase.from("webhook_events").delete().eq("event_id", claimedEventId);
+            }
+        } catch (claimReleaseErr) {
+            console.error("[Webhook] CRITICAL: failed to release event claim:", claimReleaseErr);
+            Sentry.captureException(claimReleaseErr);
+        }
 
         // Fallback to Dead Letter Queue (DLQ) to prevent data loss
         try {
