@@ -63,11 +63,12 @@ jobs:
 
       - name: Run npm audit (dev dependencies)
         run: |
-          # Separate check for dev dependencies — fail on CRITICAL only
-          npm audit --audit-level=critical
-          EXIT_CODE=$?
-
-          if [ $EXIT_CODE -ne 0 ]; then
+          # Separate check for dev dependencies — CRITICAL+ findings WARN by design
+          # (they don't ship to production). NOTE: `run:` blocks execute under
+          # `bash -e`, so a bare `npm audit` would abort the step before any
+          # exit-code handling — guard the call itself with `if !` (dead-code
+          # bug found in PR #91 review, comment 6075121196).
+          if ! npm audit --audit-level=critical; then
             echo "::warning::npm audit found CRITICAL vulnerabilities in dev dependencies."
             echo "::warning::These don't ship to production but should be fixed."
             # Don't fail the build for dev deps — just warn
