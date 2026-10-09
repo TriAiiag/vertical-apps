@@ -254,7 +254,7 @@ export async function POST(req: NextRequest) {
 
             if (!transitioned || transitioned.length === 0) {
                 console.warn(
-                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING - skipping fulfillment.`
+                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING — skipping fulfillment.`
                 );
                 await ensureEscrowHold(supabase, razorpayOrderId, true);
                 return NextResponse.json({ success: true });
@@ -361,6 +361,3 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Internal processing error, please retry' }, { status: 503 });
     }
 }
-
-
-

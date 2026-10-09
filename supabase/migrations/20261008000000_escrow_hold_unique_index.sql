@@ -3,5 +3,5 @@
 -- See Issue #87 and PR #88 RC-2.
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_escrow_hold_per_order
-ON escrow_ledger (order_id)
+ON public.escrow_ledger (order_id)
 WHERE type = 'ESCROW_HOLD';
