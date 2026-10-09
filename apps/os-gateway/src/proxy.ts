@@ -86,6 +86,9 @@ export async function middleware(request: NextRequest) {
   const corsHeaders: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-correlation-id',
+    // RC-5: ACAO presence varies with the request Origin, so every cache in
+    // the path must key on it — set unconditionally, preflight included.
+    'Vary': 'Origin',
   };
   if (isAllowedOrigin && origin) {
     corsHeaders['Access-Control-Allow-Origin'] = origin;
