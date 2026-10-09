@@ -21,11 +21,11 @@
 -- ─── 1. Event idempotency tables (R3/R4/R5) ────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.webhook_events (
-    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    event_id     TEXT NOT NULL,
-    event_type   TEXT,
-    payload      JSONB,
-    processed_at TIMESTAMPTZ DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id TEXT NOT NULL,
+  event_type TEXT,
+  payload JSONB,
+  processed_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- The route's 23505 handling implies UNIQUE(event_id); add it idempotently
@@ -44,24 +44,24 @@ END;
 $$;
 
 CREATE INDEX IF NOT EXISTS idx_webhook_events_event_type
-    ON public.webhook_events (event_type);
+ON public.webhook_events (event_type);
 
 CREATE TABLE IF NOT EXISTS public.webhook_dead_letter (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    event_id      TEXT NOT NULL,
-    event_type    TEXT,
-    payload       JSONB,
-    error_message TEXT,
-    created_at    TIMESTAMPTZ DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id TEXT NOT NULL,
+  event_type TEXT,
+  payload JSONB,
+  error_message TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_webhook_dead_letter_event_id
-    ON public.webhook_dead_letter (event_id);
+ON public.webhook_dead_letter (event_id);
 
 -- Deny-by-default for both tables: only the service-role client (which
 -- bypasses RLS) may touch them. No anon/authenticated policies.
-ALTER TABLE public.webhook_events       ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.webhook_dead_letter  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webhook_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webhook_dead_letter ENABLE ROW LEVEL SECURITY;
 
 -- ─── 2. Drift repair prerequisite (R2): orders.coupon_reservation_id ─────
 -- The coupon_saga fix requires orders.coupon_reservation_id and the
@@ -73,13 +73,13 @@ ALTER TABLE public.webhook_dead_letter  ENABLE ROW LEVEL SECURITY;
 -- The ALTER below is kept (ADD COLUMN IF NOT EXISTS) so the orders-side
 -- linkage converges even if the two files land in one batch.
 
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_reservation_id UUID REFERENCES coupon_reservations(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_reservation_id UUID REFERENCES coupon_reservations (id) ON DELETE SET NULL;
 
 -- One Razorpay order ↔ one local order (the webhook's .single() lookups
 -- assume it; 0 duplicates verified on live 2026-10-09).
 CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_razorpay_order_id
-    ON public.orders (razorpay_order_id)
-    WHERE razorpay_order_id IS NOT NULL;
+ON public.orders (razorpay_order_id)
+WHERE razorpay_order_id IS NOT NULL;
 
 -- ─── 3. fail_order_and_release_inventory (R1: transactional failed-branch) ─
 -- Replaces the route's read→loop-release_inventory→unguarded-UPDATE dance
@@ -98,7 +98,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_razorpay_order_id
 --   order_not_found   — success=false, route acknowledges to stop redelivery
 
 CREATE OR REPLACE FUNCTION public.fail_order_and_release_inventory(
-    p_razorpay_order_id TEXT
+  p_razorpay_order_id TEXT
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -188,7 +188,7 @@ TO service_role;
 -- and makes the commit available to BOTH payment-verify and the webhook.
 
 CREATE OR REPLACE FUNCTION public.commit_coupon_for_order(
-    p_order_id UUID
+  p_order_id UUID
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -242,7 +242,7 @@ TO service_role;
 -- mark_holds_of_refunded_orders, but for one order, transactionally).
 
 CREATE OR REPLACE FUNCTION public.mark_order_refunded(
-    p_razorpay_payment_id TEXT
+  p_razorpay_payment_id TEXT
 )
 RETURNS JSONB
 LANGUAGE plpgsql
