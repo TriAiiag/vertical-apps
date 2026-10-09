@@ -102,9 +102,19 @@ describe("Auth OTP API Endpoints", () => {
             expect(data.success).toBe(true);
             expect(data.session.access_token).toBe("jwt_token");
             expect(data.farmer_id).toBe("user_123");
-            
-            // Should NOT try to provision new farmer
-            expect(mockSupabase.upsert).not.toHaveBeenCalled();
+
+            // Should NOT provision a new farmer row (lookup is fine —
+            // provisioning is the upsert, and there must be exactly one
+            // upsert total: the profiles.role authority write)
+            expect(mockSupabase.upsert).toHaveBeenCalledTimes(1);
+
+            // F22 (Brief 1 Option A): login must still guarantee the guard's
+            // read — profiles.role is upserted even for existing users.
+            expect(mockSupabase.from).toHaveBeenCalledWith("profiles");
+            expect(mockSupabase.upsert).toHaveBeenCalledWith(
+                { id: "user_123", role: "farmer" },
+                { onConflict: "id" }
+            );
         });
 
         it("should provision a new farmer if they do not exist after verifying OTP", async () => {
@@ -125,8 +135,91 @@ describe("Auth OTP API Endpoints", () => {
             expect(response.status).toBe(200);
             expect(data.farmer_id).toBe("new_user_123");
 
-            // Should upsert into farmers and user_roles
+            // Should upsert into farmers (provisioning) AND profiles (role authority)
+            expect(mockSupabase.from).toHaveBeenCalledWith("farmers");
+            expect(mockSupabase.from).toHaveBeenCalledWith("profiles");
             expect(mockSupabase.upsert).toHaveBeenCalledTimes(2);
+            expect(mockSupabase.upsert).toHaveBeenCalledWith(
+                { id: "new_user_123", role: "farmer" },
+                { onConflict: "id" }
+            );
+        });
+
+        it("should set profiles.role=customer (not provision a farmer) when role=customer", async () => {
+            mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
+                data: {
+                    user: { id: "cust_123" },
+                    session: { access_token: "jwt_token", refresh_token: "ref_token", expires_at: 1000 }
+                },
+                error: null
+            });
+            mockSupabase.single.mockResolvedValueOnce({ data: { id: "cust_123" }, error: null });
+
+            const req = createMockRequest({ phone: "+1234567890", token: "654321", role: "customer" });
+            const response = await verifyOtp(req);
+            const data = await response.json();
+
+            expect(response.status).toBe(200);
+            expect(data.farmer_id).toBe("cust_123");
+            // No farmers provisioning: the single upsert is profiles.role
+            expect(mockSupabase.upsert).toHaveBeenCalledTimes(1);
+            expect(mockSupabase.upsert).toHaveBeenCalledWith(
+                { id: "cust_123", role: "customer" },
+                { onConflict: "id" }
+            );
+        });
+
+        it("dev bypass should still guarantee profiles.role for the bypass identity", async () => {
+            const prevEnv = process.env.NODE_ENV;
+            const prevFlag = process.env.ENABLE_DEV_BYPASS;
+            process.env.NODE_ENV = "development";
+            process.env.ENABLE_DEV_BYPASS = "true";
+            try {
+                const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+                const response = await verifyOtp(req);
+                const data = await response.json();
+
+                expect(response.status).toBe(200);
+                expect(data.session.access_token).toBe("BYPASS_TOKEN_123");
+                expect(mockSupabase.upsert).toHaveBeenCalledWith(
+                    { id: "00000000-0000-0000-0000-000000000000", role: "farmer", display_name: "Dev Bypass" },
+                    { onConflict: "id" }
+                );
+            } finally {
+                process.env.NODE_ENV = prevEnv;
+                if (prevFlag === undefined) delete process.env.ENABLE_DEV_BYPASS;
+                else process.env.ENABLE_DEV_BYPASS = prevFlag;
+            }
+        });
+
+        it("dev bypass must NOT fire when ENABLE_DEV_BYPASS is unset, even in development", async () => {
+            const prevEnv = process.env.NODE_ENV;
+            const prevFlag = process.env.ENABLE_DEV_BYPASS;
+            process.env.NODE_ENV = "development";
+            delete process.env.ENABLE_DEV_BYPASS;
+            // Real-verify path must run and fail closed: un-mocked verifyOtp
+            // resolves undefined and would 500, so pin the error contract.
+            mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
+                data: { user: null, session: null },
+                error: { message: "Invalid OTP." }
+            });
+            try {
+                const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+                const response = await verifyOtp(req);
+
+                expect(response.status).toBe(401);
+                // Proves the REAL Supabase path executed (not another 401 source).
+                expect(mockSupabase.auth.verifyOtp).toHaveBeenCalledWith({
+                    phone: "+1234567890",
+                    token: "123456",
+                    type: "sms"
+                });
+                expect(mockSupabase.upsert).not.toHaveBeenCalled();
+            } finally {
+                process.env.NODE_ENV = prevEnv;
+                if (prevFlag === undefined) delete process.env.ENABLE_DEV_BYPASS;
+                else process.env.ENABLE_DEV_BYPASS = prevFlag;
+            }
         });
 
         it("should return a 401 error for an invalid OTP token", async () => {

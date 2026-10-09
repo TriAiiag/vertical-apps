@@ -76,7 +76,12 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
     }
     const targetRole = role || 'farmer';
 
-    if (process.env.NODE_ENV !== 'development' || token !== '123456') {
+    // R2-5 symmetry: the dev-bypass else-branch below must fire only under
+    // the SAME triple gate that issues the bypass session. Otherwise, in dev
+    // with the flag OFF, a real OTP that happens to equal '123456' would be
+    // routed into the bypass upsert (display_name 'Dev Bypass') and skip
+    // farmer provisioning.
+    if (process.env.NODE_ENV !== 'development' || token !== '123456' || process.env.ENABLE_DEV_BYPASS !== 'true') {
         // Ensure the user exists in the farmers table if farmer role
         const { data: farmer } = await supabaseAdmin
             .from('farmers')
@@ -86,16 +91,34 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
 
         if (!farmer && targetRole === 'farmer') {
             const defaultName = `Farmer ${phone.slice(-4)}`;
-            await Promise.all([
-                supabaseAdmin.from('farmers').upsert({
-                    id: userId, user_id: userId, phone: phone, name: defaultName,
-                    is_verified: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString()
-                }, { onConflict: 'id' }),
-                supabaseAdmin.from('user_roles').upsert({ user_id: userId, role: 'farmer' }, { onConflict: 'user_id' })
-            ]);
-        } else if (targetRole !== 'farmer') {
-            await supabaseAdmin.from('user_roles').upsert({ user_id: userId, role: 'customer' }, { onConflict: 'user_id' });
+            await supabaseAdmin.from('farmers').upsert({
+                id: userId, user_id: userId, phone: phone, name: defaultName,
+                is_verified: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+            }, { onConflict: 'id' });
         }
+
+        // F22 fix (Brief 1, Option A on #74): single role authority.
+        // The guards (with-auth.ts withFarmerAuth/withCustomerAuth and
+        // route-guards.ts requireRole) read profiles.role, but this route
+        // previously upserted a phantom roles table that no migration in
+        // the repo ever creates (absent on live) — so every role-gated
+        // route 403'd even after a successful login. Login now GUARANTEES
+        // the guard's read: idempotent upsert of profiles.role on every
+        // production verify (self-heals legacy rows with missing roles).
+        // Service-role write: auth.uid() is NULL so the
+        // preserve_profile_role trigger does not block this path.
+        await supabaseAdmin.from('profiles').upsert({
+            id: userId,
+            role: targetRole
+        }, { onConflict: 'id' });
+    } else {
+        // Dev bypass: keep the same guarantee for the bypass identity so
+        // E2E can exercise role-gated routes (NODE_ENV=development only).
+        await supabaseAdmin.from('profiles').upsert({
+            id: userId,
+            role: targetRole,
+            display_name: 'Dev Bypass'
+        }, { onConflict: 'id' });
     }
 
     return apiSuccess({
