@@ -245,6 +245,7 @@ export async function POST(req: NextRequest) {
                 })
                 .eq("razorpay_order_id", razorpayOrderId)
                 .eq("payment_status", "PENDING")
+                .neq("status", "CANCELLED")
                 .select("id");
 
             if (updateError) {
@@ -307,7 +308,22 @@ export async function POST(req: NextRequest) {
                 .single();
 
             if (!fetchError && order) {
-                // Release inventory for each item
+                const { data: cancelledOrder, error: updateError } = await supabase
+                    .from("orders")
+                    .update({
+                        payment_status: "FAILED",
+                        status: "CANCELLED",
+                    })
+                    .eq("id", order.id)
+                    .eq("payment_status", "PENDING")
+                    .select("id");
+                
+                if (updateError || !cancelledOrder || cancelledOrder.length === 0) {
+                    console.warn(`[Webhook] Order ${razorpayOrderId} already transitioned out of PENDING (likely PAID) — ignoring payment.failed event.`);
+                    return NextResponse.json({ success: true });
+                }
+
+                // Release inventory for each item ONLY if the order was successfully transitioned to CANCELLED
                 for (const item of (order.order_items as any[]) || []) {
                     await rpcWithPolicy('release_inventory', () =>
                         supabase.rpc('release_inventory', {
@@ -316,14 +332,6 @@ export async function POST(req: NextRequest) {
                         })
                     );
                 }
-
-                await supabase
-                    .from("orders")
-                    .update({
-                        payment_status: "FAILED",
-                        status: "CANCELLED",
-                    })
-                    .eq("id", order.id);
                 // Payment FAILED
             }
         }
