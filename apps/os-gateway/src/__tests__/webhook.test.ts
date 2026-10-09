@@ -273,6 +273,28 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             },
             error: null,
         }));
+        // Mock for ensureEscrowHold (called during the concurrent transition
+        // exit). NON-EMPTY order_items: the audit-repair must actually reach
+        // the insert (RC-1 / round-2 review 6072902969) — with empty items the
+        // helper returns before inserting and the payload assertion below
+        // would silently pass on a deleted insert call.
+        mockSupabase.single.mockResolvedValueOnce({
+            data: {
+                id: "order-uuid",
+                farmer_tip: 0,
+                order_items: [
+                    {
+                        quantity: 2,
+                        price_locked: 150,
+                        product_id: "prod_1",
+                        products: { farmer_id: "farmer_1" },
+                    },
+                ],
+            },
+            error: null,
+        });
+        mockSupabase.in.mockResolvedValueOnce({ count: 0, error: null });
+
         // 4. The guarded transition resolves ZERO rows: a concurrent
         // webhook already moved the order out of PENDING between our read
         // and our UPDATE. Fulfillment (escrow hold, ledgers) must be
@@ -300,11 +322,22 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             payment_status: "PAID",
             razorpay_payment_id: PAYMENT_ID,
         });
-        // ...but no fulfillment work happened — no escrow hold, no ledger write.
-        expect(mockSupabase.from).not.toHaveBeenCalledWith("escrow_ledger");
-        expect(mockSupabase.insert).not.toHaveBeenCalledWith(
-            expect.objectContaining({ type: "ESCROW_HOLD" })
-        );
+        // ...and although fulfillment was skipped, the RC-1 audit-repair path
+        // must have written the ESCROW_HOLD row: this assertion inspects the
+        // INSERT payload (amount = Σ qty×price_locked, per-farmer breakdown),
+        // so deleting the ensureEscrowHold call on the loser path FAILS here.
+        expect(mockSupabase.from).toHaveBeenCalledWith("escrow_ledger");
+        expect(mockSupabase.insert).toHaveBeenCalledWith(expect.objectContaining({
+            order_id: "order-uuid",
+            type: "ESCROW_HOLD",
+            amount: 300,
+            status: "PENDING",
+            metadata: expect.objectContaining({
+                farmer_breakdown: [{ farmer_id: "farmer_1", amount: 300 }],
+                farmer_tip: 0,
+                scheduled_release_at: expect.any(String),
+            }),
+        }));
     });
 
     it("should release inventory and cancel order for payment.failed event", async () => {
@@ -367,4 +400,189 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             status: "CANCELLED",
         });
     });
+
+    describe("Webhook Early Exit & Escrow Hold Logic", () => {
+        const payloadText = JSON.stringify({
+            id: "event_123",
+            event: "payment.captured",
+            payload: {
+                payment: {
+                    entity: {
+                        id: "pay_123",
+                        order_id: "order_123",
+                        amount: 10000,
+                    }
+                }
+            }
+        });
+        const signature = generateSignature(payloadText);
+
+        beforeEach(() => {
+            mockSupabase.maybeSingle.mockResolvedValue({ data: null, error: null });
+            mockSupabase.insert.mockResolvedValue({ error: null });
+        });
+
+        it("acknowledges a missing order with 200 without attempting a hold", async () => {
+            // PGRST116 = zero rows for .single(): the order genuinely does not
+            // exist. The route returns success (to stop Razorpay redelivery)
+            // BEFORE the early-exit gate, so ensureEscrowHold never runs and
+            // escrow_ledger is never queried.
+            mockSupabase.single.mockResolvedValueOnce({ data: null, error: { code: 'PGRST116' } });
+
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: payloadText,
+                headers: { "x-razorpay-signature": signature },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(200);
+            expect(mockSupabase.from).not.toHaveBeenCalledWith("escrow_ledger");
+            expect(mockSupabase.insert).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "ESCROW_HOLD" })
+            );
+        });
+
+        it("calls ensureEscrowHold when already PAID", async () => {
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { payment_status: "PAID", razorpay_payment_id: "pay_123", total_amount: 10000 },
+                error: null,
+            });
+            // Mock order details fetch for ensureEscrowHold
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { id: "order-uuid", farmer_tip: 50, order_items: [{ quantity: 1, price_locked: 100, product_id: "p1", products: { farmer_id: "f1" } }] },
+                error: null,
+            });
+            // mock count
+            mockSupabase.in.mockResolvedValueOnce({ count: 0, error: null });
+            
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: payloadText,
+                headers: { "x-razorpay-signature": signature },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(200);
+            expect(mockSupabase.from).toHaveBeenCalledWith("escrow_ledger");
+        });
+        
+        it("skips the ESCROW_HOLD insert when one already exists (count > 0)", async () => {
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { payment_status: "PAID", razorpay_payment_id: "pay_123", total_amount: 10000 },
+                error: null,
+            });
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { id: "order-uuid", farmer_tip: 0, order_items: [{ quantity: 1, price_locked: 100, product_id: "p1", products: { farmer_id: "f1" } }] },
+                error: null,
+            });
+            // A hold (or release) row already exists for this order — the
+            // count gate must suppress a second write.
+            mockSupabase.in.mockResolvedValueOnce({ count: 1, error: null });
+
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: payloadText,
+                headers: { "x-razorpay-signature": signature },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(200);
+            expect(mockSupabase.from).toHaveBeenCalledWith("escrow_ledger");
+            expect(mockSupabase.insert).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "ESCROW_HOLD" })
+            );
+        });
+
+        it("treats a failed count query as unsafe to insert (no hold write)", async () => {
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { payment_status: "PAID", razorpay_payment_id: "pay_123", total_amount: 10000 },
+                error: null,
+            });
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { id: "order-uuid", farmer_tip: 0, order_items: [{ quantity: 1, price_locked: 100, product_id: "p1", products: { farmer_id: "f1" } }] },
+                error: null,
+            });
+            // Transient count-query failure (e.g. Supabase 5xx): the RC-2
+            // guard must return early rather than read null as count=0 and
+            // insert a potential duplicate.
+            mockSupabase.in.mockResolvedValueOnce({ count: null, error: { message: "simulated count failure" } });
+
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: payloadText,
+                headers: { "x-razorpay-signature": signature },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(200);
+            expect(mockSupabase.insert).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "ESCROW_HOLD" })
+            );
+        });
+
+        it("captures exception in Sentry on ESCROW_HOLD insert failure", async () => {
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { payment_status: "PAID", razorpay_payment_id: "pay_123", total_amount: 10000 },
+                error: null,
+            });
+            // Mock order details
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { id: "order-uuid", farmer_tip: 0, order_items: [{ quantity: 1, price_locked: 100, product_id: "p1", products: { farmer_id: "f1" } }] },
+                error: null,
+            });
+            // Mock count gate
+            mockSupabase.in.mockResolvedValueOnce({ count: 0, error: null });
+            
+            // Force insert error
+            mockSupabase.insert.mockImplementation((data) => {
+                if (data && data.type === 'ESCROW_HOLD') {
+                    return Promise.resolve({ error: { message: "Simulated error", code: "500" } });
+                }
+                return Promise.resolve({ error: null });
+            });
+            
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: payloadText,
+                headers: { "x-razorpay-signature": signature },
+            });
+            await POST(req);
+            
+            const Sentry = require("@sentry/nextjs");
+            expect(Sentry.captureMessage).toHaveBeenCalledWith(
+                expect.stringContaining("Simulated error"),
+                "error"
+            );
+        });
+
+        it("ignores 23505 unique violation silently", async () => {
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { payment_status: "PAID", razorpay_payment_id: "pay_123", total_amount: 10000 },
+                error: null,
+            });
+            mockSupabase.single.mockResolvedValueOnce({
+                data: { id: "order-uuid", farmer_tip: 0, order_items: [{ quantity: 1, price_locked: 100, product_id: "p1", products: { farmer_id: "f1" } }] },
+                error: null,
+            });
+            mockSupabase.in.mockResolvedValueOnce({ count: 0, error: null });
+            
+            mockSupabase.insert.mockImplementation((data) => {
+                if (data && data.type === 'ESCROW_HOLD') {
+                    return Promise.resolve({ error: { message: "duplicate key", code: "23505" } });
+                }
+                return Promise.resolve({ error: null });
+            });
+            
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: payloadText,
+                headers: { "x-razorpay-signature": signature },
+            });
+            await POST(req);
+            
+            const Sentry = require("@sentry/nextjs");
+            expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+                expect.stringContaining("duplicate key"),
+                "error"
+            );
+        });
+    });
+
 });
