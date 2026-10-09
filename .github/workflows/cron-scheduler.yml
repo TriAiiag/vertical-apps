@@ -183,7 +183,7 @@ jobs:
         if: steps.lane.outputs.lane == 'watchdog' || steps.lane.outputs.lane == 'all'
         run: |
           set -eu
-          grace=$(date -u -d '72 hours ago' --iso-8601=seconds)
+          grace=$(date -u -d '72 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           echo "Eligibility cutoff (COMPLETED+PAID before): $grace"
 
           hdr=(-H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY")
