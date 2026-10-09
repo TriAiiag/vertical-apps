@@ -20,6 +20,8 @@ async function ensureEscrowHold(supabase: any, razorpayOrderId: string, isRepair
         .from("orders")
         .select(`
             id,
+            payment_status,
+            status,
             farmer_tip,
             order_items (
                 quantity,
@@ -34,6 +36,19 @@ async function ensureEscrowHold(supabase: any, razorpayOrderId: string, isRepair
         .single();
 
     if (orderDetails) {
+        // S1 state gate (#89): an ESCROW_HOLD may only exist for a genuinely
+        // PAID, non-CANCELLED order. A hold written for a FAILED/CANCELLED
+        // order is dead money — find_releaseable_orders requires
+        // COMPLETED+PAID, so nothing ever releases it, and no refund path
+        // flips it (the captured-money-on-dead-order trap).
+        if (orderDetails.payment_status !== "PAID" || orderDetails.status === "CANCELLED") {
+            console.warn(
+                `[Webhook] Suppressing ESCROW_HOLD for order ${razorpayOrderId}: ` +
+                `payment_status=${orderDetails.payment_status}, status=${orderDetails.status} — not a fulfillable PAID order.`
+            );
+            return;
+        }
+
         // Gate on BOTH hold and release rows: a late webhook retry
         // (out-of-order delivery) must never write a fresh PENDING
         // hold row for an order the release scanner already released.
@@ -110,6 +125,10 @@ export async function POST(req: NextRequest) {
     // Previously body was read inside try (line 14) and again in catch (line 246).
     // The second read returned "" (stream already consumed) → DLQ always got empty body.
     let body = "";
+    // S2 (#89): the claim's event id is hoisted so the catch path can
+    // release the claim even when the failure happens before the event
+    // object is fully destructured below.
+    let claimedEventId: string | null = null;
     try {
         body = await req.text();
         const signature = req.headers.get("x-razorpay-signature");
@@ -137,6 +156,7 @@ export async function POST(req: NextRequest) {
 
         const event = JSON.parse(body);
         const { event: eventName, payload, id: eventId } = event;
+        claimedEventId = eventId ?? null;
 
         if (!eventId) {
             console.error("[Webhook] Event ID missing from payload.");
@@ -178,7 +198,12 @@ export async function POST(req: NextRequest) {
                 console.warn(`[Webhook] Concurrent duplicate event ID detected: ${eventId}. Skipping.`);
                 return NextResponse.json({ success: true, duplicated: true });
             }
-            console.error("[Webhook] Failed to insert event ID into webhook_events:", insertError);
+            // S2/R3 (#89): the idempotency layer is unavailable — process the
+            // event WITHOUT its dedup guard would risk double-applying money
+            // transitions on a retry. Fail loud (503) so Razorpay redelivers
+            // and the event re-enters through a healthy claim path.
+            console.error("[Webhook] Failed to claim event in webhook_events:", insertError);
+            return NextResponse.json({ error: "Failed to claim event" }, { status: 503 });
         }
 
         if (eventName === "payment.captured") {
@@ -191,7 +216,7 @@ export async function POST(req: NextRequest) {
             // 🛡️ IDEMPOTENCY: Check if order is already paid or exists
             const { data: order, error: fetchError } = await supabase
                 .from("orders")
-                .select("payment_status, razorpay_payment_id, total_amount")
+                .select("payment_status, status, razorpay_payment_id, total_amount")
                 .eq("razorpay_order_id", razorpayOrderId)
                 .single();
 
@@ -237,6 +262,10 @@ export async function POST(req: NextRequest) {
             //    concurrent webhooks for the same order can both pass the
             //    read-check above, but only one UPDATE matches; the loser
             //    sees zero rows and skips fulfillment (idempotent ack).
+            //    R2 (#89): the .neq('status','CANCELLED') arm stops a late
+            //    capture (customer paid at minute 29, webhook delayed past
+            //    the 30-min expiry) from resurrecting an expired-cancelled
+            //    order — matching payment-verify's CANCELLED guard.
             const { data: transitioned, error: updateError } = await supabase
                 .from("orders")
                 .update({
@@ -245,6 +274,7 @@ export async function POST(req: NextRequest) {
                 })
                 .eq("razorpay_order_id", razorpayOrderId)
                 .eq("payment_status", "PENDING")
+                .neq("status", "CANCELLED")
                 .select("id");
 
             if (updateError) {
@@ -253,10 +283,30 @@ export async function POST(req: NextRequest) {
             }
 
             if (!transitioned || transitioned.length === 0) {
-                console.warn(
-                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING — skipping fulfillment.`
-                );
-                await ensureEscrowHold(supabase, razorpayOrderId, true);
+                // Discriminate the loser path (S1, #89): zero rows means the
+                // order left PENDING (verify/concurrent webhook won — benign)
+                // OR was status=CANCELLED (expiry sweep won — captured money
+                // on a dead order). Refetch tells them apart.
+                const { data: current } = await supabase
+                    .from("orders")
+                    .select("payment_status, status")
+                    .eq("razorpay_order_id", razorpayOrderId)
+                    .single();
+
+                if (current && current.payment_status === "PAID" && current.status !== "CANCELLED") {
+                    console.warn(
+                        `[Webhook] Order ${razorpayOrderId} concurrently transitioned to PAID — audit-repairing the hold.`
+                    );
+                    await ensureEscrowHold(supabase, razorpayOrderId, true);
+                } else {
+                    // S1: captured money on a FAILED/CANCELLED order. Writing a
+                    // hold here would be dead money (never released, never
+                    // refunded). Loud alert for ops; NO hold; acknowledge so
+                    // Razorpay stops redelivering — ops owns the refund.
+                    const msg = `[Webhook] payment.captured for non-fulfillable order ${razorpayOrderId} (payment_status=${current?.payment_status ?? "unknown"}, status=${current?.status ?? "unknown"}) — captured money on dead order, manual refund required. NO escrow hold written.`;
+                    console.error(msg);
+                    Sentry.captureMessage(msg, "error");
+                }
                 return NextResponse.json({ success: true });
             }
 
@@ -274,6 +324,25 @@ export async function POST(req: NextRequest) {
             // release-escrow cron's housekeeping pass). farmer_tip stays in
             // metadata unallocated (Q-1: no invented split rule).
             await ensureEscrowHold(supabase, razorpayOrderId);
+
+            // R2 webhook leg (#89): commit the coupon saga from the
+            // authoritative transition too — webhook-only payments (customer
+            // closed the browser before verify) previously never committed
+            // the reservation, leaking coupon capacity until expiry.
+            const { error: couponCommitError } = await rpcWithPolicy(
+                'commit_coupon_for_order',
+                () => supabase.rpc('commit_coupon_for_order', {
+                    p_order_id: transitioned[0].id,
+                })
+            );
+            if (couponCommitError) {
+                // Non-fatal by design: an uncommitted 'reserved' reservation
+                // expires after 30 min and frees capacity. Log loudly —
+                // the reservation-id linkage is now selectable post-migration.
+                console.error(
+                    `[Webhook] commit_coupon_for_order failed for order ${transitioned[0].id}: ${couponCommitError.message}`
+                );
+            }
             // 🔧 FEATURE #3 FIX: Removed decrement_stock RPC call.
             // This RPC does not exist in the database (only reserve_inventory
             // and release_inventory exist). Even if it existed, it would
@@ -283,7 +352,8 @@ export async function POST(req: NextRequest) {
             //
             // Stock lifecycle:
             //   1. process_checkout (checkout) → reserve_inventory (decrement)
-            //   2. payment.failed (webhook) → release_inventory (restore)
+            //   2. payment.failed (webhook) → fail_order_and_release_inventory
+            //      (transactional restore, exactly once per order)
             //   3. payment.captured (webhook) → no action needed (already reserved)
         }
 
@@ -293,39 +363,83 @@ export async function POST(req: NextRequest) {
 
             console.warn(`[Webhook] Payment Failed for Order: ${razorpayOrderId}`);
 
-            // Fetch order items to release inventory
-            const { data: order, error: fetchError } = await supabase
-                .from("orders")
-                .select(`
-                    id,
-                    order_items (
-                        product_id,
-                        quantity
-                    )
-                `)
-                .eq("razorpay_order_id", razorpayOrderId)
-                .single();
+            // R1 (#89): the failed-branch compensation is ONE transactional
+            // RPC — PENDING-only guard + FAILED/CANCELLED transition + stock
+            // restore + coupon-reservation expiry. The previous
+            // read → loop release_inventory → unguarded-UPDATE sequence:
+            //   (a) inflated stock once per delivery (blind increment),
+            //   (b) cancelled already-PAID orders on late/duplicate events,
+            //   (c) left a partial-failure window between restore and flip.
+            const { data: failResult, error: rpcError } = await rpcWithPolicy(
+                'fail_order_and_release_inventory',
+                () => supabase.rpc('fail_order_and_release_inventory', {
+                    p_razorpay_order_id: razorpayOrderId,
+                })
+            );
 
-            if (!fetchError && order) {
-                // Release inventory for each item
-                for (const item of (order.order_items as any[]) || []) {
-                    await rpcWithPolicy('release_inventory', () =>
-                        supabase.rpc('release_inventory', {
-                            p_product_id: item.product_id,
-                            p_quantity: item.quantity
-                        })
-                    );
-                }
-
-                await supabase
-                    .from("orders")
-                    .update({
-                        payment_status: "FAILED",
-                        status: "CANCELLED",
-                    })
-                    .eq("id", order.id);
-                // Payment FAILED
+            if (rpcError) {
+                // S3: RPC/circuit failure — the single transaction rolled
+                // back, the order is untouched. Throw so the catch path
+                // DLQs the payload, releases the claim, and 503s → Razorpay
+                // redelivers → clean retry.
+                throw new Error(`fail_order_and_release_inventory failed: ${rpcError.message}`);
             }
+
+            const outcome = (failResult as any)?.outcome;
+            const observedPaymentStatus = (failResult as any)?.payment_status;
+
+            if ((failResult as any)?.reason === 'order_not_found') {
+                console.warn(`[Webhook] Order not found for failed payment: ${razorpayOrderId} — acknowledging to stop redelivery.`);
+            } else if (outcome === 'failed') {
+                console.warn(`[Webhook] Order ${razorpayOrderId} transitioned FAILED/CANCELLED — stock restored, coupon capacity freed.`);
+            } else if (outcome === 'already_cancelled') {
+                console.warn(`[Webhook] Order ${razorpayOrderId} was already CANCELLED by another path — payment_status hygiene-flipped, NO second stock restore.`);
+            } else if (outcome === 'already_terminal') {
+                if (observedPaymentStatus === 'PAID') {
+                    // R1-A: money is captured; a late payment.failed must
+                    // NEVER cancel a PAID order. Loud alert, no state change.
+                    const msg = `[Webhook] payment.failed delivered for PAID order ${razorpayOrderId} — money may be captured. NO state change applied; verify in Razorpay dashboard.`;
+                    console.error(msg);
+                    Sentry.captureMessage(msg, "error");
+                } else {
+                    console.warn(`[Webhook] Duplicate payment.failed for terminal order ${razorpayOrderId} (${observedPaymentStatus}) — no-op.`);
+                }
+            }
+        }
+
+        if (eventName === "refund.processed") {
+            const refund = payload.refund.entity;
+            const razorpayPaymentId = refund.payment_id;
+
+            console.warn(`[Webhook] Refund Processed for Payment: ${razorpayPaymentId}`);
+
+            // S4 (#89): dashboard/initiated refunds previously had NO
+            // handler — payment_status stayed PAID and PENDING ESCROW_HOLDs
+            // stuck forever (mark_holds_of_refunded_orders only sweeps
+            // orders already flipped to REFUNDED). One guarded transactional
+            // RPC: PAID → REFUNDED keyed by payment id + hold flip.
+            const { error: refundError } = await rpcWithPolicy(
+                'mark_order_refunded',
+                () => supabase.rpc('mark_order_refunded', {
+                    p_razorpay_payment_id: razorpayPaymentId,
+                })
+            );
+
+            if (refundError) {
+                // Untouched state (single transaction) — throw to the catch
+                // path for DLQ + claim release + 503 retry.
+                throw new Error(`mark_order_refunded failed: ${refundError.message}`);
+            }
+        }
+
+        // R4 hygiene (#89): if a previous delivery of this event was DLQ'd
+        // and THIS delivery succeeded, clear the stale row so ops doesn't
+        // re-replay an already-applied event. Best-effort — failures here
+        // must not fail an otherwise-successful processing pass.
+        try {
+            await supabase.from("webhook_dead_letter").delete().eq("event_id", eventId);
+        } catch (dlqCleanupErr) {
+            console.warn(`[Webhook] Stale-DLQ cleanup failed for ${eventId}:`, dlqCleanupErr);
         }
 
         return NextResponse.json({ success: true });
@@ -333,6 +447,20 @@ export async function POST(req: NextRequest) {
     } catch (err: any) {
         console.error("[Webhook] Processing error:", err);
         Sentry.captureException(err);
+
+        // S2 (#89): release the claim BEFORE the retry arrives — the old
+        // claim-before-process ordering made every Razorpay retry short-
+        // circuit on the existing claim row ("duplicate" no-op), so any
+        // transient processing failure permanently lost the event.
+        try {
+            const supabase = getSupabaseServerAdmin();
+            if (claimedEventId) {
+                await supabase.from("webhook_events").delete().eq("event_id", claimedEventId);
+            }
+        } catch (claimReleaseErr) {
+            console.error("[Webhook] CRITICAL: failed to release event claim:", claimReleaseErr);
+            Sentry.captureException(claimReleaseErr);
+        }
 
         // Fallback to Dead Letter Queue (DLQ) to prevent data loss
         try {

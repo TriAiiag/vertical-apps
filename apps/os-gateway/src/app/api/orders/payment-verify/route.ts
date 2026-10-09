@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { parseAndValidateJson, z } from '@/lib/security/validation';
 import { headers } from 'next/headers';
+import { rpcWithPolicy } from '@/lib/resilience/policies';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 
 const paymentVerifySchema = z.object({
@@ -81,11 +82,11 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         const supabase = getSupabaseServerAdmin();
         const { data: order, error: fetchError } = await supabase
             .from('orders')
-            // coupon_reservation_id omitted: column only exists after migration
-            // 20260807000000 is applied - selecting it on the live DB returns
-            // PGRST204 -> 404 'Order not found' on EVERY verify (r89 P2 proof).
-            // The coupon saga below safely no-ops while it is undefined.
-            .select('id, status, payment_status')
+            // R2 (#89): coupon_reservation_id is now selected — migration
+            // 20261009000000 repairs the live drift (the r89 P2 omission was
+            // necessary while 20260807000000 was unapplied; both the column
+            // and coupon_reservations now exist on live).
+            .select('id, status, payment_status, coupon_reservation_id')
             .eq('razorpay_order_id', razorpay_order_id)
             .single();
 
@@ -122,21 +123,23 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             return apiError('Failed to confirm order. Order may have expired or already been processed.', 409);
         }
 
-        // SAGA MOVE 2: Commit the coupon reservation
-        if (order.coupon_reservation_id) {
-             const { data: res } = await supabase
-                 .from('coupon_reservations')
-                 .update({ status: 'used' })
-                 .eq('id', order.coupon_reservation_id)
-                 .select('coupon_id')
-                 .single();
-                 
-             if (res?.coupon_id) {
-                 const { data: coupon } = await supabase.from('coupons').select('current_uses').eq('id', res.coupon_id).single();
-                 if (coupon) {
-                     await supabase.from('coupons').update({ current_uses: (coupon.current_uses || 0) + 1 }).eq('id', res.coupon_id);
-                 }
-             }
+        // SAGA MOVE 2 (R2, #89): commit the coupon reservation atomically via
+        // the shared commit_coupon_for_order RPC — reserved→used +
+        // coupons.current_uses+1 in ONE transaction. The previous inline
+        // block was (a) dead code (the select omitted coupon_reservation_id)
+        // and (b) a lost-update race on current_uses (read-modify-write).
+        // The same RPC serves the webhook's captured branch, so both race
+        // outcomes commit exactly once.
+        const { error: couponCommitError } = await rpcWithPolicy(
+            'commit_coupon_for_order',
+            () => supabase.rpc('commit_coupon_for_order', {
+                p_order_id: order.id,
+            })
+        );
+        if (couponCommitError) {
+            // Non-fatal: the reservation stays 'reserved' → expires after
+            // 30 min → capacity freed. The order transition already won.
+            console.error('[PaymentVerify] commit_coupon_for_order failed:', couponCommitError.message);
         }
 
         return apiSuccess({ orderId: order.id });
