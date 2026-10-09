@@ -283,7 +283,8 @@ export async function POST(req: NextRequest) {
             //
             // Stock lifecycle:
             //   1. process_checkout (checkout) → reserve_inventory (decrement)
-            //   2. payment.failed (webhook) → release_inventory (restore)
+            //   2. payment.failed (webhook) → fail_order_and_release_inventory
+            //      (transactional restore, exactly once per order)
             //   3. payment.captured (webhook) → no action needed (already reserved)
         }
 
@@ -293,38 +294,47 @@ export async function POST(req: NextRequest) {
 
             console.warn(`[Webhook] Payment Failed for Order: ${razorpayOrderId}`);
 
-            // Fetch order items to release inventory
-            const { data: order, error: fetchError } = await supabase
-                .from("orders")
-                .select(`
-                    id,
-                    order_items (
-                        product_id,
-                        quantity
-                    )
-                `)
-                .eq("razorpay_order_id", razorpayOrderId)
-                .single();
+            // R1 (#89): the failed-branch compensation is ONE transactional
+            // RPC — PENDING-only guard + FAILED/CANCELLED transition + stock
+            // restore + coupon-reservation expiry. The previous
+            // read → loop release_inventory → unguarded-UPDATE sequence:
+            //   (a) inflated stock once per delivery (blind increment),
+            //   (b) cancelled already-PAID orders on late/duplicate events,
+            //   (c) left a partial-failure window between restore and flip.
+            const { data: failResult, error: rpcError } = await rpcWithPolicy(
+                'fail_order_and_release_inventory',
+                () => supabase.rpc('fail_order_and_release_inventory', {
+                    p_razorpay_order_id: razorpayOrderId,
+                })
+            );
 
-            if (!fetchError && order) {
-                // Release inventory for each item
-                for (const item of (order.order_items as any[]) || []) {
-                    await rpcWithPolicy('release_inventory', () =>
-                        supabase.rpc('release_inventory', {
-                            p_product_id: item.product_id,
-                            p_quantity: item.quantity
-                        })
-                    );
+            if (rpcError) {
+                // S3: RPC/circuit failure — the single transaction rolled
+                // back, the order is untouched. Throw so the catch path
+                // DLQs the payload, releases the claim, and 503s → Razorpay
+                // redelivers → clean retry.
+                throw new Error(`fail_order_and_release_inventory failed: ${rpcError.message}`);
+            }
+
+            const outcome = (failResult as any)?.outcome;
+            const observedPaymentStatus = (failResult as any)?.payment_status;
+
+            if ((failResult as any)?.reason === 'order_not_found') {
+                console.warn(`[Webhook] Order not found for failed payment: ${razorpayOrderId} — acknowledging to stop redelivery.`);
+            } else if (outcome === 'failed') {
+                console.warn(`[Webhook] Order ${razorpayOrderId} transitioned FAILED/CANCELLED — stock restored, coupon capacity freed.`);
+            } else if (outcome === 'already_cancelled') {
+                console.warn(`[Webhook] Order ${razorpayOrderId} was already CANCELLED by another path — payment_status hygiene-flipped, NO second stock restore.`);
+            } else if (outcome === 'already_terminal') {
+                if (observedPaymentStatus === 'PAID') {
+                    // R1-A: money is captured; a late payment.failed must
+                    // NEVER cancel a PAID order. Loud alert, no state change.
+                    const msg = `[Webhook] payment.failed delivered for PAID order ${razorpayOrderId} — money may be captured. NO state change applied; verify in Razorpay dashboard.`;
+                    console.error(msg);
+                    Sentry.captureMessage(msg, "error");
+                } else {
+                    console.warn(`[Webhook] Duplicate payment.failed for terminal order ${razorpayOrderId} (${observedPaymentStatus}) — no-op.`);
                 }
-
-                await supabase
-                    .from("orders")
-                    .update({
-                        payment_status: "FAILED",
-                        status: "CANCELLED",
-                    })
-                    .eq("id", order.id);
-                // Payment FAILED
             }
         }
 
