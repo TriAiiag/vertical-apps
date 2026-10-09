@@ -123,6 +123,7 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
 
     it("CHECKOUT: persisted order total is integer paise (order-persister receives 11000)", async () => {
         // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { OrderPersister } = require("@/features/checkout/order-persister");
         await CheckoutService.processCheckout({
             items: [{ id: "prod-1", name: "Tomato", quantity: 1 }],

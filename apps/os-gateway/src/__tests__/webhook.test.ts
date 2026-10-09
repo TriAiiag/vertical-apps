@@ -545,6 +545,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             });
             await POST(req);
             
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
             const Sentry = require("@sentry/nextjs");
             expect(Sentry.captureMessage).toHaveBeenCalledWith(
                 expect.stringContaining("Simulated error"),
@@ -577,6 +578,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             });
             await POST(req);
             
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
             const Sentry = require("@sentry/nextjs");
             expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
                 expect.stringContaining("duplicate key"),
