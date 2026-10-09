@@ -62,3 +62,5 @@ firebase-admin.json
 firebase-service-account.json
 *-firebase-adminsdk-*.json
 serviceAccount*.json
+.vercel
+.env*
