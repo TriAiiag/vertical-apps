@@ -167,6 +167,7 @@ describe('T4 — behavioral contract', () => {
 
 /** Minimal 401 NextResponse stand-in shaped like requireUserSession's return. */
 function NextResponse401() {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return new (require('next/server').NextResponse)(
         JSON.stringify({ success: false, error: 'unauthorized' }),
         { status: 401 }
