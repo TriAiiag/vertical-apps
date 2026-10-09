@@ -15,7 +15,7 @@ import { rpcWithPolicy } from "@/lib/resilience/policies";
  * Used by the early-exit path when an order is already PAID (e.g. by payment-verify)
  * to prevent the audit trail from being silently dropped due to race conditions.
  */
-async function ensureEscrowHold(supabase: any, razorpayOrderId: string) {
+async function ensureEscrowHold(supabase: any, razorpayOrderId: string, isRepair: boolean = false) {
     const { data: orderDetails } = await supabase
         .from("orders")
         .select(`
@@ -34,11 +34,21 @@ async function ensureEscrowHold(supabase: any, razorpayOrderId: string) {
         .single();
 
     if (orderDetails) {
-        const { count } = await supabase
+        // Gate on BOTH hold and release rows: a late webhook retry
+        // (out-of-order delivery) must never write a fresh PENDING
+        // hold row for an order the release scanner already released.
+        const { count, error: countError } = await supabase
             .from("escrow_ledger")
             .select("*", { count: "exact", head: true })
             .eq("order_id", orderDetails.id)
             .in("type", ["ESCROW_HOLD", "ESCROW_RELEASE"]);
+
+        if (countError) {
+            console.error("[Webhook] escrow_ledger count query failed:", countError);
+            // Treat query failure as unsafe to insert to avoid duplicating
+            // without explicit concurrency protection.
+            return;
+        }
 
         if (!count || count === 0) {
             const farmerTotals = new Map<string, number>();
@@ -55,6 +65,9 @@ async function ensureEscrowHold(supabase: any, razorpayOrderId: string) {
                     ([farmer_id, amount]) => ({ farmer_id, amount })
                 );
                 const holdAmount = breakdown.reduce((sum, f) => sum + f.amount, 0);
+                // Informational only - D-1's authoritative clock is
+                // orders.completed_at + 48h (capture-time estimate of
+                // the legacy wallet design, kept for ops visibility).
                 const scheduledRelease = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
                 const { error: holdError } = await supabase
@@ -70,10 +83,22 @@ async function ensureEscrowHold(supabase: any, razorpayOrderId: string) {
                             scheduled_release_at: scheduledRelease,
                         },
                     });
+
                 if (holdError) {
-                    console.error("[Webhook] escrow_ledger ESCROW_HOLD insert failed:", holdError.message);
+                    if (holdError.code === "23505") {
+                        // Benign race condition: another process wrote the hold
+                        console.warn(`[Webhook] ESCROW_HOLD already exists (23505) for order ${razorpayOrderId}`);
+                    } else {
+                        const errMsg = `[Webhook] escrow_ledger ESCROW_HOLD insert failed: ${holdError.message}`;
+                        console.error(errMsg);
+                        Sentry.captureMessage(errMsg, "error");
+                    }
                 } else {
-                    console.warn(`[Webhook] Wrote missing ESCROW_HOLD for order ${razorpayOrderId}`);
+                    if (isRepair) {
+                        console.warn(`[Webhook] Wrote missing ESCROW_HOLD (audit repair) for order ${razorpayOrderId}`);
+                    } else {
+                        console.info(`[Webhook] Wrote ESCROW_HOLD for order ${razorpayOrderId}`);
+                    }
                 }
             }
         }
@@ -182,7 +207,7 @@ export async function POST(req: NextRequest) {
 
             if (order.payment_status === "PAID" || order.razorpay_payment_id === razorpayPaymentId) {
                 console.warn(`[Webhook] Order ${razorpayOrderId} already processed. Skipping.`);
-                await ensureEscrowHold(supabase, razorpayOrderId);
+                await ensureEscrowHold(supabase, razorpayOrderId, true);
                 return NextResponse.json({ success: true });
             }
 
@@ -229,8 +254,9 @@ export async function POST(req: NextRequest) {
 
             if (!transitioned || transitioned.length === 0) {
                 console.warn(
-                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING — skipping fulfillment.`
+                    `[Webhook] Order ${razorpayOrderId} was concurrently transitioned out of PENDING - skipping fulfillment.`
                 );
+                await ensureEscrowHold(supabase, razorpayOrderId, true);
                 return NextResponse.json({ success: true });
             }
 
@@ -248,14 +274,6 @@ export async function POST(req: NextRequest) {
             // release-escrow cron's housekeeping pass). farmer_tip stays in
             // metadata unallocated (Q-1: no invented split rule).
             await ensureEscrowHold(supabase, razorpayOrderId);
-
-            // 2. Deduct stock for each item in the order
-            const { data: paidOrder } = await supabase
-                .from('orders')
-                .select('order_items(product_id, quantity)')
-                .eq('razorpay_order_id', razorpayOrderId)
-                .single();
-
             // 🔧 FEATURE #3 FIX: Removed decrement_stock RPC call.
             // This RPC does not exist in the database (only reserve_inventory
             // and release_inventory exist). Even if it existed, it would
@@ -343,3 +361,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Internal processing error, please retry' }, { status: 503 });
     }
 }
+
+
+
