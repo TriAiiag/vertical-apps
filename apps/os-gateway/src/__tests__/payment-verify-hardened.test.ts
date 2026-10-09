@@ -35,6 +35,12 @@ describe('Payment Verification Hardened Tests', () => {
             update: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
             single: jest.fn(),
+            // #89 R2: the verify path now commits the coupon saga through
+            // the shared commit_coupon_for_order RPC.
+            rpc: jest.fn().mockResolvedValue({
+                data: { success: true, outcome: 'no_coupon' },
+                error: null,
+            }),
         };
         (getSupabaseServerAdmin as jest.Mock).mockReturnValue(mockSupabase);
 
@@ -79,6 +85,55 @@ describe('Payment Verification Hardened Tests', () => {
         expect(res.status).toBe(200);
         expect(data.success).toBe(true);
         expect(mockSupabase.update).toHaveBeenCalled();
+        // R2 (#89): the winning transition must commit the coupon saga via
+        // the shared RPC (previously dead code — the select omitted the
+        // reservation id entirely).
+        expect(mockSupabase.rpc).toHaveBeenCalledWith(
+            'commit_coupon_for_order',
+            { p_order_id: 'order_uuid' }
+        );
+    });
+
+    it('should log but not fail the verify when the coupon commit RPC errors', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        mockSupabase.select.mockImplementation((query: string) => {
+            if (query === 'id') {
+                return Promise.resolve({
+                    data: [{ id: 'order_uuid' }],
+                    error: null,
+                });
+            }
+            return mockSupabase;
+        });
+
+        // Non-fatal by design: reservation stays 'reserved' → expires →
+        // capacity freed. The verify itself must still succeed.
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: null,
+            error: { message: 'simulated breaker-open' },
+        });
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(data.success).toBe(true);
     });
 
     it('should return success and already_verified: true if order is already PAID', async () => {
