@@ -11,7 +11,8 @@
 --   - coupon_reservations + orders.coupon_reservation_id do NOT exist on
 --     live (20260807000000 never applied): checkout's reservation insert
 --     fails on live today and payment-verify must keep the column out of
---     its select (r89 P2). Both are repaired here, idempotently.
+--     its select (r89 P2). Prerequisite noted in section 2; the ALTER
+--     (gate-safe, no duplicate CREATE TABLE) converges the orders side.
 --   - orders.razorpay_order_id has 0 duplicates on live (unique index safe).
 --
 -- Everything here is IF NOT EXISTS / DO-block-guarded: safe to run on live
@@ -62,23 +63,15 @@ CREATE INDEX IF NOT EXISTS idx_webhook_dead_letter_event_id
 ALTER TABLE public.webhook_events       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.webhook_dead_letter  ENABLE ROW LEVEL SECURITY;
 
--- ─── 2. Drift repair: coupon reservation entities (R2 prerequisite) ────────
--- Mirrors 20260807000000_coupon_reservations.sql verbatim (all IF NOT EXISTS
--- → no-op on fresh replays, repairs live).
-
-CREATE TABLE IF NOT EXISTS coupon_reservations (
-  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  coupon_id    UUID NOT NULL REFERENCES coupons(id) ON DELETE CASCADE,
-  order_id     UUID,
-  status       TEXT NOT NULL DEFAULT 'reserved'
-               CHECK (status IN ('reserved', 'used', 'expired')),
-  expires_at   TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 minutes'),
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS idx_coupon_res_coupon ON coupon_reservations(coupon_id, status);
-CREATE INDEX IF NOT EXISTS idx_coupon_res_expiry ON coupon_reservations(expires_at)
-  WHERE status = 'reserved';
+-- ─── 2. Drift repair prerequisite (R2): orders.coupon_reservation_id ─────
+-- The coupon_saga fix requires orders.coupon_reservation_id and the
+-- coupon_reservations table. The table itself is declared ONCE, in
+-- 20260807000000_coupon_reservations.sql (L0-Gate-5 forbids duplicate
+-- CREATE TABLE) — on live that migration is UNAPPLIED (verified 2026-10-09:
+-- table absent, checkout's reservation insert fails). APPLY ORDER on live:
+--   20260807000000 FIRST (idempotent), then this file.
+-- The ALTER below is kept (ADD COLUMN IF NOT EXISTS) so the orders-side
+-- linkage converges even if the two files land in one batch.
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_reservation_id UUID REFERENCES coupon_reservations(id) ON DELETE SET NULL;
 
