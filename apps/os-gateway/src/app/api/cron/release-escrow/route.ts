@@ -78,7 +78,18 @@ async function handleReleaseEscrow(req: NextRequest): Promise<Response> {
     const replayed: Array<string> = [];
     const failed: Array<{ order_id: string; error: string }> = [];
 
-    for (const orderId of orderIds) {
+    // Shape normalization: PostgREST renders the scan RPC's RETURNS TABLE
+    // (order_id UUID) as row OBJECTS ([{order_id: '…'}]), and the pre-repo
+    // sitting-era live variant returned the same object shape — while jest
+    // mocks the rpc as string[], which is why this never failed in CI.
+    // Live-E2E proof (2026-10-10): the object shape flowed straight into
+    // p_order_id and 22P02'd every release pass. Normalize BOTH shapes to
+    // plain UUID strings before the loop.
+    const ids: string[] = (orderIds as unknown as Array<string | { order_id: string }>).map(
+      (row) => (typeof row === "string" ? row : row.order_id)
+    );
+
+    for (const orderId of ids) {
       // One atomic transaction per order: D-1 guards rechecked under
       // FOR UPDATE, per-farmer aggregation, D-2 gate, payouts inserts,
       // ESCROW_RELEASE audit row, ESCROW_HOLD flip.
