@@ -54,16 +54,26 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                     {/* Left: Video/Image */}
                     <div className="relative">
                         <div className="relative w-full aspect-square bg-neutral-900 rounded-3xl overflow-hidden shadow-2xl border border-white/[0.05]">
-                            <video
-                                src={product.video_url}
-                                autoPlay
-                                loop
-                                muted
-                                playsInline
-                                className={`w-full h-full object-cover ${product.stock_available <= 0 ? 'opacity-40 grayscale' : ''}`}
-                            />
+                            {/* Truth Pass: render the farmer's video only when it
+                                exists; otherwise an honest placeholder — no more
+                                empty <video> boxes or stock stand-ins. */}
+                            {product.video_url ? (
+                                <video
+                                    src={product.video_url}
+                                    autoPlay
+                                    loop
+                                    muted
+                                    playsInline
+                                    className={`w-full h-full object-cover ${product.stock_available && Number(product.available_quantity ?? 0) > 0 ? '' : 'opacity-40 grayscale'}`}
+                                />
+                            ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-emerald-900/20 via-neutral-900 to-neutral-900">
+                                    <span className="text-6xl">🌿</span>
+                                    <p className="text-neutral-500 text-xs font-medium">Farmer photo/video coming soon</p>
+                                </div>
+                            )}
 
-                            {product.stock_available <= 0 && (
+                            {!(product.stock_available && Number(product.available_quantity ?? 0) > 0) && (
                                 <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm">
                                     <span className="text-2xl font-bold text-red-400 tracking-widest uppercase bg-black/60 px-6 py-3 rounded-full border border-red-500/30">
                                         Sold Out
@@ -72,8 +82,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             )}
 
                             <div className="absolute top-4 left-4 flex items-center gap-2 bg-black/40 backdrop-blur-md border border-white/10 text-white px-4 py-1.5 rounded-full text-xs font-bold tracking-wider">
-                                <div className={`w-1.5 h-1.5 rounded-full ${product.stock_available > 0 ? 'bg-red-500 animate-pulse' : 'bg-neutral-500'}`} />
-                                {product.stock_available > 0 ? 'LIVE FIELD' : 'NEXT HARVEST'}
+                                <div className={`w-1.5 h-1.5 rounded-full ${product.stock_available && Number(product.available_quantity ?? 0) > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-neutral-500'}`} />
+                                {product.stock_available && Number(product.available_quantity ?? 0) > 0 ? 'IN SEASON' : 'NEXT HARVEST'}
                             </div>
                         </div>
 
@@ -81,7 +91,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                         <div className="flex flex-wrap gap-3 mt-4">
                             <div className="flex-1 min-w-[120px] bg-white/[0.03] border border-white/[0.05] rounded-2xl p-3 flex items-center gap-2">
                                 <Leaf size={16} className="text-emerald-400" />
-                                <span className="text-[10px] text-neutral-400 font-medium"></span>
+                                <span className="text-[10px] text-neutral-400 font-medium">Natural Farming</span>
                             </div>
                             {product.arbiter_status === 'VERIFIED' ? (
                                 <div className="flex-1 min-w-[140px] bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-3 flex items-center gap-2">
@@ -99,7 +109,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             )}
                             <div className="flex-1 min-w-[120px] bg-white/[0.03] border border-white/[0.05] rounded-2xl p-3 flex items-center gap-2">
                                 <Truck size={16} className="text-amber-400" />
-                                <span className="text-[10px] text-neutral-400 font-medium">~24hr Delivery</span>
+                                <span className="text-[10px] text-neutral-400 font-medium">Harvest-to-Door</span>
                             </div>
                         </div>
                     </div>
@@ -121,28 +131,31 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             </p>
                         </div>
 
-                        {/* Price Block — Phase 0a: price_per_unit is integer paise */}
+                        {/* Price Block — Phase 0a: price_per_unit is integer paise.
+                            Truth Pass: the ×1.4 strikethrough anchor and the
+                            always-exactly-29% OFF chip are removed — no
+                            products.original_price column exists, so both were
+                            fabricated on every PDP. */}
                         <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5">
                             <div className="flex items-end gap-3">
                                 <span className="text-4xl font-bold text-white">₹{(product.price_per_unit / 100).toFixed(2)}</span>
-                                <span className="text-lg text-neutral-500 line-through mb-1">₹{Math.round(product.price_per_unit * 1.4 / 100)}</span>
-                                <span className="text-sm text-emerald-400 font-bold mb-1 bg-emerald-500/10 px-2 py-0.5 rounded">
-                                    {Math.round((1 - product.price_per_unit / (product.price_per_unit * 1.4)) * 100)}% OFF
-                                </span>
                             </div>
                             <p className="text-xs text-neutral-500 mt-2">per {product.unit} · Farm Direct Price · No Middlemen</p>
                         </div>
 
-                        {/* Stock Info */}
+                        {/* Stock Info — Truth Pass: stock_available is BOOLEAN;
+                            available_quantity (NUMERIC) is the real quantity. */}
                         <div className="flex items-center gap-3">
-                            {product.stock_available > 0 ? (
+                            {product.stock_available && Number(product.available_quantity ?? 0) > 0 ? (
                                 <>
                                     <span className="relative flex h-3 w-3">
                                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                                         <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                                     </span>
                                     <span className="text-sm text-emerald-400 font-medium">
-                                        {product.stock_available} {product.unit} available for pre-booking
+                                        {Number(product.available_quantity) > 0
+                                            ? `${product.available_quantity} ${product.unit} available`
+                                            : 'Available — farmer confirms quantity at order'}
                                     </span>
                                 </>
                             ) : (
@@ -164,10 +177,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             const nutrition = getNutrition(product.name);
                             if (!nutrition) return (
                                 <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-5">
-                                    <h3 className="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-3">🧬 Health Benefits</h3>
+                                    <h3 className="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-3">🧬 Nutrition</h3>
                                     <p className="text-neutral-400 text-sm leading-relaxed">
-                                        Grown in natural soil with zero chemical fertilizers. Rich in essential vitamins and minerals.
-                                        AI-scanned purity ensures you&apos;re eating exactly what nature intended.
+                                        Grown with natural farming methods. We don&apos;t have a verified nutrition entry for this item yet — ask the farmer in your order notes if it matters to you.
                                     </p>
                                 </div>
                             );
@@ -181,7 +193,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             ];
                             return (
                                 <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-5">
-                                    <h3 className="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-4">🧬 Nutrition (per 100g)</h3>
+                                    <h3 className="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-4">🧬 Nutrition (per 100g · Source: IFCT 2024)</h3>
                                     <div className="space-y-2.5">
                                         {bars.map(b => (
                                             <div key={b.label} className="flex items-center gap-3">
@@ -223,8 +235,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                                 </div>
                                 
                                 <p className="text-neutral-400 text-xs leading-relaxed">
-                                    Our "Trust Envelope" requires every farmer to capture a 4-frame live verification sequence. 
-                                    Below are the exact frames that cleared our Arbiter safety gates for this specific harvest.
+                                    When a farmer completes a live verification, the captured frames appear here for this specific crop.
                                 </p>
 
                                 <div className="grid grid-cols-4 gap-3">
@@ -250,14 +261,18 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                                         <div>
                                             <span className="text-[8px] text-neutral-500 font-black uppercase tracking-widest block">Geospatial Stamp</span>
                                             <span className="text-[10px] text-white font-mono">
-                                                {product.lat?.toFixed(4) || "17.4474"}° N, {product.lng?.toFixed(4) || "78.3762"}° E
+                                                {/* Truth Pass: no more hardcoded Hyderabad fallback —
+                                                    render coordinates only when the product actually has them. */}
+                                                {product.lat != null && product.lng != null
+                                                    ? `${product.lat.toFixed(4)}° N, ${product.lng.toFixed(4)}° E`
+                                                    : 'Approximate area only'}
                                             </span>
                                         </div>
                                     </div>
                                     <div className="text-right">
                                         <span className="text-[8px] text-neutral-500 font-black uppercase tracking-widest block">Scan Recency</span>
                                         <span className="text-[10px] text-white font-mono">
-                                            {product.last_scan_at ? new Date(product.last_scan_at).toLocaleTimeString() : "Harvest Prime"}
+                                            {product.last_scan_at ? new Date(product.last_scan_at).toLocaleTimeString() : 'Not scanned yet'}
                                         </span>
                                     </div>
                                 </div>

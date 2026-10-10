@@ -36,95 +36,95 @@ export const NUTRITION_DB: Record<string, NutritionInfo> = {
     tomato: {
         calories: 18, protein: 0.9, fiber: 1.2, vitaminA: 42, vitaminC: 14,
         iron: 0.3, calcium: 11, potassium: 237, carbs: 3.9, fat: 0.2,
-        healthBenefits: ["Rich in Lycopene (anti-cancer)", "Heart health", "Skin glow"],
+        healthBenefits: ["Contains lycopene", "Source of Vitamin C", "Low in calories"],
         dailyValueNote: "2 tomatoes = 30% daily Vitamin C"
     },
     spinach: {
         calories: 23, protein: 2.9, fiber: 2.2, vitaminA: 469, vitaminC: 28,
         iron: 2.7, calcium: 99, potassium: 558, carbs: 3.6, fat: 0.4,
-        healthBenefits: ["Iron powerhouse", "Bone strength", "Eye health (Vitamin A)"],
+        healthBenefits: ["Source of iron", "High in Vitamin A", "Contains calcium"],
         dailyValueNote: "100g spinach = 52% daily Vitamin A + 15% daily Iron"
     },
     brinjal: {
         calories: 25, protein: 1, fiber: 3, vitaminA: 23, vitaminC: 2.2,
         iron: 0.2, calcium: 9, potassium: 229, carbs: 5.7, fat: 0.2,
-        healthBenefits: ["Antioxidant-rich skin", "Blood sugar control", "Brain health"],
-        dailyValueNote: "High in fiber — helps digestion"
+        healthBenefits: ["High in fiber", "Low in calories", "Contains antioxidants"],
+        dailyValueNote: "High in fiber — 3g per 100g"
     },
     okra: {
         calories: 33, protein: 1.9, fiber: 3.2, vitaminA: 36, vitaminC: 23,
         iron: 0.6, calcium: 82, potassium: 299, carbs: 7.5, fat: 0.2,
-        healthBenefits: ["Controls blood sugar", "Rich in folate", "Good for pregnant women"],
+        healthBenefits: ["High in fiber", "Source of Vitamin C", "Contains folate"],
         dailyValueNote: "100g bhindi = 25% daily Vitamin C"
     },
     carrot: {
         calories: 41, protein: 0.9, fiber: 2.8, vitaminA: 835, vitaminC: 5.9,
         iron: 0.3, calcium: 33, potassium: 320, carbs: 9.6, fat: 0.2,
-        healthBenefits: ["Night vision (Vitamin A)", "Skin health", "Cancer prevention"],
-        dailyValueNote: "1 carrot = 93% daily Vitamin A!"
+        healthBenefits: ["High in Vitamin A", "Source of fiber"],
+        dailyValueNote: "1 carrot = 93% daily Vitamin A"
     },
     drumstick: {
         calories: 37, protein: 2.1, fiber: 2, vitaminA: 74, vitaminC: 141,
         iron: 0.4, calcium: 30, potassium: 461, carbs: 8.5, fat: 0.2,
-        healthBenefits: ["Immune booster", "Anti-inflammatory", "Bone strength"],
-        dailyValueNote: "100g = 157% daily Vitamin C!"
+        healthBenefits: ["High in Vitamin C", "Contains potassium", "Source of fiber"],
+        dailyValueNote: "100g = 157% daily Vitamin C"
     },
 
     // === FRUITS ===
     banana: {
         calories: 89, protein: 1.1, fiber: 2.6, vitaminA: 3, vitaminC: 8.7,
         iron: 0.3, calcium: 5, potassium: 358, carbs: 22.8, fat: 0.3,
-        healthBenefits: ["Instant energy", "Potassium for heart", "Muscle recovery"],
+        healthBenefits: ["Source of potassium", "Source of carbohydrates (energy)"],
         dailyValueNote: "1 banana = 10% daily Potassium"
     },
     guava: {
         calories: 68, protein: 2.6, fiber: 5.4, vitaminA: 31, vitaminC: 228,
         iron: 0.3, calcium: 18, potassium: 417, carbs: 14.3, fat: 1,
-        healthBenefits: ["Vitamin C champion", "Weight loss", "Diabetes control"],
-        dailyValueNote: "1 guava = 253% daily Vitamin C — 4x more than oranges!"
+        healthBenefits: ["Very high in Vitamin C", "High in fiber"],
+        dailyValueNote: "1 guava = 253% daily Vitamin C"
     },
 
     // === MASALA POWDERS ===
     turmeric: {
         calories: 312, protein: 9.7, fiber: 22.7, vitaminA: 0, vitaminC: 0.7,
         iron: 55, calcium: 168, potassium: 2080, carbs: 67.1, fat: 3.3,
-        healthBenefits: ["Anti-inflammatory", "Brain health", "Joint pain relief", "Natural antiseptic"],
+        healthBenefits: ["High in iron", "Contains curcumin", "High in fiber"],
         dailyValueNote: "1 tsp turmeric = 16% daily Iron"
     },
     chilli: {
         calories: 282, protein: 15.9, fiber: 34.8, vitaminA: 1483, vitaminC: 76,
         iron: 14.3, calcium: 278, potassium: 2014, carbs: 49.7, fat: 5.8,
-        healthBenefits: ["Metabolism booster", "Pain relief (capsaicin)", "Heart health"],
-        dailyValueNote: "Rich in Vitamin A — boosts immunity"
+        healthBenefits: ["High in Vitamin A", "Source of Vitamin C", "Contains capsaicin"],
+        dailyValueNote: "Rich in Vitamin A"
     },
 
     // === JAGGERY & SWEETS ===
     jaggery: {
         calories: 383, protein: 0.4, fiber: 0, vitaminA: 0, vitaminC: 0,
         iron: 11, calcium: 80, potassium: 460, carbs: 97, fat: 0.1,
-        healthBenefits: ["Natural sweetener", "Iron-rich (prevents anemia)", "Detoxifies liver", "Better than refined sugar"],
-        dailyValueNote: "10g jaggery after meals = better digestion + 6% daily Iron"
+        healthBenefits: ["Contains iron", "Traditional unrefined sweetener"],
+        dailyValueNote: "10g jaggery = 6% daily Iron"
     },
 
     // === OILS ===
     "groundnut oil": {
         calories: 884, protein: 0, fiber: 0, vitaminA: 0, vitaminC: 0,
         iron: 0, calcium: 0, potassium: 0, carbs: 0, fat: 100,
-        healthBenefits: ["Heart-healthy fats", "High smoke point (safe for frying)", "Vitamin E rich", "Zero cholesterol"],
-        dailyValueNote: "1 tbsp = healthy unsaturated fats for cooking"
+        healthBenefits: ["Contains Vitamin E", "High smoke point for frying"],
+        dailyValueNote: "1 tbsp = dietary fat for cooking"
     },
     "coconut oil": {
         calories: 862, protein: 0, fiber: 0, vitaminA: 0, vitaminC: 0,
         iron: 0, calcium: 0, potassium: 0, carbs: 0, fat: 100,
-        healthBenefits: ["Antimicrobial", "Boosts metabolism", "Skin & hair health", "Brain fuel (MCTs)"],
-        dailyValueNote: "1 tbsp daily = healthier cooking + glowing skin"
+        healthBenefits: ["Contains medium-chain fats", "Traditional cooking oil"],
+        dailyValueNote: "1 tbsp = dietary fat for cooking"
     },
 
     // === DRIED & POWDERED ===
     moringa: {
         calories: 64, protein: 9.4, fiber: 2, vitaminA: 378, vitaminC: 51.7,
         iron: 4, calcium: 185, potassium: 337, carbs: 8.3, fat: 1.4,
-        healthBenefits: ["Superfood", "7x Vitamin C of oranges", "4x Calcium of milk", "Anti-aging"],
+        healthBenefits: ["High in Vitamin C", "High in calcium", "Source of iron"],
         dailyValueNote: "1 tsp moringa powder = 10% daily Iron + 18% daily Calcium"
     },
 };

@@ -8,13 +8,21 @@ export const revalidate = 3600; // refresh stats every hour
 async function getLiveStats() {
   try {
     const supabase = getSupabaseServerAdmin();
-    const [{ count: farmerCount }, { count: scanCount }, { count: orderCount }] = await Promise.all([
-      supabase.from('farmers').select('*', { count: 'exact', head: true }),
+    // Truth Pass (Batch B): every number below is a REAL, verifiable count
+    // with an honest label. 'Farmers' = distinct farmers with at least one
+    // active listing (self-heals as the catalog is cleaned / grown — no
+    // test-exhaust inflation). 'Scans' = arbiter_decisions rows (each one
+    // is a real AI quality check). 'Orders' = orders placed via the
+    // storefront (seed/sim exhaust removed by migration
+    // 20261010000001).
+    const [{ count: scanCount }, { data: activeFarmerRows }] = await Promise.all([
       supabase.from('arbiter_decisions').select('*', { count: 'exact', head: true }),
-      supabase.from('orders').select('*', { count: 'exact', head: true }),
+      supabase.from('products').select('farmer_id').eq('is_active', true).not('farmer_id', 'is', null),
     ]);
+    const sellingFarmerIds = new Set((activeFarmerRows ?? []).map((r: { farmer_id: string }) => r.farmer_id));
+    const { count: orderCount } = await supabase.from('orders').select('*', { count: 'exact', head: true });
     return {
-      farmers: farmerCount ?? 0,
+      farmers: sellingFarmerIds.size,
       scans: scanCount ?? 0,
       orders: orderCount ?? 0,
     };
@@ -80,19 +88,19 @@ export default async function Home() {
             <div className="flex items-center gap-2">
               <Users size={16} className="text-emerald-500" />
               <span className="text-sm font-bold text-white">{stats.farmers}</span>
-              <span className="text-xs text-neutral-500">Verified Farmers</span>
+              <span className="text-xs text-neutral-500">Farmers Selling</span>
             </div>
             <div className="w-px h-6 bg-white/10 hidden sm:block" />
             <div className="flex items-center gap-2">
               <ShieldCheck size={16} className="text-emerald-500" />
               <span className="text-sm font-bold text-white">{stats.scans.toLocaleString()}</span>
-              <span className="text-xs text-neutral-500">AI Scans</span>
+              <span className="text-xs text-neutral-500">AI Quality Checks</span>
             </div>
             <div className="w-px h-6 bg-white/10 hidden sm:block" />
             <div className="flex items-center gap-2">
               <Package size={16} className="text-emerald-500" />
               <span className="text-sm font-bold text-white">{stats.orders.toLocaleString()}</span>
-              <span className="text-xs text-neutral-500">Orders Fulfilled</span>
+              <span className="text-xs text-neutral-500">Orders Placed</span>
             </div>
           </div>
         )}
@@ -102,25 +110,25 @@ export default async function Home() {
           <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex flex-col items-start hover:bg-white/[0.05] transition-colors">
             <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-xl mb-4">🥬</div>
             <h3 className="text-lg font-semibold text-white mb-2">Harvested Fresh</h3>
-            <p className="text-neutral-500 text-sm">Every vegetable is picked fresh from the field. You order, we harvest. Maximum nutrients guaranteed.</p>
+            <p className="text-neutral-500 text-sm">Every vegetable is picked fresh from the field. You order, we harvest — nothing sits in storage.</p>
           </div>
           <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex flex-col items-start hover:bg-white/[0.05] transition-colors">
             <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-xl mb-4">📱</div>
             <h3 className="text-lg font-semibold text-white mb-2">Video-Verified</h3>
-            <p className="text-neutral-500 text-sm">Watch the actual growth timeline of your vegetables. Every crop documented from seed to harvest.</p>
+            <p className="text-neutral-500 text-sm">Watch the actual growth timeline of your vegetables where farmers post them. Each crop&apos;s documentation grows with it.</p>
           </div>
           <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex flex-col items-start hover:bg-white/[0.05] transition-colors">
             <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-xl mb-4">🧬</div>
             <h3 className="text-lg font-semibold text-white mb-2">AI Quality Check</h3>
-            <p className="text-neutral-500 text-sm">Every product is analyzed by Jayeone AI to verify zero synthetic chemical use.</p>
+            <p className="text-neutral-500 text-sm">Our AI reviews farmer-submitted photos and field logs to estimate chemical-risk signals before a crop is listed — and prints its reasoning, with a disclaimer, on every product page.</p>
           </div>
         </div>
 
         {/* Global Live Trust Map */}
         <div className="w-full mt-24 mb-12">
           <div className="text-left mb-8">
-            <h2 className="text-3xl font-bold tracking-tight mb-2">The Transparency Network</h2>
-            <p className="text-neutral-400">Watch the exact farms healing soil in real-time. Every pin represents a verified natural harvest.</p>
+            <h2 className="text-3xl font-bold tracking-tight mb-2">The Farm Map</h2>
+            <p className="text-neutral-400">A schematic view of farmer locations on the network (pins are approximate areas, not exact addresses).</p>
           </div>
           <LiveFarmMap />
         </div>

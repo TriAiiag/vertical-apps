@@ -13,44 +13,12 @@ import { SovereignSecurityProvider } from '@/lib/providers/SovereignSecurityProv
 
 export const revalidate = 60;
 
-const FALLBACK_PRODUCTS = [
-    // TODO(Phase 0e fabrication purge): these mock products (fictional farmers,
-    // stock photos) are scheduled for deletion in favour of honest empty
-    // states. Until 0e lands, their prices are kept on the integer-paise
-    // contract (Phase 0a) so they cannot re-seed a unit drift.
-    {
-        id: 'mock-prod-1',
-        name: 'Organic Moringa Leaves',
-        description: 'Sun-dried nutrient dense organic moringa leaves.',
-        price_per_unit: 12000,
-        unit: 'kg',
-        image: 'https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80',
-        purity_score: 99.4,
-        market_grade: 'A' as const,
-        is_active: true,
-        category: 'Superfoods',
-        video_url: '',
-        stock_available: 50,
-        available_quantity: 50,
-        farmers: { id: 'farmer-1', name: 'Ramesh Patel' }
-    },
-    {
-        id: 'mock-prod-2',
-        name: 'Native A2 Cow Ghee',
-        description: 'Bilona method pure desi cow ghee.',
-        price_per_unit: 85000,
-        unit: 'jar',
-        image: 'https://images.unsplash.com/photo-1589927986089-35812388d1f4?auto=format&fit=crop&w=400&q=80',
-        purity_score: 99.8,
-        market_grade: 'A' as const,
-        is_active: true,
-        category: 'Dairy',
-        video_url: '',
-        stock_available: 30,
-        available_quantity: 30,
-        farmers: { id: 'farmer-2', name: 'Ananya Sharma' }
-    }
-];
+// Truth Pass (issue #103, Phase 0e): FALLBACK_PRODUCTS is DELETED.
+// The old fallback shipped fictional farmers ("Ramesh Patel", "Ananya
+// Sharma"), fabricated purity scores (99.4/99.8) and stock photos whenever
+// the catalog query degraded or came back empty — a fabrication factory on
+// the most-visited page. An empty catalog now renders the honest empty
+// state below ("The Market is Getting Ready").
 
 // This is now a Server Component that fetches data instantly from Supabase
 export default async function Storefront() {
@@ -95,7 +63,9 @@ export default async function Storefront() {
     const { data: products } = productResult;
     const isHighHeatEvent = weatherData?.daily?.temperature_2m_max?.some(
         (t: number) => t > 38) ?? false;
-    const safeProducts = (products && products.length > 0) ? products : FALLBACK_PRODUCTS;
+    // Truth Pass: no fabricated fallback — pass through the real catalog,
+    // empty included. The empty state below handles the rest.
+    const safeProducts = products ?? [];
 
     return (
         <SovereignSecurityProvider initialProducts={safeProducts.map((p: any) => ({

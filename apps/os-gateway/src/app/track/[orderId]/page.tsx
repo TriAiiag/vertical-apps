@@ -463,18 +463,23 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                     </div>
                 )}
 
-                {/* Help Section */}
+                {/* Help Section — Truth Pass: honest state when no support
+                    number is configured (was a fake 919999999999 link). */}
                 <div className="mt-8 bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5">
                     <p className="text-neutral-400 text-sm mb-3">Need help with your order?</p>
-                    <a
-                        href={`https://wa.me/${process.env.NEXT_PUBLIC_FARMER_WHATSAPP || '919999999999'}?text=${encodeURIComponent(`Hi! I need help with my order #${orderId.slice(0, 8).toUpperCase()}`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold hover:bg-emerald-500/20 transition-all w-fit"
-                    >
-                        <Phone size={14} />
-                        Chat on WhatsApp
-                    </a>
+                    {process.env.NEXT_PUBLIC_FARMER_WHATSAPP ? (
+                        <a
+                            href={`https://wa.me/${process.env.NEXT_PUBLIC_FARMER_WHATSAPP}?text=${encodeURIComponent(`Hi! I need help with my order #${orderId.slice(0, 8).toUpperCase()}`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold hover:bg-emerald-500/20 transition-all w-fit"
+                        >
+                            <Phone size={14} />
+                            Chat on WhatsApp
+                        </a>
+                    ) : (
+                        <p className="text-neutral-500 text-xs">WhatsApp support is coming soon. Your order confirmation SMS/WhatsApp carries the order number.</p>
+                    )}
                 </div>
             </main>
         </div>
