@@ -299,6 +299,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                             unit={product.unit}
                             stockAvailable={product.stock_available}
                             description={product.description}
+                            category={product.category}
                         />
                     </div>
                 </div>

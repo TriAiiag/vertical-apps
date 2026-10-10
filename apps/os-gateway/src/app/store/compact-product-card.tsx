@@ -60,6 +60,7 @@ export function CompactProductCard({ product, priority = false }: { product: any
             individualPrice={pricePaise}
             teamPrice={product.team_price || pricePaise}
             unit={product.unit || 'kg'}
+            category={product.category}
         />
       </div>
     </div>

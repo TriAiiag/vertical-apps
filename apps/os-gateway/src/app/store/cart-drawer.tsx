@@ -24,7 +24,8 @@ export function CartDrawer() {
     const [step, setStep] = useState<CheckoutStep>("cart");
     const [orderNumber, setOrderNumber] = useState("");
     const [receiptToken, setReceiptToken] = useState("");
-    const [savedAccount, setSavedAccount] = useState(false); // 🔧 Progressive registration state
+    const [savedAccount, setSavedAccount] = useState(false);
+    const [otpSendFailed, setOtpSendFailed] = useState(false); // 🔧 Progressive registration state
 
     // Customer details form
     const [customerName, setCustomerName] = useState("");
@@ -444,10 +445,22 @@ export function CartDrawer() {
                             </div>
 
                             {getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT && (
-                                <p className="text-xs text-amber-400 text-center mb-3 font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
-                                    {/* Retarget resolution: t() call with Phase 0a paise->rupee conversion. */}
-                                    {t("cart.min_order_warning", { amount: MIN_ORDER_AMOUNT / 100, diff: ((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0) })}
-                                </p>
+                                <div className="mb-3">
+                                    {/* Truth Pass Batch C: honest minimum, shown as a progress meter —
+                                        ₹have of ₹amount — instead of a bare warning. The free-delivery
+                                        REFRAME (orders under ₹100 allowed with a fee) is a server-side
+                                        fee mechanic deliberately deferred to the fast-follow PR with
+                                        the Value Quick-Add (Antigravity's Batch C critique, accepted). */}
+                                    <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-2">
+                                        <div
+                                            className="h-full bg-amber-400 rounded-full transition-all"
+                                            style={{ width: `${Math.min(100, (getTotal(isApplyingTeamPrice) / MIN_ORDER_AMOUNT) * 100)}%` }}
+                                        />
+                                    </div>
+                                    <p className="text-xs text-amber-400 text-center font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
+                                        {t("cart.min_order_warning", { amount: MIN_ORDER_AMOUNT / 100, diff: ((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0) })}
+                                    </p>
+                                </div>
                             )}
 
                             <button
@@ -673,7 +686,14 @@ export function CartDrawer() {
                                                 const phone = customerPhone.startsWith('+') ? customerPhone : `+91${customerPhone.replace(/\D/g, '')}`;
                                                 await supabase.auth.signInWithOtp({ phone });
                                                 setSavedAccount(true);
-                                            } catch { setSavedAccount(true); }
+                                            } catch (otpErr) {
+                                                // Truth Pass: the old catch rendered the SAME success
+                                                // message ("Check your WhatsApp") even when the OTP send
+                                                // failed — a fabricated confirmation on the identity
+                                                // path. Now we tell the truth.
+                                                console.error('[CartDrawer] OTP send failed:', otpErr);
+                                                setOtpSendFailed(true);
+                                            }
                                         }}
                                         className="flex-1 py-2.5 bg-emerald-500 text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-400 transition-all flex items-center justify-center gap-1.5"
                                     >
@@ -686,6 +706,10 @@ export function CartDrawer() {
                                         Skip
                                     </button>
                                 </div>
+                            </div>
+                        ) : otpSendFailed ? (
+                            <div className="w-full max-w-xs bg-amber-500/5 border border-amber-500/20 rounded-2xl p-3 mb-4 flex items-center gap-3">
+                                <p className="text-amber-400 text-[11px] font-bold">Could not send the verification message right now. You can still track this order with its number — no account needed.</p>
                             </div>
                         ) : (
                             <div className="w-full max-w-xs bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-3 mb-4 flex items-center gap-3">
