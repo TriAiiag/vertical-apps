@@ -282,3 +282,16 @@ REVOKE ALL ON FUNCTION public.mark_order_refunded(TEXT)
 FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_order_refunded(TEXT)
 TO service_role;
+
+-- ─── 7. Table-level REST lockdown (residue of PR #99, credited) ────────────
+-- RLS is enabled with zero policies (deny-by-default for anon/authenticated
+-- via PostgREST). These table-level REVOKEs add defense-in-depth: even a
+-- future accidental permissive POLICY cannot expose the event/DLQ payload
+-- tables through the REST surface. Only service_role (bypasses RLS) retains
+-- access, via explicit GRANT. Credit: PR #99 (SKJNR) — superseded by this
+-- migration's transactional-RPC design, hardening retained.
+
+REVOKE ALL ON PUBLIC.webhook_events FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON PUBLIC.webhook_dead_letter FROM PUBLIC, anon, authenticated;
+GRANT ALL ON PUBLIC.webhook_events TO service_role;
+GRANT ALL ON PUBLIC.webhook_dead_letter TO service_role;
