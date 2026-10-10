@@ -2,19 +2,26 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Jayeone Farms — Fresh Natural Vegetables, Direct from Farm",
-  description: "Buy , natural farming vegetables directly from the farmer. AI-scanned quality. Fresh delivery. Zero middlemen.",
+  // Truth Pass (SEO batch, issue #103): fixed the eaten-word description
+  // ("Buy , natural farming vegetables"), added a title template so pages
+  // get distinct titles, and set metadataBase for correct OG/canonical URLs.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://vertical-apps.vercel.app'),
+  title: {
+    default: "Jayeone Farms — Fresh Natural Vegetables, Direct from Farm",
+    template: "%s | Jayeone Farms",
+  },
+  description: "Buy natural-farming vegetables directly from the farmer. AI-assisted quality checks, fresh harvest-to-door delivery, no middlemen.",
   icons: {
     icon: "/favicon.svg",
   },
   openGraph: {
     title: "Jayeone Farms — Fresh Natural Vegetables",
-    description: "Buy natural vegetables directly from the farm. AI-scanned. Chemical-free. Fresh delivery.",
+    description: "Buy natural-farming vegetables directly from the farmer. AI-assisted quality checks. Fresh delivery.",
     type: "website",
     locale: "en_IN",
     siteName: "Jayeone Farms",
   },
-  keywords: ["natural vegetables", "organic", "farm to table", "Jayeone Farms", "chemical free", "fresh vegetables", "Andhra Pradesh"],
+  keywords: ["natural vegetables", "farm to table", "Jayeone Farms", "fresh vegetables", "Andhra Pradesh"],
 };
 
 import { ThemeProvider } from "../components/theme-provider";
@@ -28,7 +35,6 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { CSPostHogProvider } from "../components/providers/posthog-provider";
 import { JayeoneErrorBoundary } from "../components/shared/error-boundary";
 import { WebVitals } from "../components/providers/web-vitals";
-import ClientScript from "../components/client-script";
 
 import { Inter } from 'next/font/google';
 import { unstable_cache } from 'next/cache';
@@ -72,12 +78,15 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <head>
         <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''} />
-        <link rel="preconnect" href="https://checkout.razorpay.com" />
-        <link rel="dns-prefetch" href="https://images.unsplash.com" />
+        {/* Truth Pass: Razorpay preconnect + SDK removed — zero call sites
+            existed for window.Razorpay in the gateway; the script only added
+            page weight and a self-mounted risk iframe on every route. The
+            online-payment modal ships in the fast-follow PR (with the Value
+            Quick-Add), where checkout actually invokes it. */}
       </head>
       <body className={`${inter.className} antialiased`}>
-        {/* V2 Pillar 4: Force any heavy 3rd-party scripts (like Razorpay) into lazyOnload to prevent CLS */}
-        <ClientScript strategy="lazyOnload" id="razorpay-sdk" src="https://checkout.razorpay.com/v1/checkout.js" />
+        {/* V2 Pillar 4 note (truth pass): the global Razorpay checkout.js
+            load is REMOVED — see head comment above. */}
         
         <CSPostHogProvider>
           <WebVitals />

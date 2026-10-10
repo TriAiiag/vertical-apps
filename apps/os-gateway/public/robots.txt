@@ -1,9 +1,0 @@
-User-agent: *
-Allow: /
-Allow: /store
-Allow: /journal
-Disallow: /admin
-Disallow: /api
-Disallow: /auth
-
-Sitemap: https://jayeoneos-gateway.vercel.app/sitemap.xml
