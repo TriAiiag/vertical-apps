@@ -95,9 +95,6 @@ export function CartDrawer() {
     };
 
     const handleProceedToDetails = () => {
-        if (getTotal() < MIN_ORDER_AMOUNT) {
-            return;
-        }
         setStep("details");
     };
 
@@ -219,13 +216,6 @@ export function CartDrawer() {
             const parsed = data.result;
             if (parsed.action === "confirm_order") {
                 if (step === "cart") {
-                    if (getTotal() < MIN_ORDER_AMOUNT) {
-                        // Retarget resolution: keep the i18n t() call (e14a533) but
-                        // feed it main's Phase 0a unit contract — MIN_ORDER_AMOUNT and
-                        // getTotal() are integer paise; displays take rupees (/100).
-                        setVoiceStatus(t("cart.min_order_voice", { amount: MIN_ORDER_AMOUNT / 100 }));
-                        return;
-                    }
                     handleProceedToDetails();
                     setVoiceStatus(parsed.spoken || "Opening delivery details.");
                 } else if (step === "details") {
@@ -445,15 +435,13 @@ export function CartDrawer() {
 
                             {getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT && (
                                 <p className="text-xs text-amber-400 text-center mb-3 font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
-                                    {/* Retarget resolution: t() call with Phase 0a paise->rupee conversion. */}
-                                    {t("cart.min_order_warning", { amount: MIN_ORDER_AMOUNT / 100, diff: ((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0) })}
+                                    ₹{MIN_ORDER_AMOUNT / 100} పైన డెలివరీ ఫ్రీ (Free delivery above ₹{MIN_ORDER_AMOUNT / 100})
                                 </p>
                             )}
 
                             <button
                                 onClick={handleProceedToDetails}
-                                disabled={getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT}
-                                className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50"
+                                className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all"
                             >
                                 Proceed to Checkout →
                             </button>

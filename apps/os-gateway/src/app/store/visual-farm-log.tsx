@@ -12,7 +12,6 @@ interface LogEvent {
     label: string;
     description: string;
     imageUrl: string;
-    aiLabel?: string;
     actionLog?: string;
 }
 
@@ -30,8 +29,7 @@ const SAMPLE_LOG: LogEvent[] = [
         type: 'sowing',
         label: 'Seed Sown',
         description: 'Certified Organic Tomato Seeds (Heirloom Variety).',
-        imageUrl: 'https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80',
-        aiLabel: 'Verified: Heirloom Seed Packet'
+        imageUrl: 'https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80'
     },
     {
         id: '2',
@@ -40,8 +38,7 @@ const SAMPLE_LOG: LogEvent[] = [
         type: 'growth',
         label: 'Active Growth',
         description: 'Plants reached 6 inches. No external fertilizers used.',
-        imageUrl: 'https://images.unsplash.com/photo-1591857177580-dc82b9ac4e1e?auto=format&fit=crop&w=400&q=80',
-        aiLabel: 'Analyzed: Rapid Growth Phase'
+        imageUrl: 'https://images.unsplash.com/photo-1591857177580-dc82b9ac4e1e?auto=format&fit=crop&w=400&q=80'
     },
     {
         id: '3',
@@ -51,7 +48,6 @@ const SAMPLE_LOG: LogEvent[] = [
         label: 'Disease Challenge',
         description: 'Spotted yellow halos on lower leaves after heavy rain.',
         imageUrl: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=400&q=80',
-        aiLabel: 'Alert: Early Blight Detected (82%)',
         actionLog: 'Applied Fermented Ginger-Garlic & Sour Buttermilk spray.'
     },
     {
@@ -61,8 +57,7 @@ const SAMPLE_LOG: LogEvent[] = [
         type: 'recovery',
         label: 'Natural Recovery',
         description: 'Disease halted. New green shoots appearing at top.',
-        imageUrl: 'https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80',
-        aiLabel: 'Verified: Biological Resilience'
+        imageUrl: 'https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80'
     }
 ];
 
@@ -136,12 +131,6 @@ export function VisualFarmLog({ farmerId, cropName, initialEvents }: VisualFarmL
                                                 <Calendar size={10} /> {event.date}
                                             </span>
                                         </div>
-                                        {event.aiLabel && (
-                                            <div className="px-2 py-1 bg-white/5 border border-white/10 rounded flex items-center gap-2 group-hover:border-emerald-500/30 transition-all">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                <span className="text-[9px] font-black text-emerald-400 uppercase tracking-widest">{event.aiLabel}</span>
-                                            </div>
-                                        )}
                                     </div>
 
                                     <p className="text-neutral-400 text-sm leading-relaxed">
@@ -166,11 +155,7 @@ export function VisualFarmLog({ farmerId, cropName, initialEvents }: VisualFarmL
                 ))}
             </div>
 
-            <div className="pt-4 text-center">
-                <button className="text-neutral-500 hover:text-white text-xs font-bold uppercase tracking-widest flex items-center gap-2 mx-auto transition-all">
-                    Load Full 90-Day History
-                </button>
-            </div>
+
         </div>
     );
 }

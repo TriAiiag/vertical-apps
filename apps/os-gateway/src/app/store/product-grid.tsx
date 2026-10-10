@@ -38,7 +38,6 @@ import { SpectralAnalyzer } from "../../lib/spectral/spectral-analyzer";
 export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProducts: Product[], isHighHeatEvent: boolean }) {
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("All");
-    const [isAutoCurated, setIsAutoCurated] = useState(false);
     const [serverProducts, setServerProducts] = useState<Product[]>(initialProducts);
     const [page, setPage] = useState(0);
     const [hasMore, setHasMore] = useState(false);
@@ -47,11 +46,11 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     // Reset page when search or category changes
     useEffect(() => {
         setPage(0);
-    }, [searchQuery, selectedCategory, isAutoCurated]);
+    }, [searchQuery, selectedCategory]);
 
     useEffect(() => {
         // If everything is default and page is 0, use initialProducts
-        if (!searchQuery && selectedCategory === 'All' && !isAutoCurated && page === 0) {
+        if (!searchQuery && selectedCategory === 'All' && page === 0) {
             setServerProducts(initialProducts);
             setHasMore(initialProducts.length >= 16);
             return;
@@ -79,26 +78,14 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
             });
 
         return () => { abortRef.current?.abort(); };
-    }, [searchQuery, selectedCategory, isAutoCurated, page, initialProducts]);
+    }, [searchQuery, selectedCategory, page, initialProducts]);
 
-
-    const [isOptedIn, setIsOptedIn] = useState(false);
-
-    useEffect(() => {
-        setIsOptedIn(Object.keys(localStorage).some(k => k.startsWith('jayeone_health_optin_') && localStorage.getItem(k) === 'true'));
-    }, []);
-
-    const familyNutrients = isOptedIn ? ["Iron Powerhouse", "Blood Sugar Balance"] : [];
-    const recommendedItems = getRecommendedProducts(familyNutrients);
 
     const filteredProducts = serverProducts.filter(product => {
         const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (product.description || "").toLowerCase().includes(searchQuery.toLowerCase());
 
-        const isRecommended = recommendedItems.some(item => product.name.toLowerCase().includes(item.toLowerCase()));
-        const matchesAutoCurate = !isAutoCurated || (isOptedIn && isRecommended);
-
-        return matchesSearch && matchesAutoCurate;
+        return matchesSearch;
     });
 
     // TRIPLE-TIER & RESILIENCE SORTING
@@ -111,12 +98,6 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
             if (aIsDried && !bIsDried) return -1;
             if (!aIsDried && bIsDried) return 1;
         }
-
-        const aRec = recommendedItems.some(item => a.name.toLowerCase().includes(item.toLowerCase()));
-        const bRec = recommendedItems.some(item => b.name.toLowerCase().includes(item.toLowerCase()));
-
-        if (aRec && !bRec) return -1;
-        if (!aRec && bRec) return 1;
 
         return 0;
     });
@@ -131,7 +112,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                         <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-neutral-600 group-focus-within:text-emerald-500 transition-colors" size={20} />
                         <input
                             type="text"
-                            placeholder="Search verified nutrient batches..."
+                            placeholder="Search fresh produce..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="w-full bg-white/[0.03] border border-white/10 text-white rounded-3xl py-4.5 pl-14 pr-6 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all text-base placeholder:text-neutral-600 font-medium"
@@ -145,7 +126,6 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                                     key={cat.name}
                                     onClick={() => {
                                         setSelectedCategory(cat.name);
-                                        setIsAutoCurated(false);
                                     }}
                                     className={`px-5 py-2.5 rounded-2xl text-[10px] font-black whitespace-nowrap tracking-widest uppercase transition-all duration-300 border ${selectedCategory === cat.name
                                         ? 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20'
@@ -156,21 +136,6 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                                 </button>
                             ))}
                         </div>
-
-                        <button
-                            onClick={() => {
-                                setIsAutoCurated(!isAutoCurated);
-                                setSelectedCategory("All");
-                            }}
-                            className={`flex items-center gap-3 px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all duration-300 group shadow-xl ${isAutoCurated
-                                ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-black scale-105'
-                                : 'bg-white/5 text-emerald-400 hover:bg-emerald-500/10 border border-emerald-500/30'
-                                }`}
-                        >
-                            <BrainCircuit size={16} className={isAutoCurated ? 'animate-pulse' : ''} />
-                            {isAutoCurated ? 'Nutrient Optimization On' : 'Activate Nutrient Command'}
-                            <Sparkles size={14} className="group-hover:rotate-12 transition-transform" />
-                        </button>
                     </div>
                 </div>
 
@@ -200,11 +165,8 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                 {/* Product Grid */}
                 {sortedProducts.length === 0 ? (
                     <div className="text-neutral-500 py-20 text-center w-full">
-                        <BrainCircuit size={48} className="mx-auto text-neutral-800 mb-4" />
-                        <p className="text-lg font-light">No optimized nutrient batches found.</p>
-                        <button onClick={() => setIsAutoCurated(false)} className="mt-4 text-emerald-500 font-bold hover:underline">
-                            Reset Filters
-                        </button>
+                        <Leaf size={48} className="mx-auto text-neutral-800 mb-4" />
+                        <p className="text-lg font-light">No products found matching your search.</p>
                     </div>
                 ) : (
                     <div className="flex flex-col items-center w-full pb-20">

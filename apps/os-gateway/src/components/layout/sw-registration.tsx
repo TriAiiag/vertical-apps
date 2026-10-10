@@ -77,25 +77,9 @@ export function SWRegistration() {
                 .register('/sw.js')
                 .then(reg => {
                     regRef = reg;
-                    console.warn('📡 [Service Worker] Registered:', reg.scope);
+                    console.warn('⚡ [Service Worker] Registered:', reg.scope);
 
-                    // Ghost Pulse listener — preserved verbatim from the
-                    // sw-geo.js contract (N3 tripwire pins this).
-                    navigator.serviceWorker.addEventListener('message', (event) => {
-                        if (event.data && event.data.type === 'GHOST_PULSE_INIT') {
-                            console.warn('👻 [Ghost Pulse] SW Requested Immediate Location.');
-                            if ('geolocation' in navigator) {
-                                navigator.geolocation.getCurrentPosition((pos) => {
-                                    if (navigator.serviceWorker.controller) {
-                                        navigator.serviceWorker.controller.postMessage({
-                                            type: 'CHECK_GEOFENCE',
-                                            location: { lat: pos.coords.latitude, lng: pos.coords.longitude }
-                                        });
-                                    }
-                                });
-                            }
-                        }
-                    });
+                    // Ghost Pulse listener removed per Truth Pass mandate (no immediate location prompts)
 
                     // Offer push enrollment only when it can possibly work
                     // AND the user hasn't already decided AND they have a

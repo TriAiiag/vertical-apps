@@ -4,11 +4,13 @@ import { ShoppingCart } from "lucide-react";
 import { useCartStore, CartItem } from "../../lib/store";
 
 export function CartNavButton() {
-    const toggleCart = useCartStore((state: { toggleCart: () => void }) => state.toggleCart);
-    const items = useCartStore((state: { items: CartItem[] }) => state.items);
+    const toggleCart = useCartStore((state: any) => state.toggleCart);
+    const items = useCartStore((state: any) => state.items);
+    const getTotal = useCartStore((state: any) => state.getTotal);
 
-    // Calculate total quantity of all items in cart
-    const totalItems = items.reduce((sum: number, item: CartItem) => sum + item.quantity, 0);
+    // Calculate discrete item count, not weight sum
+    const totalItems = items.length;
+    const cartValue = getTotal() / 100;
 
     return (
         <button
@@ -17,7 +19,7 @@ export function CartNavButton() {
         >
             <ShoppingCart size={16} className="text-neutral-300 group-hover:text-white transition-colors" />
             <span data-testid="cart-count" className="text-sm font-medium text-neutral-300 group-hover:text-white tracking-wide transition-colors">
-                Cart ({totalItems})
+                {totalItems > 0 ? `₹${cartValue.toFixed(0)} (${totalItems})` : 'Cart'}
             </span>
 
             {/* Animated ping dot if items exist */}

@@ -36,7 +36,7 @@ export const NUTRITION_DB: Record<string, NutritionInfo> = {
     tomato: {
         calories: 18, protein: 0.9, fiber: 1.2, vitaminA: 42, vitaminC: 14,
         iron: 0.3, calcium: 11, potassium: 237, carbs: 3.9, fat: 0.2,
-        healthBenefits: ["Rich in Lycopene (anti-cancer)", "Heart health", "Skin glow"],
+        healthBenefits: ["Rich in Lycopene", "Heart health"],
         dailyValueNote: "2 tomatoes = 30% daily Vitamin C"
     },
     spinach: {
@@ -60,7 +60,7 @@ export const NUTRITION_DB: Record<string, NutritionInfo> = {
     carrot: {
         calories: 41, protein: 0.9, fiber: 2.8, vitaminA: 835, vitaminC: 5.9,
         iron: 0.3, calcium: 33, potassium: 320, carbs: 9.6, fat: 0.2,
-        healthBenefits: ["Night vision (Vitamin A)", "Skin health", "Cancer prevention"],
+        healthBenefits: ["Night vision (Vitamin A)", "Skin health"],
         dailyValueNote: "1 carrot = 93% daily Vitamin A!"
     },
     drumstick: {
@@ -80,7 +80,7 @@ export const NUTRITION_DB: Record<string, NutritionInfo> = {
     guava: {
         calories: 68, protein: 2.6, fiber: 5.4, vitaminA: 31, vitaminC: 228,
         iron: 0.3, calcium: 18, potassium: 417, carbs: 14.3, fat: 1,
-        healthBenefits: ["Vitamin C champion", "Weight loss", "Diabetes control"],
+        healthBenefits: ["Vitamin C champion", "Weight management"],
         dailyValueNote: "1 guava = 253% daily Vitamin C — 4x more than oranges!"
     },
 

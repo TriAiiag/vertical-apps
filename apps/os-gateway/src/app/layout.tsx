@@ -72,13 +72,9 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <head>
         <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''} />
-        <link rel="preconnect" href="https://checkout.razorpay.com" />
         <link rel="dns-prefetch" href="https://images.unsplash.com" />
       </head>
       <body className={`${inter.className} antialiased`}>
-        {/* V2 Pillar 4: Force any heavy 3rd-party scripts (like Razorpay) into lazyOnload to prevent CLS */}
-        <ClientScript strategy="lazyOnload" id="razorpay-sdk" src="https://checkout.razorpay.com/v1/checkout.js" />
-        
         <CSPostHogProvider>
           <WebVitals />
           <JayeoneErrorBoundary>
