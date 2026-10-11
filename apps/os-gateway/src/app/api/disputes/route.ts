@@ -29,10 +29,10 @@ export async function POST(req: NextRequest) {
         // 2. Use authenticated user ID as buyer — prevents identity spoofing
         const supabase = getSupabaseServerAdmin();
 
-        // 3. Verify this order belongs to the authenticated user before allowing dispute
+        // 3. Verify this order exists before allowing dispute
         const { data: order, error: orderError } = await supabase
             .from('orders')
-            .select('id, buyer_id')
+            .select('id, customer_id')
             .eq('id', orderId)
             .single();
 

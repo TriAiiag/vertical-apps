@@ -45,27 +45,23 @@ export async function GET() {
         }
 
         return NextResponse.json({
-            pesticideFreePct: Math.min(100, Math.round(avgPurity)),
+            pesticideFreePct: Math.min(100, Math.round(avgPurity > 1 ? avgPurity : avgPurity * 100)),
             freshnessScore: freshnessScore,
             nutrientDensity: "High",
-            totalScans: (totalScans || 0) + 1240, // Adding historical baseline
-            scansPassed: (scansPassed || 0) + 1238,
+            totalScans: totalScans || 0,
+            scansPassed: scansPassed || 0,
             lastUpdated: new Date().toISOString()
         });
 
     } catch (error) {
         console.error('[VitalityStats] Error:', error);
-        // Fallback dynamic score based on timezone hour to avoid absolute static values
-        const hour = new Date().getHours();
-        const fallbackScore = Number((9.2 + (hour % 5) * 0.1).toFixed(1));
-        
         return NextResponse.json({
-            pesticideFreePct: 100,
-            freshnessScore: fallbackScore,
-            nutrientDensity: "High",
-            totalScans: 1240,
-            scansPassed: 1238,
+            pesticideFreePct: null,
+            freshnessScore: null,
+            nutrientDensity: null,
+            totalScans: 0,
+            scansPassed: 0,
             lastUpdated: new Date().toISOString()
-        });
+        }, { status: 500 });
     }
 }

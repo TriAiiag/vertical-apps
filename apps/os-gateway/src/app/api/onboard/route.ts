@@ -343,6 +343,7 @@ export async function POST(req: NextRequest) {
       .from('farmers')
       .insert([
         {
+          id: userId,
           name,
           phone: normalizedPhone,
           language,

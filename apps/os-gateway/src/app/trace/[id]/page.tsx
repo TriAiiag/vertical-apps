@@ -3,9 +3,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 async function getTraceData(id: string) {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_GATEWAY_URL || 'http://localhost:3000'}/api/public/trace/${id}`, { cache: 'no-store' });
-    if (!res.ok) return null;
-    return res.json();
+    try {
+        const baseUrl = process.env.NEXT_PUBLIC_GATEWAY_URL || process.env.NEXT_PUBLIC_SITE_URL || '';
+        const url = baseUrl ? `${baseUrl}/api/public/trace/${id}` : `http://localhost:3000/api/public/trace/${id}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (err) {
+        console.warn(`[Trace] Could not fetch trace ${id}:`, err);
+        return null;
+    }
 }
 
 export default async function TraceabilityPage({ params }: { params: Promise<{ id: string }> }) {
