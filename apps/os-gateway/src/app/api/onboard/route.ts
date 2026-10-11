@@ -337,12 +337,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Insert into farmers table with explicit userId ownership
+    // Insert/Update farmers table with explicit userId ownership (B2 convergence)
     // 🔐 SECURITY FIX (P0-L3): include date_of_birth
     const { data: farmerData, error: farmerError } = await supabaseAdmin
       .from('farmers')
-      .insert([
+      .upsert(
         {
+          id: userId,
+          user_id: userId,
           name,
           phone: normalizedPhone,
           language,
@@ -354,10 +356,10 @@ export async function POST(req: NextRequest) {
           lat: centroidLat,
           lng: centroidLng,
           cluster_id: finalClusterId,
-          user_id: userId,
           date_of_birth: dob.toISOString().slice(0, 10)
-        }
-      ])
+        },
+        { onConflict: 'id' }
+      )
       .select('id')
       .single();
 

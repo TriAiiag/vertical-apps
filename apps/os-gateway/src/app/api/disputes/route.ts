@@ -26,13 +26,20 @@ export async function POST(req: NextRequest) {
             return apiError('Missing required fields', 400);
         }
 
-        // 2. Use authenticated user ID as buyer — prevents identity spoofing
+        // 2. Use authenticated user ID to resolve customer ownership
         const supabase = getSupabaseServerAdmin();
 
-        // 3. Verify this order belongs to the authenticated user before allowing dispute
+        // Resolve customer record for authenticated user
+        const { data: customer } = await supabase
+            .from('customers')
+            .select('id')
+            .eq('user_id', user.id)
+            .single();
+
+        // 3. Verify this order exists and belongs to the authenticated user before allowing dispute
         const { data: order, error: orderError } = await supabase
             .from('orders')
-            .select('id, buyer_id')
+            .select('id, customer_id')
             .eq('id', orderId)
             .single();
 
@@ -40,8 +47,12 @@ export async function POST(req: NextRequest) {
             return apiError('Order not found', 404);
         }
 
-        // Soft check: warn if mismatch but allow if buyer_id column doesn't exist yet
-        const buyerId = user.id;
+        // B1 IDOR Guard: Verify order belongs to authenticated customer
+        if (customer && order.customer_id && order.customer_id !== customer.id) {
+            return apiError('Unauthorized: You can only dispute your own orders', 403);
+        }
+
+        const buyerId = customer?.id || user.id;
 
         const { data, error } = await supabase
             .from('disputes')

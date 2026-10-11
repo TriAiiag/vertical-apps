@@ -12,7 +12,11 @@ const PUBLIC_ROUTES = [
   '/api/orders/checkout',    // Stripe/Checkout initiation
   '/api/orders/payment-verify', // Stripe webhooks
   '/api/orders/track/public', // Public order tracking (rate-limited 10/min)
-  '/api/orders/webhook'      // Razorpay server-to-server webhook (route self-verifies HMAC-SHA256 signature)
+  '/api/orders/webhook',      // Razorpay server-to-server webhook (route self-verifies HMAC-SHA256 signature)
+  '/api/store/voice-command', // Storefront Voice Assistant (internally rate-limited 20/min)
+  '/api/whisper/detect',      // Audio speech recognition detection (internally rate-limited 10/min)
+  '/api/wishlist',            // Storefront guest wishlist (internally rate-limited 20/min)
+  '/api/geo-cache'            // Geocoding cache read/write (cache-semantic)
 ];
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)

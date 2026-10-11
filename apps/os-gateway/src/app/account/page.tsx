@@ -1,37 +1,18 @@
 "use client"
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, ShoppingBag, LogOut, User, MapPin, Package } from "lucide-react";
+import { ArrowLeft, ShoppingBag, Heart, LogOut, User, MapPin, Clock, Wallet, Package } from "lucide-react";
 import Link from "next/link";
 import { getSupabase, signOut } from "../../lib/supabase";
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { useCartStore } from "../../lib/store";
-
-/**
- * /account — Truth Pass rewrite (issue #103 unified P0, Batch D).
- *
- * What was broken before (all on-record in the r114 audit):
- *  1. Orders query keyed `customer_id = auth.uid()` — but orders.customer_id
- *     references customers.id, NOT auth.users.id. The query could never
- *     match, so order history was permanently empty for everyone.
- *  2. family_members usage queried/inserted `age`/`conditions` columns that
- *     do not exist on that table (it is the FARMER-side operators table:
- *     farmer_id/phone_number/role). Every insert silently failed.
- *  3. NutrientCommandCenter rendered hardcoded 82/65/90% "nutrient scores".
- *
- * What this page is now: an honest customer account — profile, real order
- * history (via the customers.user_id join + the new customer RLS policy),
- * and reorder. The fabricated family-health section is gone; it can return
- * as a real feature when there is a real customer-side schema for it.
- */
 
 interface Order {
     id: string;
     total_amount: number;
     status: string;
     created_at: string;
-    payment_method: string;
-    payment_status: string;
+    eco_packaging_fee: number;
 }
 
 interface UserProfile {
@@ -75,22 +56,20 @@ export default function AccountPage() {
                 email: session.user.email,
             });
 
-            // Truth Pass fix: join through customers.user_id — this is the
-            // actual key relationship (orders.customer_id -> customers.id).
-            // The new 'Customers read own orders' RLS policy (migration
-            // 20261010000002) authorizes exactly this shape.
+            // Fetch orders
             const { data: ordersData, error: ordersError } = await supabase
                 .from('orders')
-                .select('id, total_amount, status, created_at, payment_method, payment_status, customers!inner(id, user_id)')
-                .eq('customers.user_id', session.user.id)
+                .select('*')
+                .eq('customer_id', session.user.id)
                 .order('created_at', { ascending: false })
                 .limit(20);
-
+            
             if (ordersError) {
                 console.error("Orders fetch error:", ordersError);
                 setErrorMsg("Could not load your orders. Please try again.");
             }
             setOrders(ordersData || []);
+
             setLoading(false);
         });
     }, []);
@@ -104,37 +83,35 @@ export default function AccountPage() {
         try {
             setLoading(true);
             const supabase = getSupabase();
-
+            
             const { data: orderItems, error: itemsError } = await supabase
                 .from('order_items')
                 .select('product_id, quantity')
                 .eq('order_id', orderId);
-
+                
             if (itemsError || !orderItems) throw new Error("Could not fetch order items");
 
             const productIds = orderItems.map(item => item.product_id);
             const { data: products, error: productsError } = await supabase
                 .from('products')
-                .select('id, name, price_per_unit, team_price, unit, available_quantity, is_active')
+                .select('id, name, price_per_unit, unit, available_quantity, is_active')
                 .in('id', productIds)
                 .eq('is_active', true);
 
             if (productsError || !products) throw new Error("Could not fetch current products");
 
             const { addItem, updateQuantity } = useCartStore.getState();
-
+            
             let addedCount = 0;
             for (const item of orderItems) {
                 const product = products.find(p => p.id === item.product_id);
-                if (product && Number(product.available_quantity) > 0) {
-                    const quantityToAdd = Math.min(item.quantity, Number(product.available_quantity));
+                if (product && product.available_quantity > 0) {
+                    const quantityToAdd = Math.min(item.quantity, product.available_quantity);
                     addItem({
                         id: product.id,
                         name: product.name,
                         individualPrice: product.price_per_unit,
-                        // Truth Pass: real team_price from the row — the old
-                        // `price * 0.9` invented a 10% discount out of thin air.
-                        teamPrice: product.team_price || product.price_per_unit,
+                        teamPrice: product.price_per_unit * 0.9, // Approximation for team price
                         unit: product.unit || 'kg'
                     });
                     updateQuantity(product.id, quantityToAdd);
@@ -220,12 +197,23 @@ export default function AccountPage() {
                     </div>
                     {FEATURE_FLAGS.loyaltyPoints && (
                         <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
-                            <Package size={20} className="text-blue-400 mx-auto mb-2" />
+                            <Clock size={20} className="text-blue-400 mx-auto mb-2" />
                             <p className="text-2xl font-bold text-white">0</p>
                             <p className="text-xs text-neutral-500 font-medium mt-1">Points Earned</p>
                         </div>
                     )}
+                    {FEATURE_FLAGS.refundBalance && (
+                        <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
+                            <Wallet size={20} className="text-amber-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-white">₹0</p>
+                            <p className="text-xs text-neutral-500 font-medium mt-1">Refund Balance</p>
+                        </div>
+                    )}
                 </div>
+
+                {/* Family Vitality Dashboard Removed per Truth Pass */}
+
+                
 
                 {/* Order History */}
                 <div>
@@ -248,6 +236,9 @@ export default function AccountPage() {
                                 <div key={order.id} className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-6 flex justify-between items-center hover:bg-white/[0.05] transition-colors">
                                     <div>
                                         <p className="text-white font-semibold">
+                                            {/* Phase 0a: paise → rupees; the "eco-box" fee
+                                                mention removed — no such fee exists in the
+                                                ledger (see receipt-page note). */}
                                             ₹{(order.total_amount / 100).toFixed(2)}
                                         </p>
                                         <p className="text-neutral-500 text-xs mt-1">
@@ -255,14 +246,13 @@ export default function AccountPage() {
                                                 day: 'numeric', month: 'short', year: 'numeric',
                                                 hour: '2-digit', minute: '2-digit'
                                             })}
-                                            {order.payment_method === 'COD' && <span className="ml-2 text-amber-400/80">Pay on Harvest</span>}
                                         </p>
                                     </div>
                                     <div className="flex flex-col gap-2 items-end">
                                         <span className={`px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${STATUS_COLORS[order.status] || 'text-neutral-400 bg-neutral-800 border-neutral-700'}`}>
                                             {STATUS_LABELS[order.status] || order.status}
                                         </span>
-                                        <button
+                                        <button 
                                             onClick={() => handleReorder(order.id)}
                                             className="px-3 py-1 bg-white/5 hover:bg-white/10 text-white text-[10px] font-bold rounded-full transition-colors border border-white/10"
                                         >

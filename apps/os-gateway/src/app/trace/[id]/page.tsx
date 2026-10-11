@@ -3,9 +3,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 async function getTraceData(id: string) {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_GATEWAY_URL || 'http://localhost:3000'}/api/public/trace/${id}`, { cache: 'no-store' });
-    if (!res.ok) return null;
-    return res.json();
+    try {
+        const baseUrl = process.env.NEXT_PUBLIC_GATEWAY_URL || process.env.NEXT_PUBLIC_SITE_URL || '';
+        const url = baseUrl ? `${baseUrl}/api/public/trace/${id}` : `http://localhost:3000/api/public/trace/${id}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (err) {
+        console.warn(`[Trace] Could not fetch trace ${id}:`, err);
+        return null;
+    }
 }
 
 export default async function TraceabilityPage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,12 +36,16 @@ export default async function TraceabilityPage({ params }: { params: Promise<{ i
         <div className="min-h-screen bg-[#0a0a0b] text-white selection:bg-emerald-500/30">
             {/* --- PREMIUM HEADER --- */}
             <div className="relative h-[40vh] w-full overflow-hidden">
-                <Image 
-                    src={trace.images?.[0] || 'https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=1200&q=80'} 
-                    alt={trace.crop}
-                    fill
-                    className="object-cover opacity-40 blur-sm scale-110"
-                />
+                {trace.images?.[0] ? (
+                    <Image 
+                        src={trace.images[0]} 
+                        alt={trace.crop}
+                        fill
+                        className="object-cover opacity-40 blur-sm scale-110"
+                    />
+                ) : (
+                    <div className="absolute inset-0 bg-neutral-900" />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0b] via-transparent to-black/40" />
                 
                 <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10">
