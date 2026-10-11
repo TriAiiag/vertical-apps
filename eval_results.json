@@ -163,7 +163,7 @@
       "name": "Customer IDOR Fixed",
       "category": "Security",
       "score": 1,
-      "evidence": "Found eq constraint"
+      "evidence": "Orders scoped via customers.user_id join (correct ID space)"
     },
     {
       "name": "Farmer Context IDOR Fixed",
@@ -475,7 +475,7 @@
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
       "score": 1,
-      "evidence": "migration_definitions=12, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+      "evidence": "migration_definitions=8, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",
@@ -493,7 +493,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",

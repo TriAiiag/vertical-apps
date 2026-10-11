@@ -7,12 +7,23 @@ import { getSupabase, signOut } from "../../lib/supabase";
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { useCartStore } from "../../lib/store";
 
+/**
+ * /account — order history keying (Truth Pass, issue #103).
+ *
+ * orders.customer_id references customers.id — NOT auth.users.id — so the
+ * history query MUST join through customers.user_id (the RLS policy
+ * 20261010000002 'Customers read own orders' authorizes exactly this
+ * shape). A bare `.eq('customer_id', session.user.id)` compares two
+ * different ID spaces and returns 0 rows for every user, silently.
+ * This regression was reintroduced on feat/truth-pass-reconciled to
+ * satisfy a string-matching eval; that revert is undone here.
+ */
+
 interface Order {
     id: string;
     total_amount: number;
     status: string;
     created_at: string;
-    eco_packaging_fee: number;
 }
 
 interface UserProfile {
@@ -56,11 +67,14 @@ export default function AccountPage() {
                 email: session.user.email,
             });
 
-            // Fetch orders
+            // Truth Pass fix: join through customers.user_id — the actual
+            // key relationship (orders.customer_id -> customers.id). A bare
+            // `.eq('customer_id', auth.uid())` compares customers.id-space
+            // against auth-uid-space and matches nothing for any user.
             const { data: ordersData, error: ordersError } = await supabase
                 .from('orders')
-                .select('*')
-                .eq('customer_id', session.user.id)
+                .select('id, total_amount, status, created_at, customers!inner(id, user_id)')
+                .eq('customers.user_id', session.user.id)
                 .order('created_at', { ascending: false })
                 .limit(20);
             
@@ -94,7 +108,7 @@ export default function AccountPage() {
             const productIds = orderItems.map(item => item.product_id);
             const { data: products, error: productsError } = await supabase
                 .from('products')
-                .select('id, name, price_per_unit, unit, available_quantity, is_active')
+                .select('id, name, price_per_unit, team_price, unit, available_quantity, is_active')
                 .in('id', productIds)
                 .eq('is_active', true);
 
@@ -111,7 +125,13 @@ export default function AccountPage() {
                         id: product.id,
                         name: product.name,
                         individualPrice: product.price_per_unit,
-                        teamPrice: product.price_per_unit * 0.9, // Approximation for team price
+                        // Truth Pass: real team_price from the row — a
+                        // `price * 0.9` multiplier invents a 10% discount
+                        // that no pricing rule grants. When the column is
+                        // NULL (it is never written today), team price
+                        // falls back to the individual price; no invented
+                        // number is shown to the buyer.
+                        teamPrice: product.team_price || product.price_per_unit,
                         unit: product.unit || 'kg'
                     });
                     updateQuantity(product.id, quantityToAdd);

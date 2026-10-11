@@ -467,17 +467,27 @@ def eval_no_self_reporting_in_task_md() -> EvalResult:
 def eval_customer_idor_fixed() -> EvalResult:
     """
     PROBE: Does account/page.tsx scope the orders query to the authenticated user?
-    PASS: It contains .eq('customer_id', session.user.id)
-    WHY: Without this, a user can query any other customer's orders.
+    PASS: It joins through customers!inner and filters on customers.user_id.
+    WHY: orders.customer_id stores customers.id (UUID DEFAULT
+    gen_random_uuid), NOT auth.users.id. A literal
+    `.eq('customer_id', session.user.id)` compares customers.id-space
+    against auth-uid-space and matches 0 rows for every user — a "fix"
+    that looks correct in a grep and silently kills order history. The
+    authorized shape (RLS policy 20261010000002 'Customers read own
+    orders') is the customers!inner join filtered on customers.user_id.
+    r118 adjudicated this after the pattern flip-flopped twice; do not
+    revert to the literal customer_id grep.
     """
     target = APPS_DIR / "os-gateway" / "src" / "app" / "account" / "page.tsx"
     if not target.exists():
         return EvalResult("Customer IDOR Fixed", "Security", 0, "File not found", "")
-    
+
     content = target.read_text(encoding="utf-8", errors="ignore")
+    if "customers!inner" in content and ".eq('customers.user_id', session.user.id)" in content:
+        return EvalResult("Customer IDOR Fixed", "Security", 1, "IDOR fixed", "Orders scoped via customers.user_id join (correct ID space)")
     if ".eq('customer_id', session.user.id)" in content:
-        return EvalResult("Customer IDOR Fixed", "Security", 1, "IDOR fixed", "Found eq constraint")
-    return EvalResult("Customer IDOR Fixed", "Security", 0, "IDOR vulnerable", "No eq constraint on customer_id")
+        return EvalResult("Customer IDOR Fixed", "Security", 0, "Scoped with the wrong key", "Literal customer_id eq auth-uid — wrong ID space; returns 0 rows for every user")
+    return EvalResult("Customer IDOR Fixed", "Security", 0, "IDOR vulnerable", "No customer scoping found on the orders query")
 
 def eval_farmer_context_idor_fixed() -> EvalResult:
     """

@@ -4,8 +4,29 @@ import Link from 'next/link';
 
 async function getTraceData(id: string) {
     try {
-        const baseUrl = process.env.NEXT_PUBLIC_GATEWAY_URL || process.env.NEXT_PUBLIC_SITE_URL || '';
-        const url = baseUrl ? `${baseUrl}/api/public/trace/${id}` : `http://localhost:3000/api/public/trace/${id}`;
+        // Truth Pass: resolve the gateway honestly. The old unconditional
+        // `http://localhost:3000` fallback made server-side fetches in
+        // production point at a machine that does not exist. Resolution
+        // order: explicit env vars, then Vercel's runtime URL; localhost is
+        // only legitimate in local development, and a totally unconfigured
+        // environment renders the honest "unavailable" state instead of
+        // fabricating a URL.
+        const baseUrl =
+            process.env.NEXT_PUBLIC_GATEWAY_URL ||
+            process.env.NEXT_PUBLIC_SITE_URL ||
+            (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
+
+        const url = baseUrl
+            ? `${baseUrl}/api/public/trace/${id}`
+            : process.env.NODE_ENV === 'development'
+                ? `http://localhost:3000/api/public/trace/${id}`
+                : null;
+
+        if (!url) {
+            console.warn('[Trace] No gateway URL configured — cannot fetch trace.');
+            return null;
+        }
+
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) return null;
         return await res.json();
