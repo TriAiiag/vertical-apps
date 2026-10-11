@@ -23,9 +23,9 @@
 -- are denied — they use the tokenized /track/<orderId> flow instead.
 DROP POLICY IF EXISTS "Customers read own orders" ON public.orders;
 CREATE POLICY "Customers read own orders" ON public.orders
-    FOR SELECT TO authenticated
-    USING (
-        customer_id IN (
-            SELECT c.id FROM public.customers c WHERE c.user_id = auth.uid()
-        )
-    );
+FOR SELECT TO authenticated
+USING (
+  customer_id IN (
+    SELECT c.id FROM public.customers c WHERE c.user_id = auth.uid()
+  )
+);

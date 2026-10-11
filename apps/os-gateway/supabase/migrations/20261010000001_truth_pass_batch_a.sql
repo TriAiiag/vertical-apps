@@ -41,15 +41,18 @@ ALTER TABLE public.products ALTER COLUMN is_active SET DEFAULT false;
 -- case-sensitive eq() chip filter can never match.
 -- --------------------------------------------------------------------
 UPDATE public.products SET category = 'Vegetables'
-WHERE category IS NOT NULL
+WHERE
+  category IS NOT null
   AND category ~* '^(vegetables?|fresh vegetables|leafy|roots|herbs)$';
 
 UPDATE public.products SET category = 'Fruits'
-WHERE category IS NOT NULL
+WHERE
+  category IS NOT null
   AND category ~* '^fruits?$';
 
 UPDATE public.products SET category = 'Masala & Spices'
-WHERE category IS NOT NULL
+WHERE
+  category IS NOT null
   AND category ~* '^spices?$';
 
 UPDATE public.products SET category = 'Groceries'
@@ -65,18 +68,23 @@ WHERE category = 'Uncategorized';
 -- (reversible) rather than deleted to preserve order history integrity.
 -- --------------------------------------------------------------------
 DELETE FROM public.products
-WHERE name LIKE 'Chaos Tomato %'
+WHERE
+  name LIKE 'Chaos Tomato %'
   AND NOT EXISTS (SELECT 1 FROM public.order_items oi WHERE oi.product_id = products.id);
 
 DELETE FROM public.products
-WHERE (name LIKE 'Premium Chemical-Free %' OR name LIKE 'Premium Natural Farming %')
+WHERE
+  (name LIKE 'Premium Chemical-Free %' OR name LIKE 'Premium Natural Farming %')
   AND NOT EXISTS (SELECT 1 FROM public.order_items oi WHERE oi.product_id = products.id);
 
 UPDATE public.products SET is_active = false
-WHERE is_active = true
-  AND (name LIKE 'Chaos Tomato %'
-       OR name LIKE 'Premium Chemical-Free %'
-       OR name LIKE 'Premium Natural Farming %');
+WHERE
+  is_active = true
+  AND (
+    name LIKE 'Chaos Tomato %'
+    OR name LIKE 'Premium Chemical-Free %'
+    OR name LIKE 'Premium Natural Farming %'
+  );
 
 -- --------------------------------------------------------------------
 -- A4. Exact-duplicate deactivation (seed re-run residue).
@@ -88,13 +96,14 @@ WHERE is_active = true
 -- (same crop, new price) are untouched.
 -- --------------------------------------------------------------------
 WITH ranked AS (
-    SELECT id,
-           ROW_NUMBER() OVER (
-               PARTITION BY farmer_id, name, price_per_unit
-               ORDER BY created_at DESC, id DESC
-           ) AS rn
-    FROM public.products
-    WHERE is_active = true
+  SELECT
+    id,
+    ROW_NUMBER() OVER (
+      PARTITION BY farmer_id, name, price_per_unit
+      ORDER BY created_at DESC, id DESC
+    ) AS rn
+  FROM public.products
+  WHERE is_active = true
 )
 UPDATE public.products SET is_active = false
 WHERE id IN (SELECT id FROM ranked WHERE rn > 1);
@@ -109,8 +118,11 @@ WHERE id IN (SELECT id FROM ranked WHERE rn > 1);
 -- order delete; no escrow/dispute rows exist for these seeds.
 -- --------------------------------------------------------------------
 DELETE FROM public.orders
-WHERE request_ip = '127.0.0.1'
-  AND customer_phone IN ('9441500001', '9841500002', '9914500017',
-                         '9845500003', '9446500004');
+WHERE
+  request_ip = '127.0.0.1'
+  AND customer_phone IN (
+    '9441500001', '9841500002', '9914500017',
+    '9845500003', '9446500004'
+  );
 
 COMMIT;
