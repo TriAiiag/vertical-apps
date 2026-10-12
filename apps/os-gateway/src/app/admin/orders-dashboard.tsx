@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useMemo } from "react";
-import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle, MapPin, Calendar, DollarSign } from "lucide-react";
+import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle, MapPin, Calendar, DollarSign, ShieldCheck, XCircle, AlertCircle } from "lucide-react";
 import { ORDER_STATUS_LABELS } from '@jayeone/shared-logic';
 import Link from "next/link";
 import { getSupabase } from "../../lib/supabase";
@@ -40,6 +40,7 @@ interface Order {
 // admin-local (dark-theme classes).
 const ORDER_STAGES = [
     { key: "PENDING_HARVEST", label: ORDER_STATUS_LABELS.PENDING_HARVEST, color: "text-amber-400 bg-amber-500/10 border-amber-500/20", icon: Clock },
+    { key: "IN_VERIFICATION", label: ORDER_STATUS_LABELS.IN_VERIFICATION, color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20", icon: ShieldCheck },
     { key: "HARVESTED", label: ORDER_STATUS_LABELS.HARVESTED, color: "text-blue-400 bg-blue-500/10 border-blue-500/20", icon: Package },
     { key: "OUT_FOR_DELIVERY", label: ORDER_STATUS_LABELS.OUT_FOR_DELIVERY, color: "text-purple-400 bg-purple-500/10 border-purple-500/20", icon: Truck },
     { key: "COMPLETED", label: ORDER_STATUS_LABELS.COMPLETED, color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", icon: CheckCircle },
@@ -195,14 +196,23 @@ export function OrdersDashboard() {
     const getNextStatus = (currentStatus: string): string | null => {
         const stages = ORDER_STAGES.map(s => s.key);
         const currentIndex = stages.indexOf(currentStatus);
-        if (currentIndex < stages.length - 1) {
+        // r134 (#103): unknown/off-ramp statuses (CANCELLED) advance nowhere —
+        // indexOf === -1 used to fall through to stages[0] and offer a
+        // "Move to: Pending" revive button on cancelled orders.
+        if (currentIndex >= 0 && currentIndex < stages.length - 1) {
             return stages[currentIndex + 1];
         }
         return null;
     };
 
-    const getStageInfo = (status: string) => {
-        return ORDER_STAGES.find(s => s.key === status) || ORDER_STAGES[0];
+    // r134 (#103): CANCELLED is a terminal off-ramp, not a progression step —
+    // it gets its own badge, never a "Move to" revive button, and an unknown
+    // status renders its raw text instead of masquerading as Pending (the
+    // old ORDER_STAGES[0] fallback made cancelled orders say "🌱 Pending").
+    const CANCELLED_STAGE = { key: "CANCELLED", label: ORDER_STATUS_LABELS.CANCELLED, color: "text-red-400 bg-red-500/10 border-red-500/20", icon: XCircle };
+    const getStageInfo = (status: string): { key: string; label: string; color: string; icon: typeof Clock } => {
+        if (status === "CANCELLED") return CANCELLED_STAGE;
+        return ORDER_STAGES.find(s => s.key === status) || { key: status, label: status, color: "text-neutral-400 bg-neutral-500/10 border-neutral-500/20", icon: AlertCircle };
     };
 
     const pendingCount = orders.filter(o => o.status === 'PENDING_HARVEST').length;
@@ -363,7 +373,7 @@ export function OrdersDashboard() {
                                 <div className="flex justify-between items-start mb-3">
                                     <div>
                                         <p className="text-white font-bold text-lg">
-                                            ₹{order.total_amount.toFixed(2)}
+                                            ₹{(order.total_amount / 100).toFixed(2)}
                                         </p>
                                         <p className="text-neutral-500 text-xs mt-0.5">
                                             {new Date(order.created_at).toLocaleDateString('en-IN', {

@@ -27,7 +27,9 @@ export async function POST(
         const { status } = await req.json();
 
         // Fix: Removed 'DELIVERED'. Must use 'COMPLETED'.
-        if (!status || !['HARVESTED', 'OUT_FOR_DELIVERY', 'COMPLETED'].includes(status)) {
+        // r134 (#103): IN_VERIFICATION is a real state between PENDING_HARVEST and
+        // HARVESTED (20260826000000 D1) — the dashboard's Move-to flow walks it.
+        if (!status || !['HARVESTED', 'IN_VERIFICATION', 'OUT_FOR_DELIVERY', 'COMPLETED'].includes(status)) {
             return apiError("Invalid status", 400);
         }
 
