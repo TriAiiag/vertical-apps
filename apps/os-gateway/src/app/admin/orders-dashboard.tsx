@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { Package, Clock, Truck, CheckCircle, Send, RefreshCw, MessageCircle, MapPin, Calendar, DollarSign } from "lucide-react";
+import { ORDER_STATUS_LABELS } from '@jayeone/shared-logic';
 import Link from "next/link";
 import { getSupabase } from "../../lib/supabase";
 import { DeliveryListBuilder } from "./delivery-list-builder";
@@ -33,11 +34,15 @@ interface Order {
     customers?: CustomerJoin | CustomerJoin[] | null;
 }
 
+// r133 (#103): label strings come from @jayeone/shared-logic — the same
+// ORDER_STATUS_LABELS the customer SPA renders. Kills the r130 drift
+// example (admin re-defining order labels locally). Colors/icons stay
+// admin-local (dark-theme classes).
 const ORDER_STAGES = [
-    { key: "PENDING_HARVEST", label: "🌱 Pending", color: "text-amber-400 bg-amber-500/10 border-amber-500/20", icon: Clock },
-    { key: "HARVESTED", label: "🥬 Harvested", color: "text-blue-400 bg-blue-500/10 border-blue-500/20", icon: Package },
-    { key: "OUT_FOR_DELIVERY", label: "🚚 On the Way", color: "text-purple-400 bg-purple-500/10 border-purple-500/20", icon: Truck },
-    { key: "COMPLETED", label: "✅ Delivered", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", icon: CheckCircle },
+    { key: "PENDING_HARVEST", label: ORDER_STATUS_LABELS.PENDING_HARVEST, color: "text-amber-400 bg-amber-500/10 border-amber-500/20", icon: Clock },
+    { key: "HARVESTED", label: ORDER_STATUS_LABELS.HARVESTED, color: "text-blue-400 bg-blue-500/10 border-blue-500/20", icon: Package },
+    { key: "OUT_FOR_DELIVERY", label: ORDER_STATUS_LABELS.OUT_FOR_DELIVERY, color: "text-purple-400 bg-purple-500/10 border-purple-500/20", icon: Truck },
+    { key: "COMPLETED", label: ORDER_STATUS_LABELS.COMPLETED, color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", icon: CheckCircle },
 ];
 
 const CUSTOMER_MESSAGES: Record<string, string> = {

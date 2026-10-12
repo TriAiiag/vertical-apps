@@ -7,3 +7,4 @@ export * from './offline-triage';
 export * from './crop-categories';
 export * from './locales';
 export * from './order-status';
+export * from './payment';

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { ProduceItem } from '../components/ProductCard';
-import type { OrderHistoryItem } from '@jayeone/shared-logic';
+import type { OrderHistoryItem, CheckoutRequestPayload } from '@jayeone/shared-logic';
+import { PaymentMethod } from '@jayeone/shared-logic';
 import { fetchWithRetry } from '../lib/fetchWithRetry';
 
 export interface OrderStatus {
@@ -181,7 +182,28 @@ export function useCustomerApp() {
     
     setIsCheckingOut(true);
     try {
-      // 🔒 C5 FIX: Use session-level idempotency key to prevent double-charge on retry
+      // C5 FIX: Use session-level idempotency key to prevent double-charge on retry
+      // r133: the body is typed against @jayeone/shared-logic's
+      // CheckoutRequestPayload — the client-side mirror of the gateway's
+      // zod schema (compile-time sync across web / SPA / farmer app).
+      const checkoutPayload: CheckoutRequestPayload = {
+        customerName: checkoutData.name,
+        customerPhone: checkoutData.phone,
+        customerAddress: checkoutData.address,
+        items: cart.map(c => ({
+          id: c.item.id,
+          name: c.item.name,
+          quantity: c.qty,
+          individualPrice: c.item.price
+        })),
+        totalAmount: calculateTotal(),
+        // Phase 0a: integer paise — fixed ₹10 support tip = 1000p
+        farmerTip: 1000,
+        // r128 (C1 fix): pin the online rail explicitly — this app opens
+        // Razorpay checkout after order creation, so the order must be
+        // RAZORPAY/PENDING regardless of any future default change.
+        paymentMethod: PaymentMethod.RAZORPAY
+      };
       const response = await fetchWithRetry(`${GATEWAY}/api/orders/checkout`, {
         method: 'POST',
         headers: {
@@ -189,24 +211,7 @@ export function useCustomerApp() {
           'Idempotency-Key': idempotencyKey,
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
         },
-        body: JSON.stringify({
-          customerName: checkoutData.name,
-          customerPhone: checkoutData.phone,
-          customerAddress: checkoutData.address,
-          items: cart.map(c => ({
-            id: c.item.id,
-            name: c.item.name,
-            quantity: c.qty,
-            individualPrice: c.item.price
-          })),
-          totalAmount: calculateTotal(),
-          // Phase 0a: integer paise — fixed ₹10 support tip = 1000p
-          farmerTip: 1000,
-          // r128 (C1 fix): pin the online rail explicitly — this app opens
-          // Razorpay checkout after order creation, so the order must be
-          // RAZORPAY/PENDING regardless of any future default change.
-          paymentMethod: 'RAZORPAY'
-        })
+        body: JSON.stringify(checkoutPayload)
       });
 
       const data = await response.json();
