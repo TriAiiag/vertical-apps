@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Phone, Loader2, Package, Truck, CheckCircle2, Clock, ArrowRight, RotateCcw, ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { FARMER_WHATSAPP } from "../../lib/feature-flags";
 
 // ─── STATUS DEFINITIONS ──────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, { label: string; icon: any; color: string; bg: string; step: number }> = {
@@ -214,18 +215,21 @@ export default function TrackOrderPage() {
           </div>
         )}
 
-        {/* Footer nudge */}
+        {/* Footer nudge — Truth Pass: no fake number; honest state until the
+            owner sets NEXT_PUBLIC_FARMER_WHATSAPP. */}
         <div className="text-center pt-4">
           <p className="text-neutral-600 text-xs">
-            Questions? WhatsApp us at{" "}
-            <a
-              href="https://wa.me/919000000000"
-              target="_blank"
-              rel="noreferrer"
-              className="text-emerald-500 underline font-semibold"
-            >
-              +91 90000 00000
-            </a>
+            {FARMER_WHATSAPP
+              ? <>Questions? WhatsApp us at{" "}
+                  <a
+                    href={`https://wa.me/${FARMER_WHATSAPP}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-emerald-500 underline font-semibold"
+                  >
+                    +91 {FARMER_WHATSAPP.slice(2)}
+                  </a></>
+              : "Questions? WhatsApp support is coming soon."}
           </p>
         </div>
       </main>

@@ -8,7 +8,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase";
  *
  * C1: registers the CONSOLIDATED root service worker `/sw.js` (previously
  *     `/sw-geo.js`; the geofence contract moved INTO sw.js — C2).
- * N3: the GHOST_PULSE_INIT / CHECK_GEOFENCE listener is preserved verbatim.
+ * N3 (truth pass): the GHOST_PULSE_INIT / CHECK_GEOFENCE geolocation grab is
+ *     REMOVED (fabricated notification + gesture-less location access).
  *
  * FCM app-side flow: the Firebase web config (NEXT_PUBLIC_FIREBASE_*) and
  * VAPID key are env-gated — with gate-0 pending everything degrades to
@@ -79,23 +80,14 @@ export function SWRegistration() {
                     regRef = reg;
                     console.warn('📡 [Service Worker] Registered:', reg.scope);
 
-                    // Ghost Pulse listener — preserved verbatim from the
-                    // sw-geo.js contract (N3 tripwire pins this).
-                    navigator.serviceWorker.addEventListener('message', (event) => {
-                        if (event.data && event.data.type === 'GHOST_PULSE_INIT') {
-                            console.warn('👻 [Ghost Pulse] SW Requested Immediate Location.');
-                            if ('geolocation' in navigator) {
-                                navigator.geolocation.getCurrentPosition((pos) => {
-                                    if (navigator.serviceWorker.controller) {
-                                        navigator.serviceWorker.controller.postMessage({
-                                            type: 'CHECK_GEOFENCE',
-                                            location: { lat: pos.coords.latitude, lng: pos.coords.longitude }
-                                        });
-                                    }
-                                });
-                            }
-                        }
-                    });
+                    // Truth Pass (issue #103, P3 precondition): the Ghost Pulse
+                    // geolocation grab is REMOVED. The old listener called
+                    // navigator.geolocation.getCurrentPosition on a service-worker
+                    // broadcast — no user gesture, no permission pre-check, no
+                    // error callback — and fed a fabricated "Pulse Alert!"
+                    // notification. Location is now requested ONLY through
+                    // explicit, user-initiated flows. (Tripwire T3/N3 now pins
+                    // the ABSENCE of this contract — see m5-sw-offline-tripwires.test.ts.)
 
                     // Offer push enrollment only when it can possibly work
                     // AND the user hasn't already decided AND they have a

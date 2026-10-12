@@ -39,6 +39,6 @@ describe('i18n useTranslation Hook', () => {
     // The cart-drawer retarget feeds rupee values into paise-keyed
     // templates: MIN_ORDER_AMOUNT/100 and a /100 diff.
     const translated = t("cart.min_order_warning", { amount: 100, diff: "35" });
-    expect(translated).toBe("⚠️ Minimum order ₹100. Add ₹35 more.");
+    expect(translated).toBe("🛒 Minimum order ₹100 — add ₹35 more to check out.");
   });
 });

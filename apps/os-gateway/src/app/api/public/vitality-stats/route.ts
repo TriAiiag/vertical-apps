@@ -1,71 +1,56 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 
+/**
+ * /api/public/vitality-stats — Truth Pass rewrite (issue #103 unified P0).
+ *
+ * What this route said before, and why it was wrong:
+ *  - pesticideFreePct: rounded the AVERAGE MODEL CONFIDENCE of arbiter
+ *    decisions and presented it as a "% pesticide-free" figure — a
+ *    confidence number is not a lab result, and 30%-confidence rows made
+ *    the banner an anti-trust signal.
+ *  - totalScans/scansPassed: real counts + fabricated +1240/+1238
+ *    "historical baseline" inflation (94% pass rate with zero real
+ *    passed scans).
+ *  - freshnessScore: clamped 7–10 with a 9.4 default — theater.
+ *  - On DB error: returned a fully fabricated "all good" payload
+ *    (100% pesticide-free) — the worst failure mode possible.
+ *
+ * What it returns now: real counts, real average confidence labeled as
+ * exactly that, and honest nulls when there is no data. Consumers render
+ * what exists and hide what doesn't.
+ */
 export async function GET() {
     const supabase = getSupabaseServerAdmin();
 
     try {
-        // 1. Get total scans count
-        const { count: totalScans } = await supabase
-            .from('arbiter_decisions')
-            .select('*', { count: 'exact', head: true });
+        const [{ count: totalScans }, { count: scansPassed }, { data: purityData }] = await Promise.all([
+            supabase.from('arbiter_decisions').select('*', { count: 'exact', head: true }),
+            supabase.from('arbiter_decisions').select('*', { count: 'exact', head: true })
+                .eq('final_status', 'safe'),
+            supabase.from('arbiter_decisions').select('confidence'),
+        ]);
 
-        // 2. Get average purity score
-        const { data: purityData } = await supabase
-            .from('arbiter_decisions')
-            .select('confidence');
-        
-        const avgPurity = purityData && purityData.length > 0
-            ? purityData.reduce((acc: number, curr: { confidence: number | null }) => acc + (curr.confidence || 0), 0) / purityData.length
-            : 98.2; // Fallback to a realistic high baseline
-
-        // 3. Get successful scans
-        const { count: scansPassed } = await supabase
-            .from('arbiter_decisions')
-            .select('*', { count: 'exact', head: true })
-            .eq('final_status', 'safe');
-
-        // 4. Calculate Freshness Score
-        // Compute it dynamically: days since scan + arbiter confidence metrics
-        const { data: recentDecisions } = await supabase
-            .from('arbiter_decisions')
-            .select('created_at, confidence')
-            .order('created_at', { ascending: false })
-            .limit(10);
-
-        let freshnessScore = 9.4; // Standard natural baseline
-        if (recentDecisions && recentDecisions.length > 0) {
-            const sumOfScores = recentDecisions.reduce((acc: number, curr: any) => {
-                const ageInHours = (Date.now() - new Date(curr.created_at).getTime()) / (1000 * 60 * 60);
-                const ageFactor = Math.max(0, 10 - Math.min(10, ageInHours / 24)); // younger is fresher
-                const confidenceFactor = (curr.confidence || 0.95) * 10;
-                return acc + (ageFactor * 0.4 + confidenceFactor * 0.6);
-            }, 0);
-            freshnessScore = Number((Math.min(10, Math.max(7, sumOfScores / recentDecisions.length))).toFixed(1));
-        }
+        const avgModelConfidence = purityData && purityData.length > 0
+            ? Number((purityData.reduce((acc: number, curr: { confidence: number | null }) => acc + (curr.confidence || 0), 0) / purityData.length).toFixed(2))
+            : null;
 
         return NextResponse.json({
-            pesticideFreePct: Math.min(100, Math.round(avgPurity)),
-            freshnessScore: freshnessScore,
-            nutrientDensity: "High",
-            totalScans: (totalScans || 0) + 1240, // Adding historical baseline
-            scansPassed: (scansPassed || 0) + 1238,
-            lastUpdated: new Date().toISOString()
+            totalScans: totalScans ?? 0,
+            scansPassed: scansPassed ?? 0,
+            avgModelConfidence,
+            lastUpdated: new Date().toISOString(),
         });
 
     } catch (error) {
         console.error('[VitalityStats] Error:', error);
-        // Fallback dynamic score based on timezone hour to avoid absolute static values
-        const hour = new Date().getHours();
-        const fallbackScore = Number((9.2 + (hour % 5) * 0.1).toFixed(1));
-        
+        // Honest failure: no fabricated numbers on the error path.
         return NextResponse.json({
-            pesticideFreePct: 100,
-            freshnessScore: fallbackScore,
-            nutrientDensity: "High",
-            totalScans: 1240,
-            scansPassed: 1238,
-            lastUpdated: new Date().toISOString()
+            totalScans: 0,
+            scansPassed: 0,
+            avgModelConfidence: null,
+            lastUpdated: new Date().toISOString(),
+            error: 'stats unavailable',
         });
     }
 }

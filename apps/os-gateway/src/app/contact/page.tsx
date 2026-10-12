@@ -19,16 +19,24 @@ export default function ContactPage() {
                 <p className="text-neutral-400 mb-10">We&apos;re here to help</p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
-                    <a
-                        href={`https://wa.me/${FARMER_WHATSAPP}`}
-                        target="_blank" rel="noopener"
-                        className="p-6 rounded-xl bg-white/[0.03] border border-white/[0.08] hover:border-emerald-500/30 transition-all group"
-                    >
-                        <MessageCircle size={24} className="text-emerald-500 mb-3" />
-                        <h3 className="font-semibold text-white mb-1">WhatsApp</h3>
-                        <p className="text-neutral-500 text-sm">Chat with us for orders and support</p>
-                        <p className="text-emerald-400 text-sm font-medium mt-2 group-hover:underline">Message Now →</p>
-                    </a>
+                    {FARMER_WHATSAPP ? (
+                        <a
+                            href={`https://wa.me/${FARMER_WHATSAPP}`}
+                            target="_blank" rel="noopener"
+                            className="p-6 rounded-xl bg-white/[0.03] border border-white/[0.08] hover:border-emerald-500/30 transition-all group"
+                        >
+                            <MessageCircle size={24} className="text-emerald-500 mb-3" />
+                            <h3 className="font-semibold text-white mb-1">WhatsApp</h3>
+                            <p className="text-neutral-500 text-sm">Chat with us for orders and support</p>
+                            <p className="text-emerald-400 text-sm font-medium mt-2 group-hover:underline">Message Now →</p>
+                        </a>
+                    ) : (
+                        <div className="p-6 rounded-xl bg-white/[0.03] border border-white/[0.08]">
+                            <MessageCircle size={24} className="text-neutral-600 mb-3" />
+                            <h3 className="font-semibold text-white mb-1">WhatsApp</h3>
+                            <p className="text-neutral-500 text-sm">Our WhatsApp support line is being set up — check back soon.</p>
+                        </div>
+                    )}
 
                     <a
                         href="mailto:hello@triaiiag.com"
@@ -44,7 +52,7 @@ export default function ContactPage() {
                         <Phone size={24} className="text-emerald-500 mb-3" />
                         <h3 className="font-semibold text-white mb-1">Phone</h3>
                         <p className="text-neutral-500 text-sm">Mon–Sat, 9 AM – 6 PM</p>
-                        <p className="text-emerald-400 text-sm font-medium mt-2">+91 {FARMER_WHATSAPP.slice(2)}</p>
+                        <p className="text-emerald-400 text-sm font-medium mt-2">{FARMER_WHATSAPP ? `+91 ${FARMER_WHATSAPP.slice(2)}` : 'Number coming soon'}</p>
                     </div>
 
                     <div className="p-6 rounded-xl bg-white/[0.03] border border-white/[0.08]">

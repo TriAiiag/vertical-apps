@@ -24,9 +24,10 @@
  *   bodies carry no PII. Local payloads are also treated as untrusted and
  *   rendered with generic fallbacks.
  *
- *   N3 (geofence contract): the GHOST_PULSE_INIT + CHECK_GEOFENCE message
- *   contract is preserved verbatim from sw-geo.js — the live geofencing
- *   feature must not regress (pinned by the T3 tripwire).
+ *   N3 (truth pass): the gesture-less geolocation/geofencing contract is
+ *   REMOVED — fabricated pickup notifications and location grabs without
+ *   user intent are gone (pinned by the inverted N3 tripwire in the
+ *   m5-sw-offline-tripwires suite).
  */
 
 const CACHE_NAME = 'jayeon-store-v2';
@@ -48,16 +49,9 @@ self.addEventListener('activate', (event) => {
             Promise.all(keys.map((key) => {
                 if (key !== CACHE_NAME) return caches.delete(key);
             }))
-        ).then(() => self.clients.claim()).then(() => {
-            // Ghost Pulse (from sw-geo.js, preserved verbatim — N3):
-            // immediately ask live clients for their location so the
-            // geofence check survives the SW upgrade.
-            return self.clients.matchAll().then((clients) => {
-                clients.forEach((client) => {
-                    client.postMessage({ type: 'GHOST_PULSE_INIT' });
-                });
-            });
-        })
+        /* Truth Pass (issue #103): the SW no longer asks clients for their
+           location on activation — geofencing is removed (see below). */
+        ).then(() => self.clients.claim())
     );
 });
 
@@ -112,45 +106,14 @@ self.addEventListener('fetch', (event) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Geofencing — preserved verbatim from sw-geo.js (N3 tripwire)         */
+/* Geofencing — REMOVED (Truth Pass, issue #103)                        */
+/*                                                                      */
+/* The old block asked every live client for its coordinates on SW      */
+/* activation and fired a fabricated "fresh spinach pickup" notification */
+/* near two hardcoded "Narpala" hubs. Both the gesture-less location    */
+/* grab and the fake product claim are gone. Location features return   */
+/* as explicit, user-initiated flows (P3 roadmap).                      */
 /* ------------------------------------------------------------------ */
-
-const NARPAL_HUBS = [
-    { id: "hub-1", name: "Narpala Central Relay", lat: 14.65, lng: 77.81 },
-    { id: "hub-2", name: "Sector 4 Depot", lat: 14.66, lng: 77.82 }
-];
-
-function getDistance(lat1, lon1, lat2, lon2) {
-    const R = 6371; // Radius of the earth in km
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-}
-
-self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'CHECK_GEOFENCE') {
-        const { lat, lng } = event.data.location;
-        console.warn(`[SW-Geo] Checking Geofence for: ${lat}, ${lng}`);
-
-        NARPAL_HUBS.forEach(hub => {
-            const distance = getDistance(lat, lng, hub.lat, hub.lng);
-            if (distance < 2) {
-                console.warn(`[SW-Geo] Near ${hub.name}! Triggering Notification.`);
-                self.registration.showNotification('Pulse Alert!', {
-                    body: `You are near the ${hub.name}! Fresh 5x Nutrient Spinach is available for pickup.`,
-                    icon: '/favicon.svg',
-                    badge: '/favicon.svg',
-                    tag: 'jayeone-geofence-' + hub.id
-                });
-            }
-        });
-    }
-});
 
 /* ------------------------------------------------------------------ */
 /* Push — raw handler (C3 data-minimal rendering)                      */

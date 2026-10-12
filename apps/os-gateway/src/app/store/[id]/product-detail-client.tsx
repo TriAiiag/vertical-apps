@@ -10,9 +10,10 @@ interface Props {
     unit: string;
     stockAvailable: number;
     description: string;
+    category?: string | null;
 }
 
-export function ProductDetailClient({ productId, productName, price: individualPrice, unit, stockAvailable, description }: Props) {
+export function ProductDetailClient({ productId, productName, price: individualPrice, unit, stockAvailable, description, category }: Props) {
     // Phase 0a: `price` is integer paise; team discount mirrors the server's
     // PriceResolver.TEAM_DISCOUNT = 0.70 (30% off) — the old 0.8 constant
     // drifted from what the server actually charges at checkout.
@@ -20,7 +21,7 @@ export function ProductDetailClient({ productId, productName, price: individualP
 
     const handleShare = async () => {
         const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
-        const shareText = `🌿 Check out ${productName} from Jayeone Farms!\n₹${(individualPrice / 100).toFixed(2)}/${unit} — , AI-scanned\n\n${shareUrl}`;
+        const shareText = `🌿 Check out ${productName} from Jayeone Farms!\n₹${(individualPrice / 100).toFixed(2)}/${unit} — AI-scanned\n\n${shareUrl}`;
 
         // Use native share if available (mobile), else WhatsApp fallback
         if (navigator.share) {

@@ -59,19 +59,18 @@ function App() {
         <div className="max-w-2xl mx-auto flex justify-between items-center">
           <div className="flex flex-col">
             <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-1.5">
-              <ShieldCheck size={12} /> Jayeone Sovereign
+              <ShieldCheck size={12} /> Jayeone Verified
             </span>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight">Fresh Produce</h1>
               <span className="text-xs text-stone-400 font-medium px-2 py-0.5 bg-stone-100 rounded-full flex items-center gap-1">
-                <MapPin size={10} /> Narpala Cluster
+                <MapPin size={10} /> Andhra Pradesh
               </span>
             </div>
           </div>
           <div className="flex items-center gap-4">
             <button className="p-2 text-stone-400 hover:text-stone-900 transition-colors relative">
               <Bell size={20} />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 border-2 border-white rounded-full" />
             </button>
             <div className="w-10 h-10 rounded-full bg-stone-100 border border-stone-200 overflow-hidden">
                <div className="w-full h-full bg-gradient-to-br from-emerald-100 to-stone-200 flex items-center justify-center text-emerald-800 font-bold">JD</div>
@@ -98,11 +97,11 @@ function App() {
             {activeOrder && (
               <div className="space-y-4">
                 <TrustPanel 
-                  sourceFarm="Narpala Sovereign Cluster"
+                  sourceFarm="Verified partner farms"
                   lastVerified={activeOrder.timestamp}
                   grade={activeOrder.stage === 'delivery' ? 'A' : 'B'}
                   verificationSource="Expert Council AI (Arbiter v2)"
-                  freshness="Harvested < 6h ago"
+                  freshness="Harvest date on delivery"
                 />
                 <DisputeEntry 
                   orderId={activeOrder.id || 'current'} 
@@ -147,7 +146,7 @@ function App() {
                   </div>
                   <div className="flex-1">
                     <p className="text-sm font-bold text-white">{activeOrder.label}</p>
-                    <p className="text-[10px] text-emerald-300/70 font-medium">Stage 2: Specialist Consensus (MoE)</p>
+                    <p className="text-[10px] text-emerald-300/70 font-medium">AI review complete</p>
                   </div>
                 </div>
 

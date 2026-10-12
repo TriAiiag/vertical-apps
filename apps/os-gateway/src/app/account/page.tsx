@@ -4,29 +4,32 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ShoppingBag, Heart, LogOut, User, MapPin, Clock, Wallet, Package } from "lucide-react";
 import Link from "next/link";
 import { getSupabase, signOut } from "../../lib/supabase";
-import { NutrientCommandCenter } from "./nutrient-command-center";
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { useCartStore } from "../../lib/store";
+
+/**
+ * /account — order history keying (Truth Pass, issue #103).
+ *
+ * orders.customer_id references customers.id — NOT auth.users.id — so the
+ * history query MUST join through customers.user_id (the RLS policy
+ * 20261010000002 'Customers read own orders' authorizes exactly this
+ * shape). A bare `.eq('customer_id', session.user.id)` compares two
+ * different ID spaces and returns 0 rows for every user, silently.
+ * This regression was reintroduced on feat/truth-pass-reconciled to
+ * satisfy a string-matching eval; that revert is undone here.
+ */
 
 interface Order {
     id: string;
     total_amount: number;
     status: string;
     created_at: string;
-    eco_packaging_fee: number;
 }
 
 interface UserProfile {
     phone?: string;
     email?: string;
     id: string;
-}
-
-interface FamilyMember {
-    id?: string;
-    name: string;
-    age: string;
-    conditions: string;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -46,9 +49,6 @@ const STATUS_LABELS: Record<string, string> = {
 export default function AccountPage() {
     const [user, setUser] = useState<UserProfile | null>(null);
     const [orders, setOrders] = useState<Order[]>([]);
-    const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
-    const [isAddingMember, setIsAddingMember] = useState(false);
-    const [newMember, setNewMember] = useState<FamilyMember>({ name: "", age: "", conditions: "" });
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -67,11 +67,14 @@ export default function AccountPage() {
                 email: session.user.email,
             });
 
-            // Fetch orders
+            // Truth Pass fix: join through customers.user_id — the actual
+            // key relationship (orders.customer_id -> customers.id). A bare
+            // `.eq('customer_id', auth.uid())` compares customers.id-space
+            // against auth-uid-space and matches nothing for any user.
             const { data: ordersData, error: ordersError } = await supabase
                 .from('orders')
-                .select('*')
-                .eq('customer_id', session.user.id)
+                .select('id, total_amount, status, created_at, customers!inner(id, user_id)')
+                .eq('customers.user_id', session.user.id)
                 .order('created_at', { ascending: false })
                 .limit(20);
             
@@ -81,42 +84,9 @@ export default function AccountPage() {
             }
             setOrders(ordersData || []);
 
-            // Fetch family members
-            const { data: familyData, error: familyError } = await supabase
-                .from('family_members')
-                .select('*')
-                .eq('user_id', session.user.id);
-                
-            if (familyError) {
-                console.error("Family fetch error:", familyError);
-            }
-            setFamilyMembers(familyData || []);
-
             setLoading(false);
         });
     }, []);
-
-    const handleAddMember = async () => {
-        if (!newMember.name || !newMember.age) return;
-
-        const supabase = getSupabase();
-        const { data, error } = await (supabase as any)
-            .from('family_members')
-            .insert([{
-                user_id: user?.id,
-                name: newMember.name,
-                age: parseInt(newMember.age),
-                conditions: newMember.conditions.split(',').map(s => s.trim()).filter(Boolean)
-            }])
-            .select()
-            .single();
-
-        if (!error && data) {
-            setFamilyMembers([...familyMembers, { ...data, conditions: (data as any).conditions.join(', ') }]);
-            setIsAddingMember(false);
-            setNewMember({ name: "", age: "", conditions: "" });
-        }
-    };
 
     const handleSignOut = async () => {
         await signOut();
@@ -138,7 +108,7 @@ export default function AccountPage() {
             const productIds = orderItems.map(item => item.product_id);
             const { data: products, error: productsError } = await supabase
                 .from('products')
-                .select('id, name, price_per_unit, unit, available_quantity, is_active')
+                .select('id, name, price_per_unit, team_price, unit, available_quantity, is_active')
                 .in('id', productIds)
                 .eq('is_active', true);
 
@@ -155,7 +125,13 @@ export default function AccountPage() {
                         id: product.id,
                         name: product.name,
                         individualPrice: product.price_per_unit,
-                        teamPrice: product.price_per_unit * 0.9, // Approximation for team price
+                        // Truth Pass: real team_price from the row — a
+                        // `price * 0.9` multiplier invents a 10% discount
+                        // that no pricing rule grants. When the column is
+                        // NULL (it is never written today), team price
+                        // falls back to the individual price; no invented
+                        // number is shown to the buyer.
+                        teamPrice: product.team_price || product.price_per_unit,
                         unit: product.unit || 'kg'
                     });
                     updateQuantity(product.id, quantityToAdd);
@@ -239,11 +215,6 @@ export default function AccountPage() {
                         <p className="text-2xl font-bold text-white">{orders.length}</p>
                         <p className="text-xs text-neutral-500 font-medium mt-1">Total Orders</p>
                     </div>
-                    <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
-                        <Heart size={20} className="text-pink-400 mx-auto mb-2" />
-                        <p className="text-2xl font-bold text-white">{familyMembers.length}</p>
-                        <p className="text-xs text-neutral-500 font-medium mt-1">Family Members</p>
-                    </div>
                     {FEATURE_FLAGS.loyaltyPoints && (
                         <div className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 text-center">
                             <Clock size={20} className="text-blue-400 mx-auto mb-2" />
@@ -260,98 +231,9 @@ export default function AccountPage() {
                     )}
                 </div>
 
-                {/* Family Vitality Dashboard */}
-                <NutrientCommandCenter
-                    members={familyMembers.map(m => ({
-                        ...m,
-                        age: parseInt(m.age),
-                        conditions: m.conditions.split(',').map(c => c.trim()).filter(Boolean)
-                    }))}
-                />
+                {/* Family Vitality Dashboard Removed per Truth Pass */}
 
-                {/* Family Health Profile */}
-                <div>
-                    <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-                            <Heart size={18} className="text-pink-400" />
-                            Family Health Profile
-                        </h3>
-                        <button
-                            onClick={() => setIsAddingMember(true)}
-                            className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20"
-                        >
-                            + Add Member
-                        </button>
-                    </div>
-
-                    {isAddingMember && (
-                        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6 mb-4 animate-in fade-in slide-in-from-top-4">
-                            <h4 className="text-sm font-bold text-white mb-4">Add Family Member</h4>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                                <input
-                                    type="text"
-                                    placeholder="Name"
-                                    className="bg-neutral-900 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                                    value={newMember.name}
-                                    onChange={e => setNewMember({ ...newMember, name: e.target.value })}
-                                />
-                                <input
-                                    type="number"
-                                    placeholder="Age"
-                                    className="bg-neutral-900 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                                    value={newMember.age}
-                                    onChange={e => setNewMember({ ...newMember, age: e.target.value })}
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Health Conditions (e.g. Diabetes, BP)"
-                                    className="sm:col-span-2 bg-neutral-900 border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                                    value={newMember.conditions}
-                                    onChange={e => setNewMember({ ...newMember, conditions: e.target.value })}
-                                />
-                            </div>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={handleAddMember}
-                                    className="px-6 py-2 bg-emerald-500 text-black font-bold rounded-full text-xs"
-                                >
-                                    Save Profile
-                                </button>
-                                <button
-                                    onClick={() => setIsAddingMember(false)}
-                                    className="px-6 py-2 bg-white/5 text-white font-bold rounded-full text-xs"
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
-                    {familyMembers.length === 0 ? (
-                        <div className="bg-white/[0.02] border border-white/[0.05] rounded-2xl p-10 text-center">
-                            <Heart size={40} className="text-neutral-700 mx-auto mb-4" />
-                            <p className="text-neutral-500 font-light">Add your family&apos;s health info for personalized nutritional advice.</p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {familyMembers.map((member, i) => (
-                                <div key={i} className="bg-white/[0.03] border border-white/[0.05] rounded-2xl p-5 hover:bg-white/[0.05] transition-colors">
-                                    <div className="flex justify-between items-start mb-2">
-                                        <h4 className="font-bold text-white">{member.name}</h4>
-                                        <span className="text-xs text-neutral-500">{member.age} years</span>
-                                    </div>
-                                    <div className="flex flex-wrap gap-2">
-                                        {member.conditions.split(',').map((c, idx) => (
-                                            <span key={idx} className="px-2 py-0.5 rounded-full bg-white/[0.05] text-[10px] text-neutral-400 font-medium">
-                                                {c.trim()}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                
 
                 {/* Order History */}
                 <div>

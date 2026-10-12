@@ -7,31 +7,45 @@ import { ShieldCheck } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
 
 export function CompactProductCard({ product, priority = false }: { product: any; priority?: boolean }) {
-  // Safe defaults
-  const image = product.image || "https://images.unsplash.com/photo-1592150621344-828ec1890205?auto=format&fit=crop&w=400&q=80";
+  // Truth Pass: no shared stock-photo fallback. When the farmer has not
+  // uploaded an image we render the honest placeholder below — never a
+  // fake photo that 404s and never a stand-in that misrepresents the crop.
+  const hasImage = Boolean(product.image);
   // Phase 0a: price_per_unit is integer paise — render rupees.
   const pricePaise = product.price_per_unit || product.price || 0;
-  
+
   return (
     <div className="bg-[#1c1c1e] border border-white/5 rounded-2xl overflow-hidden hover:border-emerald-500/30 transition-all flex flex-col h-full">
       <div className="relative w-full aspect-square bg-neutral-900">
-        <Image
-          src={image}
-          alt={product.name}
-          fill
-          priority={priority}
-          className="object-cover"
-          sizes="(max-width: 640px) 50vw, 33vw"
-          onError={(e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = "none"; }}
-        />
-        <div className="absolute inset-0 flex items-center justify-center bg-neutral-800 -z-10">
-            <span className="text-3xl">🌿</span>
-        </div>
-        {/* Verification badge */}
-        <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md rounded-full px-2 py-1 flex items-center gap-1 border border-white/10">
-          <ShieldCheck size={10} className="text-emerald-400" />
-          <span className="text-[8px] font-black uppercase tracking-widest text-emerald-400">Verified</span>
-        </div>
+        {hasImage ? (
+            <Image
+              src={product.image}
+              alt={product.name}
+              fill
+              priority={priority}
+              className="object-cover"
+              sizes="(max-width: 640px) 50vw, 33vw"
+              onError={(e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = "none"; }}
+            />
+        ) : (
+            <div className="absolute inset-0 flex items-center justify-center bg-neutral-800">
+                <span className="text-4xl">🌿</span>
+            </div>
+        )}
+        {/* Verification badge — Truth Pass: gated on real arbiter status,
+            not unconditional. VERIFIED -> Verified; anything else ->
+            neutral "Under review"; unknown -> no badge. */}
+        {product.arbiter_status === 'VERIFIED' || product.arbiter_status === 'SAFE' ? (
+            <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md rounded-full px-2 py-1 flex items-center gap-1 border border-white/10">
+                <ShieldCheck size={10} className="text-emerald-400" />
+                <span className="text-[8px] font-black uppercase tracking-widest text-emerald-400">Verified</span>
+            </div>
+        ) : product.arbiter_status ? (
+            <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md rounded-full px-2 py-1 flex items-center gap-1 border border-white/10">
+                <ShieldCheck size={10} className="text-neutral-400" />
+                <span className="text-[8px] font-black uppercase tracking-widest text-neutral-400">Under review</span>
+            </div>
+        ) : null}
       </div>
       
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
@@ -46,6 +60,7 @@ export function CompactProductCard({ product, priority = false }: { product: any
             individualPrice={pricePaise}
             teamPrice={product.team_price || pricePaise}
             unit={product.unit || 'kg'}
+            category={product.category}
         />
       </div>
     </div>

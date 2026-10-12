@@ -14,7 +14,8 @@ import {
   Globe,
   Loader2,
   ShoppingBag,
-  ShieldCheck
+  ShieldCheck,
+  AlertCircle
 } from 'lucide-react';
 import { getSupabaseBrowserClient } from "@/lib/supabase"; 
 import { 
@@ -65,14 +66,17 @@ const OnboardingPage = () => {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
+    date_of_birth: '',
     language: 'telugu',
     selectedCrops: [] as string[],
     plotBoundary: [] as {lat: number, lng: number}[],
     experience: '',
-    auto_list_products: false
+    auto_list_products: false,
+    consent_given: false
   });
   const [isWalking, setIsWalking] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [gpsErrorMsg, setGpsErrorMsg] = useState<string | null>(null);
   const [batteryWarning, setBatteryWarning] = useState<string | null>(null);
   const watchId = useRef<number | null>(null);
@@ -156,6 +160,23 @@ const OnboardingPage = () => {
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
+    setSubmitError(null);
+
+    // Client-side pre-flight for the server's fail-closed gates. The server
+    // remains the authority (consent + 18+ checks in /api/onboard); these
+    // checks exist so the farmer sees the problem in the UI instead of a
+    // silent console.warn that swallowed every registration failure.
+    if (!formData.date_of_birth) {
+        setSubmitError("Please enter your date of birth (as per Aadhaar) to continue.");
+        setIsSubmitting(false);
+        return;
+    }
+    if (!formData.consent_given) {
+        setSubmitError("Please accept the privacy policy and terms to continue.");
+        setIsSubmitting(false);
+        return;
+    }
+
     try {
         const idempotencyKey = generateIdempotencyKey(formData.phone, formData.plotBoundary);
         const response = await fetch('/api/onboard', {
@@ -164,21 +185,23 @@ const OnboardingPage = () => {
             body: JSON.stringify({
                 ...formData,
                 idempotencyKey,
+                // P0-L2/P0-L3 gate fields — the server 403s without these:
+                consent_given: formData.consent_given === true,
+                consent_text_version: 'privacy_policy_v1.0',
+                date_of_birth: formData.date_of_birth,
             })
         });
 
         if (response.ok) {
             const data = await response.json();
             localStorage.setItem('jayeone_farmer_id', data.farmer_id);
-            console.warn("Farmer registered successfully! Welcome to Jayeone OS.");
             window.location.href = '/';
         } else {
-            const err = await response.json();
-            console.warn(`Registration failed: ${err.error || 'Server error'}`);
+            const err = await response.json().catch(() => ({}));
+            setSubmitError(err.error || 'Registration failed. Please try again.');
         }
-    } catch (err) {
-        console.error(err);
-        console.warn("Connectivity error. Please try again.");
+    } catch {
+        setSubmitError('Connectivity error. Please check your network and try again.');
     } finally {
         setIsSubmitting(false);
     }
@@ -237,6 +260,18 @@ const OnboardingPage = () => {
                     value={formData.phone}
                     onChange={(e) => setFormData({...formData, phone: e.target.value})}
                   />
+                </div>
+
+                <div className="space-y-2 group">
+                  <label className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">Date of Birth</label>
+                  <input 
+                    type="date" 
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 outline-none focus:border-emerald-500/50 focus:bg-white/[0.07] transition-all text-xl [color-scheme:dark]"
+                    value={formData.date_of_birth}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setFormData({...formData, date_of_birth: e.target.value})}
+                  />
+                  <p className="text-white/30 text-xs">As printed on your Aadhaar. You must be 18 or older to onboard.</p>
                 </div>
 
                 <div className="space-y-2 group">
@@ -434,12 +469,43 @@ const OnboardingPage = () => {
                         {formData.auto_list_products ? 'Enabled' : 'Disabled'}
                     </span>
                 </div>
+
+                <div className="flex justify-between items-center bg-black/40 p-4 rounded-2xl border border-white/5">
+                    <div className="flex items-center gap-3">
+                        <ShieldCheck className="w-5 h-5 text-emerald-500" />
+                        <span className="text-sm font-medium">Date of Birth</span>
+                    </div>
+                    <span className="text-xs font-mono text-white/40">{formData.date_of_birth || '— not provided —'}</span>
+                </div>
+
+                {/* P0-L2 consent capture — the API 403s without explicit,
+                    versioned consent. This checkbox is the UI for that gate. */}
+                <button
+                  type="button"
+                  onClick={() => setFormData({...formData, consent_given: !formData.consent_given})}
+                  className={`w-full p-5 rounded-2xl border text-left flex gap-4 items-start transition-all ${formData.consent_given ? 'bg-emerald-500/10 border-emerald-500/50' : 'bg-white/5 border-white/10 hover:bg-white/[0.07]'}`}
+                >
+                  <div className={`w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${formData.consent_given ? 'bg-emerald-500 border-emerald-500' : 'border-white/30'}`}>
+                    {formData.consent_given && <CheckCircle2 className="w-4 h-4 text-black" />}
+                  </div>
+                  <p className="text-xs text-white/60 leading-relaxed">
+                    I am 18 or older and I consent to Jayeone Farms processing my data (name, phone, date of birth, plot boundary) under the{" "}
+                    <span className="text-emerald-400 font-semibold">Privacy Policy &amp; Terms v1.0</span> to operate my farm profile and marketplace listings.
+                  </p>
+                </button>
               </div>
+
+              {submitError && (
+                <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-4 rounded-2xl text-sm flex items-start gap-3">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
 
               <button 
                 onClick={handleSubmit}
-                disabled={isSubmitting}
-                className="w-full bg-emerald-500 text-black py-5 rounded-2xl font-bold text-xl hover:scale-[1.02] active:scale-[0.98] transition-all shadow-2xl shadow-emerald-500/30 flex items-center justify-center gap-3"
+                disabled={isSubmitting || !formData.consent_given || !formData.date_of_birth}
+                className="w-full bg-emerald-500 text-black py-5 rounded-2xl font-bold text-xl hover:scale-[1.02] active:scale-[0.98] transition-all shadow-2xl shadow-emerald-500/30 flex items-center justify-center gap-3 disabled:opacity-40 disabled:hover:scale-100"
               >
                 {isSubmitting ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Finalize Profile'}
               </button>

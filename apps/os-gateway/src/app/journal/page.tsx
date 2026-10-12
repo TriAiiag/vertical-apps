@@ -11,33 +11,13 @@ export default async function FarmerJournal() {
     const { data, error } = await supabase
         .from("harvest_logs")
         .select("*")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(30);
 
-    let logs: any[] = data || [];
-
-    // Mock logs for when DB is offline or empty during dev
-    if (logs.length === 0) {
-        logs = [
-            {
-                id: "1",
-                crop_name: "Natural Tomatoes",
-                image_url: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?q=80&w=1000&auto=format&fit=crop",
-                notes: "Just applied the Neem-Astra spray for natural pest control. The leaves look incredibly vibrant today. (AI Sync)",
-                gps_lat: 14.6819,
-                gps_long: 77.6006,
-                created_at: new Date().toISOString()
-            },
-            {
-                id: "2",
-                crop_name: "Fresh Spinach",
-                image_url: "https://images.unsplash.com/photo-1576045057995-568f588f82fb?q=80&w=1000&auto=format&fit=crop",
-                notes: "Early morning harvest session. The dew is still on the leaves. Zero chemical residue guaranteed. (Voice Log)",
-                gps_lat: 14.6822,
-                gps_long: 77.6010,
-                created_at: new Date(Date.now() - 86400000).toISOString()
-            }
-        ];
-    }
+    // Truth Pass: the mock-fallback (fake Ramesh entries with request-time
+    // timestamps, "Zero chemical residue guaranteed", stock Unsplash photos)
+    // is REMOVED. An empty feed now renders an honest empty state.
+    const logs: any[] = data || [];
 
     return (
         <div className="min-h-screen bg-neutral-950 font-sans text-neutral-50 selection:bg-emerald-500 selection:text-white pb-24 relative overflow-hidden transition-colors duration-500">
@@ -60,17 +40,29 @@ export default async function FarmerJournal() {
                 <div className="text-center w-full mb-4">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold tracking-widest uppercase mb-6">
                         <Sparkles size={14} className="text-emerald-500" />
-                        Live From Jayeone Farm
+                        Farmer Field Logs
                     </div>
                     <h1 className="text-4xl font-bold tracking-tighter text-white mb-4 leading-tight">
-                        Proof of <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-600">Purity</span>
+                        From the <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-600">Farm</span>
                     </h1>
                     <p className="text-neutral-400 text-sm md:text-base font-light leading-relaxed">
-                        Unfiltered daily logs from our soil. Every photo is geo-locked and timestamped by the Jayeone OS Smart Camera.
+                        Photos and notes posted by farmers from their fields, as they happen.
                     </p>
                 </div>
 
                 {/* The Vertical Feed */}
+                {logs.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-20 px-6 text-center border border-white/5 rounded-3xl bg-black/20">
+                        <Sparkles size={40} className="text-neutral-700 mb-4" />
+                        <h3 className="text-xl font-bold text-white mb-2">No field entries yet</h3>
+                        <p className="text-neutral-500 max-w-md text-sm leading-relaxed">
+                            When farmers post harvest photos and notes from their fields, they will appear here.
+                        </p>
+                        <Link href="/store" className="mt-6 px-6 py-2.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm font-bold hover:bg-emerald-500/20 transition-all">
+                            Browse the Store
+                        </Link>
+                    </div>
+                ) : (
                 <div className="flex flex-col gap-12 w-full">
                     {logs.map((log) => (
                         <div key={log.id} className="flex flex-col gap-6 group">
@@ -102,16 +94,6 @@ export default async function FarmerJournal() {
                                 <p className="text-neutral-300 text-lg font-light leading-relaxed italic">
                                     "{log.notes}"
                                 </p>
-                                <div className="flex items-center gap-4 text-[10px] font-bold tracking-widest uppercase text-neutral-500">
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-                                        Soil Verified
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
-                                        Natural Audit Pass
-                                    </span>
-                                </div>
                             </div>
 
                             {/* Visual Separator */}
@@ -119,11 +101,7 @@ export default async function FarmerJournal() {
                         </div>
                     ))}
                 </div>
-
-                {/* Load More Mock */}
-                <button className="text-neutral-500 hover:text-white text-xs font-bold tracking-widest uppercase transition-colors py-8 border-b border-white/10 w-full text-center">
-                    Journey Further Back
-                </button>
+                )}
             </main>
         </div>
     );

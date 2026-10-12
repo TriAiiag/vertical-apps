@@ -39,9 +39,15 @@ export function Footer() {
                     <p className="text-neutral-700 text-[11px]">
                         © 2026 Jayeone Farms · TriAiiag Technology
                     </p>
-                    <a href={`https://wa.me/${FARMER_WHATSAPP}`} target="_blank" rel="noopener" className="text-neutral-700 text-[11px] hover:text-emerald-400 transition-colors">
-                        Need help? Chat on WhatsApp
-                    </a>
+                    {FARMER_WHATSAPP ? (
+                        <a href={`https://wa.me/${FARMER_WHATSAPP}`} target="_blank" rel="noopener" className="text-neutral-700 text-[11px] hover:text-emerald-400 transition-colors">
+                            Need help? Chat on WhatsApp
+                        </a>
+                    ) : (
+                        <span className="text-neutral-700 text-[11px]">
+                            WhatsApp support — coming soon
+                        </span>
+                    )}
                 </div>
             </div>
         </footer>

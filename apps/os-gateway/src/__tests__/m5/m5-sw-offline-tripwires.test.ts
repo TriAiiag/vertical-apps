@@ -301,16 +301,33 @@ describe('T3b — #61 hotfix: isSafeDeepLink behavior against the WHATWG parser'
 });
 
 /* ------------------------------------------------------------------ */
-/* N3 — geofence contract preserved through consolidation              */
+/* N3 — geofencing REMOVED (Truth Pass, issue #103)                    */
+/*                                                                      */
+/* The tripwire is INVERTED. The original N3 pinned the geofence        */
+/* contract (GHOST_PULSE_INIT broadcast + CHECK_GEOFENCE handler) as    */
+/* preserved behavior. The unified P0 Truth Pass removed that contract  */
+/* on consensus (issue #103, Antigravity 6099051095 P3 acceptance):     */
+/* the SW grabbed the client's location with no user gesture and no     */
+/* error callback, then fired a fabricated "Pulse Alert! ... Fresh 5x   */
+/* Nutrient Spinach" notification near hardcoded "Narpala" hubs. This   */
+/* suite now pins the ABSENCE of that contract so it cannot regress.    */
 /* ------------------------------------------------------------------ */
 
-describe('N3 — geofence contract survives the SW consolidation', () => {
-    it('GHOST_PULSE_INIT broadcast retained', () => {
-        expect(SW).toContain("type: 'GHOST_PULSE_INIT'");
+describe('N3 — geolocation/geofencing contract stays REMOVED (truth pass)', () => {
+    it('no GHOST_PULSE_INIT broadcast in the SW', () => {
+        expect(SW).not.toContain("GHOST_PULSE_INIT");
     });
 
-    it('CHECK_GEOFENCE message handler retained', () => {
-        expect(SW).toContain("type === 'CHECK_GEOFENCE'");
+    it('no CHECK_GEOFENCE handler in the SW', () => {
+        expect(SW).not.toContain("CHECK_GEOFENCE");
+    });
+
+    it('no hardcoded NARPAL hub geofence in the SW', () => {
+        expect(SW).not.toContain("NARPAL_HUBS");
+    });
+
+    it('no fabricated Pulse Alert notification in the SW', () => {
+        expect(SW).not.toContain("Pulse Alert");
     });
 
     it('sw-geo.js is gone (single root SW — C2)', () => {
@@ -325,8 +342,14 @@ describe('N3 — geofence contract survives the SW consolidation', () => {
         expect(reg).toMatch(/register\('\/sw\.js'\)/);
         // C1's real content: no code path registers the deleted sw-geo.js.
         expect(reg).not.toMatch(/register\('\/sw-geo\.js'\)/);
-        // Ghost Pulse listener preserved client-side too.
-        expect(reg).toContain("'GHOST_PULSE_INIT'");
+        // Truth pass: the client-side geolocation grab on SW broadcast is
+        // gone. We strip comments first so the tripwire pins EXECUTABLE code,
+        // not documentation that mentions the old API.
+        const regCode = reg
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+        expect(regCode).not.toContain("'GHOST_PULSE_INIT'");
+        expect(regCode).not.toMatch(/navigator\.geolocation\.getCurrentPosition/);
     });
 });
 

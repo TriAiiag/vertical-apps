@@ -1,6 +1,28 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
+/**
+ * Truth Pass (issue #103): this scenario writes Chaos Tomato rows straight
+ * into the products table — the #1 source of live test-exhaust found in
+ * the production catalog (cleaned by migration 20261010000001).
+ *
+ * Fail-closed guard: chaos writes now require an EXPLICIT opt-in env var
+ * (ALLOW_SIMU_WRITES=1) that only local/staging environments set. Supabase
+ * project URLs are anonymous (xyzcompany.supabase.co), so URL sniffing
+ * cannot distinguish prod — an explicit allowlist is the only honest gate.
+ */
+function assertChaosWritesAllowed(supabaseAdmin: SupabaseClient): void {
+  if (process.env.ALLOW_SIMU_WRITES !== '1') {
+    const url = (supabaseAdmin as any).supabaseUrl ?? 'unknown-url';
+    throw new Error(
+      '[chaos_engineering] Chaos writes are disabled by default (truth pass). ' +
+      `Target was ${url}. Set ALLOW_SIMU_WRITES=1 in a LOCAL/STAGING env only — ` +
+      'never in production — to run chaos drills deliberately.'
+    );
+  }
+}
+
 export async function runChaosScenarios(supabaseAdmin: SupabaseClient, gatewayUrl: string) {
+  assertChaosWritesAllowed(supabaseAdmin);
     console.log('\n--- Starting Chaos Engineering Scenarios ---');
 
     // 1. Concurrency Double-Spend Chaos

@@ -31,11 +31,14 @@ export async function GET(req: NextRequest) {
     }
     
     if (category && category !== 'All') {
-      dbQuery = dbQuery.eq('category', category);
+      // Truth Pass: case-insensitive match — defends the chip path against
+      // taxonomy drift (migration 20261010000001 normalizes stored values,
+      // ilike keeps the read path forgiving).
+      dbQuery = dbQuery.ilike('category', category);
     }
 
     const { data, error } = await dbQuery
-      .order('last_scan_at', { ascending: false })
+      .order('created_at', { ascending: false })
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
     
     if (error) {
@@ -48,13 +51,15 @@ export async function GET(req: NextRequest) {
       return {
         id: p.id,
         name: p.name,
-        source: (p.farmers as any)?.name || 'Sovereign Farm',
+        source: (p.farmers as any)?.name || 'Jayeone Farmer',
         // Phase 0a: INTEGER PAISE number (products.price_per_unit contract).
         // The old `₹${...}` string broke the Vite client's Number() parse
         // (₹NaN, audit T1-7); clients now divide by 100 for display.
         price: Math.round(Number(p.price_per_unit)),
         price_paise: Math.round(Number(p.price_per_unit)),
         unit: p.unit || 'kg',
+        arbiter_status: p.arbiter_status ?? null,
+        category: p.category ?? null,
         status: p.arbiter_status === 'SAFE'
           ? 'Verified Clean'
           : p.arbiter_status === 'MONITOR'
@@ -75,7 +80,9 @@ export async function GET(req: NextRequest) {
         ndmi: decision?.metadata?.ndmi ?? null,
         nitrogenStatus: decision?.metadata?.nitrogen_status ?? null,
         imageAlt: p.name,
-        image: p.image || 'https://images.unsplash.com/photo-1610348725531-843dff563e2c?auto=format&fit=crop&q=80&w=800'
+        // Truth Pass: image stays null when the farmer has none — no shared
+        // stock-photo fallback for the whole catalog.
+        image: p.image || null
       };
     });
     

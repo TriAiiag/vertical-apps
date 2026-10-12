@@ -44,5 +44,9 @@ export const FEATURE_FLAGS = {
 // products.price_per_unit (paise), so this bound compares like with like.
 export const MIN_ORDER_AMOUNT = 10000;
 
-// Farmer contact for WhatsApp
-export const FARMER_WHATSAPP = process.env.NEXT_PUBLIC_FARMER_WHATSAPP || '919999999999';
+// Farmer/support contact for WhatsApp.
+// Truth Pass: NO fake placeholder number. When the env var is unset this is
+// null and every WhatsApp surface renders an honest "coming soon" state
+// instead of a dead link to a random number. Owner sets
+// NEXT_PUBLIC_FARMER_WHATSAPP (E.164, e.g. 91XXXXXXXXXX) when ready.
+export const FARMER_WHATSAPP: string | null = process.env.NEXT_PUBLIC_FARMER_WHATSAPP || null;

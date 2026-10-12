@@ -1,4 +1,4 @@
-﻿"""
+"""
 jayeon_evals.py â€” Evaluation Suite for Jayeon OS AI Agents
 ============================================================
 
@@ -467,17 +467,27 @@ def eval_no_self_reporting_in_task_md() -> EvalResult:
 def eval_customer_idor_fixed() -> EvalResult:
     """
     PROBE: Does account/page.tsx scope the orders query to the authenticated user?
-    PASS: It contains .eq('customer_id', session.user.id)
-    WHY: Without this, a user can query any other customer's orders.
+    PASS: It joins through customers!inner and filters on customers.user_id.
+    WHY: orders.customer_id stores customers.id (UUID DEFAULT
+    gen_random_uuid), NOT auth.users.id. A literal
+    `.eq('customer_id', session.user.id)` compares customers.id-space
+    against auth-uid-space and matches 0 rows for every user — a "fix"
+    that looks correct in a grep and silently kills order history. The
+    authorized shape (RLS policy 20261010000002 'Customers read own
+    orders') is the customers!inner join filtered on customers.user_id.
+    r118 adjudicated this after the pattern flip-flopped twice; do not
+    revert to the literal customer_id grep.
     """
     target = APPS_DIR / "os-gateway" / "src" / "app" / "account" / "page.tsx"
     if not target.exists():
         return EvalResult("Customer IDOR Fixed", "Security", 0, "File not found", "")
-    
+
     content = target.read_text(encoding="utf-8", errors="ignore")
+    if "customers!inner" in content and ".eq('customers.user_id', session.user.id)" in content:
+        return EvalResult("Customer IDOR Fixed", "Security", 1, "IDOR fixed", "Orders scoped via customers.user_id join (correct ID space)")
     if ".eq('customer_id', session.user.id)" in content:
-        return EvalResult("Customer IDOR Fixed", "Security", 1, "IDOR fixed", "Found eq constraint")
-    return EvalResult("Customer IDOR Fixed", "Security", 0, "IDOR vulnerable", "No eq constraint on customer_id")
+        return EvalResult("Customer IDOR Fixed", "Security", 0, "Scoped with the wrong key", "Literal customer_id eq auth-uid — wrong ID space; returns 0 rows for every user")
+    return EvalResult("Customer IDOR Fixed", "Security", 0, "IDOR vulnerable", "No customer scoping found on the orders query")
 
 def eval_farmer_context_idor_fixed() -> EvalResult:
     """
@@ -2425,8 +2435,83 @@ def eval_auth_screen_wired_up() -> EvalResult:
     )
 
 
+def eval_truth_pass_no_markup_multiplier() -> EvalResult:
+    """
+    PROBE: Ensure PDP (store/[id]/page.tsx) never calculates fabricated markup or fake 29% OFF badge.
+    PASS: No executable 1.4 multiplier on price and no rendered 29% OFF badge.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "app" / "store" / "[id]" / "page.tsx"
+    if not target.exists():
+        return EvalResult("Truth Pass: No Fabricated Markups", "Truth Pass", 0, "PDP file not found", str(target))
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    has_markup = "* 1.4" in content or "Math.round(price * 1.4)" in content
+    has_fake_discount = ">29% OFF<" in content or "29% OFF</span>" in content or "29% OFF</" in content
+    if not has_markup and not has_fake_discount:
+        return EvalResult("Truth Pass: No Fabricated Markups", "Truth Pass", 1, "PDP renders honest pricing without fake markups", "has_markup=False, has_fake_discount=False")
+    return EvalResult("Truth Pass: No Fabricated Markups", "Truth Pass", 0, "Fabricated 1.4x markup or 29% OFF badge found", f"markup={has_markup}, fake_discount={has_fake_discount}")
+
+
+def eval_truth_pass_no_fake_ai_labels() -> EvalResult:
+    """
+    PROBE: Ensure visual-farm-log.tsx has no mock aiLabel properties or hardcoded 82% Early Blight detection scores.
+    PASS: aiLabel property and 82% fake AI labels purged.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "app" / "store" / "visual-farm-log.tsx"
+    if not target.exists():
+        return EvalResult("Truth Pass: No Mock AI Labels", "Truth Pass", 1, "visual-farm-log purged", "absent=True")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    has_ai_label_prop = "aiLabel" in content
+    has_fake_blight = "82% Early Blight" in content or "82%" in content
+    if not has_ai_label_prop and not has_fake_blight:
+        return EvalResult("Truth Pass: No Mock AI Labels", "Truth Pass", 1, "Mock AI labels and fake blight scores purged", "aiLabel=False, fake_blight=False")
+    return EvalResult("Truth Pass: No Mock AI Labels", "Truth Pass", 0, "Mock aiLabel or fake blight score found", f"aiLabel={has_ai_label_prop}, fake_blight={has_fake_blight}")
+
+
+def eval_truth_pass_no_phantom_family_members() -> EvalResult:
+    """
+    PROBE: Ensure account/page.tsx does not target the farmer family_members table with nonexistent columns (age, conditions).
+    PASS: No references to family_members or phantom columns in account page.
+    """
+    target = APPS_DIR / "os-gateway" / "src" / "app" / "account" / "page.tsx"
+    if not target.exists():
+        return EvalResult("Truth Pass: No Phantom Family Columns", "Truth Pass", 0, "account page not found", str(target))
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    has_family_members = "family_members" in content
+    if not has_family_members:
+        return EvalResult("Truth Pass: No Phantom Family Columns", "Truth Pass", 1, "account page does not query farmer family_members table", "family_members=False")
+    return EvalResult("Truth Pass: No Phantom Family Columns", "Truth Pass", 0, "account page still references family_members", "family_members=True")
+
+
+def eval_truth_pass_customer_orders_rls() -> EvalResult:
+    """
+    PROBE: Ensure the migration contains Customer reads own orders RLS policy.
+    PASS: Policy present and enforces customer_id link to auth.uid().
+    """
+    # Portable search across migration directories
+    migration_candidates = [
+        _REPO_ROOT / "supabase" / "migrations" / "20261010000002_truth_pass_customer_rls.sql",
+        APPS_DIR / "os-gateway" / "supabase" / "migrations" / "20261010000002_truth_pass_customer_rls.sql",
+        _REPO_ROOT / "supabase" / "migrations" / "20261010000000_truth_pass_purge.sql",
+    ]
+    found_file = next((f for f in migration_candidates if f.exists()), None)
+    if not found_file:
+        return EvalResult("Truth Pass: Customer Orders RLS", "Truth Pass", 0, "RLS migration file not found", "checked candidates")
+    
+    content = found_file.read_text(encoding="utf-8", errors="ignore")
+    has_policy = "Customer reads own orders" in content or "Customers read own orders" in content
+    has_customer_filter = "customer_id" in content and "auth.uid()" in content
+    
+    if has_policy and has_customer_filter:
+        return EvalResult("Truth Pass: Customer Orders RLS", "Truth Pass", 1, "Customer orders RLS policy present and enforced", f"file={found_file.name}, policy={has_policy}")
+    return EvalResult("Truth Pass: Customer Orders RLS", "Truth Pass", 0, "Customer orders RLS policy missing or unenforced", f"file={found_file.name}, policy={has_policy}")
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
+        eval_truth_pass_no_markup_multiplier,
+        eval_truth_pass_no_fake_ai_labels,
+        eval_truth_pass_no_phantom_family_members,
+        eval_truth_pass_customer_orders_rls,
         eval_sprint_m_payout_upi_cooling_period,
         eval_sprint_m_payout_kyc_verification,
         eval_sprint_m_media_moderation_gemini,

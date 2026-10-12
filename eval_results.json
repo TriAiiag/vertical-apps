@@ -1,8 +1,32 @@
 {
-  "total": 94,
-  "passed": 94,
+  "total": 98,
+  "passed": 98,
   "score_pct": 100.0,
   "results": [
+    {
+      "name": "Truth Pass: No Fabricated Markups",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "has_markup=False, has_fake_discount=False"
+    },
+    {
+      "name": "Truth Pass: No Mock AI Labels",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "aiLabel=False, fake_blight=False"
+    },
+    {
+      "name": "Truth Pass: No Phantom Family Columns",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "family_members=False"
+    },
+    {
+      "name": "Truth Pass: Customer Orders RLS",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "file=20261010000002_truth_pass_customer_rls.sql, policy=True"
+    },
     {
       "name": "Sprint M \u00c3\u00b9 Payout UPI Cooling",
       "category": "Financial Safety",
@@ -139,7 +163,7 @@
       "name": "Customer IDOR Fixed",
       "category": "Security",
       "score": 1,
-      "evidence": "Found eq constraint"
+      "evidence": "Orders scoped via customers.user_id join (correct ID space)"
     },
     {
       "name": "Farmer Context IDOR Fixed",
@@ -451,7 +475,7 @@
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
       "score": 1,
-      "evidence": "migration_definitions=12, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+      "evidence": "migration_definitions=8, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",
@@ -469,7 +493,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,threshold_50lakh,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",
