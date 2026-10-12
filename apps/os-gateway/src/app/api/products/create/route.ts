@@ -8,7 +8,11 @@ import { apiSuccess, apiError } from '@/lib/api-utils';
 const createProductSchema = z.object({
     farmer_id: z.string().min(3).optional(),
     name: z.string().min(2).max(120),
-    price_per_unit: z.number().positive().max(50000),
+    // r128 (C-b1): RUPEES from the mobile UI, converted to paise below.
+    // Cap 5000 = Rs 5,000/unit - the migration sane band (500000p) ceiling;
+    // the old 50000 bound was inherited from the paise-side web route and
+    // would have allowed Rs 50,000 listings once semantics flipped to rupees.
+    price_per_unit: z.number().positive().max(5000),
     unit: z.string().max(20).optional(),
     unit_type: z.string().max(20).optional(),
     stock_available: z.number().positive().max(100000),
@@ -19,7 +23,7 @@ const createProductSchema = z.object({
 }).strict();
 
 import { getClientIP } from "@/lib/security/ip-utils";
-import { requireFarmerSession, getSupabaseServerClient, hasAdminSession } from "@/lib/security/route-guards";
+import { requireFarmerSession, requireUserSession, hasAdminSession } from "@/lib/security/route-guards";
 
 export const POST = withErrorMonitoring(async (req: NextRequest) => {
     const authResult = await requireFarmerSession(req as unknown as NextRequest);
@@ -49,10 +53,22 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             last_scan_id
         } = validation.data;
 
+        // r128 (price-unit fix): the mobile ListingPortal collects price in
+        // RUPEES ("Price per KG"), but products.price_per_unit is the INTEGER
+        // PAISE contract (checkout server totals, discounts and refunds all
+        // read paise). Convert once here: a farmer entering 40 is stored as
+        // 4000p. Previously it was stored as 40p (0.40 rupees) - a 100x
+        // underpricing on every mobile listing.
+        const pricePaise = Math.round(price_per_unit * 100);
+
         // 🛡️ IDOR Check: Ensure caller session user owns the farmer profile (unless admin)
-        const supabaseUserClient = await getSupabaseServerClient();
-        const { data: { user } } = await supabaseUserClient.auth.getUser();
-        const sessionUserId = user?.id;
+        // r128 (F2 fix): resolve the caller from EITHER the cookie session (web
+        // dashboard) or the Bearer JWT (mobile app). The previous cookie-only
+        // derivation made every Bearer-authenticated mobile listing fail the
+        // owner check (403), because sessionUserId was always undefined while
+        // requireFarmerSession had already validated the same Bearer token.
+        const authUser = await requireUserSession(req);
+        const sessionUserId = 'user' in authUser ? authUser.user.id : null;
 
         const supabase = getSupabaseServerAdmin();
 
@@ -127,8 +143,8 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             .insert([{
                 farmer_id: farmer.id,
                 name: name.trim(),
-                price_per_unit,
-                original_price: price_per_unit,
+                price_per_unit: pricePaise,
+                original_price: pricePaise,
                 unit_type: unit || unit_type || 'kg',
                 stock_available: (stock_available ?? 0) > 0,
                 available_quantity: stock_available,

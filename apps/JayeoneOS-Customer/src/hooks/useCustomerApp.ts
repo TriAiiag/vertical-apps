@@ -193,6 +193,10 @@ export function useCustomerApp() {
           customerName: checkoutData.name,
           customerPhone: checkoutData.phone,
           customerAddress: checkoutData.address,
+          // r128 (C1): explicit prepay contract - the checkout API now defaults
+          // to COD when this field is absent (web Pay-on-Harvest); mobile wants
+          // the Razorpay sheet, so it must declare RAZORPAY.
+          paymentMethod: 'RAZORPAY',
           items: cart.map(c => ({
             id: c.item.id,
             name: c.item.name,

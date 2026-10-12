@@ -1,7 +1,7 @@
 import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
-import { requireFarmerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
+import { requireFarmerSession, requireUserSession } from "@/lib/security/route-guards";
 import { checkRateLimit } from '@/lib/security/rate-limit';
 
 export const POST = withErrorMonitoring(async (req: NextRequest) => {
@@ -10,11 +10,15 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
     if (authResult) return authResult;
 
     try {
-        const supabaseUserClient = await getSupabaseServerClient();
-        const { data: { user }, error: authError } = await supabaseUserClient.auth.getUser();
-        if (authError || !user) {
+        // r128 (F2 fix): Bearer-aware session resolution (mobile) in addition
+        // to cookies (web). requireFarmerSession above already validated the
+        // caller; this re-derivation previously read cookies only, so every
+        // Bearer-authenticated mobile activation 401d.
+        const authUser = await requireUserSession(req);
+        if (!('user' in authUser)) {
             return NextResponse.json({ error: "Invalid or expired session." }, { status: 401 });
         }
+        const user = authUser.user;
 
         // Rate limit: max 10 activations per minute per user (not IP due to CGNAT)
         const isLimited = await checkRateLimit(user.id, 'product_activate', 10, 60 * 1000);

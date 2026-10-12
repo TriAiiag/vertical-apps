@@ -64,3 +64,6 @@ firebase-service-account.json
 serviceAccount*.json
 .vercel
 .env*
+# r128: the farmer app production env is intentionally tracked (public
+# gateway URL only - no secrets) so release builds are reproducible.
+!apps/JayeoneOS-Native/.env.production

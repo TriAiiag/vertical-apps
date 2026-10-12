@@ -110,6 +110,11 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
             clientTotal: RUPEES_100_IN_PAISE + RUPEES_10_TIP_IN_PAISE,
             ip: "127.0.0.1",
             idempotencyKey: null,
+            // r128 (C1): these pins assert the CHARGE side, so the fixture
+            // must explicitly request the online-payment lane. The service
+            // default is COD (web Pay-on-Harvest) which never calls
+            // PaymentProvider.createOrder.
+            paymentMethod: "RAZORPAY",
         });
 
         // Charged the paise total verbatim (no rupee ×100 anywhere).
@@ -119,6 +124,30 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
         // Response carries integer paise (no 2-decimal rupee rounding).
         expect(response.verifiedTotal).toBe(RUPEES_100_IN_PAISE);
         expect(response.farmerTip).toBe(RUPEES_10_TIP_IN_PAISE);
+    });
+
+    it("COD (web default): NO Razorpay order created; response omits razorpay fields", async () => {
+        // r128 (C1): the web storefront is Pay-on-Harvest. The strict schema
+        // never accepted paymentMethod, so every web order was created
+        // RAZORPAY/PENDING with an orphan Razorpay order it could never pay.
+        // Pin the corrected default: no charge attempt, no razorpay keys.
+        const { response } = await CheckoutService.processCheckout({
+            items: [{ id: "prod-1", name: "Tomato", quantity: 1 }],
+            farmerTip: 0,
+            customerName: "Test Customer",
+            customerPhone: "9999999999",
+            customerAddress: "1 Test Lane, Hyderabad",
+            matchedCluster: null,
+            isApplyingTeamPrice: false,
+            clientTotal: RUPEES_100_IN_PAISE,
+            ip: "127.0.0.1",
+            idempotencyKey: null,
+        });
+        expect(mockCreateOrder).not.toHaveBeenCalled();
+        expect(response.paymentMethod).toBe("COD");
+        expect(response).not.toHaveProperty("razorpayOrderId");
+        expect(response).not.toHaveProperty("razorpayKeyId");
+        expect(response.verifiedTotal).toBe(RUPEES_100_IN_PAISE);
     });
 
     it("CHECKOUT: persisted order total is integer paise (order-persister receives 11000)", async () => {
@@ -136,6 +165,11 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
             clientTotal: 11000,
             ip: "127.0.0.1",
             idempotencyKey: null,
+            // r128 (C1): these pins assert the CHARGE side, so the fixture
+            // must explicitly request the online-payment lane. The service
+            // default is COD (web Pay-on-Harvest) which never calls
+            // PaymentProvider.createOrder.
+            paymentMethod: "RAZORPAY",
         });
         expect(OrderPersister.persistOrder).toHaveBeenCalledWith(
             expect.objectContaining({ totalAmount: 11000, farmerTip: RUPEES_10_TIP_IN_PAISE })

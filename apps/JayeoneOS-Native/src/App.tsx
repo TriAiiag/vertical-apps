@@ -39,7 +39,12 @@ function isTokenValid(token: string | null): boolean {
     try {
         const parts = token.split('.');
         if (parts.length !== 3) return false;
-        const payload = JSON.parse(atob(parts[1]));
+        // r128 (B3 fix): Supabase JWTs use base64url encoding; atob() rejects
+        // the '-' and '_' alphabet -> InvalidCharacterError -> the token was
+        // judged invalid on nearly every real login, trapping farmers in a
+        // permanent AuthScreen loop. Decode base64url before atob().
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)));
         if (!payload.exp) return true;
         return payload.exp * 1000 > Date.now();
     } catch {
@@ -167,6 +172,15 @@ function App() {
                     {isOnline ? <Wifi size={12} className="mr-1" /> : <WifiOff size={12} className="mr-1" />}
                     {isOnline ? t('common.online', 'ఆన్‌లైన్') : t('common.offline', 'ఆఫ్‌లైన్')}
                 </div>
+                {/* r128: handleLogout existed but was never rendered (dead
+                    code). Mounted for pilot testability. */}
+                <button
+                    onClick={handleLogout}
+                    aria-label={t('auth.logout', 'Logout')}
+                    className="p-2 rounded-lg text-ink-muted hover:text-red-600 transition-colors"
+                >
+                    <LogOut size={16} />
+                </button>
             </header>
 
             {/* Tab Content */}

@@ -29,6 +29,8 @@ export class CheckoutService {
         ip: string;
         idempotencyKey?: string | null;
         couponCode?: string | null;
+        // r128 (C1): 'RAZORPAY' (mobile prepay) | 'COD' (web Pay-on-Harvest)
+        paymentMethod?: 'RAZORPAY' | 'COD';
     }) {
         const {
             items,
@@ -40,7 +42,8 @@ export class CheckoutService {
             isApplyingTeamPrice,
             clientTotal,
             ip,
-            idempotencyKey
+            idempotencyKey,
+            paymentMethod
         } = params;
         
         if (typeof farmerTip !== 'number' || farmerTip < 0) {
@@ -151,7 +154,16 @@ export class CheckoutService {
         // (contract violation; the route zod already guarantees int 0..5000p)
         // fails loud instead of being silently rounded.
         const grandTotal = Money.add(serverTotal, paiseSchema.parse(farmerTip));
-        const paymentOrder = await PaymentProvider.createOrder(grandTotal);
+
+        // r128 (C1 fix): the web storefront is Pay-on-Harvest (COD) - no
+        // Razorpay order is created and none is needed (p_razorpay_order_id
+        // is nullable; expire_unpaid_orders only sweeps RAZORPAY/PENDING, so
+        // COD orders are cron-safe by design). The mobile app sends
+        // paymentMethod:'RAZORPAY' for prepay and receives razorpayOrderId/key.
+        const resolvedPaymentMethod = paymentMethod ?? 'COD';
+        const paymentOrder = resolvedPaymentMethod === 'RAZORPAY'
+            ? await PaymentProvider.createOrder(grandTotal)
+            : null;
 
         // ── Step 4: Persist Order (Atomic RPC)
         const orderId = await OrderPersister.persistOrder({
@@ -163,7 +175,8 @@ export class CheckoutService {
             // the historical 2-decimal rounding was the rupee-side artifact).
             totalAmount: grandTotal,
             farmerTip,
-            razorpayOrderId: paymentOrder.id,
+            razorpayOrderId: paymentOrder?.id ?? null,
+            paymentMethod: resolvedPaymentMethod,
             requestIp: ip,
             items: orderItemsValidated,
             clusterId: matchedCluster?.id || null,
@@ -183,15 +196,18 @@ export class CheckoutService {
 
         const receiptToken = generateReceiptToken(orderId);
 
-        const finalResponse = {
+        const finalResponse: Record<string, unknown> = {
             success: true,
             orderId: orderId,
             receiptToken: receiptToken,
-            razorpayOrderId: paymentOrder.id,
-            razorpayKeyId: paymentOrder.key,
+            paymentMethod: resolvedPaymentMethod,
             verifiedTotal: serverTotal,
             farmerTip: farmerTip,
         };
+        if (paymentOrder) {
+            finalResponse.razorpayOrderId = paymentOrder.id;
+            finalResponse.razorpayKeyId = paymentOrder.key;
+        }
 
         // ── Step 5: Cache for Idempotency
         if (idempotencyKey) {

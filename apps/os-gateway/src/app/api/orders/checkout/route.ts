@@ -27,6 +27,14 @@ const checkoutPayloadSchema = z.object({
     isApplyingTeamPrice: z.boolean().optional(),
     farmerTip: z.number().int().min(0).max(5000).optional(),
     couponCode: z.string().optional(),
+    // r128 (C1 fix): explicit payment method. The web storefront is
+    // Pay-on-Harvest (COD) and never sends this field - the service defaults
+    // it to 'COD'. The mobile app (Razorpay prepay) must send 'RAZORPAY'
+    // explicitly to receive a razorpayOrderId and open the payment sheet.
+    // Previously the strict schema rejected the field entirely, so EVERY
+    // order (web included) was created as RAZORPAY/PENDING with an orphan
+    // Razorpay order the web surface could never pay.
+    paymentMethod: z.enum(['RAZORPAY', 'COD']).optional(),
 }).strict();
 
 function isAllowedCheckoutOrigin(origin: string, host: string | null): boolean {

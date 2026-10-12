@@ -58,6 +58,8 @@ async function runCheckout(couponCode: string) {
         clientTotal: PAISE_100 + PAISE_TIP_10,
         ip: "127.0.0.1",
         idempotencyKey: null,
+        // r128 (C1): coupon charge pins run in the RAZORPAY lane.
+        paymentMethod: "RAZORPAY",
         couponCode,
     });
 }

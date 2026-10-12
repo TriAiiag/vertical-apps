@@ -30,7 +30,9 @@ export class OrderPersister {
         customerAddress: string;
         totalAmount: number;
         farmerTip: number;
-        razorpayOrderId: string;
+        // r128 (C1): null for COD (Pay-on-Harvest) orders - the SQL RPC
+        // parameter p_razorpay_order_id is TEXT DEFAULT NULL.
+        razorpayOrderId: string | null;
         requestIp: string;
         items: CheckoutItem[];
         clusterId: string | null;
@@ -38,7 +40,10 @@ export class OrderPersister {
         idempotencyKey?: string | null;
         couponCode?: string | null;
     }): Promise<string> {
-        const paymentMethod = params.paymentMethod || 'RAZORPAY';
+        // r128: default fail-safe is COD (no orphan Razorpay order) - the
+        // service always passes paymentMethod explicitly; this default only
+        // fires for a future caller that forgets it.
+        const paymentMethod = params.paymentMethod ?? 'COD';
         const paymentStatus = paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING';
 
         const supabaseUser = await getSupabaseServerClient();
