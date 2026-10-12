@@ -1,4 +1,4 @@
-export const CONTRACT_VERSION = '2.0.0';
+
 
 export type OfflineSyncStatus = 'captured' | 'queued' | 'awaiting_connection' | 'synced' | 'reviewed' | 'failed_retryable';
 export type HumanReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'RE_SCAN_REQUESTED' | 'SLA_BREACHED' | 'PENDING_IMAGE_SYNC';

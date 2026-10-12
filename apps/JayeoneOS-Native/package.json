@@ -22,7 +22,7 @@
     "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
     "@ionic/pwa-elements": "^3.4.0",
-    "@jayeone/shared-logic": "2.1.0",
+    "@jayeone/shared-logic": "2.2.0",
     "@radix-ui/react-dialog": "^1.1.23",
     "@sentry/capacitor": "^4.2.0",
     "@sentry/react": "10.69.0",

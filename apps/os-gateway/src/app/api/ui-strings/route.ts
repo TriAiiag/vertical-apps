@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIP } from '@/lib/security/ip-utils';
+import { SUPPORTED_LANGUAGES } from '@jayeone/shared-logic';
 
 /**
  * GET /api/ui-strings?lang=te
@@ -13,7 +14,10 @@ import { getClientIP } from '@/lib/security/ip-utils';
  * (20260814000001). Response shape matches the client's fetchTranslations:
  * { translations: { [string_key]: value } } with en fallback per key.
  */
-const SUPPORTED = new Set(['en', 'te', 'hi', 'ta', 'kn']);
+// r134 (#103): the language inventory is a shared-logic constant now
+// (apps/shared-logic/src/languages.ts) — one list for the route, the
+// native i18n backend and future consumers, instead of a per-file copy.
+const SUPPORTED = new Set<string>(SUPPORTED_LANGUAGES);
 
 export async function GET(req: NextRequest) {
     // Panel-E r133: every sibling public route is rate-limited; match them.
