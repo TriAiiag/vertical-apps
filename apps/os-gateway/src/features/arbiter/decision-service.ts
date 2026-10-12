@@ -20,21 +20,21 @@ export interface TriageResult {
 
 const ARBITER_MESSAGES: Record<string, Record<string, string>> = {
     te: {
-        critical_conflict: 'విభేదించే సంకేతాలు గుర్తించబడ్డాయి. మీ స్కాన్ నిపుణుల సమీక్ష కోసం సురక్షితంగా పంపబడింది — జయోన్ టీమ్ ప్రతిరోజూ సమీక్షిస్తుంది.',
+        critical_conflict: 'విభేదించే సంకేతాలు గుర్తించబడ్డాయి. మీ స్కాన్ నిపుణుల సమీక్ష కోసం సురక్షితంగా పంపబడింది.',
         hard_conflict: 'పరస్పర విరుద్ధ సంకేతాలు గుర్తించబడ్డాయి. దయచేసి కొనసాగడానికి ప్రశ్నలకు సమాధానం ఇవ్వండి.',
         no_match: 'మేము మా నిపుణులతో తనిఖీ చేస్తున్నాము. దయచేసి వేచి ఉండండి.',
         monitor: 'సహజ రక్షక కీటకాలు క్రియాశీలంగా ఉన్నాయి. వీటికి 72 గంటల సమయం ఇవ్వండి.',
         severe: 'తీవ్రమైన తెగులు వ్యాప్తి గుర్తించబడింది. సేంద్రీయ నివారణ సరిపోకపోవచ్చు. దయచేసి వెంటనే వ్యవసాయ శాస్త్రవేత్తను సంప్రదించండి.'
     },
     hi: {
-        critical_conflict: 'परस्पर विरोधी संकेत मिले हैं। आपका स्कैन विशेषज्ञ समीक्षा के लिए सुरक्षित कर दिया गया है — जयोन टीम रोज़ाना जाँच करती है।',
+        critical_conflict: 'परस्पर विरोधी संकेत मिले हैं। आपका स्कैन विशेषज्ञ समीक्षा के लिए सुरक्षित कर दिया गया है।',
         hard_conflict: 'विरोधाभासी संकेत मिले हैं। कृपया आगे बढ़ने के लिए प्रश्नों के उत्तर दें।',
         no_match: 'हम विशेषज्ञों से जांच करवा रहे हैं। कृपया प्रतीक्षा करें।',
         monitor: 'प्राकृतिक रक्षक सक्रिय हैं। उन्हें 72 घंटे का समय दें।',
         severe: 'गंभीर संक्रमण का पता चला है। फसल को बचाने के लिए कृपया तुरंत कृषि वैज्ञानिक से संपर्क करें।'
     },
     en: {
-        critical_conflict: 'Conflicting signals were detected. Your scan has been saved for expert review — the Jayeone team checks escalated scans daily.',
+        critical_conflict: 'Conflicting signals were detected. Your scan has been saved for expert review.',
         hard_conflict: 'Conflicting signals detected. Please answer the questions to proceed.',
         no_match: 'We are checking something with our experts. Please wait.',
         monitor: 'Natural defenders are active. Give them 72 hours.',

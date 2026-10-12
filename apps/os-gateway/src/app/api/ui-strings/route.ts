@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getClientIP } from '@/lib/security/ip-utils';
 
 /**
  * GET /api/ui-strings?lang=te
@@ -14,6 +16,11 @@ import { getSupabaseServerAdmin } from '@/lib/supabase';
 const SUPPORTED = new Set(['en', 'te', 'hi', 'ta', 'kn']);
 
 export async function GET(req: NextRequest) {
+    // Panel-E r133: every sibling public route is rate-limited; match them.
+    const ip = getClientIP(req);
+    const isLimited = await checkRateLimit(ip, 'ui_strings', 20, 60 * 1000);
+    if (isLimited) return NextResponse.json({ translations: {} }, { status: 429 });
+
     const lang = (req.nextUrl.searchParams.get('lang') || 'te').toLowerCase();
     if (!SUPPORTED.has(lang)) {
         return NextResponse.json({ translations: {} });

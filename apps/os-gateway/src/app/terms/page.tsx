@@ -33,8 +33,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "4. Farmer Commitment",
     body: [
-      "Farmers set their own prices. Jayeone does not force pricing down; the price you pay is the price the farmer asked for, plus any tip you voluntarily add.",
-      "A fixed, transparent platform share is shown to farmers at listing time."
+      "Farmers set their own prices. Jayeone does not force pricing down; the price you pay is the price the farmer asked for, plus any tip you voluntarily add."
     ]
   },
   {

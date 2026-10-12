@@ -121,17 +121,6 @@ export function useProduceListing() {
                     speakText('Listing saved. Verification pending.', currentLanguage);
                     return;
                 }
-                if (!lastScanId) {
-                    // r133 honesty (#103): without a verification scan the
-                    // product saves as is_active=false — the buyer CANNOT see
-                    // it. Never celebrate a state the storefront does not
-                    // offer. (The activation-ok path below is the only
-                    // genuinely-live one.)
-                    setShowListingPortal(false);
-                    setResultPanel({ isVisible: true, type: 'local', title: 'Saved — Pending Verification', message: `${currentCrop} was saved. It becomes visible to buyers after a safety verification scan.` });
-                    speakText('Listing saved. Verification pending.', currentLanguage);
-                    return;
-                }
                 setShowListingPortal(false);
                 setResultPanel({ isVisible: true, type: 'success', title: 'Produce Live!', message: `Successfully listed ${currentCrop}.` });
                 speakText("Successfully listed", currentLanguage);

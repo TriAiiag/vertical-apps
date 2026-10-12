@@ -22,7 +22,7 @@ export enum PaymentMethod {
  * (20260730000000_init_schema):
  *   COD_PENDING -> COD_PAID        (pay-on-harvest cash rail)
  *   PENDING     -> PAID | FAILED   (Razorpay online rail)
- *   PAID        -> REFUNDED
+ *   PAID        -> REFUND_INITIATED -> REFUNDED (admin refund flow)
  * CANCELLED is an order status (OrderStatus), not a payment status.
  */
 export enum PaymentStatus {
@@ -30,6 +30,7 @@ export enum PaymentStatus {
     PAID = 'PAID',
     FAILED = 'FAILED',
     REFUNDED = 'REFUNDED',
+    REFUND_INITIATED = 'REFUND_INITIATED',
     COD_PENDING = 'COD_PENDING',
     COD_PAID = 'COD_PAID',
 }
@@ -44,6 +45,7 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
     [PaymentStatus.PAID]: 'Paid Online',
     [PaymentStatus.FAILED]: 'Payment Failed',
     [PaymentStatus.REFUNDED]: 'Refunded',
+    [PaymentStatus.REFUND_INITIATED]: 'Refund Being Processed',
     [PaymentStatus.COD_PENDING]: 'Pay on Harvest',
     [PaymentStatus.COD_PAID]: 'Cash Collected',
 };

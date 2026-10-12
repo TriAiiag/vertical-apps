@@ -12,8 +12,11 @@ import { parseAndValidateJson, z } from '@/lib/security/validation';
  * r133 (#103): the farmer app's thumbs-up/down on scan verdicts has POSTed
  * here since it was built — to a route that never existed. "Thank you!"
  * was theater over a 404. Auth is the farmer session (the same
- * withFarmerAuth gate as /api/farmer/orders); the scan must belong to the
- * farmer's session record (enforced by FK + farmer_user_id attribution).
+ * withFarmerAuth gate as /api/farmer/orders). The FK enforces that the
+ * decision row EXISTS; farmer_user_id attributes the feedback (panel-E
+ * note: ownership of the decision by this farmer is NOT enforced — the
+ * id is an unguessable UUID and the row is a boolean, so the residual
+ * risk is a farmer vouching for someone else's scan).
  */
 const feedbackSchema = z.object({
     scan_id: z.string().uuid(),
@@ -31,12 +34,15 @@ export const POST = withFarmerAuth(async (session, req) => {
         const { scan_id, helpful } = validation.data;
 
         const supabase = getSupabaseServerAdmin();
-        const { error } = await supabase.from('scout_feedback').insert({
-            scan_session_id: scan_id,
+        // Panel-E r133: upsert, not insert — a thumbs-up corrected to
+        // thumbs-down must update the same row, not 500 on the unique
+        // index (the migration comment promised "re-tap updates").
+        const { error } = await supabase.from('scout_feedback').upsert({
+            arbiter_decision_id: scan_id,
             farmer_user_id: session.userId,
             helpful,
             source: 'native',
-        });
+        }, { onConflict: 'arbiter_decision_id,farmer_user_id' });
 
         if (error) {
             console.error('[POST /api/scouts/feedback]', error.message);

@@ -34,7 +34,10 @@ export async function GET(req: Request) {
             created_at,
             farmers (name)
         `)
-        .or('final_status.eq.REJECTED_BY_SAFETY,review_status.eq.PENDING')
+        // r133 (#103): the column DEFAULT is 'pending' (20260818100000) and
+        // saveDecision never sets it — the uppercase filter made every fresh
+        // escalation invisible to the only queue that can approve them.
+        .or('final_status.eq.REJECTED_BY_SAFETY,review_status.eq.pending')
         .order('created_at', { ascending: false });
 
     if (error) {
