@@ -16,7 +16,8 @@ const PUBLIC_ROUTES = [
   '/api/store/voice-command', // Storefront Voice Assistant (internally rate-limited 20/min)
   '/api/whisper/detect',      // Audio speech recognition detection (internally rate-limited 10/min)
   '/api/wishlist',            // Storefront guest wishlist (internally rate-limited 20/min)
-  '/api/geo-cache'            // Geocoding cache read/write (cache-semantic)
+  '/api/geo-cache',            // Geocoding cache read/write (cache-semantic)
+  '/api/ui-strings'            // i18n translations for the farmer app (public read, RLS-public table)
 ];
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)
@@ -163,6 +164,21 @@ export async function middleware(request: NextRequest) {
       }
     }
     
+    // Logs lane (r133, #103): the server-side SECURITY audit writes
+    // (route-guards requireCronSecret) authenticate with the x-system-secret
+    // header. The /api/logs route re-verifies the same secret timing-safely
+    // inside — this pass-through is not an auth grant (same pattern as the
+    // cron bearer above). This was the code-level root cause of r131's
+    // "SECURITY rows never landing" finding.
+    if (pathname === '/api/logs') {
+      const presentedSecret = request.headers.get('x-system-secret');
+      const expectedSecret = process.env.CRON_SECRET;
+      if (presentedSecret && expectedSecret &&
+          (await sha256Hex(presentedSecret)) === (await sha256Hex(expectedSecret))) {
+        isBearerValid = true;
+      }
+    }
+
     if (!isBearerValid && !hasCookie) {
       return NextResponse.json(
         { error: "Unauthorized Access Blocked by Zero-Trust Proxy" }, 

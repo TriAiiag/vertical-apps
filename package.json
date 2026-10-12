@@ -94,7 +94,7 @@
     "build:apps": "npm run build:gateway && npm run build:native && npm run build:customer && npm run build:simu && npm run build:web",
     "build:all": "npm run build:shared && npm run validate && npm run build:apps",
     "validate:gateway": "cd apps/os-gateway && npm run validate",
-    "validate:native": "echo \"Simulating Native App Validate...\" && exit 0",
+    "validate:native": "cd apps/JayeoneOS-Native && npm run validate",
     "validate:customer": "cd apps/JayeoneOS-Customer && npm run validate",
     "validate:shared": "cd apps/shared-logic && npm run build && npm run parity-check",
     "validate:simu": "cd apps/simu && npm run typecheck",
