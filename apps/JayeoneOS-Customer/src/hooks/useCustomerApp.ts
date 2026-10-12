@@ -201,7 +201,11 @@ export function useCustomerApp() {
           })),
           totalAmount: calculateTotal(),
           // Phase 0a: integer paise — fixed ₹10 support tip = 1000p
-          farmerTip: 1000
+          farmerTip: 1000,
+          // r128 (C1 fix): pin the online rail explicitly — this app opens
+          // Razorpay checkout after order creation, so the order must be
+          // RAZORPAY/PENDING regardless of any future default change.
+          paymentMethod: 'RAZORPAY'
         })
       });
 

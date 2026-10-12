@@ -30,7 +30,10 @@ export class OrderPersister {
         customerAddress: string;
         totalAmount: number;
         farmerTip: number;
-        razorpayOrderId: string;
+        // r128 (C1 fix, issue #103): NULL on the COD rail — no Razorpay
+        // gateway order exists for "Pay on Harvest" (p_razorpay_order_id is
+        // nullable in both checkout RPCs).
+        razorpayOrderId: string | null;
         requestIp: string;
         items: CheckoutItem[];
         clusterId: string | null;

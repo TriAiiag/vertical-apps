@@ -66,7 +66,13 @@ export function useProduceListing() {
                 body: JSON.stringify({
                     farmer_id: farmerId,
                     name: currentCrop,
-                    price_per_unit: parsedPrice,
+                    // r128 (paise contract, issue #103): the gateway's
+                    // price_per_unit is INTEGER PAISE (Phase 0a unification —
+                    // public/products and checkout both read it as paise).
+                    // The listing form collects RUPEES from the farmer;
+                    // convert here or the product sells at 1/100th of the
+                    // intended price at checkout.
+                    price_per_unit: Math.round(parsedPrice * 100),
                     unit: listingUnit,
                     stock_available: parsedQuantity,
                     category: getCropCategory(currentCrop),

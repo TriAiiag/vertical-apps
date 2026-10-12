@@ -39,7 +39,22 @@ function isTokenValid(token: string | null): boolean {
     try {
         const parts = token.split('.');
         if (parts.length !== 3) return false;
-        const payload = JSON.parse(atob(parts[1]));
+        // r128 (issue #103): Supabase JWTs encode the payload as base64url,
+        // but atob() only accepts standard base64 — every real login token
+        // threw here, isTokenValid returned false, and the vault purge in the
+        // bootstrap effect logged the farmer out on every cold start (the
+        // permanent login-death loop). Convert base64url -> base64, restore
+        // the '=' padding atob requires, and decode as UTF-8 so non-ASCII
+        // claims (Telugu names in user_metadata) survive the round trip.
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        const json = decodeURIComponent(
+            atob(padded)
+                .split('')
+                .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                .join('')
+        );
+        const payload = JSON.parse(json);
         if (!payload.exp) return true;
         return payload.exp * 1000 > Date.now();
     } catch {

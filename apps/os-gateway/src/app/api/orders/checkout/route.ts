@@ -27,6 +27,11 @@ const checkoutPayloadSchema = z.object({
     isApplyingTeamPrice: z.boolean().optional(),
     farmerTip: z.number().int().min(0).max(5000).optional(),
     couponCode: z.string().optional(),
+    // r128 (C1 fix, issue #103): the payment rail is now part of the
+    // checkout contract. Absent = RAZORPAY (unchanged behavior for every
+    // existing caller — simu scenarios, scripts, the mobile SPA). The web
+    // storefront sends 'COD' for its documented "Pay on Harvest" flow.
+    paymentMethod: z.enum(['RAZORPAY', 'COD']).optional(),
 }).strict();
 
 function isAllowedCheckoutOrigin(origin: string, host: string | null): boolean {
@@ -108,7 +113,8 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             clientTotal: validation.data.totalAmount,
             ip,
             idempotencyKey,
-            couponCode: validation.data.couponCode
+            couponCode: validation.data.couponCode,
+            paymentMethod: validation.data.paymentMethod
         });
 
         return NextResponse.json(result.response, { status: result.status });
