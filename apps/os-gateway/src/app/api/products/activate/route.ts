@@ -1,5 +1,6 @@
 import { withErrorMonitoring } from '@/lib/sentry/error-monitor';
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireFarmerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -10,14 +11,31 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
     if (authResult) return authResult;
 
     try {
-        const supabaseUserClient = await getSupabaseServerClient();
-        const { data: { user }, error: authError } = await supabaseUserClient.auth.getUser();
-        if (authError || !user) {
+        // r128 (issue #103, panel-B N1): dual-channel identity. The native app
+        // authenticates via a Bearer JWT (no gateway cookies exist inside the
+        // Capacitor WebView), so the previous cookie-only re-derivation 401'd
+        // every native activation. Mirror the N-3 requireRole pattern.
+        const bearerToken = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || null;
+        let userId: string | undefined;
+        if (bearerToken) {
+            const bearerClient = createClient(
+                process.env.NEXT_PUBLIC_SUPABASE_URL!,
+                process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+                { global: { headers: { Authorization: `Bearer ${bearerToken}` } } }
+            );
+            const { data: { user: bearerUser } } = await bearerClient.auth.getUser();
+            userId = bearerUser?.id;
+        } else {
+            const supabaseUserClient = await getSupabaseServerClient();
+            const { data: { user } } = await supabaseUserClient.auth.getUser();
+            userId = user?.id;
+        }
+        if (!userId) {
             return NextResponse.json({ error: "Invalid or expired session." }, { status: 401 });
         }
 
         // Rate limit: max 10 activations per minute per user (not IP due to CGNAT)
-        const isLimited = await checkRateLimit(user.id, 'product_activate', 10, 60 * 1000);
+        const isLimited = await checkRateLimit(userId, 'product_activate', 10, 60 * 1000);
         if (isLimited) {
             return NextResponse.json({ error: 'Rate limit exceeded. Please wait before retrying.' }, { status: 429 });
         }
@@ -59,11 +77,30 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             }, { status: 403 });
         }
 
-        // Security: ensure the authenticated farmer owns the product
-        if (product.farmer_id !== user.id) {
+        // Security: ensure the authenticated farmer owns the product.
+        // r128 (issue #103, panel-B N1): products.farmer_id references
+        // farmers.id — a DIFFERENT id space from auth users — so the previous
+        // `product.farmer_id !== user.id` comparison could never match for
+        // farmers whose farmers.id differs from their auth user_id (the
+        // native app's case). Resolve the caller's farmer row (either id
+        // form, mirroring the isOwner gate in products/create) and accept
+        // both id spaces.
+        const { data: farmerRows } = await supabase
+            .from('farmers')
+            .select('id, user_id')
+            .or(`user_id.eq.${userId},id.eq.${userId}`)
+            .limit(1);
+        const callerFarmerId = farmerRows?.[0]?.id;
+        const ownsProduct = callerFarmerId
+            ? (product.farmer_id === callerFarmerId || product.farmer_id === userId)
+            : product.farmer_id === userId;
+        if (!ownsProduct) {
             return NextResponse.json({ error: "Unauthorized: You do not own this product." }, { status: 403 });
         }
-        if (decision.farmer_id && decision.farmer_id !== user.id) {
+        const ownsScan = !decision.farmer_id
+            || decision.farmer_id === callerFarmerId
+            || decision.farmer_id === userId;
+        if (!ownsScan) {
             return NextResponse.json({ error: "Unauthorized: Scan belongs to a different farmer." }, { status: 403 });
         }
 

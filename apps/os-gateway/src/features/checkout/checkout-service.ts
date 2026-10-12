@@ -29,6 +29,10 @@ export class CheckoutService {
         ip: string;
         idempotencyKey?: string | null;
         couponCode?: string | null;
+        // r128 (C1 fix, issue #103): the payment rail. Absent = 'RAZORPAY'
+        // (unchanged for every existing caller); the web storefront sends
+        // 'COD' for its documented "Pay on Harvest" flow.
+        paymentMethod?: 'RAZORPAY' | 'COD';
     }) {
         const {
             items,
@@ -42,6 +46,9 @@ export class CheckoutService {
             ip,
             idempotencyKey
         } = params;
+
+        // r128 (C1 fix): resolve the payment rail once — absent = RAZORPAY.
+        const paymentMethod = params.paymentMethod ?? 'RAZORPAY';
         
         if (typeof farmerTip !== 'number' || farmerTip < 0) {
             throw new Error("Invalid tip amount");
@@ -151,7 +158,18 @@ export class CheckoutService {
         // (contract violation; the route zod already guarantees int 0..5000p)
         // fails loud instead of being silently rounded.
         const grandTotal = Money.add(serverTotal, paiseSchema.parse(farmerTip));
-        const paymentOrder = await PaymentProvider.createOrder(grandTotal);
+
+        // r128 (C1 fix, issue #103): the COD rail ("Pay on Harvest") must NOT
+        // create a Razorpay gateway order. A COD order paired with a live
+        // gateway order is an orphan charge target the web storefront can
+        // never complete, and the 30-minute expire_unpaid_orders sweep
+        // (RAZORPAY + PENDING) would later cancel it as abandoned.
+        // p_razorpay_order_id is nullable in both checkout RPCs, and
+        // payment-verify / the webhook can never match a NULL gateway id —
+        // the two rails cannot cross.
+        const paymentOrder = paymentMethod === 'COD'
+            ? { id: null as string | null, amount: grandTotal, currency: 'INR' as const, key: null as string | null }
+            : await PaymentProvider.createOrder(grandTotal);
 
         // ── Step 4: Persist Order (Atomic RPC)
         const orderId = await OrderPersister.persistOrder({
@@ -164,6 +182,7 @@ export class CheckoutService {
             totalAmount: grandTotal,
             farmerTip,
             razorpayOrderId: paymentOrder.id,
+            paymentMethod,
             requestIp: ip,
             items: orderItemsValidated,
             clusterId: matchedCluster?.id || null,

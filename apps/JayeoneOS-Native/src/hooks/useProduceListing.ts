@@ -66,7 +66,13 @@ export function useProduceListing() {
                 body: JSON.stringify({
                     farmer_id: farmerId,
                     name: currentCrop,
-                    price_per_unit: parsedPrice,
+                    // r128 (paise contract, issue #103): the gateway's
+                    // price_per_unit is INTEGER PAISE (Phase 0a unification —
+                    // public/products and checkout both read it as paise).
+                    // The listing form collects RUPEES from the farmer;
+                    // convert here or the product sells at 1/100th of the
+                    // intended price at checkout.
+                    price_per_unit: Math.round(parsedPrice * 100),
                     unit: listingUnit,
                     stock_available: parsedQuantity,
                     category: getCropCategory(currentCrop),
@@ -80,7 +86,11 @@ export function useProduceListing() {
                 const productData = await response.json();
                 const productId = productData.product?.id;
                 if (productId && lastScanId) {
-                    await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/activate`, {
+                    // r128 (panel-B N1): the activation response was never
+                    // checked — a 401/403 left the product is_active=false
+                    // (invisible to customers) while the UI proclaimed
+                    // "Produce Live!". Be honest about the partial state.
+                    const activateRes = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/activate`, {
                         method: 'POST',
                         headers: { 
                             'Content-Type': 'application/json',
@@ -88,6 +98,17 @@ export function useProduceListing() {
                         },
                         body: JSON.stringify({ product_id: productId, scan_id: lastScanId })
                     });
+                    if (!activateRes.ok) {
+                        setShowListingPortal(false);
+                        setResultPanel({
+                            isVisible: true,
+                            type: 'local',
+                            title: 'Saved — Activation Pending',
+                            message: 'Your produce was saved but is not visible to buyers yet. It goes live once the safety verification passes.'
+                        });
+                        speakText('Listing saved. Activation pending.', currentLanguage);
+                        return;
+                    }
                 }
                 setShowListingPortal(false);
                 setResultPanel({ isVisible: true, type: 'success', title: 'Produce Live!', message: `Successfully listed ${currentCrop}.` });

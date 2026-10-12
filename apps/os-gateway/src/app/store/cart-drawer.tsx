@@ -167,7 +167,12 @@ export function CartDrawer() {
                     matchedCluster,
                     isApplyingTeamPrice,
                     farmerTip,
-                    couponCode: appliedCoupon?.code
+                    couponCode: appliedCoupon?.code,
+                    // r128 (C1 fix): the storefront's documented flow is
+                    // "Pay on Harvest" — send the COD rail explicitly so the
+                    // order lands COD_PENDING instead of an orphan
+                    // RAZORPAY/PENDING gateway order it can never complete.
+                    paymentMethod: 'COD'
                 })
             });
 
