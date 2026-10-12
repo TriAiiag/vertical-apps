@@ -1,7 +1,7 @@
 {
   "name": "Jayeone OS",
   "short_name": "Jayeone",
-  "description": "Production-grade AI Infrastructure for Natural Farming",
+  "description": "Farm-to-home fresh produce from verified natural farmers — scan-verified purity, harvested after you order.",
   "start_url": "/store",
   "display": "standalone",
   "background_color": "#0a0a0a",

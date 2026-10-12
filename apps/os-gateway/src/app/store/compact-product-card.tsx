@@ -14,9 +14,19 @@ export function CompactProductCard({ product, priority = false }: { product: any
   // Phase 0a: price_per_unit is integer paise — render rupees.
   const pricePaise = product.price_per_unit || product.price || 0;
 
+  // r133 (#103): grid cards never linked to the product page — the PDP
+  // (farmer identity, AI reasoning, nutrition, evidence frames — the trust
+  // moat) existed one sitemap entry away but was unreachable from the
+  // storefront grid (r125-D's biggest structural finding). Image and title
+  // now link; the add-to-cart button stays outside the link so a cart tap
+  // never navigates.
   return (
     <div className="bg-[#1c1c1e] border border-white/5 rounded-2xl overflow-hidden hover:border-emerald-500/30 transition-all flex flex-col h-full">
-      <div className="relative w-full aspect-square bg-neutral-900">
+      <Link
+        href={`/store/${product.id}`}
+        className="relative w-full aspect-square bg-neutral-900 block"
+        aria-label={`View ${product.name} details`}
+      >
         {hasImage ? (
             <Image
               src={product.image}
@@ -46,15 +56,15 @@ export function CompactProductCard({ product, priority = false }: { product: any
                 <span className="text-[8px] font-black uppercase tracking-widest text-neutral-400">Under review</span>
             </div>
         ) : null}
-      </div>
-      
+      </Link>
+
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
-        <div>
+        <Link href={`/store/${product.id}`} className="block">
           <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">{product.name}</h3>
           <p className="text-emerald-400 font-black text-sm mt-0.5">₹{(pricePaise / 100).toFixed(2)}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
-        </div>
-        
-        <AddToCartButton 
+        </Link>
+
+        <AddToCartButton
             productId={product.id}
             productName={product.name}
             individualPrice={pricePaise}
