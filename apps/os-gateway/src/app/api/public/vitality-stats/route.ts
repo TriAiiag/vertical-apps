@@ -27,7 +27,10 @@ export async function GET() {
         const [{ count: totalScans }, { count: scansPassed }, { data: purityData }] = await Promise.all([
             supabase.from('arbiter_decisions').select('*', { count: 'exact', head: true }),
             supabase.from('arbiter_decisions').select('*', { count: 'exact', head: true })
-                .eq('final_status', 'safe'),
+                // r133 (#103): every writer stores uppercase ('SAFE' / 'MONITOR' /
+                // 'ESCALATE') — the lowercase filter made scansPassed read 0
+                // forever (r125-B truth gap #2).
+                .eq('final_status', 'SAFE'),
             supabase.from('arbiter_decisions').select('confidence'),
         ]);
 
