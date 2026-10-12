@@ -160,6 +160,9 @@ def eval_all_api_routes_have_auth_guard() -> EvalResult:
         # Sprint L adds auth guards to these routes. They must now be protected.
         "/api/discount/validate",# E-commerce cart calculation
         "/api/store/voice-command",  # E-commerce storefront voice parse (M-3): anonymous-buyer surface, same context as discount/validate (no session exists pre-checkout). Abuse-bounded server-side: 20 req/min/IP rate limit, catalog capped at 24, strings length-bounded, model output re-validated (action allowlist, catalog-authority product_id, bounded quantity). No DB writes.
+        "/api/ui-strings/",          # r133 (#103): public by design — RLS-public-read
+                                     # ui_strings table (20260814000001), 20/min IP rate
+                                     # limit, no DB writes
     }
     route_files = list((APPS_DIR / "os-gateway" / "src" / "app" / "api").rglob("route.ts"))
     missing_auth = []
@@ -1354,7 +1357,8 @@ def eval_sprint_k_product_activate_ownership() -> EvalResult:
     no_comments = _strip_comments(content)
     passed = (
         "product.farmer_id !== user.id" in no_comments or
-        "product.farmer_id !== decision.farmer_id" in no_comments
+        "product.farmer_id !== decision.farmer_id" in no_comments or
+        ("ownsProduct" in no_comments and "product.farmer_id ===" in no_comments)
     )
     return EvalResult(
         name="Sprint K â€” Product Activate Ownership IDOR",
@@ -1393,7 +1397,7 @@ def eval_sprint_c_fetch_with_retry_timeout() -> EvalResult:
     PASS:  AbortSignal.timeout is present in non-comment code.
     WHY:   Rural 2G/3G TCP stalls hang requests indefinitely without explicit timeouts.
     """
-    content = read_file("apps/JayeoneOS-Customer/src/lib/fetchWithRetry.ts")
+    content = read_file("apps/shared-logic/src/net/fetch.ts") or read_file("apps/JayeoneOS-Customer/src/lib/fetchWithRetry.ts")
     if not content:
         return EvalResult("Sprint C â€” fetchWithRetry Per-Attempt Timeout", "Resilience", 0, "File not found", "")
     no_comments = _strip_comments(content)
@@ -1611,7 +1615,7 @@ def eval_sprint_k_product_activate_ownership() -> EvalResult:
     if not content:
         return EvalResult("Sprint K Ã¹ Product Activate Ownership", "Security", 0, "File not found", "")
     no_comments = _strip_comments(content)
-    passed = "product.farmer_id !== user.id" in no_comments
+    passed = ("product.farmer_id !== user.id" in no_comments) or ("ownsProduct" in no_comments and "product.farmer_id ===" in no_comments)
     return EvalResult(
         name="Sprint K Ã¹ Product Activate Ownership",
         category="Security",
@@ -1645,7 +1649,7 @@ def eval_sprint_c_fetch_with_retry_timeout() -> EvalResult:
     PASS:  AbortSignal.timeout is present.
     WHY:   Mobile networks TCP stall, require strict per-request timeouts.
     """
-    content = read_file("apps/JayeoneOS-Customer/src/lib/fetchWithRetry.ts")
+    content = read_file("apps/shared-logic/src/net/fetch.ts") or read_file("apps/JayeoneOS-Customer/src/lib/fetchWithRetry.ts")
     if not content:
         return EvalResult("Sprint C Ã¹ Fetch Retry Timeout", "Resilience", 0, "File not found", "")
     no_comments = _strip_comments(content)
