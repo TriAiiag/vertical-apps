@@ -86,7 +86,11 @@ export function useProduceListing() {
                 const productData = await response.json();
                 const productId = productData.product?.id;
                 if (productId && lastScanId) {
-                    await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/activate`, {
+                    // r128 (panel-B N1): the activation response was never
+                    // checked — a 401/403 left the product is_active=false
+                    // (invisible to customers) while the UI proclaimed
+                    // "Produce Live!". Be honest about the partial state.
+                    const activateRes = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/products/activate`, {
                         method: 'POST',
                         headers: { 
                             'Content-Type': 'application/json',
@@ -94,6 +98,17 @@ export function useProduceListing() {
                         },
                         body: JSON.stringify({ product_id: productId, scan_id: lastScanId })
                     });
+                    if (!activateRes.ok) {
+                        setShowListingPortal(false);
+                        setResultPanel({
+                            isVisible: true,
+                            type: 'local',
+                            title: 'Saved — Activation Pending',
+                            message: 'Your produce was saved but is not visible to buyers yet. It goes live once the safety verification passes.'
+                        });
+                        speakText('Listing saved. Activation pending.', currentLanguage);
+                        return;
+                    }
                 }
                 setShowListingPortal(false);
                 setResultPanel({ isVisible: true, type: 'success', title: 'Produce Live!', message: `Successfully listed ${currentCrop}.` });

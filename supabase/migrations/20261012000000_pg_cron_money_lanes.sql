@@ -11,15 +11,18 @@
 -- months (13,343+ calls, r125 phase-0 pg_stat evidence).
 --
 -- WHAT THIS DOES NOT CHANGE: zero application code. Each job is a
--- fire-and-forget net.http_post to the SAME deployed route with the SAME
--- `Authorization: Bearer <CRON_SECRET>` header requireCronSecret() checks.
+-- fire-and-forget net.http_get to the SAME deployed route with the SAME
+-- `Authorization: Bearer <CRON_SECRET>` header requireCronSecret() checks —
+-- the exact GET request the Actions workflow's curl issued (GET is the
+-- universal denominator: payment-expiry, process-refunds, ledger-assert and
+-- activate-payout-upi export GET handlers only).
 -- The routes keep their own Upstash locks (withCronLock), idempotency and
 -- fail-loud semantics — a double fire is lock-protected and a no-op.
 --
 -- ONE-TIME OWNER SETUP (this file deliberately contains NO secret value):
 --   ALTER DATABASE postgres SET app.cron_secret = '<CRON_SECRET value>';
 -- The database-level GUC survives restarts and is read at execution time by
--- cron_post_lane(), so the secret never appears in cron.job command text.
+-- cron_get_lane(), so the secret never appears in cron.job command text.
 -- If it is unset, every lane fails LOUD with an exception visible in
 -- cron.job_run_details — a dropped heartbeat must never look like
 -- "nothing to do".
@@ -38,7 +41,7 @@
 --   * workflow_dispatch manual runs — use curl with CRON_SECRET instead.
 --
 -- IF THE PRODUCTION DOMAIN CHANGES: update the URL constant inside
--- cron_post_lane() (today: https://vertical-apps.vercel.app).
+-- cron_get_lane() (today: https://vertical-apps.vercel.app).
 --
 -- ROLLBACK:
 --   SELECT cron.unschedule('money-fast-payment-expiry');
@@ -50,7 +53,7 @@
 --   SELECT cron.unschedule('money-slow-dlq-monitor');
 --   SELECT cron.unschedule('money-slow-activate-payout-upi');
 --   SELECT cron.unschedule('money-digest-payout-digest');
---   DROP FUNCTION IF EXISTS public.cron_post_lane(TEXT);
+--   DROP FUNCTION IF EXISTS public.cron_get_lane(TEXT);
 --
 -- Mirrored byte-identical in supabase/migrations/ and
 -- apps/os-gateway/supabase/migrations/ (repo convention).
@@ -62,8 +65,8 @@
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 CREATE EXTENSION IF NOT EXISTS pg_net;
 
--- ─── 1. Lane helper: POST one cron route with the bearer secret ───────────
-CREATE OR REPLACE FUNCTION public.cron_post_lane(p_route TEXT)
+-- ─── 1. Lane helper: GET one cron route with the bearer secret ───────────
+CREATE OR REPLACE FUNCTION public.cron_get_lane(p_route TEXT)
 RETURNS BIGINT
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -78,8 +81,11 @@ BEGIN
         RAISE EXCEPTION 'app.cron_secret GUC is not set — run ALTER DATABASE postgres SET app.cron_secret = ''<CRON_SECRET>'' first (see migration header)';
     END IF;
 
-    SELECT id INTO v_request_id
-    FROM net.http_post(
+    -- Panel-A r128 review correction: net.http_get RETURNS a scalar bigint,
+    -- so it is assigned directly (a `SELECT id FROM net.http_get(...)` FROM-
+    -- clause form fails with 42703 — the result column of a scalar function
+    -- is named after the function, not `id`).
+    v_request_id := net.http_get(
         url := 'https://vertical-apps.vercel.app/api/cron/' || p_route,
         headers := jsonb_build_object(
             'Authorization', 'Bearer ' || v_secret
@@ -90,59 +96,59 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.cron_post_lane(TEXT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.cron_post_lane(TEXT) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.cron_get_lane(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cron_get_lane(TEXT) TO service_role;
 
-COMMENT ON FUNCTION public.cron_post_lane(TEXT) IS
-'r128 (#103): fire-and-forget POST of one money-route cron lane with the CRON_SECRET bearer header. Reads the secret from the app.cron_secret database GUC at execution time — never stored in cron.job command text.';
+COMMENT ON FUNCTION public.cron_get_lane(TEXT) IS
+'r128 (#103): fire-and-forget GET of one money-route cron lane with the CRON_SECRET bearer header (the same request the dead Actions scheduler issued). Reads the secret from the app.cron_secret database GUC at execution time — never stored in cron.job command text.';
 
 -- ─── 2. Schedules (mirror of .github/workflows/cron-scheduler.yml lanes) ──
 -- fast lane (*/15): payment-expiry, process-refunds
 SELECT cron.schedule(
   'money-fast-payment-expiry',
   '*/15 * * * *',
-  $$SELECT public.cron_post_lane('payment-expiry')$$
+  $$SELECT public.cron_get_lane('payment-expiry')$$
 );
 SELECT cron.schedule(
   'money-fast-process-refunds',
   '*/15 * * * *',
-  $$SELECT public.cron_post_lane('process-refunds')$$
+  $$SELECT public.cron_get_lane('process-refunds')$$
 );
 -- mid lane (*/30): release-escrow, payout drain
 SELECT cron.schedule(
   'money-mid-release-escrow',
   '*/30 * * * *',
-  $$SELECT public.cron_post_lane('release-escrow')$$
+  $$SELECT public.cron_get_lane('release-escrow')$$
 );
 SELECT cron.schedule(
   'money-mid-payout-drain',
   '*/30 * * * *',
-  $$SELECT public.cron_post_lane('payout')$$
+  $$SELECT public.cron_get_lane('payout')$$
 );
 -- slow lane (hourly): payout-reconciliation, ledger-assert, dlq-monitor, activate-payout-upi
 SELECT cron.schedule(
   'money-slow-payout-reconciliation',
   '0 * * * *',
-  $$SELECT public.cron_post_lane('payout-reconciliation')$$
+  $$SELECT public.cron_get_lane('payout-reconciliation')$$
 );
 SELECT cron.schedule(
   'money-slow-ledger-assert',
   '0 * * * *',
-  $$SELECT public.cron_post_lane('ledger-assert')$$
+  $$SELECT public.cron_get_lane('ledger-assert')$$
 );
 SELECT cron.schedule(
   'money-slow-dlq-monitor',
   '0 * * * *',
-  $$SELECT public.cron_post_lane('dlq-monitor')$$
+  $$SELECT public.cron_get_lane('dlq-monitor')$$
 );
 SELECT cron.schedule(
   'money-slow-activate-payout-upi',
   '0 * * * *',
-  $$SELECT public.cron_post_lane('activate-payout-upi')$$
+  $$SELECT public.cron_get_lane('activate-payout-upi')$$
 );
 -- digest lane (daily 13:00 UTC = 18:30 IST): payout-digest — the canary
 SELECT cron.schedule(
   'money-digest-payout-digest',
   '0 13 * * *',
-  $$SELECT public.cron_post_lane('payout-digest')$$
+  $$SELECT public.cron_get_lane('payout-digest')$$
 );
