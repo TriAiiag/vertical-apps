@@ -75,6 +75,15 @@
 -- MIRRORING (repo convention): this file must be kept byte-identical in
 --   supabase/migrations/20261014000000_cron_secret_app_secrets.sql and
 --   apps/os-gateway/supabase/migrations/20261014000000_cron_secret_app_secrets.sql.
+--
+-- r147 REPAIR (post-merge, behavior-identical): the merged version ended the
+--   CREATE FUNCTION statement at a bare `$function$` with NO semicolon, so a
+--   fresh-environment replay (psql -f / supabase db push / CI db reset)
+--   syntax-errors at the following REVOKE — the live SQL-editor application
+--   was unaffected only because statements were dispatched individually.
+--   Also sqlfluff-ratchet compliance: single-space columns, dedented function
+--   attributes (LT01/LT02). Verified: sqlfluff parse 0 violations; evals
+--   98/98. Live no-op (CREATE OR REPLACE same body; formatting outside body).
 -- ============================================================================
 
 -- ─── 0. Defensive: pg_net (normally already created by 20261012000000) ─────
@@ -82,10 +91,10 @@ CREATE EXTENSION IF NOT EXISTS pg_net;
 
 -- ─── 1. Secret store: RLS on, zero policies, explicit grants ───────────────
 CREATE TABLE IF NOT EXISTS public.app_secrets (
-  key         TEXT PRIMARY KEY,
-  value       TEXT NOT NULL,
-  created_at  TIMESTAMPTZ DEFAULT NOW(),
-  updated_at  TIMESTAMPTZ DEFAULT NOW()
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- RLS enabled with zero policies = deny-by-default for every role without
@@ -98,7 +107,7 @@ ALTER TABLE public.app_secrets ENABLE ROW LEVEL SECURITY;
 -- Explicit and deterministic — do NOT rely on Supabase DEFAULT PRIVILEGES
 -- (they vary by project generation; see header):
 REVOKE ALL ON TABLE public.app_secrets FROM PUBLIC, anon, authenticated;
-GRANT  ALL ON TABLE public.app_secrets TO service_role;
+GRANT ALL ON TABLE public.app_secrets TO service_role;
 
 -- ─── 2. Lane helper: GET one cron route with the bearer secret ────────────
 -- Body is the live production definition (r146 receipt snapshot). r128's
@@ -107,10 +116,10 @@ GRANT  ALL ON TABLE public.app_secrets TO service_role;
 -- clause form fails with 42703 — the result column of a scalar function is
 -- named after the function, not `id`).
 CREATE OR REPLACE FUNCTION public.cron_get_lane(p_route text)
- RETURNS bigint
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'extensions'
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'extensions'
 AS $function$
 DECLARE
     v_secret TEXT;
@@ -132,7 +141,7 @@ BEGIN
     );
     RETURN v_request_id;
 END;
-$function$
+$function$;
 
 REVOKE EXECUTE ON FUNCTION public.cron_get_lane(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cron_get_lane(TEXT) TO service_role, postgres;
