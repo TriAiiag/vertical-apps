@@ -190,7 +190,7 @@ export function DeliveryListBuilder({ areaName, orders, onMarkDelivered }: Deliv
             const name = order.customer_name || 'Customer';
             const phone = order.customer_phone || '';
             const addr = order.customer_address || '';
-            const amount = Number(order.total_amount) || 0;
+            const amount = (Number(order.total_amount) || 0) / 100; // paise → rupees (r134 100x fix)
             totalAmount += amount;
             summary += `${idx + 1}. ${name} — ₹${amount.toFixed(0)}\n`;
             if (phone) summary += `   📞 ${phone}\n`;

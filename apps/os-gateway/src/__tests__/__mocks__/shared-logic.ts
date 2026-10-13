@@ -26,6 +26,13 @@ export * from '../../../../shared-logic/src/offline-triage';
 export * from '../../../../shared-logic/src/crop-categories';
 export * from '../../../../shared-logic/src/locales';
 export * from '../../../../shared-logic/src/order-status';
+export * from '../../../../shared-logic/src/payment';
+export * from '../../../../shared-logic/src/money';
+export * from '../../../../shared-logic/src/languages';
+export * from '../../../../shared-logic/src/api';
+// r134 (#103): net/fetch (fetchWithRetry) is deliberately NOT re-exported
+// here — it is DOM-typed (fetch/RequestInit/AbortSignal) and has zero
+// gateway consumers; native/SPA compile it with their own DOM-lib tsconfigs.
 
 // ─── Test Fixtures (NOT types) ────────────────────────────────────
 // These are mock IMPLEMENTATIONS for testing, not type definitions.

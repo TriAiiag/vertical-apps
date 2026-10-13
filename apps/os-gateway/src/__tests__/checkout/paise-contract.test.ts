@@ -164,10 +164,13 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
 
     it("ZOD BOUNDARY: checkout route accepts 5000p tips, rejects 5001p and fractional tips", () => {
         // Source-level pin (same pattern as m5-push-register-route.test.ts):
-        // the route module keeps its schema private, so we pin the bounds
-        // textually — the pre-0a bound was max(1000), rupee-magnitude.
+        // the schema module keeps its contract private to importers, so we
+        // pin the bounds textually — the pre-0a bound was max(1000),
+        // rupee-magnitude. r134 (#103): the schemas moved verbatim from the
+        // checkout route to features/checkout/schemas.ts (single source for
+        // the contract oracle); the pin follows the source.
         const src = fs.readFileSync(
-            path.join(__dirname, "../../app/api/orders/checkout/route.ts"),
+            path.join(__dirname, "../../features/checkout/schemas.ts"),
             "utf8"
         );
         expect(src).toMatch(/farmerTip:\s*z\.number\(\)\.int\(\)\.min\(0\)\.max\(5000\)\.optional\(\)/);
