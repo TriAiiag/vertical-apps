@@ -15,9 +15,10 @@
 
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';   // 🔐 A11Y-2
-import { Camera, Video, Wifi, WifiOff, LogOut } from 'lucide-react';
+import { Camera, Video, Wifi, WifiOff, LogOut, ClipboardList } from 'lucide-react';
 import LiveCameraFeed from './LiveCameraFeed';
 import { GoLiveScreen } from './components/screens/GoLiveScreen';
+import { OrdersScreen } from './components/screens/OrdersScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { useNetworkSync } from './hooks/useNetworkSync';
 // 🔐 SECURITY FIX (P0-M2): Encrypted storage replaces localStorage
@@ -30,7 +31,9 @@ import {
     FARMER_ID_KEY,
 } from './lib/secure-storage';
 
-type Tab = 'scan' | 'golive';
+// r133 (#103): third tab surfaces the farmer's earnings — the backend
+// (/api/farmer/orders) has been live and unconsumed since it was built.
+type Tab = 'scan' | 'golive' | 'orders';
 
 function isTokenValid(token: string | null): boolean {
     if (!token) return false;
@@ -177,10 +180,23 @@ function App() {
                         <p className="text-ink-muted text-[10px] leading-tight">Jayeone Farms</p>
                     </div>
                 </div>
-                {/* Online/Offline indicator */}
-                <div className={`badge ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                    {isOnline ? <Wifi size={12} className="mr-1" /> : <WifiOff size={12} className="mr-1" />}
-                    {isOnline ? t('common.online', 'ఆన్‌లైన్') : t('common.offline', 'ఆఫ్‌లైన్')}
+                <div className="flex items-center gap-2">
+                    {/* Online/Offline indicator */}
+                    <div className={`badge ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                        {isOnline ? <Wifi size={12} className="mr-1" /> : <WifiOff size={12} className="mr-1" />}
+                        {isOnline ? t('common.online', 'ఆన్‌లైన్') : t('common.offline', 'ఆఫ్‌లైన్')}
+                    </div>
+                    {/* r133 (#103): handleLogout existed since M-2 but no button
+                        was ever mounted (dropped from the final r128 branch) —
+                        the farmer had no way out of a session. */}
+                    <button
+                        onClick={handleLogout}
+                        className="p-2 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 transition-colors"
+                        aria-label="Logout"
+                        title="Logout"
+                    >
+                        <LogOut size={16} />
+                    </button>
                 </div>
             </header>
 
@@ -188,6 +204,7 @@ function App() {
             <main className="pb-20 min-h-[calc(100vh-60px)]">
                 {activeTab === 'scan' && <LiveCameraFeed />}
                 {activeTab === 'golive' && <GoLiveScreen />}
+                {activeTab === 'orders' && <OrdersScreen />}
             </main>
 
             {/* Bottom Navigation — 2 tabs only */}
@@ -220,6 +237,20 @@ function App() {
                         {t('nav.golive', 'లైవ్')}
                     </span>
                     <span className="text-[9px] text-ink-muted">Go Live</span>
+                </button>
+                <button
+                    onClick={() => setActiveTab('orders')}
+                    className={`flex flex-col items-center gap-1 px-6 py-2 rounded-xl transition-all ${
+                        activeTab === 'orders'
+                            ? 'bg-emerald-50 text-emerald-600'
+                            : 'text-ink-muted'
+                    }`}
+                >
+                    <ClipboardList size={22} strokeWidth={activeTab === 'orders' ? 2.5 : 2} />
+                    <span className="text-[10px] font-semibold">
+                        {t('nav.orders', 'ఆర్డర్లు')}
+                    </span>
+                    <span className="text-[9px] text-ink-muted">Orders</span>
                 </button>
             </nav>
         </div>

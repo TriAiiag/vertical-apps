@@ -32,7 +32,11 @@ export class SupabaseBackend implements BackendModule {
 
     private async fetchTranslations(lang: string): Promise<Record<string, string>> {
         try {
-            const apiBase = import.meta.env.VITE_API_URL || '';
+            // r133 (#103): this was VITE_API_URL — a variable nothing defines —
+            // so every remote-translation fetch hit the app's own origin
+            // (capacitor://localhost) and 404'd. The gateway URL env is
+            // VITE_GATEWAY_URL (same as every other hook in this app).
+            const apiBase = import.meta.env.VITE_GATEWAY_URL || '';
             const res = await fetchWithRetry(`${apiBase}/api/ui-strings?lang=${encodeURIComponent(lang)}`, {
                 headers: { 'Accept': 'application/json' }
             });

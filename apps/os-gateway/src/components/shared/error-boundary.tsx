@@ -36,7 +36,7 @@ export class JayeoneErrorBoundary extends Component<Props, State> {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-              level: 'CRITICAL',
+              level: 'critical',
               message: `Frontend Exception: ${error.message}`,
               source: 'frontend',
               details: {
@@ -62,7 +62,7 @@ export class JayeoneErrorBoundary extends Component<Props, State> {
             </div>
             <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white mb-3 tracking-tight">System Interruption</h2>
             <p className="text-slate-600 dark:text-slate-400 mb-10 leading-relaxed">
-              Jayeone OS encountered an unexpected error. Our engineering team has been notified via the observability pulse.
+              Jayeone OS encountered an unexpected error. Please try again in a moment.
             </p>
             <button
               onClick={() => window.location.reload()}
@@ -71,7 +71,7 @@ export class JayeoneErrorBoundary extends Component<Props, State> {
               Restart Jayeone OS
             </button>
             <p className="mt-6 text-xs text-slate-400 dark:text-slate-500 uppercase tracking-widest font-semibold">
-              Trace ID: {typeof window !== 'undefined' ? posthog.get_distinct_id().slice(0, 8) : 'Pending'}
+              Nothing you did caused this
             </p>
           </div>
         </div>

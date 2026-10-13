@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { fetchWithRetry } from '../lib/fetchWithRetry';
+import { secureGet, TOKEN_KEY } from '../lib/secure-storage';
 
 export interface ResultState {
     isVisible: boolean;
@@ -38,20 +39,32 @@ export function useFieldFeedback() {
 
     const handleFeedback = useCallback(async (helpful: boolean, scanId: string | null) => {
         if (!scanId) return;
-        
-        setResultPanel((prev) => ({
-            ...prev,
-            message: helpful ? "Thank you! Your feedback helps Jayeone learn." : "Thank you. We will use this scan to improve our accuracy.",
-        }));
 
+        // r133 (#103): the old code showed "Thank you!" BEFORE the request
+        // and sent it unauthenticated to a route that never existed — a
+        // guaranteed silent 404 with a fake confirmation. The route is real
+        // now (withFarmerAuth) and the message reflects the actual result.
         try {
-            await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/scouts/feedback`, {
+            const token = await secureGet(TOKEN_KEY);
+            const res = await fetchWithRetry(`${import.meta.env.VITE_GATEWAY_URL}/api/scouts/feedback`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {})
+                },
                 body: JSON.stringify({ scan_id: scanId, helpful })
             });
+            if (!res.ok) throw new Error(`feedback sync HTTP ${res.status}`);
+            setResultPanel((prev) => ({
+                ...prev,
+                message: helpful ? "Thank you! Your feedback helps Jayeone learn." : "Thank you. We will use this scan to improve our accuracy.",
+            }));
         } catch (e) {
             console.warn("Feedback sync failed", e);
+            setResultPanel((prev) => ({
+                ...prev,
+                message: "Feedback could not be sent right now. Please try again later.",
+            }));
         }
     }, []);
 

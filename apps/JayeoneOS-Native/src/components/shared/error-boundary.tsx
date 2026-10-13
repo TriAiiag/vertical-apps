@@ -42,7 +42,7 @@ export class JayeoneErrorBoundary extends Component<Props, State> {
             </div>
             <h2 className="text-3xl font-black text-slate-900 mb-4 tracking-tighter">Native Interrupt</h2>
             <p className="text-slate-500 mb-10 leading-relaxed font-medium">
-              The Jayeone Native engine encountered a critical path error. Our engineers have been alerted via the sovereign observability grid.
+              The app hit an unexpected error on this screen. Your scans and listings saved on this device are safe.
             </p>
             <button
               onClick={() => window.location.reload()}
@@ -50,12 +50,9 @@ export class JayeoneErrorBoundary extends Component<Props, State> {
             >
               Restart Native Engine
             </button>
-            <div className="mt-8 flex items-center justify-center space-x-2">
-              <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                Observability Active
-              </span>
-            </div>
+            <p className="mt-8 text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+              Restart is safe — nothing is lost
+            </p>
           </div>
         </div>
       )
