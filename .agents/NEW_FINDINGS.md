@@ -172,3 +172,11 @@
 - Why it matters: Critical — no new users can register on the production/staging database until the trigger is fixed or `profiles` constraint is resolved.
 - Fix applied: Implemented a local development bypass using `BYPASS_TOKEN_123` so the UI and Native App can continue development independently of the broken Postgres trigger.
 - Suggested eval probe: Attempt a raw SQL insert into `auth.users` on the DB and verify it doesn't crash the transaction.
+
+## 2026-10-12 — Rural SMS OTP Delivery Block: Twilio Trial vs. TRAI DLT Compliance
+- Status: [PENDING]
+- What I found: In trial/unregistered mode, Twilio rejects SMS OTP delivery to non-verified Indian mobile numbers. For rural farmers during pilot testing, Supabase Auth "Test Phone Numbers" (`+918309445020` with static OTP) provides deterministic zero-cost login bypassing telecom latency. For commercial launch (>100 farmers), Indian telecom law (TRAI TCCCPR) requires business entity DLT registration (free on Jio TrueConnect) and domestic SMS gateways (MSG91/Fast2SMS at ₹0.12–0.18/SMS) or WhatsApp OTP fallbacks.
+- Where: `apps/os-gateway/src/app/api/auth/otp/send/route.ts` & Supabase GoTrue Auth configuration
+- Why it matters: Critical Onboarding Blocker — real rural users cannot log in if OTP delivery fails due to trial SMS restrictions or lack of TRAI DLT header registration.
+- Fix applied: Pilot farmer `+918309445020` configured in Supabase Auth Test Phone Numbers. Full production compliance roadmap documented in `docs/runbooks/sms-auth-and-dlt-compliance.md`.
+- Suggested eval probe: Check that `docs/runbooks/sms-auth-and-dlt-compliance.md` exists and contains DLT registration guidelines.

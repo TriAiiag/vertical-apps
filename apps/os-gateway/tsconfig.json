@@ -50,6 +50,8 @@
     "manual-verify-patch9.ts",
     "narpala-rhythm-report.ts",
     "**/*.test.ts",
-    "**/*.test.tsx"
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx"
   ]
 }
