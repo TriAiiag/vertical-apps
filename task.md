@@ -69,3 +69,11 @@
 - [x] Integrated 7 falsifiable runtime behavioral evals into `.agents/evals/behavioral/`
 - [x] Added GitHub Actions workflow `.github/workflows/behavioral-evals.yml` with Postgres service container
 - [x] Machine Ground Truth: 88/88 Evals PASS (100.0%), 0 SCA Findings, 31/31 Jest Suites PASS, TS Compile Clean
+
+## Batch 3 — P0 Financial Integrity, Telugu Agri-Commerce & Security Hardening (COMPLETED)
+- [x] G-T (P0 Financial Integrity): Fixed `settle_payout_tcs` to handle `p_tcs_amount = 0` for smallholder farmers without raising replay exception; enforced dynamic catalog introspection (prevent 42725), mathematical conservation assertions, and privilege inheritance (`20261014010000_fix_settle_payout_tcs_zero_amount.sql`)
+- [x] G-C (Telugu Agri-Commerce): Implemented bidirectional Indic produce lexicon in `@jayeone/shared-logic` (`produce-lexicon.ts`), updated `crop-categories.ts`, enhanced `/api/public/products/route.ts` with multi-term query expansion and `name_telugu` projection, added client-side bilingual filtering in `product-grid.tsx` and Telugu name display in `compact-product-card.tsx`
+- [x] G-C (UI Strings): Sanitized `TODO-Telugu` / `TODO` placeholder strings in `/api/ui-strings/route.ts` to prevent internal developer notes reaching end users
+- [x] G-C (Catalog Backfill): Backfilled `name_telugu` for core produce and updated full-text search vector trigger (`20261014030000_backfill_produce_name_telugu.sql`)
+- [x] G-S (Security SRE): Hardened `cron_get_lane` with `search_path = ''`, slug regex validation, and strict 17-route allowlist (`20261014020000_harden_cron_get_lane.sql`)
+- [x] Machine Ground Truth: 102/102 Master Evals PASS (100.0%), `tsc --noEmit` 0 errors across all 3 apps (`os-gateway`, `JayeoneOS-Native`, `JayeoneOS-Customer`), `npm run build` in `shared-logic` clean

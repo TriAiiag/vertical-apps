@@ -4,10 +4,12 @@ import { useState, useEffect, useRef } from "react";
 import { Search, Sun } from "lucide-react";
 import { PRODUCT_CATEGORIES } from "../../lib/nutrition-db";
 import { CompactProductCard } from "./compact-product-card";
+import { expandSearchTerms } from "@jayeone/shared-logic";
 
 interface Product {
     id: string;
     name: string;
+    name_telugu?: string;
     description: string;
     price_per_unit: number;
     unit: string;
@@ -102,9 +104,17 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     }, [searchQuery, selectedCategory, page, initialProducts]);
 
     const filteredProducts = serverProducts.filter(product => {
-        const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (product.description || "").toLowerCase().includes(searchQuery.toLowerCase());
-        return matchesSearch;
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase();
+        const expanded = expandSearchTerms(searchQuery);
+        const matchesName = product.name.toLowerCase().includes(q);
+        const matchesTelugu = !!(product.name_telugu && product.name_telugu.includes(searchQuery.trim()));
+        const matchesExpanded = expanded.some(term =>
+            product.name.toLowerCase().includes(term.toLowerCase()) ||
+            (product.name_telugu && product.name_telugu.includes(term))
+        );
+        const matchesDesc = (product.description || "").toLowerCase().includes(q);
+        return matchesName || matchesTelugu || matchesExpanded || matchesDesc;
     });
 
     // Resilience sort: on high-heat weather, sun-dried staples surface first
@@ -196,7 +206,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                         ) : searchQuery ? (
                             <>
                                 <p className="text-lg font-light">No products match &quot;{searchQuery}&quot;.</p>
-                                <p className="text-sm text-neutral-600 mt-2">Try a Telugu or simpler name (e.g. &quot;tomato&quot; instead of a dish name).</p>
+                                <p className="text-sm text-neutral-600 mt-2">Try searching by English or Telugu name (e.g. Tomato or టమాటా).</p>
                             </>
                         ) : (
                             <p className="text-lg font-light">The market is getting ready.</p>

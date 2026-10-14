@@ -60,7 +60,14 @@ export function CompactProductCard({ product, priority = false }: { product: any
 
       <div className="p-3 flex flex-col flex-1 justify-between gap-3">
         <Link href={`/store/${product.id}`} className="block">
-          <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">{product.name}</h3>
+          <h3 className="text-white font-bold text-sm leading-tight line-clamp-1">
+            {product.name}
+            {product.name_telugu && (
+              <span className="text-neutral-400 font-normal text-xs ml-1.5 tracking-normal">
+                ({product.name_telugu})
+              </span>
+            )}
+          </h3>
           <p className="text-emerald-400 font-black text-sm mt-0.5">₹{(pricePaise / 100).toFixed(2)}<span className="text-[10px] text-neutral-500 font-normal">/{product.unit || 'kg'}</span></p>
         </Link>
 

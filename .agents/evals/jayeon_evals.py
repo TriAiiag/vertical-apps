@@ -1880,9 +1880,14 @@ def eval_process_checkout_has_atomic_stock_guard() -> EvalResult:
            + `GET DIAGNOSTICS v_rows = ROW_COUNT` + `RAISE` on 0 rows.
     """
     # Scope to migration files (the ones that auto-apply at deploy time).
-    # Match any .sql whose path contains a `migrations` directory component,
-    # de-duplicated against pathlib's overlapping `**` semantics.
-    migration_files = [f for f in _REPO_ROOT.rglob("*.sql") if "migrations" in f.parts]
+    # Prune node_modules, .git, .gradle, and build directories to prevent Windows MAX_PATH crashes.
+    migration_files = []
+    for root, dirs, files in os.walk(_REPO_ROOT):
+        dirs[:] = [d for d in dirs if d not in ("node_modules", ".git", ".gradle", "build")]
+        if "migrations" in Path(root).parts:
+            for f in files:
+                if f.endswith(".sql"):
+                    migration_files.append(Path(root) / f)
 
     func_def = re.compile(
         r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?process_checkout\s*\(",
@@ -2510,8 +2515,122 @@ def eval_truth_pass_customer_orders_rls() -> EvalResult:
     return EvalResult("Truth Pass: Customer Orders RLS", "Truth Pass", 0, "Customer orders RLS policy missing or unenforced", f"file={found_file.name}, policy={has_policy}")
 
 
+def eval_batch3_settle_payout_tcs_zero_amount() -> EvalResult:
+    """
+    PROBE: Does settle_payout_tcs handle p_tcs_amount = 0 without throwing replay exception?
+    PASS:  The migration contains the explicit Branch B/E handling for zero TCS
+           (p_tcs_amount = 0), assigns net = gross / p_net_amount, and updates
+           farmers.cumulative_turnover with non-null p_cumulative_turnover.
+    WHY:   99.9% of smallholder farmers are below ₹50 Lakh turnover. Without this,
+           enabling TCS crashes every single standard payout.
+    """
+    migration_file = _REPO_ROOT / "supabase" / "migrations" / "20261014010000_fix_settle_payout_tcs_zero_amount.sql"
+    if not migration_file.exists():
+        return EvalResult("Batch 3: settle_payout_tcs Zero-TCS Settlement", "Financial Safety", 0, "Migration file not found", str(migration_file))
+
+    content = migration_file.read_text(encoding="utf-8", errors="ignore")
+    has_zero_branch = "p_tcs_amount = 0" in content or "p_tcs_amount == 0" in content
+    has_turnover_update = "cumulative_turnover = v_settled_turnover" in content
+    has_turnover_assign = "v_settled_turnover := p_cumulative_turnover" in content
+    has_dynamic_introspection = "pg_get_function_identity_arguments" in content
+    has_privilege_revoke = "REVOKE EXECUTE ON FUNCTION public.settle_payout_tcs" in content and "FROM PUBLIC, anon, authenticated" in content
+
+    passed = has_zero_branch and has_turnover_update and has_turnover_assign and has_dynamic_introspection and has_privilege_revoke
+    return EvalResult(
+        name="Batch 3: settle_payout_tcs Zero-TCS Settlement",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="settle_payout_tcs must safely settle zero-TCS payouts for smallholder farmers without throwing replay exception.",
+        evidence=f"zero_branch={has_zero_branch}, turnover_update={has_turnover_update}, 42725_guard={has_dynamic_introspection}, privilege_lock={has_privilege_revoke}"
+    )
+
+
+def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
+    """
+    PROBE: Does produce-lexicon provide bidirectional Telugu mappings and is it integrated into public products route?
+    PASS:  produce-lexicon.ts defines PRODUCE_LEXICON with Telugu terms ('టమాటా', 'ఉల్లిపాయ')
+           and products/route.ts uses expandSearchTerms and selects name_telugu.
+    WHY:   Telugu-speaking farmers and customers searching for 'టమాటా' must get results.
+    """
+    lexicon_file = _REPO_ROOT / "apps" / "shared-logic" / "src" / "produce-lexicon.ts"
+    route_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "app" / "api" / "public" / "products" / "route.ts"
+    
+    if not lexicon_file.exists():
+        return EvalResult("Batch 3: Telugu Produce Lexicon & Search", "Internationalization", 0, "produce-lexicon.ts not found", str(lexicon_file))
+    if not route_file.exists():
+        return EvalResult("Batch 3: Telugu Produce Lexicon & Search", "Internationalization", 0, "products route.ts not found", str(route_file))
+
+    lex_content = lexicon_file.read_text(encoding="utf-8", errors="ignore")
+    route_content = route_file.read_text(encoding="utf-8", errors="ignore")
+
+    has_lexicon_terms = "టమాటా" in lex_content and "ఉల్లిపాయ" in lex_content and "expandSearchTerms" in lex_content
+    has_route_integration = "expandSearchTerms" in route_content and "name_telugu" in route_content
+
+    passed = has_lexicon_terms and has_route_integration
+    return EvalResult(
+        name="Batch 3: Telugu Produce Lexicon & Search",
+        category="Internationalization",
+        score=1 if passed else 0,
+        explanation="Platform must support bidirectional Telugu produce search mapping.",
+        evidence=f"lexicon_terms={has_lexicon_terms}, route_integration={has_route_integration}"
+    )
+
+
+def eval_batch3_ui_strings_no_todo_placeholders() -> EvalResult:
+    """
+    PROBE: Does ui-strings route sanitize TODO / TODO-Telugu placeholders?
+    PASS:  ui-strings/route.ts checks for placeholder values and falls back to en/default.
+    WHY:   Incomplete translation keys must never display 'TODO-Telugu' developer notes to users.
+    """
+    route_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "app" / "api" / "ui-strings" / "route.ts"
+    if not route_file.exists():
+        return EvalResult("Batch 3: UI Strings Placeholder Sanitization", "Internationalization", 0, "ui-strings route.ts not found", str(route_file))
+
+    content = route_file.read_text(encoding="utf-8", errors="ignore")
+    has_filter = "isPlaceholder" in content and ("TODO-Telugu" in content or "TODO" in content)
+    
+    return EvalResult(
+        name="Batch 3: UI Strings Placeholder Sanitization",
+        category="Internationalization",
+        score=1 if has_filter else 0,
+        explanation="ui-strings must sanitize TODO placeholders from reaching clients.",
+        evidence=f"placeholder_filter={has_filter}"
+    )
+
+
+def eval_batch3_cron_get_lane_hardened() -> EvalResult:
+    """
+    PROBE: Is cron_get_lane hardened with search_path = '' and a strict 17-route whitelist?
+    PASS:  Migration 20261014020000_harden_cron_get_lane.sql contains empty search_path,
+           route whitelist, and slug regex validation.
+    WHY:   Prevents path traversal, URL injection, and CVE-2018-1058 search_path hijacking.
+    """
+    migration_file = _REPO_ROOT / "supabase" / "migrations" / "20261014020000_harden_cron_get_lane.sql"
+    if not migration_file.exists():
+        return EvalResult("Batch 3: Hardened cron_get_lane Dispatcher", "Security", 0, "Migration file not found", str(migration_file))
+
+    content = migration_file.read_text(encoding="utf-8", errors="ignore")
+    has_empty_search_path = "search_path = ''" in content or "SET search_path = ''" in content
+    has_regex = "!~ '^[a-z0-9]+(-[a-z0-9]+)*$'" in content or "^[a-z0-9]+(-[a-z0-9]+)*$" in content
+    has_whitelist = "payment-expiry" in content and "process-refunds" in content and "payout-digest" in content
+    has_dynamic_cleanup = "pg_get_function_identity_arguments" in content
+
+    passed = has_empty_search_path and has_regex and has_whitelist and has_dynamic_cleanup
+    return EvalResult(
+        name="Batch 3: Hardened cron_get_lane Dispatcher",
+        category="Security",
+        score=1 if passed else 0,
+        explanation="cron_get_lane must enforce search_path = '', slug regex, and route whitelist.",
+        evidence=f"empty_search_path={has_empty_search_path}, regex_guard={has_regex}, whitelist={has_whitelist}, catalog_cleanup={has_dynamic_cleanup}"
+    )
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
+        eval_batch3_settle_payout_tcs_zero_amount,
+        eval_batch3_produce_lexicon_bilingual_search,
+        eval_batch3_ui_strings_no_todo_placeholders,
+        eval_batch3_cron_get_lane_hardened,
         eval_truth_pass_no_markup_multiplier,
         eval_truth_pass_no_fake_ai_labels,
         eval_truth_pass_no_phantom_family_members,

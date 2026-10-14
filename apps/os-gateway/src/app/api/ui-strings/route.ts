@@ -41,10 +41,27 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ translations: {} });
     }
 
+    const isPlaceholder = (s?: string | null): boolean => {
+        if (!s) return true;
+        const trimmed = s.trim();
+        return trimmed.startsWith('TODO') || trimmed.includes('TODO-Telugu') || trimmed.includes('TODO:');
+    };
+
     const translations: Record<string, string> = {};
     for (const row of data || []) {
-        const value = (row as Record<string, string>)[lang] || row.en;
-        if (value) translations[row.string_key] = value;
+        const langVal = (row as Record<string, string>)[lang];
+        const enVal = row.en;
+
+        let resolvedValue: string | null = null;
+        if (langVal && !isPlaceholder(langVal)) {
+            resolvedValue = langVal;
+        } else if (enVal && !isPlaceholder(enVal)) {
+            resolvedValue = enVal;
+        }
+
+        if (resolvedValue) {
+            translations[row.string_key] = resolvedValue;
+        }
     }
 
     return NextResponse.json(

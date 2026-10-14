@@ -18,14 +18,22 @@ const CROP_CATEGORY_MAP: Record<string, string> = {
     'Chilli': 'Spices',
 };
 
+import { getProduceCategory } from './produce-lexicon';
+
 export function getCropCategory(cropName: string): string {
     if (!cropName) return 'Fresh Produce';
     
+    // First try lexicon-based bilingual category resolution
+    const lexiconCategory = getProduceCategory(cropName);
+    if (lexiconCategory && lexiconCategory !== 'Vegetables') {
+        return lexiconCategory;
+    }
+
     for (const [key, category] of Object.entries(CROP_CATEGORY_MAP)) {
         if (cropName.toLowerCase().includes(key.toLowerCase())) {
             return category;
         }
     }
     
-    return 'Fresh Produce'; // Generic fallback
+    return lexiconCategory || 'Fresh Produce';
 }
