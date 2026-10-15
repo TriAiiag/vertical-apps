@@ -7,13 +7,13 @@
       "name": "Batch 3: settle_payout_tcs Zero-TCS Settlement",
       "category": "Financial Safety",
       "score": 1,
-      "evidence": "zero_branch=True, turnover_update=True, 42725_guard=True, privilege_lock=True"
+      "evidence": "zero_branch=True, turnover_update=True, branch_d_guard=True, 42725_guard=True, privilege_lock=True"
     },
     {
       "name": "Batch 3: Telugu Produce Lexicon & Search",
       "category": "Internationalization",
       "score": 1,
-      "evidence": "lexicon_terms=True, route_integration=True"
+      "evidence": "lexicon_terms=True, route_integration=True, sanitization_cap=True"
     },
     {
       "name": "Batch 3: UI Strings Placeholder Sanitization",

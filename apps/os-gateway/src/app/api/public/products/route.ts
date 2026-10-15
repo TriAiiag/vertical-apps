@@ -28,14 +28,20 @@ export async function GET(req: NextRequest) {
       .eq('is_active', true);
       
     if (query) {
-      const searchTerms = expandSearchTerms(query);
+      const clean = (t: string) => t.replace(/[%_,():.*\\]/g, ' ').replace(/\s+/g, ' ').trim();
+      const searchTerms = expandSearchTerms(query)
+        .map(clean)
+        .filter(t => t.length >= 2)
+        .slice(0, 12);
+      const cleanedQuery = clean(query);
+
       if (searchTerms.length > 0) {
         const orConditions = searchTerms
           .map(t => `name.ilike.%${t}%,name_telugu.ilike.%${t}%`)
           .join(',');
         dbQuery = dbQuery.or(orConditions);
-      } else {
-        dbQuery = dbQuery.or(`name.ilike.%${query}%,name_telugu.ilike.%${query}%`);
+      } else if (cleanedQuery.length >= 2) {
+        dbQuery = dbQuery.or(`name.ilike.%${cleanedQuery}%,name_telugu.ilike.%${cleanedQuery}%`);
       }
     }
     

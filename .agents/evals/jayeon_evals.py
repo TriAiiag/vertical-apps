@@ -2529,19 +2529,35 @@ def eval_batch3_settle_payout_tcs_zero_amount() -> EvalResult:
         return EvalResult("Batch 3: settle_payout_tcs Zero-TCS Settlement", "Financial Safety", 0, "Migration file not found", str(migration_file))
 
     content = migration_file.read_text(encoding="utf-8", errors="ignore")
-    has_zero_branch = "p_tcs_amount = 0" in content or "p_tcs_amount == 0" in content
-    has_turnover_update = "cumulative_turnover = v_settled_turnover" in content
-    has_turnover_assign = "v_settled_turnover := p_cumulative_turnover" in content
-    has_dynamic_introspection = "pg_get_function_identity_arguments" in content
-    has_privilege_revoke = "REVOKE EXECUTE ON FUNCTION public.settle_payout_tcs" in content and "FROM PUBLIC, anon, authenticated" in content
+    # Strip SQL comments to ensure we are testing code semantics, not comments
+    code_lines = [
+        line.split("--")[0].strip()
+        for line in content.splitlines()
+        if not line.strip().startswith("--")
+    ]
+    code_only = "\n".join(code_lines)
 
-    passed = has_zero_branch and has_turnover_update and has_turnover_assign and has_dynamic_introspection and has_privilege_revoke
+    has_zero_branch = "v_settled_tcs := 0" in code_only and "v_settled_net := p_net_amount" in code_only
+    has_turnover_update = "cumulative_turnover = v_settled_turnover" in code_only
+    has_turnover_assign = "v_settled_turnover := p_cumulative_turnover" in code_only
+    has_branch_d_guard = "v_settled_turnover := COALESCE(v_authoritative_turnover, p_cumulative_turnover)" in code_only
+    has_dynamic_introspection = "pg_get_function_identity_arguments" in code_only
+    has_privilege_revoke = "REVOKE EXECUTE ON FUNCTION public.settle_payout_tcs" in code_only and "FROM PUBLIC, anon, authenticated" in code_only
+
+    passed = (
+        has_zero_branch
+        and has_turnover_update
+        and has_turnover_assign
+        and has_branch_d_guard
+        and has_dynamic_introspection
+        and has_privilege_revoke
+    )
     return EvalResult(
         name="Batch 3: settle_payout_tcs Zero-TCS Settlement",
         category="Financial Safety",
         score=1 if passed else 0,
         explanation="settle_payout_tcs must safely settle zero-TCS payouts for smallholder farmers without throwing replay exception.",
-        evidence=f"zero_branch={has_zero_branch}, turnover_update={has_turnover_update}, 42725_guard={has_dynamic_introspection}, privilege_lock={has_privilege_revoke}"
+        evidence=f"zero_branch={has_zero_branch}, turnover_update={has_turnover_update}, branch_d_guard={has_branch_d_guard}, 42725_guard={has_dynamic_introspection}, privilege_lock={has_privilege_revoke}"
     )
 
 
@@ -2549,8 +2565,8 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
     """
     PROBE: Does produce-lexicon provide bidirectional Telugu mappings and is it integrated into public products route?
     PASS:  produce-lexicon.ts defines PRODUCE_LEXICON with Telugu terms ('టమాటా', 'ఉల్లిపాయ')
-           and products/route.ts uses expandSearchTerms and selects name_telugu.
-    WHY:   Telugu-speaking farmers and customers searching for 'టమాటా' must get results.
+           and products/route.ts uses expandSearchTerms, sanitizes/caps terms, and selects name_telugu.
+    WHY:   Telugu-speaking farmers and customers searching for 'టమాటా' must get results without URL explosion.
     """
     lexicon_file = _REPO_ROOT / "apps" / "shared-logic" / "src" / "produce-lexicon.ts"
     route_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "app" / "api" / "public" / "products" / "route.ts"
@@ -2565,14 +2581,15 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
 
     has_lexicon_terms = "టమాటా" in lex_content and "ఉల్లిపాయ" in lex_content and "expandSearchTerms" in lex_content
     has_route_integration = "expandSearchTerms" in route_content and "name_telugu" in route_content
+    has_sanitization_cap = "replace(/[%_,():.*\\\\]/g" in route_content and "slice(0, 12)" in route_content
 
-    passed = has_lexicon_terms and has_route_integration
+    passed = has_lexicon_terms and has_route_integration and has_sanitization_cap
     return EvalResult(
         name="Batch 3: Telugu Produce Lexicon & Search",
         category="Internationalization",
         score=1 if passed else 0,
-        explanation="Platform must support bidirectional Telugu produce search mapping.",
-        evidence=f"lexicon_terms={has_lexicon_terms}, route_integration={has_route_integration}"
+        explanation="Platform must support bidirectional Telugu produce search mapping with sanitization.",
+        evidence=f"lexicon_terms={has_lexicon_terms}, route_integration={has_route_integration}, sanitization_cap={has_sanitization_cap}"
     )
 
 

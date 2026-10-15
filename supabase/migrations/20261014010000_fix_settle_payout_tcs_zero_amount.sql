@@ -119,7 +119,7 @@ BEGIN
         -- Its values are authoritative. Self-healing absolute set.
         v_settled_tcs := COALESCE(v_authoritative_tcs, 0);
         v_settled_net := COALESCE(v_authoritative_net, v_payout.amount - v_settled_tcs);
-        v_settled_turnover := v_authoritative_turnover;
+        v_settled_turnover := COALESCE(v_authoritative_turnover, p_cumulative_turnover);
         v_is_replayed := true;
 
         UPDATE public.farmers
@@ -157,7 +157,7 @@ BEGIN
 
             v_settled_tcs := COALESCE(v_authoritative_tcs, 0);
             v_settled_net := COALESCE(v_authoritative_net, v_payout.amount - v_settled_tcs);
-            v_settled_turnover := v_authoritative_turnover;
+            v_settled_turnover := COALESCE(v_authoritative_turnover, p_cumulative_turnover);
             v_is_replayed := true;
         END IF;
 
