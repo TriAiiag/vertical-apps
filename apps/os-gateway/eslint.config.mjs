@@ -1,4 +1,3 @@
-import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
@@ -14,10 +13,12 @@ const JAYEONE_BANNED_PATTERNS = [
   }
 ];
 
-const eslintConfig = defineConfig([
+const eslintConfig = [
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]),
+  {
+    ignores: [".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]
+  },
   {
     files: ["**/*.ts", "**/*.tsx"],
     ignores: [".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"],
@@ -45,6 +46,6 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-unused-vars": "off"
     }
   }
-]);
+];
 
 export default eslintConfig;

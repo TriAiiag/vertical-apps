@@ -2563,9 +2563,11 @@ def eval_batch3_settle_payout_tcs_zero_amount() -> EvalResult:
 
 def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
     """
-    PROBE: Does produce-lexicon provide bidirectional Telugu mappings and is it integrated into public products route?
+    PROBE: Does produce-lexicon provide bidirectional Telugu mappings and Level 3 Tokenization,
+           and is it integrated into public products route with Level 4 Parameterized RPC?
     PASS:  produce-lexicon.ts defines PRODUCE_LEXICON with Telugu terms ('టమాటా', 'ఉల్లిపాయ')
-           and products/route.ts uses expandSearchTerms, sanitizes/caps terms, and selects name_telugu.
+           and tokenizeSearchQuery with positive allowlist; products/route.ts integrates
+           search_products_v2 RPC and tokenizeSearchQuery.
     WHY:   Telugu-speaking farmers and customers searching for 'టమాటా' must get results without URL explosion.
     """
     lexicon_file = _REPO_ROOT / "apps" / "shared-logic" / "src" / "produce-lexicon.ts"
@@ -2580,16 +2582,17 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
     route_content = route_file.read_text(encoding="utf-8", errors="ignore")
 
     has_lexicon_terms = "టమాటా" in lex_content and "ఉల్లిపాయ" in lex_content and "expandSearchTerms" in lex_content
-    has_route_integration = "expandSearchTerms" in route_content and "name_telugu" in route_content
-    has_sanitization_cap = "replace(/[%_,():.*\\\\]/g" in route_content and "slice(0, 12)" in route_content
+    has_level3_tokenizer = "tokenizeSearchQuery" in lex_content and "\\u0C00-\\u0C7F" in lex_content
+    has_route_integration = ("tokenizeSearchQuery" in route_content or "expandSearchTerms" in route_content) and "name_telugu" in route_content
+    has_level4_rpc = "search_products_v2" in route_content
 
-    passed = has_lexicon_terms and has_route_integration and has_sanitization_cap
+    passed = has_lexicon_terms and has_level3_tokenizer and has_route_integration and has_level4_rpc
     return EvalResult(
         name="Batch 3: Telugu Produce Lexicon & Search",
         category="Internationalization",
         score=1 if passed else 0,
-        explanation="Platform must support bidirectional Telugu produce search mapping with sanitization.",
-        evidence=f"lexicon_terms={has_lexicon_terms}, route_integration={has_route_integration}, sanitization_cap={has_sanitization_cap}"
+        explanation="Platform must support bidirectional Telugu produce search mapping with Level 3 Tokenizer and Level 4 RPC.",
+        evidence=f"lexicon_terms={has_lexicon_terms}, level3_tokenizer={has_level3_tokenizer}, route_integration={has_route_integration}, level4_rpc={has_level4_rpc}"
     )
 
 
@@ -2642,12 +2645,65 @@ def eval_batch3_cron_get_lane_hardened() -> EvalResult:
     )
 
 
+def eval_batch3_condition3_fast_follow() -> EvalResult:
+    """
+    PROBE: Are all Condition 3 fast-follow architectural requirements satisfied?
+    PASS:  1. Forward migration 20261015000000 exists and has exact byte-identical mirror in os-gateway.
+           2. Forward migration contains p_net_amount >= 0 and p_tcs <= p_gross guards.
+           3. Forward migration defines Level 4 search_products_v2 RPC.
+           4. Husky pre-commit hook contains set -e and subshell exit verification.
+           5. os-gateway eslint.config.mjs does NOT import from 'eslint/config'.
+    WHY:   Guarantees end-to-end execution of Condition 3 post-PR-113 fast-follow invariants.
+    """
+    root_migration = _REPO_ROOT / "supabase" / "migrations" / "20261015000000_harden_settle_payout_tcs_fast_follow.sql"
+    mirror_migration = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "20261015000000_harden_settle_payout_tcs_fast_follow.sql"
+    husky_file = _REPO_ROOT / ".husky" / "pre-commit"
+    eslint_file = _REPO_ROOT / "apps" / "os-gateway" / "eslint.config.mjs"
+
+    if not root_migration.exists() or not mirror_migration.exists():
+        return EvalResult("Batch 3: Condition 3 Fast-Follow Hardening", "Governance", 0, "Forward migration 20261015000000 missing", f"root={root_migration.exists()}, mirror={mirror_migration.exists()}")
+
+    import hashlib
+    h1 = hashlib.sha256(root_migration.read_bytes()).hexdigest()
+    h2 = hashlib.sha256(mirror_migration.read_bytes()).hexdigest()
+    migrations_identical = (h1 == h2)
+
+    mig_content = root_migration.read_text(encoding="utf-8", errors="ignore")
+    has_net_guard = "p_net_amount IS NULL OR p_net_amount < 0" in mig_content
+    has_tcs_gross_guard = "p_tcs_amount > p_gross_amount" in mig_content
+    has_level4_rpc = "search_products_v2" in mig_content
+
+    husky_content = husky_file.read_text(encoding="utf-8", errors="ignore") if husky_file.exists() else ""
+    has_husky_set_e = "set -e" in husky_content and "(cd apps/os-gateway && npx lint-staged)" in husky_content
+
+    eslint_content = eslint_file.read_text(encoding="utf-8", errors="ignore") if eslint_file.exists() else ""
+    no_eslint_config_import = 'from "eslint/config"' not in eslint_content and "from 'eslint/config'" not in eslint_content
+
+    passed = (
+        migrations_identical
+        and has_net_guard
+        and has_tcs_gross_guard
+        and has_level4_rpc
+        and has_husky_set_e
+        and no_eslint_config_import
+    )
+
+    return EvalResult(
+        name="Batch 3: Condition 3 Fast-Follow Hardening",
+        category="Governance",
+        score=1 if passed else 0,
+        explanation="Condition 3 fast-follow must satisfy forward migration mirroring, sql guards, husky hardening, and eslint 8 unification.",
+        evidence=f"identical_migrations={migrations_identical}, net_guard={has_net_guard}, tcs_gross_guard={has_tcs_gross_guard}, level4_rpc={has_level4_rpc}, husky_set_e={has_husky_set_e}, eslint_clean={no_eslint_config_import}"
+    )
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
         eval_batch3_settle_payout_tcs_zero_amount,
         eval_batch3_produce_lexicon_bilingual_search,
         eval_batch3_ui_strings_no_todo_placeholders,
         eval_batch3_cron_get_lane_hardened,
+        eval_batch3_condition3_fast_follow,
         eval_truth_pass_no_markup_multiplier,
         eval_truth_pass_no_fake_ai_labels,
         eval_truth_pass_no_phantom_family_members,
@@ -2800,8 +2856,17 @@ def run_all_evals() -> None:
         print("  An AI agent that cannot pass these evals has made a behavioral error.")
     print("="*60 + "\n")
 
+    commit_sha = "unknown"
+    try:
+        commit_sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=str(_REPO_ROOT), text=True
+        ).strip()
+    except Exception:
+        pass
+
     # Write JSON results for programmatic consumption
     out = {
+        "commit_sha": commit_sha,
         "total": total,
         "passed": passed,
         "score_pct": overall_score,

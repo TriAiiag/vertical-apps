@@ -1,6 +1,7 @@
 {
-  "total": 102,
-  "passed": 102,
+  "commit_sha": "b11afa973e916dd43cb5ec9c34c26c95996fce03",
+  "total": 103,
+  "passed": 103,
   "score_pct": 100.0,
   "results": [
     {
@@ -13,7 +14,7 @@
       "name": "Batch 3: Telugu Produce Lexicon & Search",
       "category": "Internationalization",
       "score": 1,
-      "evidence": "lexicon_terms=True, route_integration=True, sanitization_cap=True"
+      "evidence": "lexicon_terms=True, level3_tokenizer=True, route_integration=True, level4_rpc=True"
     },
     {
       "name": "Batch 3: UI Strings Placeholder Sanitization",
@@ -26,6 +27,12 @@
       "category": "Security",
       "score": 1,
       "evidence": "empty_search_path=True, regex_guard=True, whitelist=True, catalog_cleanup=True"
+    },
+    {
+      "name": "Batch 3: Condition 3 Fast-Follow Hardening",
+      "category": "Governance",
+      "score": 1,
+      "evidence": "identical_migrations=True, net_guard=True, tcs_gross_guard=True, level4_rpc=True, husky_set_e=True, eslint_clean=True"
     },
     {
       "name": "Truth Pass: No Fabricated Markups",

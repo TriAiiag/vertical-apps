@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
-import { expandSearchTerms, getProduceTeluguName } from '@jayeone/shared-logic';
+import { tokenizeSearchQuery, expandSearchTerms, getProduceTeluguName } from '@jayeone/shared-logic';
 
 export const revalidate = 60; // Cache for 1 minute (Fallback TTL if webhook fails)
 
@@ -9,67 +9,94 @@ export async function GET(req: NextRequest) {
   try {
     const supabase = getSupabaseServerAdmin();
     const searchParams = req.nextUrl.searchParams;
-    const query = searchParams.get('q');
+    let rawQuery = (searchParams.get('q') || '').replace(/[\x00-\x1F\x7F]/g, '').trim();
+    if (rawQuery.length > 200) {
+      rawQuery = rawQuery.slice(0, 200);
+    }
     const category = searchParams.get('category');
-    const page = Number(searchParams.get('page') || '0');
+    const page = Math.max(0, Math.floor(Number(searchParams.get('page')) || 0));
     const PAGE_SIZE = 16;
-    
-    // Fetch active products with farmer names and linked arbiter decision data for trust signals
-    // 🔒 FEATURE #7 FIX: Removed location_lat, location_lng from SELECT — DPDP Act 2023 violation.
-    // Customers must never see raw GPS coordinates. Replaced with boolean "locationVerified".
-    let dbQuery = supabase
-      .from('products')
-      .select(`
-        id, name, name_telugu, price_per_unit, unit, image, purity_score, last_scan_at, 
-        arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
-        farmers(id, name),
-        arbiter_decisions!last_decision_id(metadata)
-      `)
-      .eq('is_active', true);
-      
-    if (query) {
-      const clean = (t: string) => t.replace(/[%_,():.*\\]/g, ' ').replace(/\s+/g, ' ').trim();
-      const searchTerms = expandSearchTerms(query)
-        .map(clean)
-        .filter(t => t.length >= 2)
-        .slice(0, 12);
-      const cleanedQuery = clean(query);
 
-      if (searchTerms.length > 0) {
-        const orConditions = searchTerms
-          .map(t => `name.ilike.%${t}%,name_telugu.ilike.%${t}%`)
-          .join(',');
-        dbQuery = dbQuery.or(orConditions);
-      } else if (cleanedQuery.length >= 2) {
-        dbQuery = dbQuery.or(`name.ilike.%${cleanedQuery}%,name_telugu.ilike.%${cleanedQuery}%`);
+    const VALID_CATEGORIES = new Set([
+      "Vegetables", "Fruits", "Groceries", "Masala & Spices",
+      "Pickles & Preserves", "Jaggery & Sweets", "Oils & Soaps",
+      "Dried & Powdered", "Snacks"
+    ]);
+
+    // Level 3 Tokenization & Positive Allowlist
+    const tokens = rawQuery ? tokenizeSearchQuery(rawQuery) : [];
+
+    // If query provided but no valid alphanumeric or Telugu token exists, reject safely
+    if (rawQuery.length > 0 && tokens.length === 0) {
+      return apiSuccess({ products: [], page, pageSize: PAGE_SIZE, total: 0 });
+    }
+
+    let productsData: any[] = [];
+    let rpcSucceeded = false;
+
+    // ─── Level 4: Parameterized Database RPC (search_products_v2) ───────────
+    try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc('search_products_v2', {
+        p_query: tokens.length > 0 ? tokens.join(' ') : null,
+        p_category: (category && category !== 'All' && VALID_CATEGORIES.has(category)) ? category : null,
+        p_limit: PAGE_SIZE,
+        p_offset: page * PAGE_SIZE,
+      });
+
+      if (!rpcError && rpcData) {
+        productsData = rpcData;
+        rpcSucceeded = true;
       }
-    }
-    
-    if (category && category !== 'All') {
-      // Truth Pass: case-insensitive match — defends the chip path against
-      // taxonomy drift (migration 20261010000001 normalizes stored values,
-      // ilike keeps the read path forgiving).
-      dbQuery = dbQuery.ilike('category', category);
+    } catch {
+      // RPC fallback to Level 3 below if not yet applied to database
     }
 
-    const { data, error } = await dbQuery
-      .order('created_at', { ascending: false })
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-    
-    if (error) {
-      console.error('[Public Products API] DB Error:', error);
-      return apiError('Unable to fetch products.');
+    // ─── Level 3 Fallback: Tokenized Positive Allowlist ─────────────────────
+    if (!rpcSucceeded) {
+      let dbQuery = supabase
+        .from('products')
+        .select(`
+          id, name, name_telugu, price_per_unit, unit, image, purity_score, last_scan_at, 
+          arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
+          farmers(id, name),
+          arbiter_decisions!last_decision_id(metadata)
+        `)
+        .eq('is_active', true);
+
+      if (tokens.length > 0) {
+        const searchTerms = expandSearchTerms(rawQuery);
+        if (searchTerms.length > 0) {
+          const orConditions = searchTerms
+            .map(t => `name.ilike.%${t}%,name_telugu.ilike.%${t}%`)
+            .join(',');
+          dbQuery = dbQuery.or(orConditions);
+        }
+      }
+
+      if (category && category !== 'All' && VALID_CATEGORIES.has(category)) {
+        dbQuery = dbQuery.ilike('category', category);
+      }
+
+      const { data, error } = await dbQuery
+        .order('created_at', { ascending: false })
+        .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+
+      if (error) {
+        console.error('[Public Products API] DB Error:', error);
+        return apiError('Unable to fetch products.');
+      }
+      productsData = data || [];
     }
     
-    const products = (data || []).map((p: any) => {
-      const decision = p.arbiter_decisions;
+    const products = productsData.map((p: any) => {
+      const decision = p.arbiter_decisions || (p.metadata ? { metadata: p.metadata } : null);
       const teluguName = p.name_telugu || getProduceTeluguName(p.name);
       return {
         id: p.id,
         name: p.name,
         name_telugu: teluguName,
         nameTelugu: teluguName,
-        source: (p.farmers as any)?.name || 'Jayeone Farmer',
+        source: p.farmer_name || (p.farmers as any)?.name || 'Jayeone Farmer',
         // Phase 0a: INTEGER PAISE number (products.price_per_unit contract).
         // The old `₹${...}` string broke the Vite client's Number() parse
         // (₹NaN, audit T1-7); clients now divide by 100 for display.
@@ -104,7 +131,7 @@ export async function GET(req: NextRequest) {
       };
     });
     
-    return apiSuccess({ products, hasMore: data.length === PAGE_SIZE, page, category });
+    return apiSuccess({ products, hasMore: productsData.length === PAGE_SIZE, page, category });
 
   } catch (err) {
     console.error('[Public Products API] Unexpected Error:', err);
