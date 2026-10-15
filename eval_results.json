@@ -1,8 +1,32 @@
 {
-  "total": 98,
-  "passed": 98,
+  "total": 102,
+  "passed": 102,
   "score_pct": 100.0,
   "results": [
+    {
+      "name": "Batch 3: settle_payout_tcs Zero-TCS Settlement",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "zero_branch=True, turnover_update=True, branch_d_guard=True, 42725_guard=True, privilege_lock=True"
+    },
+    {
+      "name": "Batch 3: Telugu Produce Lexicon & Search",
+      "category": "Internationalization",
+      "score": 1,
+      "evidence": "lexicon_terms=True, route_integration=True, sanitization_cap=True"
+    },
+    {
+      "name": "Batch 3: UI Strings Placeholder Sanitization",
+      "category": "Internationalization",
+      "score": 1,
+      "evidence": "placeholder_filter=True"
+    },
+    {
+      "name": "Batch 3: Hardened cron_get_lane Dispatcher",
+      "category": "Security",
+      "score": 1,
+      "evidence": "empty_search_path=True, regex_guard=True, whitelist=True, catalog_cleanup=True"
+    },
     {
       "name": "Truth Pass: No Fabricated Markups",
       "category": "Truth Pass",
@@ -253,7 +277,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "55 completed tasks, 0 in progress."
+      "evidence": "61 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -493,7 +517,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
     },
     {
       "name": "Onboard Requires Authentication",

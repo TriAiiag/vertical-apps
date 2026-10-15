@@ -5,10 +5,12 @@ import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { parseAndValidateJson, z } from '@/lib/security/validation';
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { getProduceTeluguName, getProduceCategory } from '@jayeone/shared-logic';
 
 const createProductSchema = z.object({
     farmer_id: z.string().min(3).optional(),
     name: z.string().min(2).max(120),
+    name_telugu: z.string().max(120).optional(),
     price_per_unit: z.number().positive().max(50000),
     unit: z.string().max(20).optional(),
     unit_type: z.string().max(20).optional(),
@@ -143,18 +145,22 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         }
 
         // Insert product
+        const resolvedTelugu = (validation.data as any).name_telugu || getProduceTeluguName(name.trim());
+        const resolvedCategory = category || getProduceCategory(name.trim()) || 'Uncategorized';
+
         const { data: product, error: insertError } = await supabase
             .from('products')
             .insert([{
                 farmer_id: farmer.id,
                 name: name.trim(),
+                name_telugu: resolvedTelugu,
                 price_per_unit,
                 original_price: price_per_unit,
                 unit_type: unit || unit_type || 'kg',
                 stock_available: (stock_available ?? 0) > 0,
                 available_quantity: stock_available,
                 image,
-                category: category || 'Uncategorized',
+                category: resolvedCategory,
                 description: generatedDescription,
                 verification_images,
                 market_grade,

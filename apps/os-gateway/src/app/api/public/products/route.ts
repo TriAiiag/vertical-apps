@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
+import { expandSearchTerms, getProduceTeluguName } from '@jayeone/shared-logic';
 
 export const revalidate = 60; // Cache for 1 minute (Fallback TTL if webhook fails)
 
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
     let dbQuery = supabase
       .from('products')
       .select(`
-        id, name, price_per_unit, unit, image, purity_score, last_scan_at, 
+        id, name, name_telugu, price_per_unit, unit, image, purity_score, last_scan_at, 
         arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
         farmers(id, name),
         arbiter_decisions!last_decision_id(metadata)
@@ -27,7 +28,21 @@ export async function GET(req: NextRequest) {
       .eq('is_active', true);
       
     if (query) {
-      dbQuery = dbQuery.textSearch('search_vector', query, { type: 'plain' });
+      const clean = (t: string) => t.replace(/[%_,():.*\\]/g, ' ').replace(/\s+/g, ' ').trim();
+      const searchTerms = expandSearchTerms(query)
+        .map(clean)
+        .filter(t => t.length >= 2)
+        .slice(0, 12);
+      const cleanedQuery = clean(query);
+
+      if (searchTerms.length > 0) {
+        const orConditions = searchTerms
+          .map(t => `name.ilike.%${t}%,name_telugu.ilike.%${t}%`)
+          .join(',');
+        dbQuery = dbQuery.or(orConditions);
+      } else if (cleanedQuery.length >= 2) {
+        dbQuery = dbQuery.or(`name.ilike.%${cleanedQuery}%,name_telugu.ilike.%${cleanedQuery}%`);
+      }
     }
     
     if (category && category !== 'All') {
@@ -48,9 +63,12 @@ export async function GET(req: NextRequest) {
     
     const products = (data || []).map((p: any) => {
       const decision = p.arbiter_decisions;
+      const teluguName = p.name_telugu || getProduceTeluguName(p.name);
       return {
         id: p.id,
         name: p.name,
+        name_telugu: teluguName,
+        nameTelugu: teluguName,
         source: (p.farmers as any)?.name || 'Jayeone Farmer',
         // Phase 0a: INTEGER PAISE number (products.price_per_unit contract).
         // The old `₹${...}` string broke the Vite client's Number() parse

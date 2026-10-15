@@ -12,3 +12,4 @@ export * from './money';
 export * from './languages';
 export * from './net/fetch';
 export * from './api';
+export * from './produce-lexicon';
