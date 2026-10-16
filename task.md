@@ -84,3 +84,12 @@
 - [x] Directive R-BIO: Full behavioral test harness in Jest (`apps/os-gateway/src/__tests__/search/search-behavioral.test.ts`) covering Indic tokenizer, bidirectional produce expansion, Telugu resolution, and bilingual anchors (15/15 tests PASS).
 - [x] Machine Ground Truth: 105/105 Evals PASS (100.0%), `tsc --noEmit` clean across 3 apps, 0 SCA findings.
 
+## Directive W1-Core — Native PostgreSQL GIN FTS Consolidation, Keyset Pagination & C8 Automated Gate (COMPLETED)
+- [x] Forward Migration `20261017000000_w1_core_fts_consolidation.sql`: Consolidated product search on PostgreSQL GIN `search_vector @@ websearch_to_tsquery('simple', ...)` with `ts_rank` scoring, deterministic keyset pagination `(p.created_at, p.id) < (p_cursor_created_at, p_cursor_id)`, and `search_path = ''` hardening.
+- [x] Dead Search Code Purge: Dropped legacy `search_products_hybrid()`, obsolete `update_products_search_vector()`, trigger `trg_products_search_vector`, and dangling `fts_vector` column.
+- [x] Privilege Hygiene (Finding F-4): Executed dynamic loop revoking all execution privileges on `public.purge_old_cron_runs` from `PUBLIC, anon, authenticated` and granting strictly to `service_role`.
+- [x] Gateway Keyset Handshake: Updated `apps/os-gateway/src/app/api/public/products/route.ts` to consume keyset parameters `cursor_created_at` and `cursor_id`, wire `nextCursor` into client response, and add `id DESC` tiebreaker to fallback query.
+- [x] Binding Item C8 (Executing Behavioral Gate): Modified `eval_w_batch_rbio_behavioral_search_test_harness()` in `jayeon_evals.py` to execute live Jest runner on `search-behavioral.test.ts` via subprocess (verified 15/15 PASS).
+- [x] Binding Item C7 (Eval Stamp Disclosure): Added execution timestamp, disclosure metadata, and parent commit SHA tracking to `eval_results.json`.
+- [x] Machine Ground Truth: 106/106 Master Evals PASS (100.0%), `tsc --noEmit` 0 errors across 3 apps, 0 SCA findings.
+

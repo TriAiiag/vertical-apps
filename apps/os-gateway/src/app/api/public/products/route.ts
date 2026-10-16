@@ -37,6 +37,9 @@ export async function GET(req: NextRequest) {
     let productsData: any[] = [];
     let rpcSucceeded = false;
 
+    const cursorCreatedAt = searchParams.get('cursor_created_at') || null;
+    const cursorId = searchParams.get('cursor_id') || null;
+
     // ─── Level 4: Parameterized Database RPC (search_products_v2) ───────────
     try {
       const { data: rpcData, error: rpcError } = await supabase.rpc('search_products_v2', {
@@ -44,6 +47,8 @@ export async function GET(req: NextRequest) {
         p_category: (category && category !== 'All' && VALID_CATEGORIES.has(category)) ? category : null,
         p_limit: PAGE_SIZE,
         p_offset: page * PAGE_SIZE,
+        p_cursor_created_at: cursorCreatedAt,
+        p_cursor_id: cursorId,
       });
 
       if (rpcError) {
@@ -63,6 +68,7 @@ export async function GET(req: NextRequest) {
         .select(`
           id, name, name_telugu, price_per_unit, unit, image, purity_score, last_scan_at, 
           arbiter_status, category, acoustic_note, last_decision_id, available_quantity,
+          created_at,
           farmers(id, name),
           arbiter_decisions!last_decision_id(metadata)
         `)
@@ -79,8 +85,10 @@ export async function GET(req: NextRequest) {
         dbQuery = dbQuery.ilike('category', category);
       }
 
+      // Finding F-2 / Directive B-7: Deterministic tiebreaker on (created_at DESC, id DESC)
       const { data, error } = await dbQuery
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
       if (error) {
@@ -129,11 +137,25 @@ export async function GET(req: NextRequest) {
         imageAlt: p.name,
         // Truth Pass: image stays null when the farmer has none — no shared
         // stock-photo fallback for the whole catalog.
-        image: p.image || null
+        image: p.image || null,
+        created_at: p.created_at,
+        rankScore: p.rank_score ?? null
       };
     });
     
-    const response = apiSuccess({ products, hasMore: productsData.length === PAGE_SIZE, page, category });
+    const lastRow = productsData.length > 0 ? productsData[productsData.length - 1] : null;
+    const nextCursor = (productsData.length === PAGE_SIZE && lastRow && lastRow.created_at) ? {
+      cursor_created_at: lastRow.created_at,
+      cursor_id: lastRow.id
+    } : null;
+
+    const response = apiSuccess({ 
+      products, 
+      hasMore: productsData.length === PAGE_SIZE, 
+      page, 
+      category,
+      nextCursor 
+    });
     response.headers.set('X-Jayeone-Search-Path', rpcSucceeded ? 'rpc' : 'fallback');
     return response;
 

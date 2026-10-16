@@ -2779,12 +2779,14 @@ def eval_w_batch_w0_w1_migrations() -> EvalResult:
 
 def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
     """
-    PROBE: Does the R-BIO behavioral search test harness exist and cover Indic tokenization,
-           bidirectional expansion, canonical Telugu resolution, and bilingual anchors?
+    PROBE: Does the R-BIO behavioral search test harness exist, cover Indic tokenization,
+           bidirectional expansion, canonical Telugu resolution, and bilingual anchors,
+           AND does it execute cleanly through Jest (Binding Item C8 Executing Gate)?
     PASS:  apps/os-gateway/src/__tests__/search/search-behavioral.test.ts exists,
            contains behavioral assertions for tokenizeSearchQuery, expandSearchTerms,
-           getProduceTeluguName, PRODUCE_LEXICON, and shared-logic mock re-exports produce-lexicon.
-    WHY:   Mandated by Chair Adjudication r157 / r158 before W1 can merge.
+           getProduceTeluguName, PRODUCE_LEXICON, shared-logic mock re-exports produce-lexicon,
+           AND executing `npm test -- search-behavioral` exits with code 0 and all tests PASS.
+    WHY:   Mandated by Chair Adjudication r157 / r158 and Binding Item C8.
     """
     test_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "__tests__" / "search" / "search-behavioral.test.ts"
     mock_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "__tests__" / "__mocks__" / "shared-logic.ts"
@@ -2803,25 +2805,107 @@ def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
     has_anchor_tests = "PRODUCE_LEXICON" in test_content and "canonicalTelugu" in test_content
     has_mock_reexport = "produce-lexicon" in mock_content
 
+    # C8: Executing Behavioral Gate via Jest
+    jest_executed = False
+    try:
+        jest_proc = subprocess.run(
+            ["npm", "test", "--", "search-behavioral"],
+            cwd=str(APPS_DIR / "os-gateway"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=45,
+            shell=True
+        )
+        jest_executed = (jest_proc.returncode == 0) and ("PASS" in jest_proc.stdout or "PASS" in jest_proc.stderr)
+    except Exception:
+        jest_executed = False
+
     passed = (
         has_tokenizer_tests
         and has_expansion_tests
         and has_resolution_tests
         and has_anchor_tests
         and has_mock_reexport
+        and jest_executed
     )
 
     return EvalResult(
         name="W-Batch: R-BIO Behavioral Search Test Harness",
         category="Quality Assurance",
         score=1 if passed else 0,
-        explanation="R-BIO test harness must test Indic tokenizer, produce expansion, Telugu resolution, and bilingual anchors.",
-        evidence=f"tokenizer_tests={has_tokenizer_tests}, expansion_tests={has_expansion_tests}, resolution_tests={has_resolution_tests}, anchor_tests={has_anchor_tests}, mock_reexport={has_mock_reexport}"
+        explanation="R-BIO test harness must test Indic tokenizer, produce expansion, Telugu resolution, and bilingual anchors, and execute green via Jest (C8).",
+        evidence=f"tokenizer_tests={has_tokenizer_tests}, expansion_tests={has_expansion_tests}, resolution_tests={has_resolution_tests}, anchor_tests={has_anchor_tests}, mock_reexport={has_mock_reexport}, jest_executed={jest_executed}"
+    )
+
+
+def eval_w1_core_fts_consolidation() -> EvalResult:
+    """
+    PROBE: Is W1-Core FTS consolidation migration (20261017000000) cryptographically verified,
+           byte-mirrored, consolidated on GIN search_vector @@ websearch_to_tsquery,
+           keyset-paginated, search_path hardened, and hygiene-locked?
+    PASS:  1. 20261017000000_w1_core_fts_consolidation.sql exists in root and mirror.
+           2. SHA-256 == 22B486E525DF7BCDE7B07BF0D06A2D78FA8AF747A6AA7C8475420BA1A05575A5.
+           3. Contains GIN search_vector @@ websearch_to_tsquery with ts_rank scoring.
+           4. Enforces SET search_path = '' for CVE-2018-1058 immunity.
+           5. Implements keyset pagination (p.created_at, p.id) < (p_cursor_created_at, p_cursor_id).
+           6. Drops dead legacy functions (search_products_hybrid, update_products_search_vector).
+           7. Hygiene Rider (F-4): REVOKE EXECUTE ON FUNCTION public.purge_old_cron_runs() FROM PUBLIC.
+           8. Locked down to service_role.
+           9. Gateway products route wires keyset cursor parameters and tiebreakers.
+    WHY:   Completes W1-Core FTS consolidation per Chair Z r158/r160 mandate.
+    """
+    import hashlib
+    root_migration = _REPO_ROOT / "supabase" / "migrations" / "20261017000000_w1_core_fts_consolidation.sql"
+    mirror_migration = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "20261017000000_w1_core_fts_consolidation.sql"
+    route_file = APPS_DIR / "os-gateway" / "src" / "app" / "api" / "public" / "products" / "route.ts"
+
+    if not root_migration.exists() or not mirror_migration.exists():
+        return EvalResult("W1-Core: Full-Text Search Consolidation", "Database", 0, "W1-Core migration missing", f"root={root_migration.exists()}, mirror={mirror_migration.exists()}")
+
+    h1 = hashlib.sha256(root_migration.read_bytes()).hexdigest().upper()
+    h2 = hashlib.sha256(mirror_migration.read_bytes()).hexdigest().upper()
+    identical = (h1 == h2)
+    sha_match = (h1 == "22B486E525DF7BCDE7B07BF0D06A2D78FA8AF747A6AA7C8475420BA1A05575A5")
+
+    content = root_migration.read_text(encoding="utf-8", errors="ignore")
+    has_fts_query = "search_vector @@ v_tsquery" in content and "websearch_to_tsquery" in content
+    has_ts_rank = "ts_rank(p.search_vector, v_tsquery)" in content
+    has_search_path = "SET search_path = ''" in content
+    has_keyset = "(p.created_at, p.id) < (p_cursor_created_at, p_cursor_id)" in content
+    has_purge_revoke = "REVOKE ALL ON FUNCTION public.purge_old_cron_runs" in content
+    has_privilege_lock = "REVOKE ALL ON FUNCTION public.search_products_v2" in content and "GRANT EXECUTE ON FUNCTION public.search_products_v2" in content
+
+    route_content = route_file.read_text(encoding="utf-8", errors="ignore") if route_file.exists() else ""
+    has_route_keyset = "p_cursor_created_at" in route_content and "p_cursor_id" in route_content and "nextCursor" in route_content
+    has_fallback_tiebreaker = ".order('created_at', { ascending: false })" in route_content and ".order('id', { ascending: false })" in route_content
+
+    passed = (
+        identical
+        and sha_match
+        and has_fts_query
+        and has_ts_rank
+        and has_search_path
+        and has_keyset
+        and has_purge_revoke
+        and has_privilege_lock
+        and has_route_keyset
+        and has_fallback_tiebreaker
+    )
+
+    return EvalResult(
+        name="W1-Core: Full-Text Search Consolidation",
+        category="Database",
+        score=1 if passed else 0,
+        explanation="W1-Core migration must consolidate GIN search_vector @@ websearch_to_tsquery, keyset pagination, search_path='', purge_old_cron_runs revoke, and route wiring.",
+        evidence=f"identical={identical}, sha_match={sha_match}, fts={has_fts_query}, ts_rank={has_ts_rank}, search_path={has_search_path}, keyset={has_keyset}, purge_revoke={has_purge_revoke}, privs={has_privilege_lock}, route_keyset={has_route_keyset}, tiebreaker={has_fallback_tiebreaker}"
     )
 
 
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
+        eval_w1_core_fts_consolidation,
         eval_w_batch_w0_w1_migrations,
         eval_w_batch_rbio_behavioral_search_test_harness,
         eval_batch3_settle_payout_tcs_zero_amount,
@@ -2989,9 +3073,13 @@ def run_all_evals() -> None:
     except Exception:
         pass
 
-    # Write JSON results for programmatic consumption
+    import datetime
+    # Write JSON results for programmatic consumption (with C7 disclosure stamp)
+    iso_time = datetime.datetime.now(datetime.timezone.utc).isoformat()
     out = {
         "commit_sha": commit_sha,
+        "execution_timestamp": iso_time,
+        "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
         "total": total,
         "passed": passed,
         "score_pct": overall_score,

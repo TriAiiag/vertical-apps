@@ -1,9 +1,17 @@
 {
-  "commit_sha": "8dd3140e2e5120c513bc69390174b3fc8e4e27de",
-  "total": 105,
-  "passed": 105,
+  "commit_sha": "f00fb2a5c8a72405bf3d560a1878f4419fb3f824",
+  "execution_timestamp": "2026-10-16T16:34:04.862844+00:00",
+  "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
+  "total": 106,
+  "passed": 106,
   "score_pct": 100.0,
   "results": [
+    {
+      "name": "W1-Core: Full-Text Search Consolidation",
+      "category": "Database",
+      "score": 1,
+      "evidence": "identical=True, sha_match=True, fts=True, ts_rank=True, search_path=True, keyset=True, purge_revoke=True, privs=True, route_keyset=True, tiebreaker=True"
+    },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
       "category": "Database",
@@ -14,7 +22,7 @@
       "name": "W-Batch: R-BIO Behavioral Search Test Harness",
       "category": "Quality Assurance",
       "score": 1,
-      "evidence": "tokenizer_tests=True, expansion_tests=True, resolution_tests=True, anchor_tests=True, mock_reexport=True"
+      "evidence": "tokenizer_tests=True, expansion_tests=True, resolution_tests=True, anchor_tests=True, mock_reexport=True, jest_executed=True"
     },
     {
       "name": "Batch 3: settle_payout_tcs Zero-TCS Settlement",
@@ -296,7 +304,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "61 completed tasks, 0 in progress."
+      "evidence": "65 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
