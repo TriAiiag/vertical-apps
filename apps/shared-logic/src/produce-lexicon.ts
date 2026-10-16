@@ -48,21 +48,21 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
         canonicalTelugu: 'మిర్చి',
         teluguVariants: ['పచ్చిమిర్చి', 'ఎండుమిర్చి', 'మిరపకాయ'],
         transliterations: ['mirchi', 'pachimirchi', 'mirapakaya', 'chilli', 'chili', 'chillies'],
-        category: 'Spices'
+        category: 'Masala & Spices'
     },
     coriander: {
         canonicalEnglish: 'Coriander',
         canonicalTelugu: 'కొత్తిమీర',
         teluguVariants: ['కొత్తిమిర', 'ధనియాలు'],
         transliterations: ['kothimeera', 'kotthimeera', 'coriander', 'dhania'],
-        category: 'Leafy Greens'
+        category: 'Vegetables'
     },
     spinach: {
         canonicalEnglish: 'Spinach',
         canonicalTelugu: 'పాలకూర',
         teluguVariants: ['పాల కూర', 'స్పినాచ్'],
         transliterations: ['palakoora', 'palakura', 'spinach', 'paalakura'],
-        category: 'Leafy Greens'
+        category: 'Vegetables'
     },
     okra: {
         canonicalEnglish: 'Okra',
@@ -90,7 +90,7 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
         canonicalTelugu: 'మునగాకు',
         teluguVariants: ['మునగ ఆకు'],
         transliterations: ['munagaku', 'moringa', 'moringa leaves'],
-        category: 'Leafy Greens'
+        category: 'Vegetables'
     },
     banana: {
         canonicalEnglish: 'Banana',
@@ -111,14 +111,14 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
         canonicalTelugu: 'పసుపు',
         teluguVariants: ['పసుపు కొమ్ములు'],
         transliterations: ['pasupu', 'turmeric', 'haldi'],
-        category: 'Spices'
+        category: 'Masala & Spices'
     },
     groundnut: {
         canonicalEnglish: 'Groundnut',
         canonicalTelugu: 'వేరుశెనగ',
         teluguVariants: ['పల్లీలు', 'శెనగకాయలు'],
         transliterations: ['verusenaga', 'palleelu', 'groundnut', 'peanut', 'peanuts'],
-        category: 'Legumes'
+        category: 'Groceries'
     },
     jaggery: {
         canonicalEnglish: 'Jaggery',
@@ -126,8 +126,99 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
         teluguVariants: ['తాటి బెల్లం', 'సేంద్రీయ బెల్లం'],
         transliterations: ['bellam', 'jaggery', 'organic jaggery'],
         category: 'Jaggery & Sweets'
+    },
+    rice: {
+        canonicalEnglish: 'Rice',
+        canonicalTelugu: 'వరి',
+        teluguVariants: ['బియ్యం', 'వడ్లు'],
+        transliterations: ['vari', 'biyyam', 'vadlu', 'rice', 'paddy'],
+        category: 'Groceries'
+    },
+    mango: {
+        canonicalEnglish: 'Mango',
+        canonicalTelugu: 'మామిడి',
+        teluguVariants: ['మామిడికాయ', 'మామిడిపండు'],
+        transliterations: ['mamidi', 'mamidikaya', 'mamidipandu', 'mango', 'mangoes'],
+        category: 'Fruits'
+    },
+    gongura: {
+        canonicalEnglish: 'Gongura',
+        canonicalTelugu: 'గోంగూర',
+        teluguVariants: ['పుంటికూర'],
+        transliterations: ['gongura', 'puntikura', 'sorrel leaves'],
+        category: 'Vegetables'
+    },
+    millets: {
+        canonicalEnglish: 'Millets',
+        canonicalTelugu: 'చిరుధాన్యాలు',
+        teluguVariants: ['సిరిధాన్యాలు', 'కొర్రలు', 'రాగులు', 'జొన్నలు'],
+        transliterations: ['siridhanyalu', 'chirudhanyalu', 'korralu', 'ragulu', 'jonnalu', 'millets', 'ragi', 'jowar'],
+        category: 'Groceries'
+    },
+    pulses: {
+        canonicalEnglish: 'Pulses',
+        canonicalTelugu: 'పప్పులు',
+        teluguVariants: ['కందిపప్పు', 'పెసరపప్పు', 'మినపప్పు'],
+        transliterations: ['pappu', 'pappulu', 'kandipappu', 'pesarapappu', 'minapappu', 'pulses', 'dal'],
+        category: 'Groceries'
     }
 };
+
+/**
+ * Level 3 NLP Tokenizer & Positive Allowlist for Indic/English Search:
+ * Uses Intl.Segmenter (if supported) for grapheme-cluster and word boundary awareness.
+ * Enforces a positive allowlist: Telugu Unicode range (\u0C00-\u0C7F), English alphanumeric (a-zA-Z0-9),
+ * spaces, and hyphens. Mathematically eliminates PostgREST injection characters (,), colons, periods,
+ * and quotes without corrupting multi-byte Telugu conjuncts.
+ */
+export function tokenizeSearchQuery(rawQuery: string): string[] {
+    if (!rawQuery) return [];
+
+    // Positive allowlist: Keep ONLY Telugu script (\u0C00-\u0C7F), English alphanumeric, spaces, hyphens
+    const sanitized = rawQuery
+        .replace(/[\x00-\x1F\x7F]/g, '')
+        .replace(/[^\u0C00-\u0C7Fa-zA-Z0-9\s-]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 200);
+
+    if (!sanitized) return [];
+
+    const tokens: string[] = [];
+
+    // Use Intl.Segmenter if available in the runtime environment (Node 16+ / modern browsers)
+    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+        try {
+            const segmenter = new Intl.Segmenter(['te', 'en'], { granularity: 'word' });
+            for (const segment of segmenter.segment(sanitized)) {
+                if (segment.isWordLike) {
+                    const word = segment.segment.trim();
+                    if (word.length >= 2 && word.length <= 64) {
+                        tokens.push(word);
+                    }
+                }
+            }
+        } catch {
+            // Fallback if locale initialization fails
+            for (const part of sanitized.split(' ')) {
+                const word = part.trim();
+                if (word.length >= 2 && word.length <= 64) {
+                    tokens.push(word);
+                }
+            }
+        }
+    } else {
+        // Fallback standard word tokenizer
+        for (const part of sanitized.split(' ')) {
+            const word = part.trim();
+            if (word.length >= 2 && word.length <= 64) {
+                tokens.push(word);
+            }
+        }
+    }
+
+    return Array.from(new Set(tokens)).slice(0, 8);
+}
 
 /**
  * Normalizes input by trimming, converting to lowercase,
@@ -139,41 +230,49 @@ export function normalizeQuery(q: string): string {
 
 /**
  * Given a raw search query (e.g. "టమాటా", "tamata", "Tomato", "పాలకూర"),
- * returns an array of expanded search terms across English, Telugu script,
- * and transliterations to match against DB columns.
+ * uses the Level 3 Tokenizer and produces an expanded set of matching search terms
+ * across canonical English, Telugu script variants, and phonetic transliterations.
  */
 export function expandSearchTerms(rawQuery: string): string[] {
-    const q = normalizeQuery(rawQuery);
-    if (!q) return [];
+    const tokens = tokenizeSearchQuery(rawQuery);
+    if (tokens.length === 0) return [];
 
     const matches = new Set<string>();
-    matches.add(rawQuery.trim());
 
-    for (const entry of Object.values(PRODUCE_LEXICON)) {
-        const isEnglishMatch = entry.canonicalEnglish.toLowerCase().includes(q) || q.includes(entry.canonicalEnglish.toLowerCase());
-        const isTeluguCanonicalMatch = entry.canonicalTelugu.includes(rawQuery.trim()) || rawQuery.trim().includes(entry.canonicalTelugu);
-        const isTeluguVariantMatch = entry.teluguVariants.some(v => v.includes(rawQuery.trim()) || rawQuery.trim().includes(v));
-        const isTranslitMatch = entry.transliterations.some(t => t.toLowerCase() === q || q.includes(t.toLowerCase()));
+    for (const t of tokens) {
+        matches.add(t);
+        const lowerToken = t.toLowerCase();
 
-        if (isEnglishMatch || isTeluguCanonicalMatch || isTeluguVariantMatch || isTranslitMatch) {
-            matches.add(entry.canonicalEnglish);
-            matches.add(entry.canonicalTelugu);
-            entry.teluguVariants.forEach(v => matches.add(v));
-            entry.transliterations.forEach(t => matches.add(t));
+        for (const entry of Object.values(PRODUCE_LEXICON)) {
+            const isEnglishMatch = entry.canonicalEnglish.toLowerCase().includes(lowerToken) || lowerToken.includes(entry.canonicalEnglish.toLowerCase());
+            const isTeluguCanonicalMatch = entry.canonicalTelugu.includes(t) || t.includes(entry.canonicalTelugu);
+            const isTeluguVariantMatch = entry.teluguVariants.some(v => v.includes(t) || t.includes(v));
+            const isTranslitMatch = entry.transliterations.some(tr => tr.toLowerCase() === lowerToken || lowerToken.includes(tr.toLowerCase()));
+
+            if (isEnglishMatch || isTeluguCanonicalMatch || isTeluguVariantMatch || isTranslitMatch) {
+                matches.add(entry.canonicalEnglish);
+                matches.add(entry.canonicalTelugu);
+                entry.teluguVariants.forEach(v => matches.add(v));
+                entry.transliterations.forEach(tr => matches.add(tr));
+            }
         }
     }
 
-    return Array.from(matches);
+    return Array.from(matches).slice(0, 12);
 }
 
 /**
- * Returns canonical Telugu name for a given English produce name.
+ * Returns canonical Telugu name for a given English produce name or transliteration.
  */
-export function getProduceTeluguName(englishName: string): string | null {
-    if (!englishName) return null;
-    const lower = englishName.toLowerCase();
+export function getProduceTeluguName(nameOrTranslit: string): string | null {
+    if (!nameOrTranslit) return null;
+    const lower = nameOrTranslit.toLowerCase().trim();
     for (const [key, entry] of Object.entries(PRODUCE_LEXICON)) {
-        if (lower.includes(key) || lower.includes(entry.canonicalEnglish.toLowerCase())) {
+        if (
+            lower.includes(key) ||
+            lower.includes(entry.canonicalEnglish.toLowerCase()) ||
+            entry.transliterations.some(t => t.toLowerCase() === lower || lower.includes(t.toLowerCase()))
+        ) {
             return entry.canonicalTelugu;
         }
     }

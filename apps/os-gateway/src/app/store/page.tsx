@@ -27,7 +27,7 @@ export default async function Storefront() {
 
     const [productResult, weatherData] = await Promise.all([
         supabase.from('products').select(`
-            id, name, description, price_per_unit, unit, image,
+            id, name, name_telugu, description, price_per_unit, unit, image,
             purity_score, market_grade, last_scan_at, arbiter_status,
             is_active, category, video_url, stock_available,
             available_quantity, acoustic_note, last_decision_id,

@@ -2,6 +2,8 @@
 # Pre-commit hook: Enforce strangler pattern and v2/v3 parity
 # Runs the audit script on staged changes only (fast mode).
 
+set -e
+
 echo "🛡️ [Jayeone Gate] Running pre-commit checks..."
 
 # Only run if changes affect orchestrator files
@@ -26,10 +28,10 @@ else
 fi
 
 # Run lint-staged for os-gateway
-cd apps/os-gateway && npx lint-staged && cd ../..
+(cd apps/os-gateway && npx lint-staged) || { echo "❌ os-gateway lint-staged failed"; exit 1; }
 
 # Run lint-staged for JayeoneOS-Native
-cd apps/JayeoneOS-Native && npx lint-staged && cd ../..
+(cd apps/JayeoneOS-Native && npx lint-staged) || { echo "❌ JayeoneOS-Native lint-staged failed"; exit 1; }
 
 # Auto-regenerate inventory before committing (Workflow v5 Move 0)
 if [ -f ".husky/pre-commit-inventory" ]; then
