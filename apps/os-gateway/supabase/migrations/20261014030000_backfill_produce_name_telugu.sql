@@ -2,7 +2,7 @@
 -- Jayeon OS: Indic Produce Localization & Telugu Search Backfill
 -- Migration: 20261014030000_backfill_produce_name_telugu.sql
 -- Mandate: Backfill name_telugu for core catalog produce, update search
--- vector trigger to include name_telugu, and create an index on name_telugu.
+-- vector trigger/generated column to include name_telugu, and index name_telugu.
 -- ====================================================================
 
 -- ─── 1. Backfill Canonical Telugu Produce Names ──────────────────────────────
@@ -25,46 +25,51 @@ UPDATE public.products SET name_telugu = 'బెల్లం' WHERE (name ILIKE 
 -- ─── 2. Performance Index on name_telugu ─────────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_products_name_telugu ON public.products(name_telugu);
 
--- ─── 3. Update Full-Text Search Vector Trigger to Include name_telugu ────────
+-- ─── 3. Topology-Converging search_vector Definition (Directive W-0) ─────────
+-- Ensures search_vector is a STORED generated column indexing name, name_telugu,
+-- description, and category. Replaces the legacy trigger and WHERE-less UPDATE
+-- with engine-level generation (safeupdate-clean and generated-column-clean).
 DO $$
+DECLARE
+    v_attgenerated "char";
+    v_col_exists boolean;
 BEGIN
-    IF EXISTS (
-        SELECT 1 FROM information_schema.columns 
-        WHERE table_schema = 'public' 
-          AND table_name = 'products' 
-          AND column_name = 'search_vector'
-    ) THEN
-        CREATE OR REPLACE FUNCTION public.products_search_vector_trigger() 
-        RETURNS trigger 
-        LANGUAGE plpgsql
-        SECURITY DEFINER
-        SET search_path = public
-        AS $func$
-        BEGIN
-            NEW.search_vector := to_tsvector(
-                'simple', 
-                coalesce(NEW.name, '') || ' ' || 
-                coalesce(NEW.name_telugu, '') || ' ' || 
-                coalesce(NEW.description, '') || ' ' || 
-                coalesce(NEW.category, '')
-            );
-            RETURN NEW;
-        END;
-        $func$;
+    -- Drop legacy trigger & function if they linger
+    DROP TRIGGER IF EXISTS trg_products_search_vector ON public.products;
+    DROP FUNCTION IF EXISTS public.products_search_vector_trigger();
 
-        DROP TRIGGER IF EXISTS trg_products_search_vector ON public.products;
-        CREATE TRIGGER trg_products_search_vector 
-        BEFORE INSERT OR UPDATE OF name, name_telugu, description, category ON public.products 
-        FOR EACH ROW EXECUTE FUNCTION public.products_search_vector_trigger();
+    SELECT EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'public.products'::regclass
+          AND attname = 'search_vector'
+          AND NOT attisdropped
+    ) INTO v_col_exists;
 
-        -- Re-index existing products with updated search vector
-        UPDATE public.products
-        SET search_vector = to_tsvector(
-            'simple',
-            coalesce(name, '') || ' ' ||
-            coalesce(name_telugu, '') || ' ' ||
-            coalesce(description, '') || ' ' ||
-            coalesce(category, '')
-        );
+    IF v_col_exists THEN
+        SELECT attgenerated INTO v_attgenerated
+        FROM pg_attribute
+        WHERE attrelid = 'public.products'::regclass
+          AND attname = 'search_vector'
+          AND NOT attisdropped;
+
+        -- If plain column (not generated), drop to re-create as GENERATED ALWAYS STORED
+        IF v_attgenerated IS NULL OR v_attgenerated = '' OR v_attgenerated = ' ' THEN
+            ALTER TABLE public.products DROP COLUMN search_vector CASCADE;
+            v_col_exists := false;
+        END IF;
     END IF;
+
+    IF NOT v_col_exists THEN
+        ALTER TABLE public.products ADD COLUMN search_vector tsvector 
+            GENERATED ALWAYS AS (
+                to_tsvector('simple', 
+                    coalesce(name, '') || ' ' || 
+                    coalesce(name_telugu, '') || ' ' || 
+                    coalesce(description, '') || ' ' || 
+                    coalesce(category, '')
+                )
+            ) STORED;
+    END IF;
+
+    CREATE INDEX IF NOT EXISTS idx_products_search_vector ON public.products USING GIN (search_vector);
 END $$;

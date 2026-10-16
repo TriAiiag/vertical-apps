@@ -2711,8 +2711,119 @@ def eval_batch3_condition3_fast_follow() -> EvalResult:
     )
 
 
+def eval_w_batch_w0_w1_migrations() -> EvalResult:
+    """
+    PROBE: Are W-0 (20261014030000) and W-1 (20261016000000) migrations correctly structured,
+           byte-mirrored, and cryptographically verified against SHA-256 oracles?
+    PASS:  1. 20261014030000 SHA-256 == 67E0D2567533F1ACBEF7C32C4D6F9F4F372921EDE383D5B51EEC0D51629EF690
+              and root/mirror are byte-identical.
+           2. 20261014030000 uses GENERATED ALWAYS AS (STORED) without 428C9-violating UPDATEs.
+           3. 20261016000000 SHA-256 == 0E9FAD2ED1216545350375304E9FDD96B69357D254A21EE9CFF01E07AB76EB64
+              and root/mirror are byte-identical.
+           4. 20261016000000 casts purity_score::numeric, available_quantity::numeric (fixing 42804),
+              adds deterministic ORDER BY p.created_at DESC, p.id DESC tiebreaker,
+              and protects privileges with REVOKE/GRANT service_role.
+    WHY:   Guarantees schema migration integrity, eliminates Supabase 428C9 / 42804 errors,
+           and enforces deterministic search pagination across all environments.
+    """
+    import hashlib
+    w0_root = _REPO_ROOT / "supabase" / "migrations" / "20261014030000_backfill_produce_name_telugu.sql"
+    w0_mirror = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "20261014030000_backfill_produce_name_telugu.sql"
+    w1_root = _REPO_ROOT / "supabase" / "migrations" / "20261016000000_fix_search_products_v2_type_cast.sql"
+    w1_mirror = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "20261016000000_fix_search_products_v2_type_cast.sql"
+
+    if not w0_root.exists() or not w0_mirror.exists():
+        return EvalResult("W-Batch: W-0 & W-1 Migration Topology", "Database", 0, "W-0 migration missing", f"root={w0_root.exists()}, mirror={w0_mirror.exists()}")
+    if not w1_root.exists() or not w1_mirror.exists():
+        return EvalResult("W-Batch: W-0 & W-1 Migration Topology", "Database", 0, "W-1 migration missing", f"root={w1_root.exists()}, mirror={w1_mirror.exists()}")
+
+    w0_h1 = hashlib.sha256(w0_root.read_bytes()).hexdigest().upper()
+    w0_h2 = hashlib.sha256(w0_mirror.read_bytes()).hexdigest().upper()
+    w0_identical = (w0_h1 == w0_h2)
+    w0_sha_match = (w0_h1 == "67E0D2567533F1ACBEF7C32C4D6F9F4F372921EDE383D5B51EEC0D51629EF690")
+
+    w1_h1 = hashlib.sha256(w1_root.read_bytes()).hexdigest().upper()
+    w1_h2 = hashlib.sha256(w1_mirror.read_bytes()).hexdigest().upper()
+    w1_identical = (w1_h1 == w1_h2)
+    w1_sha_match = (w1_h1 == "0E9FAD2ED1216545350375304E9FDD96B69357D254A21EE9CFF01E07AB76EB64")
+
+    w0_content = w0_root.read_text(encoding="utf-8", errors="ignore")
+    has_generated_column = "GENERATED ALWAYS AS" in w0_content and "to_tsvector(" in w0_content and "STORED" in w0_content
+    no_illegal_update = "UPDATE public.products SET search_vector" not in w0_content
+
+    w1_content = w1_root.read_text(encoding="utf-8", errors="ignore")
+    has_casts = "p.purity_score::numeric" in w1_content and "p.available_quantity::numeric" in w1_content
+    has_tiebreaker = "p.created_at DESC, p.id DESC" in w1_content
+    has_privilege_lock = "REVOKE EXECUTE ON FUNCTION public.search_products_v2" in w1_content and "GRANT EXECUTE ON FUNCTION public.search_products_v2" in w1_content
+
+    passed = (
+        w0_identical
+        and w0_sha_match
+        and has_generated_column
+        and no_illegal_update
+        and w1_identical
+        and w1_sha_match
+        and has_casts
+        and has_tiebreaker
+        and has_privilege_lock
+    )
+
+    return EvalResult(
+        name="W-Batch: W-0 & W-1 Migration Topology",
+        category="Database",
+        score=1 if passed else 0,
+        explanation="W-0 and W-1 migrations must match cryptographic hashes, byte mirrors, type casts, and generated column contracts.",
+        evidence=f"w0_identical={w0_identical}, w0_sha={w0_sha_match}, gen_col={has_generated_column}, no_illegal_upd={no_illegal_update}, w1_identical={w1_identical}, w1_sha={w1_sha_match}, casts={has_casts}, tiebreaker={has_tiebreaker}, privs={has_privilege_lock}"
+    )
+
+
+def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
+    """
+    PROBE: Does the R-BIO behavioral search test harness exist and cover Indic tokenization,
+           bidirectional expansion, canonical Telugu resolution, and bilingual anchors?
+    PASS:  apps/os-gateway/src/__tests__/search/search-behavioral.test.ts exists,
+           contains behavioral assertions for tokenizeSearchQuery, expandSearchTerms,
+           getProduceTeluguName, PRODUCE_LEXICON, and shared-logic mock re-exports produce-lexicon.
+    WHY:   Mandated by Chair Adjudication r157 / r158 before W1 can merge.
+    """
+    test_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "__tests__" / "search" / "search-behavioral.test.ts"
+    mock_file = _REPO_ROOT / "apps" / "os-gateway" / "src" / "__tests__" / "__mocks__" / "shared-logic.ts"
+
+    if not test_file.exists():
+        return EvalResult("W-Batch: R-BIO Behavioral Search Test Harness", "Quality Assurance", 0, "search-behavioral.test.ts not found", str(test_file))
+    if not mock_file.exists():
+        return EvalResult("W-Batch: R-BIO Behavioral Search Test Harness", "Quality Assurance", 0, "shared-logic mock not found", str(mock_file))
+
+    test_content = test_file.read_text(encoding="utf-8", errors="ignore")
+    mock_content = mock_file.read_text(encoding="utf-8", errors="ignore")
+
+    has_tokenizer_tests = "tokenizeSearchQuery" in test_content and "తాజా టమాటా బుట్ట" in test_content and "Fresh Country Tomato Basket" in test_content
+    has_expansion_tests = "expandSearchTerms" in test_content and "tamata" in test_content and "ullipaya" in test_content
+    has_resolution_tests = "getProduceTeluguName" in test_content and "బంగాళాదుంప" in test_content
+    has_anchor_tests = "PRODUCE_LEXICON" in test_content and "canonicalTelugu" in test_content
+    has_mock_reexport = "produce-lexicon" in mock_content
+
+    passed = (
+        has_tokenizer_tests
+        and has_expansion_tests
+        and has_resolution_tests
+        and has_anchor_tests
+        and has_mock_reexport
+    )
+
+    return EvalResult(
+        name="W-Batch: R-BIO Behavioral Search Test Harness",
+        category="Quality Assurance",
+        score=1 if passed else 0,
+        explanation="R-BIO test harness must test Indic tokenizer, produce expansion, Telugu resolution, and bilingual anchors.",
+        evidence=f"tokenizer_tests={has_tokenizer_tests}, expansion_tests={has_expansion_tests}, resolution_tests={has_resolution_tests}, anchor_tests={has_anchor_tests}, mock_reexport={has_mock_reexport}"
+    )
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
+        eval_w_batch_w0_w1_migrations,
+        eval_w_batch_rbio_behavioral_search_test_harness,
         eval_batch3_settle_payout_tcs_zero_amount,
         eval_batch3_produce_lexicon_bilingual_search,
         eval_batch3_ui_strings_no_todo_placeholders,
