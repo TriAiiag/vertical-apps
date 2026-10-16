@@ -77,3 +77,10 @@
 - [x] G-C (Catalog Backfill): Backfilled `name_telugu` for core produce and updated full-text search vector trigger (`20261014030000_backfill_produce_name_telugu.sql`)
 - [x] G-S (Security SRE): Hardened `cron_get_lane` with `search_path = ''`, slug regex validation, and strict 17-route allowlist (`20261014020000_harden_cron_get_lane.sql`)
 - [x] Machine Ground Truth: 102/102 Master Evals PASS (100.0%), `tsc --noEmit` 0 errors across all 3 apps (`os-gateway`, `JayeoneOS-Native`, `JayeoneOS-Customer`), `npm run build` in `shared-logic` clean
+
+## W-Batch — Search Full-Text Consolidation, RPC Type Cast & R-BIO Verification (COMPLETED)
+- [x] Directive W-0: Topology patch for `20261014030000_backfill_produce_name_telugu.sql` replacing broken trigger/UPDATE with STORED generated column indexing `name`, `name_telugu`, `description`, `category` (fixing Postgres 428C9).
+- [x] Directive W-1: Forward migration `20261016000000_fix_search_products_v2_type_cast.sql` casting `purity_score::numeric` and `available_quantity::numeric` (fixing Postgres 42804), adding deterministic `ORDER BY p.created_at DESC, p.id DESC` tiebreaker, and revoking/granting service_role privileges.
+- [x] Directive R-BIO: Full behavioral test harness in Jest (`apps/os-gateway/src/__tests__/search/search-behavioral.test.ts`) covering Indic tokenizer, bidirectional produce expansion, Telugu resolution, and bilingual anchors (15/15 tests PASS).
+- [x] Machine Ground Truth: 105/105 Evals PASS (100.0%), `tsc --noEmit` clean across 3 apps, 0 SCA findings.
+

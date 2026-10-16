@@ -176,7 +176,7 @@ export function tokenizeSearchQuery(rawQuery: string): string[] {
 
     // Positive allowlist: Keep ONLY Telugu script (\u0C00-\u0C7F), English alphanumeric, spaces, hyphens
     const sanitized = rawQuery
-        .replace(/[\x00-\x1F\x7F]/g, '')
+        .replace(/[\x00-\x1F\x7F]/g, ' ')
         .replace(/[^\u0C00-\u0C7Fa-zA-Z0-9\s-]/gu, ' ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -192,7 +192,7 @@ export function tokenizeSearchQuery(rawQuery: string): string[] {
             const segmenter = new Intl.Segmenter(['te', 'en'], { granularity: 'word' });
             for (const segment of segmenter.segment(sanitized)) {
                 if (segment.isWordLike) {
-                    const word = segment.segment.trim();
+                    const word = segment.segment.trim().toLowerCase();
                     if (word.length >= 2 && word.length <= 64) {
                         tokens.push(word);
                     }
@@ -201,7 +201,7 @@ export function tokenizeSearchQuery(rawQuery: string): string[] {
         } catch {
             // Fallback if locale initialization fails
             for (const part of sanitized.split(' ')) {
-                const word = part.trim();
+                const word = part.trim().toLowerCase();
                 if (word.length >= 2 && word.length <= 64) {
                     tokens.push(word);
                 }
@@ -210,7 +210,7 @@ export function tokenizeSearchQuery(rawQuery: string): string[] {
     } else {
         // Fallback standard word tokenizer
         for (const part of sanitized.split(' ')) {
-            const word = part.trim();
+            const word = part.trim().toLowerCase();
             if (word.length >= 2 && word.length <= 64) {
                 tokens.push(word);
             }

@@ -1,9 +1,21 @@
 {
-  "commit_sha": "89988e496f4b04c7553fc475eaf32ed7667658da",
-  "total": 103,
-  "passed": 103,
+  "commit_sha": "8dd3140e2e5120c513bc69390174b3fc8e4e27de",
+  "total": 105,
+  "passed": 105,
   "score_pct": 100.0,
   "results": [
+    {
+      "name": "W-Batch: W-0 & W-1 Migration Topology",
+      "category": "Database",
+      "score": 1,
+      "evidence": "w0_identical=True, w0_sha=True, gen_col=True, no_illegal_upd=True, w1_identical=True, w1_sha=True, casts=True, tiebreaker=True, privs=True"
+    },
+    {
+      "name": "W-Batch: R-BIO Behavioral Search Test Harness",
+      "category": "Quality Assurance",
+      "score": 1,
+      "evidence": "tokenizer_tests=True, expansion_tests=True, resolution_tests=True, anchor_tests=True, mock_reexport=True"
+    },
     {
       "name": "Batch 3: settle_payout_tcs Zero-TCS Settlement",
       "category": "Financial Safety",
