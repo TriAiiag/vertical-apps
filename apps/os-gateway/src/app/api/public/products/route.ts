@@ -28,27 +28,32 @@ export async function GET(req: NextRequest) {
 
     // If query provided but no valid alphanumeric or Telugu token exists, reject safely
     if (rawQuery.length > 0 && tokens.length === 0) {
-      return apiSuccess({ products: [], page, pageSize: PAGE_SIZE, total: 0 });
+      const emptyRes = apiSuccess({ products: [], page, pageSize: PAGE_SIZE, total: 0 });
+      emptyRes.headers.set('X-Jayeone-Search-Path', 'none');
+      return emptyRes;
     }
 
+    const searchTerms = rawQuery ? expandSearchTerms(rawQuery).slice(0, 12) : [];
     let productsData: any[] = [];
     let rpcSucceeded = false;
 
     // ─── Level 4: Parameterized Database RPC (search_products_v2) ───────────
     try {
       const { data: rpcData, error: rpcError } = await supabase.rpc('search_products_v2', {
-        p_query: tokens.length > 0 ? tokens.join(' ') : null,
+        p_terms: searchTerms.length > 0 ? searchTerms : null,
         p_category: (category && category !== 'All' && VALID_CATEGORIES.has(category)) ? category : null,
         p_limit: PAGE_SIZE,
         p_offset: page * PAGE_SIZE,
       });
 
-      if (!rpcError && rpcData) {
+      if (rpcError) {
+        console.error('[Public Products API] search_products_v2 RPC failed, falling back:', rpcError);
+      } else if (rpcData) {
         productsData = rpcData;
         rpcSucceeded = true;
       }
-    } catch {
-      // RPC fallback to Level 3 below if not yet applied to database
+    } catch (err) {
+      console.error('[Public Products API] search_products_v2 exception, falling back:', err);
     }
 
     // ─── Level 3 Fallback: Tokenized Positive Allowlist ─────────────────────
@@ -63,14 +68,11 @@ export async function GET(req: NextRequest) {
         `)
         .eq('is_active', true);
 
-      if (tokens.length > 0) {
-        const searchTerms = expandSearchTerms(rawQuery);
-        if (searchTerms.length > 0) {
-          const orConditions = searchTerms
-            .map(t => `name.ilike.%${t}%,name_telugu.ilike.%${t}%`)
-            .join(',');
-          dbQuery = dbQuery.or(orConditions);
-        }
+      if (searchTerms.length > 0) {
+        const orConditions = searchTerms
+          .map(t => `name.ilike.%${t}%,name_telugu.ilike.%${t}%`)
+          .join(',');
+        dbQuery = dbQuery.or(orConditions);
       }
 
       if (category && category !== 'All' && VALID_CATEGORIES.has(category)) {
@@ -131,7 +133,9 @@ export async function GET(req: NextRequest) {
       };
     });
     
-    return apiSuccess({ products, hasMore: productsData.length === PAGE_SIZE, page, category });
+    const response = apiSuccess({ products, hasMore: productsData.length === PAGE_SIZE, page, category });
+    response.headers.set('X-Jayeone-Search-Path', rpcSucceeded ? 'rpc' : 'fallback');
+    return response;
 
   } catch (err) {
     console.error('[Public Products API] Unexpected Error:', err);

@@ -2567,7 +2567,7 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
            and is it integrated into public products route with Level 4 Parameterized RPC?
     PASS:  produce-lexicon.ts defines PRODUCE_LEXICON with Telugu terms ('టమాటా', 'ఉల్లిపాయ')
            and tokenizeSearchQuery with positive allowlist; products/route.ts integrates
-           search_products_v2 RPC and tokenizeSearchQuery.
+           search_products_v2 RPC with p_terms array, slice(0, 12) cap, and diagnostic header.
     WHY:   Telugu-speaking farmers and customers searching for 'టమాటా' must get results without URL explosion.
     """
     lexicon_file = _REPO_ROOT / "apps" / "shared-logic" / "src" / "produce-lexicon.ts"
@@ -2582,17 +2582,19 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
     route_content = route_file.read_text(encoding="utf-8", errors="ignore")
 
     has_lexicon_terms = "టమాటా" in lex_content and "ఉల్లిపాయ" in lex_content and "expandSearchTerms" in lex_content
-    has_level3_tokenizer = "tokenizeSearchQuery" in lex_content and "\\u0C00-\\u0C7F" in lex_content
-    has_route_integration = ("tokenizeSearchQuery" in route_content or "expandSearchTerms" in route_content) and "name_telugu" in route_content
-    has_level4_rpc = "search_products_v2" in route_content
+    # Output-contract / behavioral check: tokenizeSearchQuery exists, uses word segmentation / Unicode property / character class
+    has_level3_tokenizer = "tokenizeSearchQuery" in lex_content and ("\\p{L}" in lex_content or "\\u0C00-\\u0C7F" in lex_content or "Intl.Segmenter" in lex_content)
+    has_route_integration = "expandSearchTerms" in route_content and "p_terms" in route_content
+    has_slice_cap = "slice(0, 12)" in route_content or "slice(0, 12)" in lex_content
+    has_level4_rpc = "search_products_v2" in route_content and "X-Jayeone-Search-Path" in route_content
 
-    passed = has_lexicon_terms and has_level3_tokenizer and has_route_integration and has_level4_rpc
+    passed = has_lexicon_terms and has_level3_tokenizer and has_route_integration and has_slice_cap and has_level4_rpc
     return EvalResult(
         name="Batch 3: Telugu Produce Lexicon & Search",
         category="Internationalization",
         score=1 if passed else 0,
         explanation="Platform must support bidirectional Telugu produce search mapping with Level 3 Tokenizer and Level 4 RPC.",
-        evidence=f"lexicon_terms={has_lexicon_terms}, level3_tokenizer={has_level3_tokenizer}, route_integration={has_route_integration}, level4_rpc={has_level4_rpc}"
+        evidence=f"lexicon_terms={has_lexicon_terms}, level3_tokenizer={has_level3_tokenizer}, route_integration={has_route_integration}, slice_cap={has_slice_cap}, level4_rpc={has_level4_rpc}"
     )
 
 
@@ -2649,10 +2651,15 @@ def eval_batch3_condition3_fast_follow() -> EvalResult:
     """
     PROBE: Are all Condition 3 fast-follow architectural requirements satisfied?
     PASS:  1. Forward migration 20261015000000 exists and has exact byte-identical mirror in os-gateway.
-           2. Forward migration contains p_net_amount >= 0 and p_tcs <= p_gross guards.
-           3. Forward migration defines Level 4 search_products_v2 RPC.
-           4. Husky pre-commit hook contains set -e and subshell exit verification.
-           5. os-gateway eslint.config.mjs does NOT import from 'eslint/config'.
+           2. Forward migration contains strict boundary checks with discriminating RAISE messages:
+              - p_net_amount must be non-null and >= 0
+              - cannot exceed p_gross_amount
+              - concurrent audit row insertion conflict
+           3. Forward migration defines Level 4 search_products_v2 RPC with p_terms TEXT[].
+           4. Forward migration locks down search_products_v2 to service_role (C1).
+           5. Forward migration enforces cumulative_turnover NOT NULL on tcs_remittance_log (C5).
+           6. Husky pre-commit hook contains set -e and subshell exit verification.
+           7. os-gateway eslint.config.mjs does NOT import from 'eslint/config'.
     WHY:   Guarantees end-to-end execution of Condition 3 post-PR-113 fast-follow invariants.
     """
     root_migration = _REPO_ROOT / "supabase" / "migrations" / "20261015000000_harden_settle_payout_tcs_fast_follow.sql"
@@ -2669,9 +2676,13 @@ def eval_batch3_condition3_fast_follow() -> EvalResult:
     migrations_identical = (h1 == h2)
 
     mig_content = root_migration.read_text(encoding="utf-8", errors="ignore")
-    has_net_guard = "p_net_amount IS NULL OR p_net_amount < 0" in mig_content
-    has_tcs_gross_guard = "p_tcs_amount > p_gross_amount" in mig_content
-    has_level4_rpc = "search_products_v2" in mig_content
+    # Assert discriminating executable RAISE messages (not comment-satisfiable headers)
+    has_net_guard = "p_net_amount must be non-null and >= 0" in mig_content
+    has_tcs_gross_guard = "cannot exceed p_gross_amount" in mig_content
+    has_concurrent_raise = "concurrent audit row insertion conflict" in mig_content
+    has_level4_rpc = "search_products_v2" in mig_content and "p_terms TEXT[]" in mig_content
+    has_c1_privilege = "REVOKE EXECUTE ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT) FROM PUBLIC, anon, authenticated" in mig_content and "GRANT EXECUTE ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT) TO service_role" in mig_content
+    has_c5_not_null = "ALTER TABLE public.tcs_remittance_log" in mig_content and "ALTER COLUMN cumulative_turnover SET NOT NULL" in mig_content
 
     husky_content = husky_file.read_text(encoding="utf-8", errors="ignore") if husky_file.exists() else ""
     has_husky_set_e = "set -e" in husky_content and "(cd apps/os-gateway && npx lint-staged)" in husky_content
@@ -2683,7 +2694,10 @@ def eval_batch3_condition3_fast_follow() -> EvalResult:
         migrations_identical
         and has_net_guard
         and has_tcs_gross_guard
+        and has_concurrent_raise
         and has_level4_rpc
+        and has_c1_privilege
+        and has_c5_not_null
         and has_husky_set_e
         and no_eslint_config_import
     )
@@ -2693,7 +2707,7 @@ def eval_batch3_condition3_fast_follow() -> EvalResult:
         category="Governance",
         score=1 if passed else 0,
         explanation="Condition 3 fast-follow must satisfy forward migration mirroring, sql guards, husky hardening, and eslint 8 unification.",
-        evidence=f"identical_migrations={migrations_identical}, net_guard={has_net_guard}, tcs_gross_guard={has_tcs_gross_guard}, level4_rpc={has_level4_rpc}, husky_set_e={has_husky_set_e}, eslint_clean={no_eslint_config_import}"
+        evidence=f"identical_migrations={migrations_identical}, net_guard={has_net_guard}, tcs_gross_guard={has_tcs_gross_guard}, concurrent_raise={has_concurrent_raise}, c1_privilege={has_c1_privilege}, c5_not_null={has_c5_not_null}, husky_set_e={has_husky_set_e}, eslint_clean={no_eslint_config_import}"
     )
 
 

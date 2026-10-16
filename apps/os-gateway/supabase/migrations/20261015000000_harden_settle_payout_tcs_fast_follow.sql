@@ -213,9 +213,17 @@ GRANT EXECUTE ON FUNCTION public.settle_payout_tcs(
     UUID, BIGINT, BIGINT, BIGINT, BIGINT, TEXT, TEXT, NUMERIC(5,4), BOOLEAN
 ) TO service_role;
 
--- ─── 4. Level 4 Parameterized Public Product Search RPC (Zero PostgREST Injection) ───
--- Safely accepts bound query parameters, searches across English name, Telugu name,
--- and farmer name. Caps limit to 100, eliminates PostgREST URL concatenation completely.
+-- ─── 3b. Table Constraint Hardening: cumulative_turnover NOT NULL (R-b Rider / C5) ───
+UPDATE public.tcs_remittance_log
+SET cumulative_turnover = 0
+WHERE cumulative_turnover IS NULL;
+
+ALTER TABLE public.tcs_remittance_log
+ALTER COLUMN cumulative_turnover SET NOT NULL;
+
+-- ─── 4. Level 4 Parameterized Public Product Search RPC (Zero PostgREST Injection / C2) ───
+-- Safely accepts bound query parameters (p_terms TEXT[]), searches across English name,
+-- Telugu name, and farmer name via unnest. Caps limit to 100, eliminates PostgREST URL concatenation.
 
 DO $$
 DECLARE
@@ -233,7 +241,7 @@ BEGIN
 END $$;
 
 CREATE OR REPLACE FUNCTION public.search_products_v2(
-    p_query TEXT DEFAULT NULL,
+    p_terms TEXT[] DEFAULT NULL,
     p_category TEXT DEFAULT NULL,
     p_limit INT DEFAULT 16,
     p_offset INT DEFAULT 0
@@ -290,11 +298,17 @@ BEGIN
           OR LOWER(p.category) = LOWER(p_category)
       )
       AND (
-          p_query IS NULL 
-          OR TRIM(p_query) = ''
-          OR p.name ILIKE ('%' || TRIM(p_query) || '%')
-          OR (p.name_telugu IS NOT NULL AND p.name_telugu ILIKE ('%' || TRIM(p_query) || '%'))
-          OR (f.name IS NOT NULL AND f.name ILIKE ('%' || TRIM(p_query) || '%'))
+          p_terms IS NULL 
+          OR array_length(p_terms, 1) IS NULL
+          OR array_length(p_terms, 1) = 0
+          OR EXISTS (
+              SELECT 1 FROM unnest(p_terms) AS t
+              WHERE TRIM(t) <> '' AND (
+                  p.name ILIKE ('%' || TRIM(t) || '%')
+                  OR (p.name_telugu IS NOT NULL AND p.name_telugu ILIKE ('%' || TRIM(t) || '%'))
+                  OR (f.name IS NOT NULL AND f.name ILIKE ('%' || TRIM(t) || '%'))
+              )
+          )
       )
     ORDER BY p.created_at DESC
     LIMIT LEAST(GREATEST(p_limit, 1), 100)
@@ -302,7 +316,7 @@ BEGIN
 END;
 $$;
 
--- Grant EXECUTE to public search callers: anon, authenticated, and service_role
-REVOKE EXECUTE ON FUNCTION public.search_products_v2(TEXT, TEXT, INT, INT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.search_products_v2(TEXT, TEXT, INT, INT) TO anon, authenticated, service_role;
+-- ─── 5. Privilege Lockdown (C1: Zero Anon/Authenticated RLS Bypass) ───────────
+REVOKE EXECUTE ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT) TO service_role;
 
