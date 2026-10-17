@@ -34,11 +34,35 @@ export async function GET(req: NextRequest) {
     }
 
     const searchTerms = rawQuery ? expandSearchTerms(rawQuery).slice(0, 12) : [];
+    const isSearchMode = searchTerms.length > 0;
     let productsData: any[] = [];
     let rpcSucceeded = false;
 
     const cursorCreatedAt = searchParams.get('cursor_created_at') || null;
     const cursorId = searchParams.get('cursor_id') || null;
+
+    // Keyset cursor validation (Finding F-2): require both cursor params or neither
+    if ((cursorCreatedAt && !cursorId) || (!cursorCreatedAt && cursorId)) {
+      return apiError('Both cursor_created_at and cursor_id must be provided together', 400);
+    }
+
+    if (cursorCreatedAt) {
+      if (isNaN(Date.parse(cursorCreatedAt))) {
+        return apiError('Invalid cursor_created_at timestamp format', 400);
+      }
+    }
+
+    if (cursorId) {
+      const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!UUID_REGEX.test(cursorId)) {
+        return apiError('Invalid cursor_id UUID format', 400);
+      }
+    }
+
+    // In Search Mode: Cursor pagination is mathematically incompatible with relevance ranking (ts_rank),
+    // as proven by Chair Z r162 (66.7% row loss). In search mode, pagination is strictly offset-based.
+    const effectiveCursorCreatedAt = isSearchMode ? null : cursorCreatedAt;
+    const effectiveCursorId = isSearchMode ? null : cursorId;
 
     // ─── Level 4: Parameterized Database RPC (search_products_v2) ───────────
     try {
@@ -47,8 +71,8 @@ export async function GET(req: NextRequest) {
         p_category: (category && category !== 'All' && VALID_CATEGORIES.has(category)) ? category : null,
         p_limit: PAGE_SIZE,
         p_offset: page * PAGE_SIZE,
-        p_cursor_created_at: cursorCreatedAt,
-        p_cursor_id: cursorId,
+        p_cursor_created_at: effectiveCursorCreatedAt,
+        p_cursor_id: effectiveCursorId,
       });
 
       if (rpcError) {
@@ -144,7 +168,7 @@ export async function GET(req: NextRequest) {
     });
     
     const lastRow = productsData.length > 0 ? productsData[productsData.length - 1] : null;
-    const nextCursor = (productsData.length === PAGE_SIZE && lastRow && lastRow.created_at) ? {
+    const nextCursor = (!isSearchMode && productsData.length === PAGE_SIZE && lastRow && lastRow.created_at) ? {
       cursor_created_at: lastRow.created_at,
       cursor_id: lastRow.id
     } : null;

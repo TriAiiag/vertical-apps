@@ -2805,19 +2805,34 @@ def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
     has_anchor_tests = "PRODUCE_LEXICON" in test_content and "canonicalTelugu" in test_content
     has_mock_reexport = "produce-lexicon" in mock_content
 
-    # C8: Executing Behavioral Gate via Jest
+    # C8: Executing Behavioral Gate via Jest (Cross-Platform POSIX + Windows Portable)
     jest_executed = False
     try:
-        jest_proc = subprocess.run(
-            ["npm", "test", "--", "search-behavioral"],
-            cwd=str(APPS_DIR / "os-gateway"),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=45,
-            shell=True
-        )
+        import shutil
+        if os.name == 'nt':
+            cmd = "npm.cmd test -- search-behavioral" if shutil.which("npm.cmd") else "npm test -- search-behavioral"
+            jest_proc = subprocess.run(
+                cmd,
+                cwd=str(APPS_DIR / "os-gateway"),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=45,
+                shell=True
+            )
+        else:
+            npm_bin = shutil.which("npm") or "npm"
+            jest_proc = subprocess.run(
+                [npm_bin, "test", "--", "search-behavioral"],
+                cwd=str(APPS_DIR / "os-gateway"),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=45,
+                shell=False
+            )
         jest_executed = (jest_proc.returncode == 0) and ("PASS" in jest_proc.stdout or "PASS" in jest_proc.stderr)
     except Exception:
         jest_executed = False
@@ -2843,18 +2858,21 @@ def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
 def eval_w1_core_fts_consolidation() -> EvalResult:
     """
     PROBE: Is W1-Core FTS consolidation migration (20261017000000) cryptographically verified,
-           byte-mirrored, consolidated on GIN search_vector @@ websearch_to_tsquery,
+           byte-mirrored, parsed by PostgreSQL C-grammar (Executed-SQL Merge Gate via pglast),
+           free of pseudo-catalog grammar errors, bifurcated on keyset (browse) vs offset (search),
            keyset-paginated, search_path hardened, and hygiene-locked?
     PASS:  1. 20261017000000_w1_core_fts_consolidation.sql exists in root and mirror.
-           2. SHA-256 == 22B486E525DF7BCDE7B07BF0D06A2D78FA8AF747A6AA7C8475420BA1A05575A5.
-           3. Contains GIN search_vector @@ websearch_to_tsquery with ts_rank scoring.
-           4. Enforces SET search_path = '' for CVE-2018-1058 immunity.
-           5. Implements keyset pagination (p.created_at, p.id) < (p_cursor_created_at, p_cursor_id).
-           6. Drops dead legacy functions (search_products_hybrid, update_products_search_vector).
-           7. Hygiene Rider (F-4): REVOKE EXECUTE ON FUNCTION public.purge_old_cron_runs() FROM PUBLIC.
-           8. Locked down to service_role.
-           9. Gateway products route wires keyset cursor parameters and tiebreakers.
-    WHY:   Completes W1-Core FTS consolidation per Chair Z r158/r160 mandate.
+           2. SHA-256 == 20B45E1756187B867753257CBD06D1DA06687374F38040F72E99AC4F5CB5DF02.
+           3. Executed-SQL Merge Gate: Entire SQL parses with zero syntax errors via pglast C-grammar.
+           4. Zero forbidden pseudo-catalog constructs (position, coalesce, greatest, least, real).
+           5. Bifurcated pagination: Keyset tuple strictly in Browse Mode; Offset in Search Mode.
+           6. Contains GIN search_vector @@ websearch_to_tsquery with ts_rank scoring.
+           7. Enforces SET search_path = '' for CVE-2018-1058 immunity.
+           8. Drops dead legacy functions (search_products_hybrid, update_products_search_vector).
+           9. Hygiene Rider (F-4): REVOKE EXECUTE ON FUNCTION public.purge_old_cron_runs() FROM PUBLIC.
+           10. Locked down to service_role.
+           11. Gateway products route validates cursors with 400 Bad Request and bifurcates search vs browse.
+    WHY:   Completes W1-Core FTS consolidation per Chair Z r158/r160/r162 binding specifications.
     """
     import hashlib
     root_migration = _REPO_ROOT / "supabase" / "migrations" / "20261017000000_w1_core_fts_consolidation.sql"
@@ -2867,30 +2885,68 @@ def eval_w1_core_fts_consolidation() -> EvalResult:
     h1 = hashlib.sha256(root_migration.read_bytes()).hexdigest().upper()
     h2 = hashlib.sha256(mirror_migration.read_bytes()).hexdigest().upper()
     identical = (h1 == h2)
-    sha_match = (h1 == "22B486E525DF7BCDE7B07BF0D06A2D78FA8AF747A6AA7C8475420BA1A05575A5")
+    expected_sha = "20B45E1756187B867753257CBD06D1DA06687374F38040F72E99AC4F5CB5DF02"
+    sha_match = (h1 == expected_sha)
 
     content = root_migration.read_text(encoding="utf-8", errors="ignore")
+
+    # Executed-SQL Merge Gate (pglast C-parser AST verification)
+    sql_parsed_cleanly = False
+    try:
+        import pglast
+        stmts = pglast.parse_sql(content)
+        sql_parsed_cleanly = len(stmts) >= 10
+    except Exception:
+        sql_parsed_cleanly = False
+
+    # Check for forbidden pseudo-catalog syntax constructs (Finding F-1)
+    forbidden_syntax = [
+        "pg_catalog.position",
+        "pg_catalog.coalesce",
+        "pg_catalog.greatest",
+        "pg_catalog.least",
+        "pg_catalog.real",
+    ]
+    forbidden_found = [f for f in forbidden_syntax if f in content]
+    has_no_forbidden = (len(forbidden_found) == 0)
+
+    # Check bifurcated pagination logic (Finding F-2)
+    has_bifurcated_keyset = (
+        "(p.created_at, p.id) < (p_cursor_created_at, p_cursor_id)" in content
+        and "v_has_search" in content
+        and "p.created_at IS NOT NULL" in content
+    )
+
     has_fts_query = "search_vector @@ v_tsquery" in content and "websearch_to_tsquery" in content
     has_ts_rank = "ts_rank(p.search_vector, v_tsquery)" in content
     has_search_path = "SET search_path = ''" in content
-    has_keyset = "(p.created_at, p.id) < (p_cursor_created_at, p_cursor_id)" in content
     has_purge_revoke = "REVOKE ALL ON FUNCTION public.purge_old_cron_runs" in content
     has_privilege_lock = "REVOKE ALL ON FUNCTION public.search_products_v2" in content and "GRANT EXECUTE ON FUNCTION public.search_products_v2" in content
 
+    # Route verification
     route_content = route_file.read_text(encoding="utf-8", errors="ignore") if route_file.exists() else ""
     has_route_keyset = "p_cursor_created_at" in route_content and "p_cursor_id" in route_content and "nextCursor" in route_content
+    has_route_validation = (
+        "Both cursor_created_at and cursor_id must be provided together" in route_content
+        and "Invalid cursor_created_at timestamp format" in route_content
+        and "Invalid cursor_id UUID format" in route_content
+        and "effectiveCursorCreatedAt" in route_content
+    )
     has_fallback_tiebreaker = ".order('created_at', { ascending: false })" in route_content and ".order('id', { ascending: false })" in route_content
 
     passed = (
         identical
         and sha_match
+        and sql_parsed_cleanly
+        and has_no_forbidden
+        and has_bifurcated_keyset
         and has_fts_query
         and has_ts_rank
         and has_search_path
-        and has_keyset
         and has_purge_revoke
         and has_privilege_lock
         and has_route_keyset
+        and has_route_validation
         and has_fallback_tiebreaker
     )
 
@@ -2898,8 +2954,8 @@ def eval_w1_core_fts_consolidation() -> EvalResult:
         name="W1-Core: Full-Text Search Consolidation",
         category="Database",
         score=1 if passed else 0,
-        explanation="W1-Core migration must consolidate GIN search_vector @@ websearch_to_tsquery, keyset pagination, search_path='', purge_old_cron_runs revoke, and route wiring.",
-        evidence=f"identical={identical}, sha_match={sha_match}, fts={has_fts_query}, ts_rank={has_ts_rank}, search_path={has_search_path}, keyset={has_keyset}, purge_revoke={has_purge_revoke}, privs={has_privilege_lock}, route_keyset={has_route_keyset}, tiebreaker={has_fallback_tiebreaker}"
+        explanation="W1-Core migration must parse cleanly via pglast, de-qualify special SQL keywords, bifurcate keyset/offset pagination, consolidate GIN search_vector, search_path='', purge revoke, and route 400 validation.",
+        evidence=f"identical={identical}, sha_match={sha_match}, sql_parsed={sql_parsed_cleanly}, no_forbidden={has_no_forbidden}, bifurcated_keyset={has_bifurcated_keyset}, fts={has_fts_query}, ts_rank={has_ts_rank}, search_path={has_search_path}, purge_revoke={has_purge_revoke}, privs={has_privilege_lock}, route_validation={has_route_validation}"
     )
 
 

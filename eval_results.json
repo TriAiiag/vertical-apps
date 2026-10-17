@@ -1,6 +1,6 @@
 {
-  "commit_sha": "f00fb2a5c8a72405bf3d560a1878f4419fb3f824",
-  "execution_timestamp": "2026-10-16T16:34:04.862844+00:00",
+  "commit_sha": "6d5e46b954f465c3979ce29e508d22c966f100ed",
+  "execution_timestamp": "2026-10-17T02:55:03.401597+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "total": 106,
   "passed": 106,
@@ -10,7 +10,7 @@
       "name": "W1-Core: Full-Text Search Consolidation",
       "category": "Database",
       "score": 1,
-      "evidence": "identical=True, sha_match=True, fts=True, ts_rank=True, search_path=True, keyset=True, purge_revoke=True, privs=True, route_keyset=True, tiebreaker=True"
+      "evidence": "identical=True, sha_match=True, sql_parsed=True, no_forbidden=True, bifurcated_keyset=True, fts=True, ts_rank=True, search_path=True, purge_revoke=True, privs=True, route_validation=True"
     },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
@@ -304,7 +304,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "65 completed tasks, 0 in progress."
+      "evidence": "72 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",

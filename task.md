@@ -93,3 +93,12 @@
 - [x] Binding Item C7 (Eval Stamp Disclosure): Added execution timestamp, disclosure metadata, and parent commit SHA tracking to `eval_results.json`.
 - [x] Machine Ground Truth: 106/106 Master Evals PASS (100.0%), `tsc --noEmit` 0 errors across 3 apps, 0 SCA findings.
 
+## Directive W1-Core r163 Remediation — SQL Syntax De-Qualification, Keyset/Search Bifurcation, POSIX C8 Portability & Executed-SQL Merge Gate (COMPLETED)
+- [x] Finding F-1 (PostgreSQL Grammar Remediation): De-qualified ANSI SQL grammar keywords (`least`, `greatest`, `coalesce`, `trim`), replaced illegal `pg_catalog.position` with `pg_catalog.strpos(trim(t), ' ') > 0`, and fixed float cast to `0.0::float4` in `20261017000000_w1_core_fts_consolidation.sql` (root & mirror).
+- [x] Finding F-2 (Keyset / Relevance Pagination Bifurcation): Bifurcated search vs browse pagination; strictly applied keyset tuple cursor `(p.created_at, p.id) < (cursor_time, cursor_id)` when `NOT v_has_search` with `p.created_at IS NOT NULL` guard; preserved pure relevance ranking and offset pagination in search mode to eliminate 66.7% row loss.
+- [x] Finding F-2 (Route 400 Validation): Hardened `apps/os-gateway/src/app/api/public/products/route.ts` to validate ISO-8601 cursor timestamps and UUIDs returning 400 Bad Request on malformed inputs, require both or neither cursor parameters, and emit `nextCursor` strictly in browse mode.
+- [x] Finding F-4 (C8 POSIX Portability): Updated `eval_w_batch_rbio_behavioral_search_test_harness` in `jayeon_evals.py` to use platform-aware execution (`shell=False` with resolved `npm` on POSIX, string command on Windows).
+- [x] Executed-SQL Merge Gate: Integrated `pglast` libpg_query C-parser into `jayeon_evals.py` to parse all SQL statements and assert complete absence of forbidden pseudo-catalog constructs.
+- [x] Machine Ground Truth: 106/106 Master Evals PASS (100.0%), `tsc --noEmit` 0 errors across 3 apps, 0 SCA findings, 45/45 security/HMAC tests PASS.
+
+

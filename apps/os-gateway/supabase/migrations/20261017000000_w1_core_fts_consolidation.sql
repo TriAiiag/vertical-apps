@@ -4,9 +4,10 @@
 -- ==============================================================================
 -- Mandate:
 --   1. Consolidate product search on PostgreSQL GIN search_vector @@ websearch_to_tsquery
---      with ts_rank relevance ranking and deterministic keyset pagination:
---      (p.created_at, p.id) < (p_cursor_created_at, p_cursor_id).
---   2. Enforce SET search_path = '' for CVE-2018-1058 immunity with full qualification.
+--      with ts_rank relevance ranking in Search Mode, and deterministic keyset pagination
+--      (p.created_at, p.id) < (p_cursor_created_at, p_cursor_id) strictly in Browse Mode.
+--   2. Enforce SET search_path = '' for CVE-2018-1058 immunity with proper qualification.
+--      (De-qualify ANSI SQL syntax constructs: position, coalesce, greatest, least, trim).
 --   3. Drop dead legacy search functions and columns:
 --      - Drop public.search_products_hybrid() if present
 --      - Drop public.products.fts_vector column & triggers if present
@@ -129,22 +130,22 @@ DECLARE
     v_effective_offset pg_catalog.int4;
 BEGIN
     -- Bound limit defensively between 1 and 100
-    v_effective_limit := pg_catalog.least(pg_catalog.greatest(pg_catalog.coalesce(p_limit, 16), 1), 100);
-    v_effective_offset := pg_catalog.greatest(pg_catalog.coalesce(p_offset, 0), 0);
+    v_effective_limit := least(greatest(coalesce(p_limit, 16), 1), 100);
+    v_effective_offset := greatest(coalesce(p_offset, 0), 0);
 
     -- Build websearch query from p_terms using 'simple' dictionary
     IF p_terms IS NOT NULL AND pg_catalog.cardinality(p_terms) > 0 THEN
         SELECT pg_catalog.string_agg(
             CASE 
-                WHEN pg_catalog.position(' ' IN pg_catalog.trim(t)) > 0 
-                THEN '"' || pg_catalog.trim(t) || '"'
-                ELSE pg_catalog.trim(t)
+                WHEN pg_catalog.strpos(trim(t), ' ') > 0 
+                THEN '"' || trim(t) || '"'
+                ELSE trim(t)
             END, 
             ' OR '
         )
         INTO v_clean_query
         FROM pg_catalog.unnest(p_terms) AS t
-        WHERE pg_catalog.trim(t) <> '';
+        WHERE trim(t) <> '';
 
         IF v_clean_query IS NOT NULL AND v_clean_query <> '' THEN
             v_tsquery := pg_catalog.websearch_to_tsquery('simple', v_clean_query);
@@ -174,7 +175,7 @@ BEGIN
         ad.metadata AS metadata,
         CASE 
             WHEN v_has_search THEN pg_catalog.ts_rank(p.search_vector, v_tsquery)
-            ELSE 0.0::pg_catalog.real
+            ELSE 0.0::float4
         END AS rank_score,
         p.created_at
     FROM public.products p
@@ -192,11 +193,16 @@ BEGIN
           NOT v_has_search
           OR p.search_vector @@ v_tsquery
       )
-      -- Keyset pagination filter (Strict tuple comparison)
+      -- Bifurcated Pagination Filter:
+      -- Keyset pagination strictly applied ONLY in Browse Mode (NOT v_has_search)
+      -- when both cursor parameters are provided.
+      -- In Search Mode (v_has_search), pagination is strictly offset/limit to prevent
+      -- dropping high-relevance items whose created_at precedes the cursor.
       AND (
-          p_cursor_created_at IS NULL
+          v_has_search
+          OR p_cursor_created_at IS NULL
           OR p_cursor_id IS NULL
-          OR (p.created_at, p.id) < (p_cursor_created_at, p_cursor_id)
+          OR (p.created_at IS NOT NULL AND (p.created_at, p.id) < (p_cursor_created_at, p_cursor_id))
       )
     -- Deterministic order: Relevance first when searching, strictly tie-broken by keyset tuple
     ORDER BY 
@@ -204,7 +210,12 @@ BEGIN
         p.created_at DESC, 
         p.id DESC
     LIMIT v_effective_limit
-    OFFSET (CASE WHEN p_cursor_created_at IS NOT NULL AND p_cursor_id IS NOT NULL THEN 0 ELSE v_effective_offset END);
+    OFFSET (
+        CASE 
+            WHEN NOT v_has_search AND p_cursor_created_at IS NOT NULL AND p_cursor_id IS NOT NULL THEN 0 
+            ELSE v_effective_offset 
+        END
+    );
 END;
 $$;
 
@@ -213,4 +224,4 @@ REVOKE ALL ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT, TIMESTA
 GRANT EXECUTE ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT, TIMESTAMPTZ, UUID) TO service_role;
 
 COMMENT ON FUNCTION public.search_products_v2(TEXT[], TEXT, INT, INT, TIMESTAMPTZ, UUID) IS
-'W1-Core: Consolidated FTS product search on PostgreSQL GIN search_vector @@ websearch_to_tsquery with ts_rank scoring, keyset pagination (created_at, id), search_path = '''' hardening, and service_role security boundary.';
+'W1-Core: Consolidated FTS product search on PostgreSQL GIN search_vector @@ websearch_to_tsquery with ts_rank scoring, bifurcated keyset/offset pagination, search_path = '''' hardening, and service_role security boundary.';
