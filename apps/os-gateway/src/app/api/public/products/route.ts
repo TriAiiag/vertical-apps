@@ -2,11 +2,42 @@ import { NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import { tokenizeSearchQuery, expandSearchTerms, getProduceTeluguName } from '@jayeone/shared-logic';
+import { checkRateLimitDetailed } from '@/lib/security/rate-limit';
+import { getClientIP } from '@/lib/security/ip-utils';
 
-export const revalidate = 60; // Cache for 1 minute (Fallback TTL if webhook fails)
+/**
+ * W1 r164-D4 (F-A6): the previous route-segment revalidate export (60s) was
+ * a phantom control — a handler that reads `req.nextUrl.searchParams` is
+ * classified ƒ Dynamic by Next 15, so no Cache-Control was ever emitted
+ * and the revalidatePath webhook was a no-op for this route. The honest
+ * absorption layer is now twofold:
+ *   1. Explicit Cache-Control on success responses (s-maxage honored by
+ *      Vercel's edge / any CDN in front of the deployment).
+ *   2. Upstash sliding-window rate limit (60 req/min/IP) via the repo's
+ *      battle-tested checkRateLimit primitive (denial-only L1 cache).
+ */
+export const dynamic = 'force-dynamic';
+
+const PAGE_SIZE = 16;
+/** W1 r164-D3: page ceiling — 422 beyond 500 (8000 offset rows). */
+const MAX_PAGE = 500;
 
 export async function GET(req: NextRequest) {
   try {
+    // ─── W1 r164-D4: rate limit (60 req/min/IP) ────────────────────────────
+    // Seat B r165 review (F1): use the repo's own hardened resolution utility
+    // (req.ip on Vercel → cf-connecting-ip → x-real-ip; never a blindly
+    // parsed x-forwarded-for) — the same identity source as 40+ other routes.
+    const clientIp = getClientIP(req);
+    const rl = await checkRateLimitDetailed(clientIp, 'public-products', 60, 60_000);
+    if (rl.rateLimited) {
+      const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 60_000) / 1000));
+      const res = apiError('Too many requests. Please retry shortly.', 429);
+      res.headers.set('Retry-After', String(retryAfterSec));
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+
     const supabase = getSupabaseServerAdmin();
     const searchParams = req.nextUrl.searchParams;
     let rawQuery = (searchParams.get('q') || '').replace(/[\x00-\x1F\x7F]/g, '').trim();
@@ -14,8 +45,15 @@ export async function GET(req: NextRequest) {
       rawQuery = rawQuery.slice(0, 200);
     }
     const category = searchParams.get('category');
-    const page = Math.max(0, Math.floor(Number(searchParams.get('page')) || 0));
-    const PAGE_SIZE = 16;
+    // W1 r164-D3: hard page ceiling. `page=1e9` previously produced
+    // OFFSET 1.6e10 against PostgREST — bounded only by catalog cardinality.
+    const rawPage = Math.floor(Number(searchParams.get('page')) || 0);
+    if (rawPage > MAX_PAGE) {
+      const res = apiError(`page exceeds maximum of ${MAX_PAGE}`, 422);
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+    const page = Math.max(0, rawPage);
 
     const VALID_CATEGORIES = new Set([
       "Vegetables", "Fruits", "Groceries", "Masala & Spices",
@@ -30,6 +68,10 @@ export async function GET(req: NextRequest) {
     if (rawQuery.length > 0 && tokens.length === 0) {
       const emptyRes = apiSuccess({ products: [], page, pageSize: PAGE_SIZE, total: 0 });
       emptyRes.headers.set('X-Jayeone-Search-Path', 'none');
+      // Seat C r165 review (NIT-9): this early return previously skipped the
+      // explicit cache policy — give it the same no-store treatment as other
+      // non-standard paths so no shared cache ever pins an empty result.
+      emptyRes.headers.set('Cache-Control', 'no-store');
       return emptyRes;
     }
 
@@ -46,23 +88,39 @@ export async function GET(req: NextRequest) {
       return apiError('Both cursor_created_at and cursor_id must be provided together', 400);
     }
 
+    // W1 r164-D2 (F-C3): canonicalize via `new Date(x).toISOString()`.
+    // Date.parse alone accepts what PostgreSQL rejects (e.g. `2026-02-30`
+    // rolls to Mar 2 in V8 but is a 22007 cast error in PG) — the raw value
+    // then killed the RPC and silently downgraded pagination to the
+    // cursor-blind fallback. Binding the canonical UTC ISO form means the
+    // RPC always receives a PG-valid TIMESTAMPTZ, kills the `+05:30`-
+    // encoding 400 class, and never echoes unnormalized input into logs.
+    let effectiveCursorCreatedAt: string | null = null;
     if (cursorCreatedAt) {
-      if (isNaN(Date.parse(cursorCreatedAt))) {
+      const d = new Date(cursorCreatedAt);
+      if (isNaN(d.getTime())) {
         return apiError('Invalid cursor_created_at timestamp format', 400);
       }
+      effectiveCursorCreatedAt = d.toISOString();
     }
 
+    let effectiveCursorId: string | null = null;
     if (cursorId) {
-      const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      // UUIDv7-ready: version nibble widened from [1-5] to [0-9a-f] so
+      // future v7 cursors (k-sortable ids) are not rejected (r164 advisory).
+      const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
       if (!UUID_REGEX.test(cursorId)) {
         return apiError('Invalid cursor_id UUID format', 400);
       }
+      effectiveCursorId = cursorId;
     }
 
     // In Search Mode: Cursor pagination is mathematically incompatible with relevance ranking (ts_rank),
     // as proven by Chair Z r162 (66.7% row loss). In search mode, pagination is strictly offset-based.
-    const effectiveCursorCreatedAt = isSearchMode ? null : cursorCreatedAt;
-    const effectiveCursorId = isSearchMode ? null : cursorId;
+    if (isSearchMode) {
+      effectiveCursorCreatedAt = null;
+      effectiveCursorId = null;
+    }
 
     // ─── Level 4: Parameterized Database RPC (search_products_v2) ───────────
     try {
@@ -173,6 +231,37 @@ export async function GET(req: NextRequest) {
       cursor_id: lastRow.id
     } : null;
 
+    // W1 advisory (r164 §7): wire search_analytics NOW — Stage-3 ranking
+    // cannot retrofit history it never logged. Fire-and-forget insert via
+    // the service-role client (bypasses RLS); a failure here must never
+    // fail or delay the customer's search response. First result page only
+    // (page 0 / no cursor) so redelivery-style repeat fetches don't
+    // double-count the same query.
+    if (isSearchMode && page === 0) {
+      // Seat B r165 review (F2): store a SANITIZED query form — strip
+      // markup delimiters, quotes, and bidi/zero-width characters so the
+      // analytics rows are inert for any future admin dashboard (the
+      // control-char strip above happens pre-tokenizer and is not enough).
+      const sanitizedQuery = rawQuery
+        .replace(/[<>"'`]/g, '')
+        .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+        .slice(0, 200);
+      // Promise.resolve(...) absorbs both a real thenable and a plain object
+      // (defensive for unit-test mocks that return non-promise builders).
+      void Promise.resolve(
+        supabase.from('search_analytics').insert({
+          query_text: sanitizedQuery || null,
+          mode: 'search',
+          category: category ?? null,
+          result_count: productsData.length,
+          search_path: rpcSucceeded ? 'rpc' : 'fallback',
+        })
+      ).then(() => undefined, (e: unknown) => {
+        console.warn('[Public Products API] search_analytics insert failed (non-fatal):',
+          e instanceof Error ? e.message : e);
+      });
+    }
+
     const response = apiSuccess({ 
       products, 
       hasMore: productsData.length === PAGE_SIZE, 
@@ -181,6 +270,13 @@ export async function GET(req: NextRequest) {
       nextCursor 
     });
     response.headers.set('X-Jayeone-Search-Path', rpcSucceeded ? 'rpc' : 'fallback');
+    // W1 r164-D4: real, verified caching semantics replacing the phantom
+    // revalidate=60. Browse pages are stable listing pages — 60s CDN TTL
+    // with 120s stale-while-revalidate absorbs repeat traffic; search pages
+    // key on the full URL (query included) and get a shorter 30s TTL.
+    response.headers.set('Cache-Control', isSearchMode
+      ? 'public, s-maxage=30, stale-while-revalidate=60'
+      : 'public, s-maxage=60, stale-while-revalidate=120');
     return response;
 
   } catch (err) {

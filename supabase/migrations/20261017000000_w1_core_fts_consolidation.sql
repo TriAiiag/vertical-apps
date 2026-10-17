@@ -131,7 +131,10 @@ DECLARE
 BEGIN
     -- Bound limit defensively between 1 and 100
     v_effective_limit := least(greatest(coalesce(p_limit, 16), 1), 100);
-    v_effective_offset := greatest(coalesce(p_offset, 0), 0);
+    -- W1 r164-D3: offset ceiling — the gateway enforces page <= 500 (422
+    -- beyond), but the RPC defends in depth: a hostile/buggy caller posting
+    -- p_offset = 1e9 must not drive OFFSET scans past 10,000 rows.
+    v_effective_offset := least(greatest(coalesce(p_offset, 0), 0), 10000);
 
     -- Build websearch query from p_terms using 'simple' dictionary
     IF p_terms IS NOT NULL AND pg_catalog.cardinality(p_terms) > 0 THEN

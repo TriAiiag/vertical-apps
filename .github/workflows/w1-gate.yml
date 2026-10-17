@@ -1,0 +1,141 @@
+name: W1 Gate (typecheck + sql-static + jest-full + sql-live-bind)
+
+# W1 r164-D10 — CI restoration. This workflow is the four-job gate specified
+# by Chair Z r164 directive 10. Actions are currently disabled at the repo
+# level (the billing/config blocker flagged since r158 — Owner-held critical
+# path). Enabling sequence for the Owner:
+#   1. Repo Settings → Actions → Allow all actions (or approve this workflow).
+#   2. (Optional, recommended) Settings → Branches → Add branch protection
+#      rule for `main` requiring these four check runs.
+#   3. Budget note (Seat D r165 review, M3): enabling Actions re-activates the
+#      12 sibling workflows too — a typical gateway PR bills ~35-55 min total
+#      across them, and cron-scheduler fires ~170 runs/day. If minutes are
+#      tight, disable the cron workflow first; this gate alone is ~12-17
+#      billed min/PR (18-23 cold).
+# This is restoration, not greenfield: CI passed on PR #7 and a
+# Postgres-service behavioral-evals lane already exists in-repo.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/os-gateway/**'
+      - 'apps/JayeoneOS-Customer/**'
+      - 'apps/JayeoneOS-Native/**'
+      - 'apps/shared-logic/**'
+      - 'apps/triaiiag-web/**'
+      - 'apps/simu/**'
+      - 'supabase/migrations/**'
+      - '.agents/evals/**'
+      - '.github/workflows/w1-gate.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: w1-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ─── J1: typecheck (5 packages) ───────────────────────────────────────────
+  typecheck:
+    name: J1 · Typecheck (5 packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+      - name: tsc (workspace packages — build-mode for Vite solution configs)
+        # Seat D r165 review (B1): JayeoneOS-Customer/Native use Vite solution
+        # tsconfigs ("files": [], "references": [...]) — plain `tsc --noEmit`
+        # checks NOTHING on them (0.4-0.5s exit-0 green lie, the exact
+        # anti-pattern ci.yml's round-4 audit comment bans). `tsc -b --noEmit`
+        # follows project references and typechecks for real.
+        run: |
+          set -e
+          for pkg in os-gateway JayeoneOS-Customer JayeoneOS-Native triaiiag-web simu; do
+            if [ -d "apps/$pkg" ]; then
+              echo "::group::tsc: $pkg"
+              ( cd "apps/$pkg" && npx tsc -b --noEmit )
+              echo "::endgroup::"
+            fi
+          done
+
+  # ─── J2: sql-static (pglast parse + AST policy + regression fixtures) ────
+  sql-static:
+    name: J2 · SQL static gate (pglast + AST policy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Parse+policy gate (live stage runs in J4)
+        # Seat D r165 review (M5/N7): uv is preinstalled on ubuntu-latest; the
+        # --with deps are range-pinned (repo convention) instead of floating.
+        run: |
+          W1_GATE_STATIC_ONLY=1 uv run --no-project \
+            --with 'pglast>=6,<9' --with 'psycopg[binary]>=3,<4' \
+            python .agents/evals/w1_sql_parse_bind_gate.py
+      # NOTE: W1_GATE_STATIC_ONLY=1 skips the live stage here (J4 owns it);
+      # J4 is the lane that owns the live bind. This split keeps J2 fast and
+      # dependency-light while J4 provides the real-server proof.
+
+  # ─── J3: jest-full (all suites, junit artifacts) ─────────────────────────
+  jest-full:
+    name: J3 · Jest full suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+      - name: npx jest --runInBand (exact-filename-free full run)
+        working-directory: apps/os-gateway
+        run: npx jest --runInBand --ci --reporters=default --reporters=jest-junit
+        env:
+          JEST_JUNIT_OUTPUT_DIR: ${{ github.workspace }}/junit
+          JEST_JUNIT_OUTPUT_NAME: os-gateway-jest.xml
+      - name: Upload junit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jest-junit
+          path: junit/*.xml
+          if-no-files-found: warn
+
+  # ─── J4: sql-live-bind (postgres:17 service container) ───────────────────
+  sql-live-bind:
+    name: J4 · SQL live bind (postgres:17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: w1gate
+          POSTGRES_USER: w1gate
+          POSTGRES_DB: w1gate
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U w1gate"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Live bind probe against postgres:17
+        run: |
+          W1_GATE_DATABASE_URL="postgresql://w1gate:w1gate@localhost:5432/w1gate" \
+            uv run --no-project \
+              --with 'pglast>=6,<9' --with 'psycopg[binary]>=3,<4' \
+              python .agents/evals/w1_sql_parse_bind_gate.py

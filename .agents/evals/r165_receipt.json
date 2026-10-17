@@ -1,0 +1,158 @@
+{
+  "runner_self_sha256": "0191E13DC8EDFC258865D04A368105156208EB4D6640EDFC36311200C1F2D81A",
+  "generated_by": ".agents/evals/verify_r165_receipt.py",
+  "runs": {
+    "jest_full": {
+      "argv": [
+        "npx",
+        "jest",
+        "--runInBand",
+        "--ci"
+      ],
+      "cwd": "apps/os-gateway",
+      "exit_code": 0,
+      "duration_s": 48.3,
+      "stdout_first3": [],
+      "stdout_last5": [],
+      "stderr_first3": [
+        "PASS os-gateway src/__tests__/auth-otp.test.ts (34.611 s)",
+        "PASS os-gateway src/__tests__/logger.property.test.ts",
+        "PASS os-gateway src/__tests__/chaos/s1-lost-ack-retry-storm.test.ts"
+      ],
+      "stderr_last8": [
+        "PASS os-gateway src/__tests__/checkout-pricing.test.ts",
+        "PASS os-gateway src/__tests__/lib/nutrition-logic.test.ts",
+        "",
+        "Test Suites: 59 passed, 59 total",
+        "Tests:       1 skipped, 541 passed, 542 total",
+        "Snapshots:   0 total",
+        "Time:        47.624 s, estimated 49 s",
+        "Ran all test suites."
+      ]
+    },
+    "jest_named_suites": {
+      "argv": [
+        "npx",
+        "jest",
+        "--runInBand",
+        "--ci",
+        "hmac-roundtrip.property.test.ts",
+        "payment-verify.test.ts",
+        "webhook.test.ts",
+        "proxy.test.ts",
+        "payment-verify-hardened.test.ts"
+      ],
+      "cwd": "apps/os-gateway",
+      "exit_code": 0,
+      "duration_s": 1.47,
+      "stdout_first3": [],
+      "stdout_last5": [],
+      "stderr_first3": [
+        "PASS os-gateway src/__tests__/hmac-roundtrip.property.test.ts",
+        "PASS os-gateway src/__tests__/webhook.test.ts",
+        "  \u25cf Console"
+      ],
+      "stderr_last8": [
+        "PASS os-gateway src/__tests__/proxy.test.ts",
+        "PASS os-gateway src/__tests__/payment-verify.test.ts",
+        "",
+        "Test Suites: 5 passed, 5 total",
+        "Tests:       58 passed, 58 total",
+        "Snapshots:   0 total",
+        "Time:        0.858 s, estimated 1 s",
+        "Ran all test suites matching /hmac-roundtrip.property.test.ts|payment-verify.test.ts|webhook.test.ts|proxy.test.ts|payment-verify-hardened.test.ts/i."
+      ]
+    },
+    "sql_gate_full": {
+      "argv": [
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "pglast",
+        "--with",
+        "pgserver",
+        "--with",
+        "psycopg[binary]",
+        "python",
+        ".agents/evals/w1_sql_parse_bind_gate.py"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "duration_s": 0.73,
+      "stdout_first3": [
+        "[w1-sql-gate] self SHA-256: F468CC136536114409BEF8E5D6C497791E8C9C340F68B0BD4E99D4DFDE191A25",
+        "[w1-sql-gate] target: supabase/migrations/20261017000000_w1_core_fts_consolidation.sql",
+        "[w1-sql-gate] migration SHA-256: D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3"
+      ],
+      "stdout_last5": [
+        "  \"anon_denied\": true,",
+        "  \"gone_after_rollback\": true,",
+        "  \"apply\": \"OK\"",
+        "}",
+        "[w1-sql-gate] VERDICT: {\"pass\": true, \"stages\": [\"parse\", \"ast-policy\", \"body-scan\", \"live-bind\", \"regression-fixtures\"], \"live_bind\": \"executed\", \"migration_sha256\": \"D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3\", \"gate_self_sha256\": \"F468CC136536114409BEF8E5D6C497791E8C9C340F68B0BD4E99D4DFDE191A25\", \"failures\": []}"
+      ],
+      "stderr_first3": [
+        "/var/cache/uv/archive-v0/eSegW8yYSAeC8kAW/lib/python3.12/site-packages/platformdirs/api.py:459: RuntimeDirWarning: XDG_RUNTIME_DIR is not set, falling back to /tmp/runtime-1001",
+        "  return Path(self.user_runtime_dir)"
+      ],
+      "stderr_last8": [
+        "/var/cache/uv/archive-v0/eSegW8yYSAeC8kAW/lib/python3.12/site-packages/platformdirs/api.py:459: RuntimeDirWarning: XDG_RUNTIME_DIR is not set, falling back to /tmp/runtime-1001",
+        "  return Path(self.user_runtime_dir)"
+      ]
+    },
+    "eval_suite": {
+      "argv": [
+        "/var/cache/uv/builds-v0/.tmpbR4Xu4/bin/python",
+        ".agents/evals/jayeon_evals.py"
+      ],
+      "cwd": ".",
+      "exit_code": 0,
+      "duration_s": 127.0,
+      "stdout_first3": [
+        "[jayeon-evals] self SHA-256: 5274138387603519D2DCBD23A28BF5B67F21E2E87ADE96BAECD867107B41C6F9",
+        "",
+        "============================================================"
+      ],
+      "stdout_last5": [
+        "",
+        "  JSON results written to: /home/z/my-project/r165-work/eval_results.json",
+        "",
+        "  EXIT CODE: 0 (all 98 evals passed)",
+        ""
+      ],
+      "stderr_first3": [],
+      "stderr_last8": []
+    }
+  },
+  "jest_totals": {
+    "total": 542,
+    "passed": 541,
+    "failed": 0,
+    "skipped": 1
+  },
+  "committed_block_census": {
+    "hmac-roundtrip.property.test.ts": 3,
+    "payment-verify.test.ts": 4,
+    "webhook.test.ts": 28,
+    "proxy.test.ts": 17,
+    "payment-verify-hardened.test.ts": 6
+  },
+  "committed_block_census_all_suites": 534,
+  "census_matches_jest_total": false,
+  "jest_named_totals": {
+    "total": 58,
+    "passed": 58,
+    "failed": 0,
+    "skipped": 0
+  },
+  "named_census_matches": true,
+  "verdict": {
+    "jest_full_exit": 0,
+    "sql_gate_exit": 0,
+    "eval_suite_exit": 0,
+    "census_matches_jest_total": false,
+    "named_census_matches": true,
+    "all_green": true
+  }
+}

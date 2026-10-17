@@ -11,6 +11,39 @@ import { rpcWithPolicy } from "@/lib/resilience/policies";
  * about payment status changes (captured, failed, etc.)
  */
 /**
+ * W1 r164-D11 (R-2): replay freshness bound. Razorpay redelivers for up to
+ * ~24h; an event older than 48h delivered with a VALID signature is either
+ * a very stale queue, a misconfigured replay tool, or an attacker holding a
+ * captured payload. Freshness was previously only as durable as the
+ * webhook_events claim row — now it is bounded by wall-clock time
+ * independently of any database state.
+ */
+const WEBHOOK_MAX_EVENT_AGE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * W1 r164-D11 (R-3): dual-secret rotation support. During a secret rotation
+ * window, events signed with the previous secret must still verify (Razorpay
+ * retries in-flight events with the old secret until their queue drains).
+ * Verification order: current secret first, then `_PREVIOUS` if configured.
+ * Both comparisons are constant-time.
+ */
+function verifyWebhookSignature(body: string, signature: string): { valid: boolean; usedSecret: "current" | "previous" | null } {
+    const candidates: Array<{ secret: string | undefined; label: "current" | "previous" }> = [
+        { secret: process.env.RAZORPAY_WEBHOOK_SECRET, label: "current" },
+        { secret: process.env.RAZORPAY_WEBHOOK_SECRET_PREVIOUS, label: "previous" },
+    ];
+    for (const { secret, label } of candidates) {
+        if (!secret) continue;
+        const expected = crypto.createHmac("sha256", secret).update(body).digest("hex");
+        const sigBuf = Buffer.from(signature, "hex");
+        const expectedBuf = Buffer.from(expected, "hex");
+        if (sigBuf.length === expectedBuf.length && crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+            return { valid: true, usedSecret: label === "current" ? "current" : "previous" };
+        }
+    }
+    return { valid: false, usedSecret: null };
+}
+/**
  * Ensures the ESCROW_HOLD row is written for the given order if it is missing.
  * Used by the early-exit path when an order is already PAID (e.g. by payment-verify)
  * to prevent the audit trail from being silently dropped due to race conditions.
@@ -140,18 +173,17 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        // 🛡️ VERIFY SIGNATURE
-        const expectedSignature = crypto
-            .createHmac("sha256", webhookSecret)
-            .update(body)
-            .digest("hex");
-
-        const sigBuf = Buffer.from(signature, 'hex');
-        const expectedBuf = Buffer.from(expectedSignature, 'hex');
-        if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+        // 🛡️ VERIFY SIGNATURE (r164-D11: dual-secret rotation aware, both constant-time)
+        const sigCheck = verifyWebhookSignature(body, signature);
+        if (!sigCheck.valid) {
             console.error("[Webhook] Signature verification failed.");
             Sentry.captureMessage("[Webhook] Signature verification failed. Potential replay or key mismatch.", "error");
             return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
+        }
+        if (sigCheck.usedSecret === "previous") {
+            // Rotation observability: still seeing previous-secret traffic means
+            // the rotation window has not drained — do not delete the env yet.
+            console.warn("[Webhook] Verified with PREVIOUS webhook secret — rotation still draining.");
         }
 
         const event = JSON.parse(body);
@@ -161,6 +193,32 @@ export async function POST(req: NextRequest) {
         if (!eventId) {
             console.error("[Webhook] Event ID missing from payload.");
             return NextResponse.json({ error: "Bad Request: Missing event ID" }, { status: 400 });
+        }
+
+        // 🛡️ W1 r164-D11 (R-2): event-age freshness window. Razorpay stamps
+        // `created_at` in epoch SECONDS on the event envelope. Reject >48h-old
+        // events before any database write — the claim row is durability, not
+        // freshness. Missing/invalid timestamps are rejected too (fail-closed):
+        // an envelope without a verifiable clock cannot prove freshness.
+        const eventCreatedAt = Number((event as any).created_at);
+        if (!Number.isFinite(eventCreatedAt) || eventCreatedAt <= 0) {
+            console.error(`[Webhook] Event ${eventId} has missing/invalid created_at — rejecting (fail-closed).`);
+            Sentry.captureMessage(`[Webhook] Event ${eventId} missing/invalid created_at — rejected`, "warning");
+            return NextResponse.json({ error: "Bad Request: missing event timestamp" }, { status: 400 });
+        }
+        const eventAgeMs = Date.now() - eventCreatedAt * 1000;
+        if (eventAgeMs > WEBHOOK_MAX_EVENT_AGE_MS) {
+            const ageH = (eventAgeMs / 3_600_000).toFixed(1);
+            const msg = `[Webhook] Event ${eventId} (${eventName}) is ${ageH}h old — outside the 48h freshness window. Rejected.`;
+            console.error(msg);
+            Sentry.captureMessage(msg, "warning");
+            return NextResponse.json({ error: "Event too old" }, { status: 410 });
+        }
+        // Future-dated tolerance: clock skew between Razorpay and us. >5min
+        // ahead is treated as malformed, not fresh.
+        if (eventAgeMs < -5 * 60 * 1000) {
+            console.error(`[Webhook] Event ${eventId} is future-dated by ${Math.abs(eventAgeMs / 60000).toFixed(1)}min — rejecting.`);
+            return NextResponse.json({ error: "Event timestamp in the future" }, { status: 400 });
         }
 
         console.warn(`[Webhook] Received event: ${eventName} (ID: ${eventId})`);
@@ -430,6 +488,25 @@ export async function POST(req: NextRequest) {
                 // path for DLQ + claim release + 503 retry.
                 throw new Error(`mark_order_refunded failed: ${refundError.message}`);
             }
+        }
+
+        // W1 r164-D11 (R-4): explicit fallthrough logging. Previously an
+        // unhandled event type (`payment.authorized`, `order.paid`,
+        // `settlement.processed`, `dispute.created`, ...) fell through
+        // SILENTLY to the success return — invisible coverage gap. Now every
+        // unhandled type is logged once per event id (idempotency-claimed
+        // above) so ops can see exactly which lanes lack handlers.
+        const HANDLED_EVENT_TYPES = new Set([
+            "payment.captured",
+            "payment.failed",
+            "refund.processed",
+        ]);
+        if (!HANDLED_EVENT_TYPES.has(eventName)) {
+            console.warn(
+                `[Webhook] UNHANDLED event type '${eventName}' (ID: ${eventId}) — acknowledged without processing. ` +
+                `Add a handler or extend the coverage matrix.`
+            );
+            Sentry.captureMessage(`[Webhook] Unhandled event type: ${eventName}`, "info");
         }
 
         // R4 hygiene (#89): if a previous delivery of this event was DLQ'd

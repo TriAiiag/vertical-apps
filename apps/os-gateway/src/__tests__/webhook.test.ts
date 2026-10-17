@@ -93,6 +93,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("should skip processing and return 200 with duplicated: true if event was already processed", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.captured",
             payload: {
                 payment: {
@@ -129,6 +130,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("should handle payment.captured successfully for PENDING order, wire escrow/tip, and decrement stock", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.captured",
             payload: {
                 payment: {
@@ -244,6 +246,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("B-6: skips fulfillment when the PENDING-transition UPDATE matches zero rows (concurrent webhook won the race)", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.captured",
             payload: {
                 payment: {
@@ -350,6 +353,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("R1: payment.failed compensates via the single transactional RPC (no blind release_inventory loop, no unguarded UPDATE)", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.failed",
             payload: {
                 payment: {
@@ -410,6 +414,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("R1: late payment.failed on a PAID order is a loud NO-OP (never cancels a captured-money order)", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.failed",
             payload: {
                 payment: {
@@ -452,6 +457,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("R1: duplicate payment.failed on an already-FAILED order is a benign no-op (no second stock restore)", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.failed",
             payload: {
                 payment: {
@@ -488,6 +494,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("R1: payment.failed for an unknown order acknowledges (stops redelivery)", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.failed",
             payload: {
                 payment: {
@@ -519,6 +526,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     it("S3/S2: an RPC failure 503s, releases the claim, and writes the DLQ (retryable, not lost)", async () => {
         const payloadText = JSON.stringify({
             id: EVENT_ID,
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.failed",
             payload: {
                 payment: {
@@ -559,6 +567,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
     describe("Webhook Early Exit & Escrow Hold Logic", () => {
         const payloadText = JSON.stringify({
             id: "event_123",
+            created_at: Math.floor(Date.now() / 1000),
             event: "payment.captured",
             payload: {
                 payment: {
@@ -771,6 +780,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         it("R2/S1: late capture on an expired-CANCELLED order — no transition, no hold, CRITICAL alert", async () => {
             const lateCapturePayload = JSON.stringify({
                 id: "event_late_capture",
+                created_at: Math.floor(Date.now() / 1000),
                 event: "payment.captured",
                 payload: {
                     payment: {
@@ -827,6 +837,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         it("S4: refund.processed invokes mark_order_refunded", async () => {
             const refundPayload = JSON.stringify({
                 id: "event_refund_1",
+                created_at: Math.floor(Date.now() / 1000),
                 event: "refund.processed",
                 payload: {
                     refund: {
@@ -880,6 +891,159 @@ describe("Razorpay Webhook Route Unit Tests", () => {
             // No order processing happened
             expect(mockSupabase.rpc).not.toHaveBeenCalled();
             expect(mockSupabase.update).not.toHaveBeenCalled();
+        });
+    });
+
+    // ─── W1 r164-D11: replay freshness, dual-secret rotation, fallthrough ────
+    describe("W1 r164-D11: event-age freshness window (R-2)", () => {
+        const buildEnvelope = (eventName: string, ageSec: number, eventId = "evt_age_check") =>
+            JSON.stringify({
+                id: eventId,
+                created_at: Math.floor(Date.now() / 1000) - ageSec,
+                event: eventName,
+                payload: { payment: { entity: { id: PAYMENT_ID, order_id: ORDER_ID } } },
+            });
+
+        it("rejects an event older than 48h with 410 before any DB write (claim never inserted)", async () => {
+            const stale = buildEnvelope("payment.captured", 49 * 3600);
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: stale,
+                headers: { "x-razorpay-signature": generateSignature(stale) },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(410);
+            const data = await res.json();
+            expect(data.error).toBe("Event too old");
+            expect(mockSupabase.from).not.toHaveBeenCalled();
+        });
+
+        it("rejects a future-dated event beyond the 5-minute skew tolerance with 400", async () => {
+            const future = buildEnvelope("payment.captured", -10 * 60);
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: future,
+                headers: { "x-razorpay-signature": generateSignature(future) },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(400);
+            expect(mockSupabase.from).not.toHaveBeenCalled();
+        });
+
+        it("rejects an envelope with missing created_at (fail-closed) with 400", async () => {
+            const noTs = JSON.stringify({
+                id: "evt_no_ts",
+                event: "payment.captured",
+                payload: { payment: { entity: { id: PAYMENT_ID, order_id: ORDER_ID } } },
+            });
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: noTs,
+                headers: { "x-razorpay-signature": generateSignature(noTs) },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(400);
+            expect(mockSupabase.from).not.toHaveBeenCalled();
+        });
+
+        it("accepts a fresh event that is within the window (age ~1min proceeds to claim)", async () => {
+            const fresh = buildEnvelope("payment.captured", 60);
+            mockSupabase.maybeSingle.mockResolvedValue({ data: { event_id: "evt_age_check" }, error: null });
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: fresh,
+                headers: { "x-razorpay-signature": generateSignature(fresh) },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(200);
+            const data = await res.json();
+            expect(data.duplicated).toBe(true);
+        });
+    });
+
+    describe("W1 r164-D11: dual-secret rotation (R-3)", () => {
+        const PREVIOUS_SECRET = "old_webhook_secret_rotated_out";
+        const buildSigned = (secret: string) => {
+            const envelope = JSON.stringify({
+                id: "evt_rotation_check",
+                created_at: Math.floor(Date.now() / 1000),
+                event: "payment.captured",
+                payload: { payment: { entity: { id: PAYMENT_ID, order_id: ORDER_ID } } },
+            });
+            return {
+                envelope,
+                signature: crypto.createHmac("sha256", secret).update(envelope).digest("hex"),
+            };
+        };
+
+        beforeEach(() => {
+            process.env.RAZORPAY_WEBHOOK_SECRET_PREVIOUS = PREVIOUS_SECRET;
+        });
+        afterEach(() => {
+            delete process.env.RAZORPAY_WEBHOOK_SECRET_PREVIOUS;
+        });
+
+        it("verifies an event signed with the PREVIOUS secret during the rotation window", async () => {
+            const { envelope, signature } = buildSigned(PREVIOUS_SECRET);
+            mockSupabase.maybeSingle.mockResolvedValue({ data: { event_id: "evt_rotation_check" }, error: null });
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: envelope,
+                headers: { "x-razorpay-signature": signature },
+            });
+            const res = await POST(req);
+            // Reaches idempotency layer (not 403) — previous secret accepted.
+            expect(res.status).toBe(200);
+            const data = await res.json();
+            expect(data.duplicated).toBe(true);
+        });
+
+        it("still rejects signatures valid under NEITHER current nor previous secret", async () => {
+            const { envelope } = buildSigned(PREVIOUS_SECRET);
+            const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                method: "POST",
+                body: envelope,
+                headers: {
+                    "x-razorpay-signature": crypto
+                        .createHmac("sha256", "attacker_unknown_secret")
+                        .update(envelope)
+                        .digest("hex"),
+                },
+            });
+            const res = await POST(req);
+            expect(res.status).toBe(403);
+        });
+    });
+
+    describe("W1 r164-D11: unhandled event types log instead of silently passing (R-4)", () => {
+        it("acknowledges an unhandled event type AND logs the coverage gap", async () => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+            try {
+                const envelope = JSON.stringify({
+                    id: "evt_unhandled_check",
+                    created_at: Math.floor(Date.now() / 1000),
+                    event: "payment.authorized",
+                    payload: { payment: { entity: { id: PAYMENT_ID, order_id: ORDER_ID } } },
+                });
+                // Claim insert succeeds; no handler matches the type.
+                mockSupabase.maybeSingle.mockResolvedValue({ data: null, error: null });
+                mockSupabase.insert.mockResolvedValueOnce({ error: null });
+
+                const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
+                    method: "POST",
+                    body: envelope,
+                    headers: { "x-razorpay-signature": generateSignature(envelope) },
+                });
+                const res = await POST(req);
+                expect(res.status).toBe(200);
+                expect(mockSupabase.rpc).not.toHaveBeenCalled();
+                expect(mockSupabase.update).not.toHaveBeenCalled();
+                expect(warnSpy).toHaveBeenCalledWith(
+                    expect.stringContaining("UNHANDLED event type 'payment.authorized'")
+                );
+            } finally {
+                warnSpy.mockRestore();
+            }
         });
     });
 

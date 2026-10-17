@@ -69,3 +69,4 @@ serviceAccount*.json
 # config (no secrets) and must ship with the repo — a production build
 # without it white-screens at module scope (GoLiveScreen.tsx:36-38).
 !apps/JayeoneOS-Native/.env.production
+.w1_gate_pgdata/
