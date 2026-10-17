@@ -85,6 +85,17 @@ jobs:
       # NOTE: W1_GATE_STATIC_ONLY=1 skips the live stage here (J4 owns it);
       # J4 is the lane that owns the live bind. This split keeps J2 fast and
       # dependency-light while J4 provides the real-server proof.
+      - name: Cursor behavioral battery (RFC-4122 + microsecond fixtures)
+        # W1 r168-E2: D8-a behavioral leg — EXECUTES the committed UUID_REGEX
+        # and CURSOR_TS_FRACTION literals against out-of-band fixtures
+        # (.agents/evals/fixtures/uuid_cursor_fixtures.json). Replaces the
+        # substring tautology that stayed green across the r166/r167 P0
+        # outage (every standard UUID cursor 400-rejected, browse Load More
+        # 100% broken). Mirrored at the J3 lane by
+        # src/__tests__/w1/products-cursor-route.test.ts (same fixtures,
+        # real handler). stdlib-only; fails LOUD if the literals are
+        # refactored away (e.g. zod .uuid() adoption — update consciously).
+        run: python .agents/evals/w1_uuid_cursor_battery.py
 
   # ─── J3: jest-full (all suites, junit artifacts) ─────────────────────────
   jest-full:

@@ -3000,6 +3000,27 @@ def eval_w1_r165_hardening() -> EvalResult:
 
     gate = _read(_REPO_ROOT / ".agents" / "evals" / "w1_sql_parse_bind_gate.py")
 
+    # W1 r168-E2 (D8-a behavioral legs): the former `d2_uuidv7_ready` key was
+    # a TEXT-PRESENCE tautology — it asserted the substring
+    # "[0-9a-f]{4}-[0-9a-f]{3}" (the r165-buggy bytes themselves) and stayed
+    # green across the r166/r167 P0 outage (group 3 `{3}`: every standard
+    # UUID cursor 400-rejected, browse Load More 100% broken). Replaced by
+    # two BEHAVIORAL legs that EXECUTE the committed regex literals against
+    # out-of-band fixtures (RFC 4122 / ISO 8601 expectations — never these
+    # bytes): the UUID battery (E1) and the microsecond-fidelity battery
+    # (E5 leg, F-167-1). Any import/execution error fails the checks LOUD —
+    # the battery must never silently pass. D8-a labeling for the remaining
+    # keys below: every `... in <file>` / `... not in <file>` key is a
+    # TEXT-PRESENCE leg (documented, non-behavioral); the behavioral-ization
+    # backlog for them is r167 E8 (post-merge debt).
+    try:
+        from w1_uuid_cursor_battery import run_uuid_battery, run_us_fidelity_battery
+        _uuid_ok, _uuid_detail = run_uuid_battery(route)
+        _us_ok, _us_detail = run_us_fidelity_battery(route)
+    except Exception as _bex:  # battery missing/broken must NEVER read as green
+        _uuid_ok, _us_ok = False, False
+        _uuid_detail = _us_detail = f"battery error: {_bex}"
+
     checks = {
         "d1_grid_cursor_state": "cursor_created_at" in grid and "cursor_id" in grid and "KeysetCursor" in grid,
         "d1_grid_dedupe": "appendDeduped" in grid,
@@ -3007,7 +3028,8 @@ def eval_w1_r165_hardening() -> EvalResult:
         "d1_store_limit_16": ".limit(16)" in store_page and ".limit(24)" not in store_page,
         "d1_store_id_tiebreaker": ".order('id', { ascending: false })" in store_page,
         "d2_iso_binding": "toISOString()" in route and "Invalid cursor_created_at timestamp format" in route,
-        "d2_uuidv7_ready": "[0-9a-f]{4}-[0-9a-f]{3}" in route,
+        "d2_uuid_regex_behavioral": _uuid_ok,   # BEHAVIORAL (r168-E2, D8-a)
+        "d2_cursor_us_fidelity": _us_ok,        # BEHAVIORAL (r168-E5, F-167-1)
         "d3_page_ceiling": "MAX_PAGE = 500" in route and "422" in route,
         "d4_no_phantom_revalidate": "export const revalidate" not in route,
         "d4_force_dynamic": "force-dynamic" in route,
@@ -3040,7 +3062,8 @@ def eval_w1_r165_hardening() -> EvalResult:
         name="W1 r165: Hardening Directive Stack (D1-D11)",
         category="Database",
         score=1 if passed else 0,
-        explanation=("All r164 binding directives present as committed bytes: storefront cursor "
+        explanation=("All r164 binding directives present as committed bytes + r168 behavioral "
+                     "legs green (UUID battery + microsecond-fidelity battery): storefront cursor "
                      "contract, timestamp canonicalization, page/offset ceilings, real cache+limit "
                      "controls, NOT NULL migration, parse+bind gate, search_analytics, webhook ops "
                      "closures.") if passed else f"Missing/absent artifacts: {', '.join(failed)}",
@@ -3235,6 +3258,8 @@ def run_all_evals() -> None:
         "apps/os-gateway/src/app/store/product-grid.tsx",
         "apps/os-gateway/src/app/api/orders/webhook/route.ts",
         ".agents/evals/jayeon_evals.py",
+        ".agents/evals/w1_uuid_cursor_battery.py",
+        ".agents/evals/fixtures/uuid_cursor_fixtures.json",
         ".agents/evals/jayeon_evals_behavioral.py",
         ".agents/evals/w1_sql_parse_bind_gate.py",
         ".agents/evals/verify_r165_receipt.py",
