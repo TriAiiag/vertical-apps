@@ -67,10 +67,13 @@ afterAll(() => server.close());
 
 function signedUnknownEvent(eventId: string): Request {
     // Unknown event type: exercises idempotency only, no downstream branches.
+    // r164-D11: envelopes carry a fresh `created_at` (epoch sec) to satisfy
+    // the fail-closed 48h freshness window on the webhook route.
     const body = JSON.stringify({
         event: 'payment.authorization.swept',
         payload: { payment: { entity: { id: 'pay_S1', order_id: 'order_S1' } } },
         id: eventId,
+        created_at: Math.floor(Date.now() / 1000),
     });
     const signature = crypto.createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex');
     return new Request('http://localhost/api/orders/webhook', {

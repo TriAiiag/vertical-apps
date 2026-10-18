@@ -1,0 +1,25 @@
+{
+  "_comment": "W1 r168-E2 — out-of-band fixture battery (D8-a amendment compliant). Expectations derive from RFC 4122/RFC 9562 (UUID ABNF) and ISO 8601 semantics — NEVER from the implementation's own bytes. Consumed by .agents/evals/w1_uuid_cursor_battery.py, wired into jayeon_evals.py (r165 hardening eval behavioral legs d2_uuid_regex_behavioral + d2_cursor_us_fidelity) and .github/workflows/w1-gate.yml job J2. Context: a cursor_id is a products.id (gen_random_uuid() v4 today; v7-ready per r164 advisory C-5); a cursor_created_at is the client echo of a PostgREST timestamptz (microsecond precision).",
+  "uuid_fixtures": [
+    { "name": "valid_v4_lowercase",  "input": "123e4567-e89b-42d3-a456-426614174000", "expect": "accept" },
+    { "name": "valid_v4_uppercase",  "input": "123E4567-E89B-42D3-A456-426614174000", "expect": "accept" },
+    { "name": "valid_v7_ksortable",  "input": "018f6a1c-5e3b-7c2d-9b1e-3f2a4b5c6d7e", "expect": "accept" },
+    { "name": "truncated_group3_35", "input": "123e4567-e89b-42d-a456-426614174000",  "expect": "reject", "note": "8-4-3-4-12 (35 chars) — the exact shape the r165 {3} bug admitted" },
+    { "name": "nil_uuid",            "input": "00000000-0000-0000-0000-000000000000", "expect": "reject", "note": "variant nibble 0 — reserved (NCS) scope, never a products.id" },
+    { "name": "variant_0_reserved",  "input": "123e4567-e89b-42d3-0456-426614174000", "expect": "reject" },
+    { "name": "truncated_tail_35",   "input": "123e4567-e89b-42d3-a456-42661417400",  "expect": "reject" },
+    { "name": "length_37",           "input": "123e4567-e89b-42d3-a456-4266141740000", "expect": "reject", "note": "36 chars + one extra hex digit" },
+    { "name": "undashed_32",         "input": "123e4567e89b42d3a456426614174000",     "expect": "reject" },
+    { "name": "bad_hex_char",        "input": "123e4567-e89b-42d3-a45g-426614174000", "expect": "reject" },
+    { "name": "garbage",             "input": "not-a-uuid-at-all!!",                   "expect": "reject" }
+  ],
+  "us_fraction_fixtures": [
+    { "name": "postgrest_echo_us_roundtrip", "input": "2026-10-17T09:33:28.123456+00:00", "expect_group1": "123456", "note": "THE F-167-1 round-trip: the PostgREST µs echo must keep all six fractional digits" },
+    { "name": "z_form_us",                   "input": "2026-10-17T09:33:28.123456Z",      "expect_group1": "123456" },
+    { "name": "offset_zone_us",              "input": "2026-10-17T15:03:28.123456+05:30", "expect_group1": "123456", "note": "fraction invariant under minute-aligned zone shift" },
+    { "name": "short_fraction_pads",         "input": "2026-10-17T09:33:28.5Z",           "expect_group1": "5" },
+    { "name": "comma_fraction_iso",          "input": "2026-10-17T09:33:28,123Z",         "expect_group1": "123" },
+    { "name": "space_separator_form",        "input": "2026-10-17 09:33:28.123456+00:00", "expect_group1": "123456" },
+    { "name": "no_fraction_no_match",        "input": "2026-10-17T09:33:28Z",             "expect_group1": null, "note": "whole second → micros default 000000" }
+  ]
+}

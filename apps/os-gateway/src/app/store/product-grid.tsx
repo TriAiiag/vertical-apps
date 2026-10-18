@@ -28,6 +28,18 @@ interface Product {
     farmers?: { id: string, name: string };
     acoustic_note?: string | null;
     last_decision_id?: string | null;
+    created_at?: string;   // W1 keyset anchor (r164-D1/F-C1)
+}
+
+/**
+ * Keyset cursor for browse-mode pagination (W1 r164-D1, closing F-C1).
+ * Anchored on the last row of the current page per the server's
+ * (created_at DESC, id DESC) contract — the API emits `nextCursor`
+ * only in browse mode; search mode is strictly offset-paginated.
+ */
+interface KeysetCursor {
+    created_at: string;
+    id: string;
 }
 
 /**
@@ -53,21 +65,60 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("All");
     const [serverProducts, setServerProducts] = useState<Product[]>(initialProducts);
-    const [page, setPage] = useState(0);
     const [hasMore, setHasMore] = useState(false);
     const [fetchError, setFetchError] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
+    // W1 r164-D1 (F-C1): browse-mode keyset cursor + search-mode page ref.
+    // `cursor` is state (drives Load More); `searchPageRef` is a ref so
+    // incrementing it during Load More never re-triggers the page-0 effect.
+    const [cursor, setCursor] = useState<KeysetCursor | null>(null);
+    const searchPageRef = useRef(0);
+    // Seat C r165 review (MAJOR-2): monotonic filter epoch — loadMore captures
+    // the epoch at click time and discards its own response if the user
+    // changed filters while the request was in flight (prevents stale rows
+    // being appended into a new view and the page/cursor refs being clobbered).
+    const filterEpochRef = useRef(0);
+    // Retry epoch: bumping forces the page-0 effect to refetch even when
+    // search/category are unchanged (React bails out on same-value setState).
+    const [retryEpoch, setRetryEpoch] = useState(0);
 
-    // Reset page when search or category changes
+    // Mirrors the server's mode split exactly: a non-empty trimmed query
+    // (server: tokens > 0) → Search Mode (offset pagination); anything else
+    // (incl. category-only) → Browse Mode (keyset pagination).
+    const trimmedQuery = searchQuery.trim();
+    const isSearchMode = trimmedQuery.length > 0;
+    const isDefaultView = !isSearchMode && selectedCategory === 'All';
+
+    /**
+     * F-C1 id-dedupe: append only products whose id we don't already hold.
+     * SSR overlap, the RPC-fallback path (which ignores cursors), and
+     * out-of-order responses can all re-deliver rows — duplicates are
+     * absorbed here instead of rendered twice.
+     */
+    const appendDeduped = (prev: Product[], incoming: Product[]): Product[] => {
+        const seen = new Set(prev.map(p => p.id));
+        return [...prev, ...incoming.filter(p => !seen.has(p.id))];
+    };
+
+    // Reset pagination state when search or category changes
     useEffect(() => {
-        setPage(0);
+        setCursor(null);
+        searchPageRef.current = 0;
+        filterEpochRef.current += 1;   // invalidate in-flight loadMore responses
     }, [searchQuery, selectedCategory]);
 
+    // Page-0 fetch: default view uses SSR data; any query/category change
+    // fetches page 0 from the API. Subsequent pages are driven by loadMore().
     useEffect(() => {
-        // If everything is default and page is 0, use initialProducts
-        if (!searchQuery && selectedCategory === 'All' && page === 0) {
+        // If everything is default, use the SSR-rendered initialProducts
+        if (isDefaultView) {
             setServerProducts(initialProducts);
             setHasMore(initialProducts.length >= 16);
+            // Derive the browse cursor from the last SSR row — the keyset
+            // contract anchors on whatever the current page's last row is.
+            const last = initialProducts[initialProducts.length - 1];
+            setCursor(last?.created_at && last?.id ? { created_at: last.created_at, id: last.id } : null);
             setFetchError(false);
             return;
         }
@@ -75,33 +126,127 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
         // Cancel previous in-flight request
         if (abortRef.current) abortRef.current.abort();
         abortRef.current = new AbortController();
+        filterEpochRef.current += 1;   // also invalidate any in-flight loadMore
 
         const params = new URLSearchParams();
-        if (searchQuery) params.set('q', searchQuery);
+        if (trimmedQuery) params.set('q', trimmedQuery);
         if (selectedCategory !== 'All') params.set('category', selectedCategory);
-        params.set('page', page.toString());
+        // Page-0 semantics for both modes: no cursor, no page param.
 
-        fetch(`/api/public/products?${params}`, { signal: abortRef.current.signal })
-            .then(r => r.json())
-            .then(data => {
-                if (data.products) {
-                    setServerProducts(prev => page === 0 ? data.products : [...prev, ...data.products]);
-                    setHasMore(data.hasMore);
-                    setFetchError(false);
-                }
-            })
-            .catch(err => {
-                if (err.name !== 'AbortError') {
-                    console.error('[ProductGrid] fetch failed:', err);
-                    // Truth Pass: fetch failures are now VISIBLE (the old code
-                    // silently kept the stale grid — a category switch could
-                    // look like it "did nothing").
-                    setFetchError(true);
-                }
-            });
+        // Seat C r165 review (MINOR-4): 300ms debounce — keystroke-level
+        // fetching burned rate-limit tokens server-side and would log every
+        // partial query into search_analytics (Stage-3 history pollution).
+        const timer = setTimeout(() => {
+            fetch(`/api/public/products?${params}`, { signal: abortRef.current!.signal })
+                .then(r => {
+                    // Seat C r165 review (MAJOR-1): a 429/5xx previously
+                    // resolved to `{success:false}` with no `products` key and
+                    // silently no-opped — the "category switch looks dead"
+                    // failure mode the Truth Pass comment below promises is fixed.
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return r.json();
+                })
+                .then(data => {
+                    if (data.products) {
+                        setServerProducts(data.products);
+                        setHasMore(isSearchMode ? !!data.hasMore : (!!data.nextCursor && !!data.hasMore));
+                        // Browse mode requires BOTH nextCursor and hasMore to
+                        // continue (F-A3 contradictory-termination guard).
+                        setCursor(!isSearchMode && data.nextCursor ? {
+                            created_at: data.nextCursor.cursor_created_at,
+                            id: data.nextCursor.cursor_id,
+                        } : null);
+                        setFetchError(false);
+                    }
+                })
+                .catch(err => {
+                    if (err.name !== 'AbortError') {
+                        console.error('[ProductGrid] fetch failed:', err);
+                        // Truth Pass: fetch failures are now VISIBLE (the old code
+                        // silently kept the stale grid — a category switch could
+                        // look like it "did nothing").
+                        setFetchError(true);
+                    }
+                });
+        }, 300);
 
-        return () => { abortRef.current?.abort(); };
-    }, [searchQuery, selectedCategory, page, initialProducts]);
+        return () => { clearTimeout(timer); abortRef.current?.abort(); };
+    }, [searchQuery, selectedCategory, initialProducts, retryEpoch]);
+
+    /**
+     * W1 r164-D1: Load More — browse mode advances the keyset cursor
+     * (?cursor_created_at=&cursor_id=, URLSearchParams-encoded); search
+     * mode advances the offset page. Id-dedupe on append, and a
+     * zero-new-rows response in cursor mode stops the button (the
+     * fallback path ignoring cursors would otherwise loop the same page).
+     */
+    const loadMore = async () => {
+        if (loadingMore) return;
+        setLoadingMore(true);
+        const epochAtClick = filterEpochRef.current;
+        try {
+            const params = new URLSearchParams();
+            if (trimmedQuery) params.set('q', trimmedQuery);
+            if (selectedCategory !== 'All') params.set('category', selectedCategory);
+            if (isSearchMode) {
+                params.set('page', String(searchPageRef.current + 1));
+            } else if (cursor) {
+                params.set('cursor_created_at', cursor.created_at);
+                params.set('cursor_id', cursor.id);
+            } else {
+                // No anchor and not search mode: nothing further to fetch.
+                setHasMore(false);
+                return;
+            }
+
+            const res = await fetch(`/api/public/products?${params.toString()}`);
+            // Seat C r165 review (MAJOR-1): surface HTTP errors (429/5xx),
+            // don't silently keep the old grid.
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (filterEpochRef.current !== epochAtClick) {
+                // Seat C r165 review (MAJOR-2): filters changed while this
+                // request was in flight — the response belongs to a view the
+                // user has left. Discard it entirely (no append, no ref updates).
+                return;
+            }
+            if (!data.products) {
+                setFetchError(true);
+                return;
+            }
+
+            const incoming = data.products as Product[];
+            if (isSearchMode) {
+                searchPageRef.current += 1;
+                setServerProducts(prev => appendDeduped(prev, incoming));
+                setHasMore(!!data.hasMore);
+            } else {
+                const fresh = (() => {
+                    const seen = new Set(serverProducts.map(p => p.id));
+                    return incoming.filter(p => !seen.has(p.id));
+                })();
+                if (fresh.length === 0) {
+                    // Browse-cursor guard: the server regurgitated rows we
+                    // already hold (fallback path ignores cursors — F-C4).
+                    // Stop instead of offering a Load More that loops forever.
+                    setHasMore(false);
+                    return;
+                }
+                setServerProducts(prev => appendDeduped(prev, incoming));
+                setCursor(data.nextCursor ? {
+                    created_at: data.nextCursor.cursor_created_at,
+                    id: data.nextCursor.cursor_id,
+                } : null);
+                setHasMore(!!data.nextCursor && !!data.hasMore);
+            }
+            setFetchError(false);
+        } catch (err) {
+            console.error('[ProductGrid] loadMore failed:', err);
+            setFetchError(true);
+        } finally {
+            setLoadingMore(false);
+        }
+    };
 
     const filteredProducts = serverProducts.filter(product => {
         if (!searchQuery.trim()) return true;
@@ -189,7 +334,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                         <Search size={48} className="mx-auto text-neutral-800 mb-4" />
                         <p className="text-lg font-light">Could not load products right now.</p>
                         <button
-                            onClick={() => { setFetchError(false); setPage(0); }}
+                            onClick={() => { setFetchError(false); setCursor(null); searchPageRef.current = 0; setRetryEpoch(e => e + 1); }}
                             className="mt-4 text-emerald-500 font-bold hover:underline"
                         >
                             Try Again
@@ -229,10 +374,11 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                         </div>
                         {hasMore && (
                             <button
-                                onClick={() => setPage(p => p + 1)}
-                                className="mt-12 px-8 py-3 bg-neutral-900 border border-neutral-800 text-neutral-300 rounded-full font-medium hover:bg-neutral-800 transition-colors"
+                                onClick={loadMore}
+                                disabled={loadingMore}
+                                className="mt-12 px-8 py-3 bg-neutral-900 border border-neutral-800 text-neutral-300 rounded-full font-medium hover:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                Load More Products
+                                {loadingMore ? "Loading…" : "Load More Products"}
                             </button>
                         )}
                     </div>

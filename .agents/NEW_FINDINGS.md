@@ -172,3 +172,59 @@
 - Why it matters: Critical — no new users can register on the production/staging database until the trigger is fixed or `profiles` constraint is resolved.
 - Fix applied: Implemented a local development bypass using `BYPASS_TOKEN_123` so the UI and Native App can continue development independently of the broken Postgres trigger.
 - Suggested eval probe: Attempt a raw SQL insert into `auth.users` on the DB and verify it doesn't crash the transaction.
+
+## 2026-10-17 — P0: products-route UUID cursor regex admitted only 35-char shapes (browse Load More 100% broken)
+- Status: [EVAL-ADDED via .agents/evals/w1_uuid_cursor_battery.py + src/__tests__/w1/products-cursor-route.test.ts]
+- What I found: The r165 D2 edit rewrote the route's UUID_REGEX group 3 from `[1-5][0-9a-f]{3}` to `[0-9a-f]{3}` — deleting a character instead of widening the version nibble. The pattern then admitted only 8-4-3-4-12 (35-char) strings, a shape `gen_random_uuid()` never emits, so 100% of real cursor_ids were 400-rejected before any DB call: "Load More" on browse (default + category) threw, the error branch replaced the entire rendered grid, and "Try Again" reset into the same 400 — an infinite, user-driven loop that destroyed the visible catalog. The eval probe `d2_uuidv7_ready` asserted the buggy substring itself and stayed green across the outage (a TEXT-PRESENCE tautology: the suite was invariant to the mutation class that contains this bug and excludes its cure — a lone fix push would have read 97/98). Found by Antigravity r166 (local, unpushed); independently confirmed by the chair r167 three-seat adversarial board (4-way proof).
+- Where: `apps/os-gateway/src/app/api/public/products/route.ts` UUID_REGEX (introduced in 9176ec0; parent ee5a898 was shape-correct)
+- Why it matters: Critical — deterministic customer-visible pagination outage strictly worse than the 8-duplicate bug W1-Core exists to kill; certified green by a 98/98 eval suite whose oracle was the bug's own bytes.
+- Fix applied: E1 — group 3 restored to `{4}`. E2 — the substring probe replaced by a D8-a behavioral battery (`.agents/evals/w1_uuid_cursor_battery.py` + out-of-band RFC-4122 fixtures, wired into jayeon_evals.py and w1-gate.yml J2). E3 — jest cursor round-trip regression suite landed (zero cursor-touching tests existed across 542).
+- Suggested eval probe: SHIPPED — `d2_uuid_regex_behavioral` (evals + J2) and `products-cursor-route.test.ts` (J3); both fail on the {3} mutation and pass the {4} fix (discriminating both ways).
+
+## 2026-10-17 — F-167-1: cursor_created_at ms-floored at the bind — µs-precision rows silently skipped
+- Status: [EVAL-ADDED via d2_cursor_us_fidelity + jest µs round-trip assertions]
+- What I found: `new Date(x).toISOString()` floors to milliseconds (V8 Date is ms-resolution). A µs-precision anchor (PostgREST emits `.123456+00:00`) lost its final three digits at the RPC bind, so rows sharing the anchor's millisecond with µs above the floor failed the keyset predicate `(created_at, id) < (floored_ts, id)` and were silently never delivered — no error, no dedupe safety net. Live-proven on PG 16.2 by the r167 board: 4/41 rows lost on a same-instant cluster (bulk-seed shaped); 0 lost with µs-faithful cursors. Latent at human-paced insert rates; systematically triggered by one-transaction bulk inserts (DEFAULT now() is transaction-stable in PG).
+- Where: `apps/os-gateway/src/app/api/public/products/route.ts` (the D2 canonicalization block)
+- Why it matters: High — silent inventory loss in pagination; hard-blocks bulk imports.
+- Fix applied: E5 — validation still via `new Date()` (kills the +05:30-encoding and 2026-02-30 V8-vs-PG divergence classes) but the RAW input's fractional-second digits are carried into the canonical UTC form (anchored extraction, padded/truncated to 6 digits = PG timestamptz resolution); zone offsets are minute-aligned so the fraction is invariant under the zone shift.
+- Suggested eval probe: SHIPPED — `d2_cursor_us_fidelity` behavioral leg (executes the committed CURSOR_TS_FRACTION literal against µs round-trip fixtures) + jest assertions pinning the RPC bind to all six fractional digits.
+
+## 2026-10-17 — F-167-2: rate limiter fails open (undisclosed availability-over-protection tradeoff)
+- Status: [PENDING — r167 E6, pre-scale]
+- What I found: `rate-limit.ts` catch returns `rateLimited:false`; a `Redis.fromEnv()` throw lands in the same catch; no explicit timeout envelope; `console.error` is not an alert. The 60/min DoS control is conditionally inert precisely when attacked at scale. The code comment shows this is deliberate — but it was not disclosed in the r165 handoff's unqualified D4 PASS.
+- Where: `apps/os-gateway/src/lib/security/rate-limit.ts` (catch block)
+- Why it matters: High under attack — needs an explicit Owner availability-over-protection sign-off plus a timeout envelope and an alert on the fail-open branch.
+- Fix applied: Not fixed in r168 (the merge-blocking set is E1-E5 only; E6 is pre-scale).
+- Suggested eval probe: behavioral — unset the Redis env and assert a bounded timeout envelope plus an explicit fail-open flag surfaced in logs/metrics.
+
+## 2026-10-17 — F-167-3: "Vary covered" claim had no byte; no-store absent on 400/500 paths
+- Status: [PENDING]
+- What I found: grep found no `Vary` header anywhere in the route; the real mechanism is URL-keyed CDN cache + zero per-user content (not exploitable today, but the claim overstates). Hygiene gap: `Cache-Control: no-store` present on 429/422/empty-token but absent on 400/500 paths.
+- Where: `apps/os-gateway/src/app/api/public/products/route.ts`
+- Why it matters: Low — shared caches may pin error bodies; documentation accuracy.
+- Fix applied: Not fixed in r168 (advisory).
+- Suggested eval probe: assert `Cache-Control: no-store` on every non-2xx response of the route.
+
+## 2026-10-17 — F-167-4: deploy-order dependency — D5 migration must apply before the route deploy
+- Status: [PENDING — r167 E7, pre-scale]
+- What I found: D5 kills the NULL-cursor class only if the migration applies before the route deploy; migrations must apply single-transaction (bare `psql -f` autocommit leaves the backfill committed if a later ALTER fails — safe-convergent, but the runbook should pin the CLI form).
+- Where: deploy runbook / sequence
+- Why it matters: Medium — wrong ordering transiently reintroduces the NULL cursor class.
+- Fix applied: Not fixed in r168 (runbook item).
+- Suggested eval probe: post-deploy smoke asserting `attnotnull` on products.created_at.
+
+## 2026-10-17 — F-167-5: stale eval_results.json copy under .agents/evals/ (root-vs-agents drift)
+- Status: [FIXED in r168 — stale copy deleted]
+- What I found: `eval_results.json` existed at the repo root (the D7 carrier, current) AND under `.agents/evals/` (stale since 2026-08-10, old 43/43 format, no manifest) — ambiguous which file speaks for a run.
+- Where: `.agents/evals/eval_results.json`
+- Why it matters: Low — evidence ambiguity; verifiers must know which copy is the carrier.
+- Fix applied: Stale copy deleted in the r168 commit (nothing references it programmatically; the D7 carrier is the root copy, regenerated per verification run).
+- Suggested eval probe: hygiene check asserting exactly one eval_results.json in the tree.
+
+## 2026-10-17 — F-167-6: transient RPC failure in cursor mode ends browse pagination silently
+- Status: [PENDING]
+- What I found: one transient RPC failure in cursor mode falls back to the cursor-blind offset path → all-duplicate rows → `hasMore=false` (safe: no loop, no corruption — but silent).
+- Where: `apps/os-gateway/src/app/api/public/products/route.ts` (fallback block)
+- Why it matters: Low — availability blip.
+- Fix applied: Not fixed in r168 (observability hook suggested).
+- Suggested eval probe: assert a structured warn is emitted when the fallback fires in cursor mode.

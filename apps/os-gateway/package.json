@@ -73,7 +73,8 @@
     "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
     "tsx": "^4.21.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "jest-junit": "^16.0.0"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx}": [

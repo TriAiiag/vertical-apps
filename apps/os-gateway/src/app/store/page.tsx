@@ -35,7 +35,13 @@ export default async function Storefront() {
         `)
         .eq('is_active', true)
         .order('created_at', { ascending: false })
-        .limit(24),
+        // W1 r164-D1 (F-C1): PAGE_SIZE=16 on the API — SSR fetching 24
+        // meant the client's first "Load More" (page 1 = rows 16–31)
+        // re-appended rows 16–23: 8 duplicated products, arithmetic-provable.
+        // SSR now fetches exactly one API page, and the 'id' tiebreaker
+        // mirrors the RPC's deterministic (created_at DESC, id DESC) order.
+        .order('id', { ascending: false })
+        .limit(16),
 
         (async () => {
             try {

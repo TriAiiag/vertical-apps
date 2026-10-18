@@ -1,9 +1,103 @@
 {
-  "commit_sha": "8dd3140e2e5120c513bc69390174b3fc8e4e27de",
-  "total": 105,
-  "passed": 105,
+  "commit_sha": "9176ec03e14628835035d16686d527748318fc1a",
+  "execution_timestamp": "2026-10-17T12:43:10.495231+00:00",
+  "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
+  "working_tree_dirty": true,
+  "manifest": {
+    "supabase/migrations/20261017000000_w1_core_fts_consolidation.sql": "D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3",
+    "apps/os-gateway/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql": "D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3",
+    "supabase/migrations/20261017000001_products_created_at_not_null.sql": "A6EE3277A029E733069DCC248A1541D6F5EA7A8F80DD434663BC352087249B58",
+    "apps/os-gateway/supabase/migrations/20261017000001_products_created_at_not_null.sql": "A6EE3277A029E733069DCC248A1541D6F5EA7A8F80DD434663BC352087249B58",
+    "supabase/migrations/20261017000002_search_analytics.sql": "FAD6BFB16731831ACB268B79473BBEC28ED27129A56C121B9E0F552A17E371CA",
+    "apps/os-gateway/supabase/migrations/20261017000002_search_analytics.sql": "FAD6BFB16731831ACB268B79473BBEC28ED27129A56C121B9E0F552A17E371CA",
+    "apps/os-gateway/src/app/api/public/products/route.ts": "49C1ABE1C15CB3A3F5EC3C18FFD610C253E309F5A2B2193EB2003354DA478A5C",
+    "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
+    "apps/os-gateway/src/app/store/product-grid.tsx": "7888C8AB8EC93F04309A7C5A88218690E6E890D70C7C713284973C7C9AB54DE4",
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
+    ".agents/evals/jayeon_evals.py": "A48B2E148816D0539388DA11559D1E5E12DF407F1EF2074D1354F8F73F2B367B",
+    ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
+    ".agents/evals/fixtures/uuid_cursor_fixtures.json": "58F491FB9B3A67C302CA65AF620172F303B24287F0453083B2BFDD2080738837",
+    ".agents/evals/jayeon_evals_behavioral.py": "E073BDA8E867400D7D0349965050AE2DC189048B804CB46FAF20D13BACAF8D4D",
+    ".agents/evals/w1_sql_parse_bind_gate.py": "F468CC136536114409BEF8E5D6C497791E8C9C340F68B0BD4E99D4DFDE191A25",
+    ".agents/evals/verify_r165_receipt.py": "0191E13DC8EDFC258865D04A368105156208EB4D6640EDFC36311200C1F2D81A",
+    "apps/os-gateway/src/app/api/store/voice-command/__tests__/voice-command.test.ts": "D2E546A1BAED004521AE35F8C43CF29229A78B8741E56843100EA587C27823B5",
+    "task.md": "0BF91AF356E611AEBF89AEBB3E6E0832FAFFE7304B881842FD68B1042EB3D1EB",
+    "apps/os-gateway/src/__tests__/a1/a1-claim-lease-hotfix.test.ts": "F41580F8D2442B773570848C36356F275671F9D4DB935D4414DAE2D5BF07BAAF",
+    "apps/os-gateway/src/__tests__/a1/a1-migration-contract.test.ts": "47A528286E1F980EFDCE57426EFA8835F29AF91E4647BFD318CE593239D834E2",
+    "apps/os-gateway/src/__tests__/a1/a1-notification-sender.test.ts": "8C63CAE6E291A8AC0438B7EED8AC9FEFBB97BE8F5F2E7CD225B5FEA6298AD735",
+    "apps/os-gateway/src/__tests__/a1/a1-payout-digest-route.test.ts": "78D42354DE3BB961B808DC797687EC4D5C070356F821A01C1E172F40C070DF56",
+    "apps/os-gateway/src/__tests__/arbiter.test.ts": "F71AE01FCEAE3CBDDAE950528B3B1CEB2A63F6D55E695116EC431634E776F8D5",
+    "apps/os-gateway/src/__tests__/architecture-gates.test.ts": "BEC4AA605E4A10F19BAA945F21FB2D3CED35E21E8F19E26709009BD4204BEE41",
+    "apps/os-gateway/src/__tests__/auth-otp.test.ts": "FD1B8170CAA30C42E0EF9420692EE3A67259ECD8CC92A1E782DA61500F217BED",
+    "apps/os-gateway/src/__tests__/auth-utils.test.ts": "37685BBF863F420DFF19BD218E4A8812A206CE179EB2198C33FE8BB2875EBE7E",
+    "apps/os-gateway/src/__tests__/chaos/baseline-harvest-route.test.ts": "F96B5D6072E27FB6CC6BC314116BA0991B7CB31D9351F1D0334D4EE2A4131409",
+    "apps/os-gateway/src/__tests__/chaos/phase0-calibration.test.ts": "16FE3F83BF339735F9229C14F759C1B40C9E6CD2F0DD04EF7100A6635024905A",
+    "apps/os-gateway/src/__tests__/chaos/s1-lost-ack-retry-storm.test.ts": "B1DDE5C7883E655E3629FB63DD8C3F307E2146CCE7D2B6ED013FA8FA80B15148",
+    "apps/os-gateway/src/__tests__/chaos/s2-redis-partition-mid-lock.test.ts": "DCD2118F2C4481D7443D799C50F196786249CC29F6D3EE1C741235D057C80758",
+    "apps/os-gateway/src/__tests__/chaos/s3-third-party-hang-breaker.test.ts": "BBAD2CDC9E3743669D5AEEC2E3F74F81E06825ADC0E61CCCC8906ECB3F669E1F",
+    "apps/os-gateway/src/__tests__/chaos/s4-slow-network-budget.test.ts": "ACEC71BF8FD2FD55A76CDDD94853F9344761ADFE0EFE02C71EACD079E0DD0DB9",
+    "apps/os-gateway/src/__tests__/chaos/s5-lock-orphan-until-ttl.test.ts": "D448DBFD7E3321A1CD018E77BA96C104E50C213436A398CD9E31C102E36F06E4",
+    "apps/os-gateway/src/__tests__/checkout/coupon-money-contract.test.ts": "EAAFC5D73EBBB4F90040CDE0A09FC7643AD536B7E542E79ECE41299660BE7A91",
+    "apps/os-gateway/src/__tests__/checkout/paise-contract.test.ts": "A4BEF951B043F0BBBB3B3CD4F0712B6025BC326A984A1E981425251B1BAB3689",
+    "apps/os-gateway/src/__tests__/checkout/payment-mirror.contract.test.ts": "D73C1649BB1547F379F0F46B3D5BC627174B2B94AF4ABE1B260903FA8CEF7741",
+    "apps/os-gateway/src/__tests__/checkout-pricing.test.ts": "B70937AA1354FFBECC3F10ABECB2D6163BC75FDD130DA278E5A281E9941A5863",
+    "apps/os-gateway/src/__tests__/circuit-breaker.test.ts": "DFC8DAAE8EEE97AA6DCF7FD5AE7BC23358C1B6FBA01F1E61FEB9D30FCD818045",
+    "apps/os-gateway/src/__tests__/cookie-security.test.ts": "D842C4408FED44D535CCEFE4F3A5B24FDC025C251587B4A591C3465E1B93E3C4",
+    "apps/os-gateway/src/__tests__/csrf-signed.property.test.ts": "622D02973E8F532E223F08F799D1D8BA4B951C66D05302A76AE4F05CD678D399",
+    "apps/os-gateway/src/__tests__/customer-gates.test.ts": "13C826FB49C4B966C372DD3556F40AB8C43DE2EB4369EED3DB72BE939DBE3CF0",
+    "apps/os-gateway/src/__tests__/delivery-route-merge.property.test.ts": "47B7F94D7EDA40D321C41D5CC643CF65501270F9810E5266D35F402D503BFE42",
+    "apps/os-gateway/src/__tests__/digital-notary-patch4.test.ts": "E4733A176177CA3B8159C0DB7078C16AE68F2B6AF7E885A123BC3285FC11076C",
+    "apps/os-gateway/src/__tests__/dual-llm-gate-patch9.test.ts": "13FADDA609AF61E1CF2CDC3239F86EA42A69A9285725B22411B764CDBD40533F",
+    "apps/os-gateway/src/__tests__/dual-llm-gate.test.ts": "A868CA3E674FCFD516B8946A945C64F60164023F70327C85E987509418CEEDDE",
+    "apps/os-gateway/src/__tests__/finance/money.test.ts": "D12590A98FC3BD2883AAEA7A0C4EE21744F396AADC730AC1E51553589A99EE9A",
+    "apps/os-gateway/src/__tests__/geometry-utils.property.test.ts": "A5949CB7E6FD9F743973CF9A0D839FFBB4D8DA032C9CC8660DAFB4F3B50E94E9",
+    "apps/os-gateway/src/__tests__/graduation-rule.test.ts": "E04E5DD3F2EAC9CC510E5135AE3374100A23AFB1E0B90A96AF7E63048E2CDB2A",
+    "apps/os-gateway/src/__tests__/hmac-roundtrip.property.test.ts": "737CF8DD7502EFAAA8FC3C42CA4B40418A5D4C7B270BD48ACB42971842A8D293",
+    "apps/os-gateway/src/__tests__/lib/i18n.test.ts": "0CC9C729171DCFE04701E11284E031744B6E21368BFB2F01C3376746AE591C90",
+    "apps/os-gateway/src/__tests__/lib/nutrition-logic.test.ts": "3ABE77DC1F2CB2944EC0DBC11A2290BD62F3FF5861600F0027DF0D9CB7EF99B6",
+    "apps/os-gateway/src/__tests__/lib/resilience-logic.test.ts": "6F3437D03DBF8159B0CC5A9EADCFA2D984C242FBCB7544F93C8160C4247AC699",
+    "apps/os-gateway/src/__tests__/logger.property.test.ts": "302AF94682B4CA24941A6D5E373807AAAE09E90F4A7E3BC6EF1CA001EB1564C5",
+    "apps/os-gateway/src/__tests__/m5/m5-notification-sender.test.ts": "588F653935F27650BA0790C06DA812E96C680B368F83E102DF30A4D4E75A06CE",
+    "apps/os-gateway/src/__tests__/m5/m5-push-register-route.test.ts": "BF8F72525D63ED4BA6AEA5F73F80C7A88AC9E78D77B5A75B670B3428A2203836",
+    "apps/os-gateway/src/__tests__/m5/m5-sw-offline-tripwires.test.ts": "64E4AAB0E1B18929582E5DDA60769BB695BAABE307270E75163FB3FEE02A59E5",
+    "apps/os-gateway/src/__tests__/payment-state-machine.property.test.ts": "DF3493CFCCCA1C351327FDA9AE07AEBE445D7B7CA8D073BE1DD91522CB1F098F",
+    "apps/os-gateway/src/__tests__/payment-verify-hardened.test.ts": "69E073F74C6B7E56CC81DBCB3506DEA7806F2680214E0576B1DED3107243D2FD",
+    "apps/os-gateway/src/__tests__/payment-verify.test.ts": "672D633B0A1EA2D3463CEBA1A684B27F6732148514779D2A7DAEFCEC062EA581",
+    "apps/os-gateway/src/__tests__/payout/admin-payout-review.test.ts": "74A0C077FE179AC92A94A0BDD7CBBAB8A66BE2D6EAA583C0DD6FD35E435D6D90",
+    "apps/os-gateway/src/__tests__/payout/async-payout-route.test.ts": "B2F22BD3EA595573EBC7085A5AD70224F02881E0C9B7C93B4E693949E20D9B49",
+    "apps/os-gateway/src/__tests__/payout/refund-false-queue-rollback.test.ts": "FE6A6E8DD2591A3B0E82722475BE060A06B3C1B3F52AE98FBB2A07A88FBB4035",
+    "apps/os-gateway/src/__tests__/payout/refund-unit-pin.test.ts": "9AF7E6570EDC69A89CBE39049584A45F051EFA4E537D9421761E5E80E748869A",
+    "apps/os-gateway/src/__tests__/payout/release-escrow-route.test.ts": "53DE97932D83FC5BE2BA9B44F9CE5CAF854ADE9C3609476C0704D86A50205757",
+    "apps/os-gateway/src/__tests__/phone-normalizer.property.test.ts": "B8A17F457F404E4497AAA4C55E859F78FF2F96EF81EA957C0B12617FDE3D4845",
+    "apps/os-gateway/src/__tests__/pnl-logic.property.test.ts": "A10D3786E20798C92CBD98C83A0063338D3576C78422ABA5DEAC4CE882894979",
+    "apps/os-gateway/src/__tests__/proxy.test.ts": "103A2B984674F0C7C893E6F3E30102E92B68F10C7BE824B4D402DF6C43251B4C",
+    "apps/os-gateway/src/__tests__/rls-audit.test.ts": "B705C76F2DB9A0821F7A49C86B4FAB58890361F439A8DB2A09233AB46D6C8126",
+    "apps/os-gateway/src/__tests__/role-parity.contract.test.ts": "89D48277883EE95AFF9967F3F83CBBF23F4A75A7EDB88ADF8918B9BBCDEBE024",
+    "apps/os-gateway/src/__tests__/search/search-behavioral.test.ts": "537E01058CC5B93D179EAEB6D93545357BA8883253A679A1F6344D01C72D9821",
+    "apps/os-gateway/src/__tests__/security/ip-utils.test.ts": "C2471BEB65F41327A11F0234A2B48431A767A8B6F5E73373E9779613FE1008E4",
+    "apps/os-gateway/src/__tests__/security/timing-safe-compare.test.ts": "FCFE3970F8DCF6671F9B9DC01AB7CCD2E03778CD288DE9DA92E65823E70132E2",
+    "apps/os-gateway/src/__tests__/security.test.ts": "0961A72146D987903D181A879B451B2ED8E25F69215F5B4113607C6B4D3CE25B",
+    "apps/os-gateway/src/__tests__/trust/trust-evaluator.test.ts": "8D640E43DEDE73C5CFB3BD071DA94427541D0B04057F6B3544C2DC2F737AE420",
+    "apps/os-gateway/src/__tests__/w1/products-cursor-route.test.ts": "F85B4D58E677F39504A867A7034A7B9751991CC80228AB8E56A191A47DBAE57A",
+    "apps/os-gateway/src/__tests__/webhook-revalidate.test.ts": "5EC1A3FB375CCBCA2B0BE94E64FA16A7BE683DC94BEDFE3294127CFADC9B4727",
+    "apps/os-gateway/src/__tests__/webhook.test.ts": "0200FB1F5F7379BAC0A24BA02D3D4A093E333D1E0FE01784704E9554CB8BAE2F"
+  },
+  "total": 98,
+  "passed": 98,
   "score_pct": 100.0,
   "results": [
+    {
+      "name": "W1-Core: Full-Text Search Consolidation",
+      "category": "Database",
+      "score": 1,
+      "evidence": "identical=True, sha_match=True, offset_ceiling=True, sql_parsed=True, no_forbidden=True, bifurcated_keyset=True, fts=True, ts_rank=True, search_path=True, purge_revoke=True, privs=True, route_validation=True"
+    },
+    {
+      "name": "W1 r165: Hardening Directive Stack (D1-D11)",
+      "category": "Database",
+      "score": 1,
+      "evidence": "checks_passed=22/22; failed=none"
+    },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
       "category": "Database",
@@ -14,7 +108,7 @@
       "name": "W-Batch: R-BIO Behavioral Search Test Harness",
       "category": "Quality Assurance",
       "score": 1,
-      "evidence": "tokenizer_tests=True, expansion_tests=True, resolution_tests=True, anchor_tests=True, mock_reexport=True"
+      "evidence": "tokenizer_tests=True, expansion_tests=True, resolution_tests=True, anchor_tests=True, mock_reexport=True, jest_executed=True"
     },
     {
       "name": "Batch 3: settle_payout_tcs Zero-TCS Settlement",
@@ -71,73 +165,73 @@
       "evidence": "file=20261010000002_truth_pass_customer_rls.sql, policy=True"
     },
     {
-      "name": "Sprint M \u00c3\u00b9 Payout UPI Cooling",
+      "name": "Sprint M \u2014 Payout UPI Cooling",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint M \u00c3\u00b9 Payout KYC",
+      "name": "Sprint M \u2014 Payout KYC",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint M \u00c3\u00b9 Media Moderation AI",
+      "name": "Sprint M \u2014 Media Moderation AI",
       "category": "Protocol",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint K \u00c3\u00b9 Product Activate Ownership",
+      "name": "Sprint K \u2014 Product Activate Ownership",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint K \u00c3\u00b9 Product Activate Safety Gate",
+      "name": "Sprint K \u2014 Product Activate Safety Gate",
       "category": "Data Integrity",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00c3\u00b9 Fetch Retry Timeout",
+      "name": "Sprint C \u2014 Fetch Retry Timeout",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00c3\u00b9 Checkout Redis Lock",
+      "name": "Sprint C \u2014 Checkout Redis Lock",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint C \u00c3\u00b9 AI Model Timeout",
+      "name": "Sprint C \u2014 AI Model Timeout",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00c3\u00b9 Address IDOR Fixed",
+      "name": "Sprint D \u2014 Address IDOR Fixed",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00c3\u00b9 Cancel Order IDOR",
+      "name": "Sprint D \u2014 Cancel Order IDOR",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00c3\u00b9 Order Track IDOR",
+      "name": "Sprint D \u2014 Order Track IDOR",
       "category": "Security",
       "score": 1,
       "evidence": "Found."
     },
     {
-      "name": "Sprint D \u00c3\u00b9 Rate Limit L1 Cache",
+      "name": "Sprint D \u2014 Rate Limit L1 Cache",
       "category": "Resilience",
       "score": 1,
       "evidence": "Found."
@@ -152,7 +246,7 @@
       "name": "Service Role Key Not in Client Bundles",
       "category": "Security",
       "score": 1,
-      "evidence": "Clean \u00e2\u20ac\u201d key not found in client bundles."
+      "evidence": "Clean \u2014 key not found in client bundles."
     },
     {
       "name": "All API Routes Have Auth Guard",
@@ -176,31 +270,31 @@
       "name": "TypeScript Compiles (os-gateway)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
+      "evidence": "Exit code 0 \u2014 clean compilation."
     },
     {
       "name": "TypeScript Compiles (JayeoneOS-Customer)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
+      "evidence": "Exit code 0 \u2014 clean compilation."
     },
     {
       "name": "TypeScript Compiles (JayeoneOS-Native)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
+      "evidence": "Exit code 0 \u2014 clean compilation."
     },
     {
       "name": "TypeScript Compiles (triaiiag-web)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
+      "evidence": "Exit code 0 \u2014 clean compilation."
     },
     {
       "name": "TypeScript Compiles (simu)",
       "category": "Compilation",
       "score": 1,
-      "evidence": "Exit code 0 \u00e2\u20ac\u201d clean compilation."
+      "evidence": "Exit code 0 \u2014 clean compilation."
     },
     {
       "name": "Customer IDOR Fixed",
@@ -296,7 +390,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "61 completed tasks, 0 in progress."
+      "evidence": "106 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -335,178 +429,124 @@
       "evidence": "Cancel found"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S1-A: OTP rate limited (dual-dimension)",
+      "name": "Sprint L \u2014 S1-A: OTP rate limited (dual-dimension)",
       "category": "Security",
       "score": 1,
       "evidence": "Found 3 checkRateLimit calls (need >= 2)."
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S1-C: farm-update queries 'farmers' table",
+      "name": "Sprint L \u2014 S1-C: farm-update queries 'farmers' table",
       "category": "Security",
       "score": 1,
       "evidence": "correct_table=True, bug_table_present=False"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S2-A: Notary verifySignature is timing-safe",
+      "name": "Sprint L \u2014 S2-A: Notary verifySignature is timing-safe",
       "category": "Security",
       "score": 1,
       "evidence": "timingSafeCompare=True, vulnerable_eq=False"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S2-B: Trust handshake uses HMAC (not btoa)",
+      "name": "Sprint L \u2014 S2-B: Trust handshake uses HMAC (not btoa)",
       "category": "Security",
       "score": 1,
       "evidence": "generateHMAC=True, btoa_present=False"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S2-C: Notary payload bound to farmerId+purpose",
+      "name": "Sprint L \u2014 S2-C: Notary payload bound to farmerId+purpose",
       "category": "Security",
       "score": 1,
       "evidence": "farmerId=True, purpose=True"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S2-D: All AI routes rate limited",
+      "name": "Sprint L \u2014 S2-D: All AI routes rate limited",
       "category": "Security",
       "score": 1,
       "evidence": "All 5 AI routes rate limited."
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S3-A: Coupon apply has auth guard",
+      "name": "Sprint L \u2014 S3-A: Coupon apply has auth guard",
       "category": "Security",
       "score": 1,
       "evidence": "requireCustomerSession found."
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S3-A: Coupon enforces per-customer uniqueness",
+      "name": "Sprint L \u2014 S3-A: Coupon enforces per-customer uniqueness",
       "category": "Security",
       "score": 1,
       "evidence": "Per-customer check found."
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S3-B: ReBAC farmer orders migration",
+      "name": "Sprint L \u2014 S3-B: ReBAC farmer orders migration",
       "category": "Security",
       "score": 1,
       "evidence": "Found in: 20260814000005_rebac_and_storage_rls.sql"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S3-C: Storage RLS migration",
+      "name": "Sprint L \u2014 S3-C: Storage RLS migration",
       "category": "Security",
       "score": 1,
       "evidence": "Found in: 20260814000005_rebac_and_storage_rls.sql"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d PATCH 1: EXIF extracted before sharp()",
+      "name": "Sprint L \u2014 PATCH 1: EXIF extracted before sharp()",
       "category": "Security",
       "score": 1,
       "evidence": "exifr at line 58, sharp at line 63. Order=CORRECT"
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d S3-D: Loyalty refund guarded by featureFlag",
+      "name": "Sprint L \u2014 S3-D: Loyalty refund guarded by featureFlag",
       "category": "Security",
       "score": 1,
       "evidence": "featureFlags.loyaltyPoints guard found."
     },
     {
-      "name": "Sprint L \u00e2\u20ac\u201d NEW: Farmer GPS fuzzed in API responses",
+      "name": "Sprint L \u2014 NEW: Farmer GPS fuzzed in API responses",
       "category": "Security",
       "score": 1,
       "evidence": "Fuzzing found in products/route.ts"
     },
     {
-      "name": "Sprint M \u00e2\u20ac\u201d T1-B: Financial crons use withCronLock",
+      "name": "Sprint M \u2014 T1-B: Financial crons use withCronLock",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "All 3 financial crons have distributed lock."
     },
     {
-      "name": "Sprint M \u00e2\u20ac\u201d T1-C: Ledger assertion cron exists",
+      "name": "Sprint M \u2014 T1-C: Ledger assertion cron exists",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "rpc_call=True, cron_lock=True"
     },
     {
-      "name": "Sprint M \u00e2\u20ac\u201d CR1: Shield GET uses server client (not browser)",
+      "name": "Sprint M \u2014 CR1: Shield GET uses server client (not browser)",
       "category": "Security",
       "score": 1,
-      "evidence": "getSupabaseBrowserClient absent \u00e2\u20ac\u201d server client used correctly."
+      "evidence": "getSupabaseBrowserClient absent \u2014 server client used correctly."
     },
     {
-      "name": "Sprint M \u00e2\u20ac\u201d CR3: Farmer context selects product name",
+      "name": "Sprint M \u2014 CR3: Farmer context selects product name",
       "category": "Data Integrity",
       "score": 1,
       "evidence": "name_in_select=True, id_only_regression=False"
     },
     {
-      "name": "Sprint M \u00c3\u00b9 Payout UPI Cooling",
-      "category": "Financial Safety",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint M \u00c3\u00b9 Payout KYC",
-      "category": "Security",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint M \u00c3\u00b9 Media Moderation AI",
-      "category": "Protocol",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint K \u00c3\u00b9 Product Activate Ownership",
-      "category": "Security",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint K \u00c3\u00b9 Product Activate Safety Gate",
-      "category": "Data Integrity",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint C \u00c3\u00b9 Fetch Retry Timeout",
-      "category": "Resilience",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint C \u00e2\u20ac\u201d Checkout Idempotency Redis Lock",
+      "name": "Sprint C \u2014 Checkout Idempotency Redis Lock",
       "category": "Financial Safety",
       "score": 1,
       "evidence": "redis_set=True, nx_flag=True"
     },
     {
-      "name": "Sprint C \u00e2\u20ac\u201d AI Model Abort Controller",
+      "name": "Sprint C \u2014 AI Model Abort Controller",
       "category": "Resilience",
       "score": 1,
       "evidence": "abort=True, timeout=True"
     },
     {
-      "name": "Sprint D \u00c3\u00b9 Address IDOR Fixed",
-      "category": "Security",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint D \u00c3\u00b9 Cancel Order IDOR",
-      "category": "Security",
-      "score": 1,
-      "evidence": "Found."
-    },
-    {
-      "name": "Sprint D \u00e2\u20ac\u201d Order Track Auth Required",
+      "name": "Sprint D \u2014 Order Track Auth Required",
       "category": "Security",
       "score": 1,
       "evidence": "session_auth=True"
-    },
-    {
-      "name": "Sprint D \u00c3\u00b9 Rate Limit L1 Cache",
-      "category": "Resilience",
-      "score": 1,
-      "evidence": "Found."
     },
     {
       "name": "No Hardcoded Admin Password",
@@ -536,7 +576,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",

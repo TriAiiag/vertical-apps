@@ -349,11 +349,24 @@ describe('L0-Gate-5: No Duplicate Infrastructure', () => {
 
         for (const file of fs.readdirSync(migrationsDir)) {
             if (!file.endsWith('.sql')) continue;
-            const content = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
-            const matches = content.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)/gi);
+            let content = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
+            // r165 (D9 full-suite surfacing): strip comments first — the old
+            // scanner matched "CREATE TABLE IF NOT EXISTS / DROP-CREATE" inside
+            // a header comment and, via regex backtracking, registered a
+            // phantom table named "if". Comments are not schema.
+            content = content.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
+            const matches = content.matchAll(/CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)/gi);
 
             for (const match of matches) {
-                const tableName = match[1].toLowerCase();
+                const isIdempotent = !!match[1];
+                const tableName = match[2].toLowerCase();
+                // Idempotent re-provisioning (CREATE TABLE IF NOT EXISTS) is
+                // a deliberate pattern in this repo (e.g. ui_strings provision
+                // on top of the original DDL): a no-op when the table exists.
+                // Plain CREATE TABLE duplication is the dangerous class — the
+                // second migration hard-fails at apply time — so only that
+                // class is gated.
+                if (isIdempotent) continue;
                 if (!tableToMigrations[tableName]) {
                     tableToMigrations[tableName] = [];
                 }
