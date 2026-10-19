@@ -1,0 +1,55 @@
+-- Migration: products stock-flag backfill (historical desync repair)
+-- Round: W1 r181 (Seat B + Shadow B adjudicated; follow-up to r180 F8 /
+--        20261019000000_products_stock_flag_coherence)
+--
+-- DEFECT BEING CLOSED
+--   20261019000000 added the stock_available coherence trigger but is
+--   DDL-only. Rows already desynced by historical restore events keep
+--   their stale flag until the next quantity-touching UPDATE on that
+--   exact row. Restore paths that desynced (all pre-trigger):
+--     - cancel_order_and_restore_stock    (20260826000000:138-142)
+--     - expire_unpaid_orders              (20260913000000:109-112)
+--     - fail_order_and_release_inventory  (20261009000000:163-167)
+--   Symptom: PDP renders a false "Sold Out" (store/[id]/page.tsx ANDs
+--   stock_available && available_quantity>0; product-detail-client.tsx
+--   swaps in a disabled "Notify When Available" button) while the grid
+--   and checkout still sell (public API isOutOfStock is quantity-derived,
+--   api/public/products/route.ts:252). A restocked SKU that never sells
+--   again stays falsely "Sold Out" indefinitely.
+--
+-- SEMANTICS
+--   - Single idempotent DML statement. Re-runnable: the WHERE
+--     (IS DISTINCT FROM) touches only desynced rows, so a second run is
+--     a 0-row no-op.
+--   - Trigger-transparent w.r.t. the coherence trigger: available_quantity
+--     is NOT in the SET list, so trg_products_stock_flag (BEFORE UPDATE
+--     OF available_quantity) does not fire — this statement's computed
+--     value stands.
+--   - Side effect (benign, disclosed): trg_products_updated_at
+--     (BEFORE UPDATE, no column list — 20260818100005:20-21) DOES fire
+--     and bumps updated_at on every repaired row. updated_at is
+--     unindexed and absent from the search_vector expression, so this
+--     cannot defeat HOT updates or churn the GIN index.
+--   - Repairs BOTH desync directions (flag=false/qty>0 and
+--     flag=true/qty<=0), plus NULL-flag rows.
+--   - Ordering: filename places it after 20261019000000 (the intended
+--     pairing). If it were applied BEFORE the trigger exists, the
+--     statement still sets the correct value, but any restore event
+--     landing in the window between backfill-apply and trigger-apply
+--     would re-desync a row that nothing then repairs until that row's
+--     next quantity write — if that window ever occurs, simply re-run
+--     this idempotent backfill after the trigger lands.
+--
+-- OWNER VERIFICATION (run after `supabase db push`; live apply is
+-- owner-side, same disclosure as 20261019000000):
+--   -- both probes must return 0 rows after this migration:
+--   SELECT id, available_quantity, stock_available FROM public.products
+--     WHERE available_quantity > 0 AND stock_available = FALSE;
+--   SELECT id, available_quantity, stock_available FROM public.products
+--     WHERE available_quantity <= 0 AND stock_available = TRUE;
+--   -- rows repaired: the migration runner reports the UPDATE row count
+--   -- (0 rows = catalog was already coherent — equally fine).
+
+UPDATE public.products
+   SET stock_available = (COALESCE(available_quantity, 0) > 0)
+ WHERE stock_available IS DISTINCT FROM (COALESCE(available_quantity, 0) > 0);
