@@ -17,7 +17,15 @@ const PUBLIC_ROUTES = [
   '/api/whisper/detect',      // Audio speech recognition detection (internally rate-limited 10/min)
   '/api/wishlist',            // Storefront guest wishlist (internally rate-limited 20/min)
   '/api/geo-cache',            // Geocoding cache read/write (cache-semantic)
-  '/api/ui-strings'            // i18n translations for the farmer app (public read, RLS-public table)
+  '/api/ui-strings',           // i18n translations for the farmer app (public read, RLS-public table)
+  // W1 r180 (r179 Shadow D M5 + chair census): the storefront cart drawer
+  // (cart-drawer.tsx handleApplyCoupon) calls this route during customer
+  // checkout with no admin cookie — the zero-trust edge gate 401'd every
+  // honest customer (feature silently dead in production) while any client
+  // sending a cookie NAMED jayeone_admin_session passed through. Public by
+  // design: the route self-defends with a 5/min per-IP limit (identity now
+  // real via the r180 ip-utils platform-header fix).
+  '/api/discount/validate'    // Storefront coupon validation (rate-limited 5/min/IP)
 ];
 
 // HMAC-SHA256 Signed Cookie Verification (Edge Native Web Crypto)

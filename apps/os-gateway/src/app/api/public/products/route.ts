@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
       return emptyRes;
     }
 
-    const searchTerms = rawQuery ? expandSearchTerms(rawQuery).slice(0, 12) : [];
+    const searchTerms = rawQuery ? expandSearchTerms(rawQuery).slice(0, 24) : [];
     const isSearchMode = searchTerms.length > 0;
     let productsData: any[] = [];
     let rpcSucceeded = false;
@@ -117,7 +117,7 @@ export async function GET(req: NextRequest) {
       // object has already floored them to ms. Anchored to an HH:MM:SS
       // time part so a stray '.'/',' earlier in a non-ISO string can
       // never be misread as the fraction.
-      const CURSOR_TS_FRACTION = /[T ][0-9]{2}:[0-9]{2}:[0-9]{2}[.,]([0-9]{1,9})/;
+      const CURSOR_TS_FRACTION = /[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}[.,]([0-9]{1,9})/;
       const frac = CURSOR_TS_FRACTION.exec(cursorCreatedAt);
       const micros = frac ? frac[1].slice(0, 6).padEnd(6, '0') : '000000';
       effectiveCursorCreatedAt = d.toISOString().replace(
@@ -173,6 +173,19 @@ export async function GET(req: NextRequest) {
 
     // ─── Level 3 Fallback: Tokenized Positive Allowlist ─────────────────────
     if (!rpcSucceeded) {
+      // W1 r180 (r179 Shadow B, P3): the fallback is cursor-blind (offset-only
+      // over a re-filtered base). Serving it with a cursor present silently
+      // truncated the catalog — Load More's fresh-check found 0 new rows,
+      // setHasMore(false), no error surfaced, and deeper rows became
+      // unreachable by ANY client action while the RPC was down. Fail
+      // closed instead: a 503 keeps the client's fetchError → "Try Again"
+      // affordance alive and honest.
+      if (effectiveCursorCreatedAt || effectiveCursorId) {
+        const unavailable = apiError('Search backend temporarily unavailable — pagination paused, please retry.', 503);
+        unavailable.headers.set('Cache-Control', 'no-store');
+        unavailable.headers.set('Retry-After', '5');
+        return unavailable;
+      }
       let dbQuery = supabase
         .from('products')
         .select(`

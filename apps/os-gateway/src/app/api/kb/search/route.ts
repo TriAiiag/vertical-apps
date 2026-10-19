@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
-import { getSupabaseServerAdmin } from "@/lib/supabase";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getSupabaseServerAdmin } from '@/lib/supabase';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 import { apiSuccess, apiError } from '@/lib/api-utils';
-import { embed } from "@/lib/ai/embeddings";
+import { embed } from '@/lib/ai/embeddings';
+import { requireAdminSession } from '@/lib/security/route-guards';
 
 /**
  * JAYEONE OS: SEMANTIC SEARCH (RAG)
@@ -18,6 +19,16 @@ import { getClientIP } from "@/lib/security/ip-utils";
 
 export async function POST(req: NextRequest) {
   try {
+    // W1 r180 (r179 Shadow D M5): this route spends Gemini embeddings and
+    // exercises the service-role match_knowledge RPC on arbitrary input —
+    // previously reachable by ANY client presenting a cookie merely NAMED
+    // jayeone_admin_session (edge gate is name-presence-only). Zero shipped
+    // UI callers (repo-wide census r180), so a real admin-session gate
+    // breaks nothing today; re-open deliberately (with an auth design) if
+    // the KB widget ships.
+    const unauthorized = await requireAdminSession(req);
+    if (unauthorized) return unauthorized;
+
     const ip = getClientIP(req);
     const isLimited = await checkRateLimit(ip, 'kb_search', 15, 60 * 1000);
     if (isLimited) {

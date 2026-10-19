@@ -74,33 +74,93 @@ describe('R-BIO Search Behavioral Test Harness', () => {
       expect(expanded).toContain('టమాటా');
       expect(expanded).toContain('Tomato');
       expect(expanded).toContain('tamata');
-      expect(expanded.length).toBeLessThanOrEqual(12);
+      expect(expanded.length).toBeLessThanOrEqual(24);
     });
 
     it('expands English query "Tomato" to include Telugu canonical and variants', () => {
       const expanded = expandSearchTerms('Tomato');
       expect(expanded).toContain('Tomato');
       expect(expanded).toContain('టమాటా');
-      expect(expanded.length).toBeLessThanOrEqual(12);
+      expect(expanded.length).toBeLessThanOrEqual(24);
     });
 
     it('expands phonetic Latin transliteration "tamata" to canonical English and Telugu', () => {
       const expanded = expandSearchTerms('tamata');
       expect(expanded).toContain('Tomato');
       expect(expanded).toContain('టమాటా');
-      expect(expanded.length).toBeLessThanOrEqual(12);
+      expect(expanded.length).toBeLessThanOrEqual(24);
     });
 
     it('expands phonetic Latin transliteration "ullipaya" to Onion and Telugu', () => {
       const expanded = expandSearchTerms('ullipaya');
       expect(expanded).toContain('Onion');
       expect(expanded).toContain('ఉల్లిపాయ');
-      expect(expanded.length).toBeLessThanOrEqual(12);
+      expect(expanded.length).toBeLessThanOrEqual(24);
     });
 
-    it('strictly caps expanded terms to 12 elements', () => {
+    it('caps expanded terms (W1 r180: 24, raised from 12 — see below)', () => {
       const expanded = expandSearchTerms('tomato onion brinjal chilli potato coriander');
-      expect(expanded.length).toBeLessThanOrEqual(12);
+      expect(expanded.length).toBeLessThanOrEqual(24);
+    });
+  });
+
+  describe('2b. W1 r180 regressions: chilli plurals, category words, stopwords, cap budget (r179 Seat C)', () => {
+    it('expands the Telugu plural మిర్చులు to the chilli family (stem-vowel mutation మిర్చి→మిర్చులు)', () => {
+      const expanded = expandSearchTerms('మిర్చులు');
+      expect(expanded).toContain('Chilli');
+      expect(expanded).toContain('మిర్చి');
+      expect(expanded).toContain('మిర్చు');
+      expect(expanded).toContain('mirchulu');
+    });
+
+    it('expands the singular oblique stem మిర్చు (e.g. "మిర్చు కిలో") to the chilli family', () => {
+      const expanded = expandSearchTerms('మిర్చు');
+      expect(expanded).toContain('Chilli');
+      expect(expanded).toContain('మిర్చి');
+    });
+
+    it('expands the placeholder-suggested Telugu category words to their English category tokens', () => {
+      // The store placeholder literally suggests కూరగాయలు / పండ్లు / మసాలాలు —
+      // all server misses pre-r180 (categories are indexed in English only).
+      const vegetables = expandSearchTerms('కూరగాయలు');
+      expect(vegetables).toContain('Vegetables');
+      const fruits = expandSearchTerms('పండ్లు');
+      expect(fruits).toContain('Fruits');
+      const spices = expandSearchTerms('మసాలాలు');
+      expect(spices).toContain('spices');
+      const pickles = expandSearchTerms('ఊరగాయలు');
+      expect(pickles).toContain('pickles');
+    });
+
+    it('drops pure-English stopwords BEFORE expansion ("or" no longer injects coriander)', () => {
+      const expanded = expandSearchTerms('or');
+      expect(expanded).toEqual([]);
+      expect(expanded).not.toContain('Coriander');
+    });
+
+    it('keeps co-queried commodities inside the term budget (the "tomato or brinjal" eviction regression)', () => {
+      const expanded = expandSearchTerms('tomato or brinjal');
+      expect(expanded).toContain('Tomato');
+      expect(expanded).toContain('Brinjal');   // r179 C5: brinjal was 100% evicted under the 12-cap
+      expect(expanded).toContain('వంకాయ');
+      expect(expanded).not.toContain('Coriander'); // 'or' must not inject an irrelevant commodity
+      expect(expanded.length).toBeLessThanOrEqual(24);
+    });
+
+    it('matches transliteration prefixes symmetrically ("mirch" now behaves like "cor")', () => {
+      const expanded = expandSearchTerms('mirch');
+      expect(expanded).toContain('Chilli');   // r179 C7: prefix-blind arm fixed
+    });
+
+    it('does NOT pollute exact commodity queries with category fan-out (substring audit)', () => {
+      // అరటిపండు contains పండు but NOT పండ్ల — the fruits entry must not hijack a banana query
+      const banana = expandSearchTerms('అరటిపండు');
+      expect(banana).toContain('Banana');
+      expect(banana).not.toContain('Fruits');
+      // పాలకూర contains కూర — the vegetables entry (no bare కూర variant) must not hijack spinach
+      const spinach = expandSearchTerms('పాలకూర');
+      expect(spinach).toContain('Spinach');
+      expect(spinach).not.toContain('Vegetables');
     });
   });
 

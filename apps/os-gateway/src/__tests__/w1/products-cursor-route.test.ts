@@ -174,6 +174,17 @@ describe('W1 r168-E5 · microsecond fidelity (F-167-1): the keyset bind must not
         expect(whole.status).toBe(200);
         expect(rpcCalls[0].args.p_cursor_created_at).toBe('2026-10-17T09:33:28.000000Z');
     });
+
+    it('W1 r180 (r179 Shadow B): lowercase-t ISO form keeps its microseconds (F-167-1 class for hostile/3rd-party clients)', async () => {
+        // V8 parses '2026-10-17t…z' case-insensitively (ES spec), so the 400
+        // gate passes — but the pre-r180 fraction regex /[T ]/ missed the
+        // lowercase t, zeroed the µs, and bound the keyset up to 1s early:
+        // rows in the lost window silently never delivered. The shipped UI
+        // emits uppercase; this contract covers any other client.
+        const res = await GET(req({ cursor_created_at: '2026-10-17t09:33:28.123456z', cursor_id: V4 }));
+        expect(res.status).toBe(200);
+        expect(rpcCalls[0].args.p_cursor_created_at).toBe('2026-10-17T09:33:28.123456Z');
+    });
 });
 
 describe('W1 r168-E3 · nextCursor round-trip (the Load More contract end-to-end)', () => {

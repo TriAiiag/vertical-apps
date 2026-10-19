@@ -4,7 +4,6 @@ import { useState, useEffect, useRef } from "react";
 import { Search, Sun } from "lucide-react";
 import { PRODUCT_CATEGORIES } from "../../lib/nutrition-db";
 import { CompactProductCard } from "./compact-product-card";
-import { expandSearchTerms } from "@jayeone/shared-logic";
 
 interface Product {
     id: string;
@@ -248,19 +247,14 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
         }
     };
 
-    const filteredProducts = serverProducts.filter(product => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        const expanded = expandSearchTerms(searchQuery);
-        const matchesName = product.name.toLowerCase().includes(q);
-        const matchesTelugu = !!(product.name_telugu && product.name_telugu.includes(searchQuery.trim()));
-        const matchesExpanded = expanded.some(term =>
-            product.name.toLowerCase().includes(term.toLowerCase()) ||
-            (product.name_telugu && product.name_telugu.includes(term))
-        );
-        const matchesDesc = (product.description || "").toLowerCase().includes(q);
-        return matchesName || matchesTelugu || matchesExpanded || matchesDesc;
-    });
+    // W1 r180 (r179 Seat A, Option B): the server (search_products_v2 over
+    // search_vector = name‖name_telugu‖description‖category) is authoritative.
+    // The pre-W1 client substring re-filter wiped category/description server
+    // matches (the route returns no description; category was never checked
+    // client-side) — live-proven 100% wipe for "vegetables"/"spices". Browse
+    // mode was always a no-op here (early `return true`). The only behavior
+    // delta: during the 300ms debounce the stale SSR rows render unfiltered.
+    const filteredProducts = serverProducts;
 
     // Resilience sort: on high-heat weather, sun-dried staples surface first
     // (they store better when fresh supply is stressed) — no nutrition claims.
