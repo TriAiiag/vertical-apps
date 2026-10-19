@@ -2573,7 +2573,8 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
            and is it integrated into public products route with Level 4 Parameterized RPC?
     PASS:  produce-lexicon.ts defines PRODUCE_LEXICON with Telugu terms ('టమాటా', 'ఉల్లిపాయ')
            and tokenizeSearchQuery with positive allowlist; products/route.ts integrates
-           search_products_v2 RPC with p_terms array, slice(0, 12) cap, and diagnostic header.
+           search_products_v2 RPC with p_terms array, a SHARED slice(0, N) expansion cap
+           (both sites equal, N >= 12 — 12 at W1 intro, 24 since r180 F6), and diagnostic header.
     WHY:   Telugu-speaking farmers and customers searching for 'టమాటా' must get results without URL explosion.
     """
     lexicon_file = _REPO_ROOT / "apps" / "shared-logic" / "src" / "produce-lexicon.ts"
@@ -2591,7 +2592,24 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
     # Output-contract / behavioral check: tokenizeSearchQuery exists, uses word segmentation / Unicode property / character class
     has_level3_tokenizer = "tokenizeSearchQuery" in lex_content and ("\\p{L}" in lex_content or "\\u0C00-\\u0C7F" in lex_content or "Intl.Segmenter" in lex_content)
     has_route_integration = "expandSearchTerms" in route_content and "p_terms" in route_content
-    has_slice_cap = "slice(0, 12)" in route_content or "slice(0, 12)" in lex_content
+    # W1 r181 (probe alignment): the term-expansion cap is a TUNABLE (12 at W1
+    # intro; 24 since r180 F6 for multi-commodity queries). Literal-string
+    # probing breaks on every retune. The INVARIANT under test: BOTH expansion
+    # sites declare the SAME cap within sane bounds (>= 12 floors multi-item
+    # recall; <= 64 guards runaway OR-clauses). Anchored to the actual
+    # expansion expressions so an unrelated .slice() cannot satisfy or break
+    # the probe (route.ts also slices the cursor fraction to 6 digits).
+    m_route_cap = re.search(r"expandSearchTerms\([^)]*\)\.slice\(0,\s*(\d+)\)", route_content)
+    m_lex_cap = re.search(r"Array\.from\(matches\)\.slice\(0,\s*(\d+)\)", lex_content)
+    if m_route_cap and m_lex_cap:
+        cap_route, cap_lexicon = int(m_route_cap.group(1)), int(m_lex_cap.group(1))
+        has_slice_cap = cap_route == cap_lexicon and 12 <= cap_route <= 64
+        slice_cap_detail = f"shared cap = {cap_route} (route) / {cap_lexicon} (lexicon)"
+    else:
+        has_slice_cap = False
+        slice_cap_detail = ("expansion-cap expression missing: "
+                            f"route={'found' if m_route_cap else 'MISSING'}, "
+                            f"lexicon={'found' if m_lex_cap else 'MISSING'}")
     has_level4_rpc = "search_products_v2" in route_content and "X-Jayeone-Search-Path" in route_content
 
     passed = has_lexicon_terms and has_level3_tokenizer and has_route_integration and has_slice_cap and has_level4_rpc
@@ -2600,7 +2618,7 @@ def eval_batch3_produce_lexicon_bilingual_search() -> EvalResult:
         category="Internationalization",
         score=1 if passed else 0,
         explanation="Platform must support bidirectional Telugu produce search mapping with Level 3 Tokenizer and Level 4 RPC.",
-        evidence=f"lexicon_terms={has_lexicon_terms}, level3_tokenizer={has_level3_tokenizer}, route_integration={has_route_integration}, slice_cap={has_slice_cap}, level4_rpc={has_level4_rpc}"
+        evidence=f"lexicon_terms={has_lexicon_terms}, level3_tokenizer={has_level3_tokenizer}, route_integration={has_route_integration}, slice_cap={has_slice_cap} [{slice_cap_detail}], level4_rpc={has_level4_rpc}"
     )
 
 
