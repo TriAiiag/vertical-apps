@@ -50,6 +50,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20', cache: 'npm' }
       - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+      - name: Build workspace dep @jayeone/shared-logic (dist/ is gitignored)
+        run: npm run build:shared
       - name: tsc (workspace packages — build-mode for Vite solution configs)
         # Seat D r165 review (B1): JayeoneOS-Customer/Native use Vite solution
         # tsconfigs ("files": [], "references": [...]) — plain `tsc --noEmit`
