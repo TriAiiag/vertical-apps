@@ -48,16 +48,16 @@ const PUBLIC_READ_ALLOWLIST = new Set<string>([
     // No customer data. Safe for public read.
     'products',
 
-    // _paise_migration_audit_20261001: Temporary schema migration verification audit table (20261001000000).
-    // PII check: contains migration transition counts only; zero customer/financial PII.
-    '_paise_migration_audit_20261001',
+    // _paise_migration_audit_20261001: REMOVED from allowlist by chair r192 —
+    // it stores per-row pre-migration price/discount NUMERIC values (reversibility
+    // record, not "counts only"). Now protected by 20261021100000_chair_iv_partition_rls.sql
+    // (RLS + service_role policy). Retained as F18 forensic record + re-run sentinel.
 
-    // intelligence_vault_partitioned & monthly partition child tables:
-    // PII check: technical system telemetry log partitions without customer records.
-    'intelligence_vault_partitioned',
-    'iv_2026_06',
-    'iv_2026_07',
-    'iv_2026_08',
+    // intelligence_vault_partitioned & monthly iv_* partitions: REMOVED from
+    // allowlist by chair r192 — the family stores farmer_id + raw prompt/response
+    // (AI Q&A content = customer records). Now protected by migration
+    // 20261021100000_chair_iv_partition_rls.sql (RLS + service_role policy,
+    // deny-by-default for anon/authenticated). Do NOT re-add without board review.
 
     // Legacy unapplied prototype script tables from earlier design drafts in apps/os-gateway/:
     // PII check: offline reference scripts, not in applied migration chain.
