@@ -214,7 +214,7 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
         canonicalEnglish: 'Bitter Gourd',
         canonicalTelugu: 'కాకరకాయ',
         teluguVariants: ['కాకర', 'కాకర కాయ', 'కాకరకాయలు'],
-        transliterations: ['kakara', 'kakarabaya', 'karela', 'bitter gourd'],
+        transliterations: ['kakara', 'kakarakaya', 'karela', 'bitter gourd'],
         category: 'Vegetables'
     },
     ginger: {
