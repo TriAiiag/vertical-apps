@@ -39,8 +39,8 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
     potato: {
         canonicalEnglish: 'Potato',
         canonicalTelugu: 'బంగాళాదుంప',
-        teluguVariants: ['బంగాళదుంప', 'ఆలూ', 'ఉర్లగడ్డ'],
-        transliterations: ['bangaladumpa', 'aloo', 'urlagadda', 'potato', 'potatoes'],
+        teluguVariants: ['బంగాళదుంప', 'బంగాళా దుంప', 'ఆలూ', 'ఆలు', 'ఆలుగడ్డ', 'ఉర్లగడ్డ'],
+        transliterations: ['bangaladumpa', 'aloo', 'alugadda', 'urlagadda', 'potato', 'potatoes'],
         category: 'Vegetables'
     },
     chilli: {
@@ -199,9 +199,30 @@ export const PRODUCE_LEXICON: Record<string, ProduceLexiconEntry> = {
     pickles: {
         canonicalEnglish: 'Pickles & Preserves',
         canonicalTelugu: 'ఊరగాయలు',
-        teluguVariants: ['ఊరగాయ'],
+        teluguVariants: ['ఊరగాయ', 'ఆవకాయ', 'అవకాయ', 'ఆవకాయలు'],
         transliterations: ['oorgaya', 'uragaya', 'avakaya', 'pickles', 'pickle'],
         category: 'Pickles & Preserves'
+    },
+    ash_gourd: {
+        canonicalEnglish: 'Ash Gourd',
+        canonicalTelugu: 'బూడిదగుమ్మడి',
+        teluguVariants: ['బూడిద గుమ్మడి', 'బూదిదగుమ్మడి', 'బూదిద గుమ్మడి', 'గుమ్మడికాయ'],
+        transliterations: ['boodidagummadi', 'budidagummadi', 'ash gourd', 'winter melon', 'gummadikaya'],
+        category: 'Vegetables'
+    },
+    bitter_gourd: {
+        canonicalEnglish: 'Bitter Gourd',
+        canonicalTelugu: 'కాకరకాయ',
+        teluguVariants: ['కాకర', 'కాకర కాయ', 'కాకరకాయలు'],
+        transliterations: ['kakara', 'kakarabaya', 'karela', 'bitter gourd'],
+        category: 'Vegetables'
+    },
+    ginger: {
+        canonicalEnglish: 'Ginger',
+        canonicalTelugu: 'అల్లం',
+        teluguVariants: ['అల్లము'],
+        transliterations: ['allam', 'allamu', 'ginger', 'adrak'],
+        category: 'Masala & Spices'
     }
 };
 

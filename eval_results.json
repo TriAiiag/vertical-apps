@@ -1,6 +1,6 @@
 {
-  "commit_sha": "75dad4e5fd451a9bd778520a37d4a12714a6f030",
-  "execution_timestamp": "2026-10-19T20:17:18.064318+00:00",
+  "commit_sha": "1154228aebc2e1ee430b76dcd8453118abf0f65d",
+  "execution_timestamp": "2026-10-21T08:19:03.696210+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
@@ -12,7 +12,7 @@
     "apps/os-gateway/supabase/migrations/20261017000002_search_analytics.sql": "FAD6BFB16731831ACB268B79473BBEC28ED27129A56C121B9E0F552A17E371CA",
     "apps/os-gateway/src/app/api/public/products/route.ts": "C9402F46B24F38D8A731C41B37E2E344B413FB9FE33C54FD708F0525B4AA5ECB",
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
-    "apps/os-gateway/src/app/store/product-grid.tsx": "EDBAC438AE75D7DC5E47EEE261AFB12BC48BEAF04E83D7C487CB3864F4AADA21",
+    "apps/os-gateway/src/app/store/product-grid.tsx": "6202CF7E76FDA86E08C812BC9AAAFA37D5FF15CDEE3F728BD8D3D7116C954668",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
     ".agents/evals/jayeon_evals.py": "C92633882CAF210662649CF38EA9815E250CBF646AF8144E7BB3893795C2B7E8",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
@@ -73,8 +73,9 @@
     "apps/os-gateway/src/__tests__/proxy.test.ts": "103A2B984674F0C7C893E6F3E30102E92B68F10C7BE824B4D402DF6C43251B4C",
     "apps/os-gateway/src/__tests__/rls-audit.test.ts": "B705C76F2DB9A0821F7A49C86B4FAB58890361F439A8DB2A09233AB46D6C8126",
     "apps/os-gateway/src/__tests__/role-parity.contract.test.ts": "89D48277883EE95AFF9967F3F83CBBF23F4A75A7EDB88ADF8918B9BBCDEBE024",
-    "apps/os-gateway/src/__tests__/search/search-behavioral.test.ts": "F2D522D7C881D63AA6CF7D8E4796EAD3D28BAC481C56DD786F43FD29F51DD05A",
+    "apps/os-gateway/src/__tests__/search/search-behavioral.test.ts": "3BBB72D3540E34C69D697F96A031ABC9BF9AE453F59C858F086F4D7CBEEC5E38",
     "apps/os-gateway/src/__tests__/security/ip-utils.test.ts": "A955DE1005294E2B4AD097F30C103F2D1588BA1C3D801A475D4CAE8DE9F8AA4F",
+    "apps/os-gateway/src/__tests__/security/role-permission-battery.test.ts": "598C2830AA06D38E094933BD3A605D79A18C8F428E3787670FF3B78F2070DD4E",
     "apps/os-gateway/src/__tests__/security/timing-safe-compare.test.ts": "FCFE3970F8DCF6671F9B9DC01AB7CCD2E03778CD288DE9DA92E65823E70132E2",
     "apps/os-gateway/src/__tests__/security.test.ts": "0961A72146D987903D181A879B451B2ED8E25F69215F5B4113607C6B4D3CE25B",
     "apps/os-gateway/src/__tests__/trust/trust-evaluator.test.ts": "8D640E43DEDE73C5CFB3BD071DA94427541D0B04057F6B3544C2DC2F737AE420",
@@ -577,7 +578,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
     },
     {
       "name": "Onboard Requires Authentication",

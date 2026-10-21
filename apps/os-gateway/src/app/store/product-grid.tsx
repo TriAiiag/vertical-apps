@@ -66,6 +66,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
     const [serverProducts, setServerProducts] = useState<Product[]>(initialProducts);
     const [hasMore, setHasMore] = useState(false);
     const [fetchError, setFetchError] = useState(false);
+    const [paginationError, setPaginationError] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
     // W1 r164-D1 (F-C1): browse-mode keyset cursor + search-mode page ref.
@@ -105,6 +106,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
         setCursor(null);
         searchPageRef.current = 0;
         filterEpochRef.current += 1;   // invalidate in-flight loadMore responses
+        setPaginationError(false);
     }, [searchQuery, selectedCategory]);
 
     // Page-0 fetch: default view uses SSR data; any query/category change
@@ -210,7 +212,11 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                 return;
             }
             if (!data.products) {
-                setFetchError(true);
+                if (serverProducts.length === 0) {
+                    setFetchError(true);
+                } else {
+                    setPaginationError(true);
+                }
                 return;
             }
 
@@ -239,9 +245,14 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                 setHasMore(!!data.nextCursor && !!data.hasMore);
             }
             setFetchError(false);
+            setPaginationError(false);
         } catch (err) {
             console.error('[ProductGrid] loadMore failed:', err);
-            setFetchError(true);
+            if (serverProducts.length === 0) {
+                setFetchError(true);
+            } else {
+                setPaginationError(true);
+            }
         } finally {
             setLoadingMore(false);
         }
@@ -323,7 +334,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                 )}
 
                 {/* Product Grid */}
-                {fetchError ? (
+                {fetchError && serverProducts.length === 0 ? (
                     <div className="text-neutral-500 py-20 text-center w-full">
                         <Search size={48} className="mx-auto text-neutral-800 mb-4" />
                         <p className="text-lg font-light">Could not load products right now.</p>
@@ -366,7 +377,17 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                                 <CompactProductCard key={product.id} product={product} priority={index < 4} />
                             ))}
                         </div>
-                        {hasMore && (
+                        {paginationError ? (
+                            <div className="mt-8 flex flex-col items-center text-center">
+                                <p className="text-sm text-neutral-400">Could not load more products right now.</p>
+                                <button
+                                    onClick={() => { setPaginationError(false); loadMore(); }}
+                                    className="mt-3 px-6 py-2 rounded-full border border-emerald-500/50 text-emerald-400 text-xs font-semibold hover:bg-emerald-500/10 transition-colors"
+                                >
+                                    Retry Loading More
+                                </button>
+                            </div>
+                        ) : hasMore ? (
                             <button
                                 onClick={loadMore}
                                 disabled={loadingMore}
@@ -374,7 +395,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                             >
                                 {loadingMore ? "Loading…" : "Load More Products"}
                             </button>
-                        )}
+                        ) : null}
                     </div>
                 )}
             </div>
