@@ -130,6 +130,24 @@ describe('R-BIO Search Behavioral Test Harness', () => {
       expect(spices).toContain('spices');
       const pickles = expandSearchTerms('ఊరగాయలు');
       expect(pickles).toContain('pickles');
+      const avakaya = expandSearchTerms('ఆవకాయ');
+      expect(avakaya).toContain('Pickles & Preserves');
+      const avakayaShort = expandSearchTerms('అవకాయ');
+      expect(avakayaShort).toContain('Pickles & Preserves');
+      const aloo = expandSearchTerms('ఆలు');
+      expect(aloo).toContain('Potato');
+      const alugadda = expandSearchTerms('ఆలుగడ్డ');
+      expect(alugadda).toContain('Potato');
+      const alugaddaEn = expandSearchTerms('alugadda');
+      expect(alugaddaEn).toContain('Potato');
+      const ashGourdStd = expandSearchTerms('బూడిదగుమ్మడి');
+      expect(ashGourdStd).toContain('Ash Gourd');
+      const ashGourdDialect = expandSearchTerms('బూదిదగుమ్మడి');
+      expect(ashGourdDialect).toContain('Ash Gourd');
+      const bitterGourd = expandSearchTerms('కాకర');
+      expect(bitterGourd).toContain('Bitter Gourd');
+      const ginger = expandSearchTerms('అల్లం');
+      expect(ginger).toContain('Ginger');
     });
 
     it('drops pure-English stopwords BEFORE expansion ("or" no longer injects coriander)', () => {

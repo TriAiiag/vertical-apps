@@ -56,8 +56,8 @@ const WRAPPED_SITES = [
   },
   {
     file: 'src/app/api/orders/webhook/route.ts',
-    expect: /rpcWithPolicy\('release_inventory'/,
-    site: 'release_inventory RPC (webhook payment.failed)',
+    expect: /rpcWithPolicy(?:<[^>]*>)?\(\s*['"]fail_order_and_release_inventory['"]/,
+    site: 'fail_order_and_release_inventory RPC (webhook payment.failed)',
   },
 
   // ── Post-phase-1 money routes (extension 2026-09-15, #34 maintenance) ──

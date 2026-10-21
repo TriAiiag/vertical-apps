@@ -3,6 +3,7 @@ import { requireAdminSession } from "@/lib/security/route-guards";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIP } from "@/lib/security/ip-utils";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { apiError } from "@/lib/api-utils";
 
 // 🔐 SECURITY FIX (A-2): Model allowlist. Pin to vetted production models only.
 const ALLOWED_MODELS = new Set<string>([
@@ -33,9 +34,7 @@ interface ValidatedMessage {
   content: string | ContentBlock[];
 }
 
-function apiError(message: string, status: number) {
-  return NextResponse.json({ error: message }, { status });
-}
+// (apiError imported from @/lib/api-utils with Cache-Control: no-store)
 
 function validateAndSanitizeBody(rawBody: unknown): {
   ok: true;
@@ -175,7 +174,7 @@ export async function POST(request: NextRequest) {
     const ip = getClientIP(request);
     const isLimited = await checkRateLimit(ip, 'ai_routes_ip', 10, 60 * 1000);
     if (isLimited) {
-      return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+      return apiError("Rate limit exceeded", 429);
     }
 
     const contentLength = parseInt(request.headers.get('content-length') || '0', 10);
@@ -204,7 +203,7 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
       console.warn("[Anthropic Proxy] ANTHROPIC_API_KEY not set.");
-      return NextResponse.json({ error: "API key not configured" }, { status: 500 });
+      return apiError("API key not configured", 500);
     }
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -220,7 +219,7 @@ export async function POST(request: NextRequest) {
     if (!res.ok) {
       const text = await res.text();
       console.error("[Anthropic Proxy] Error from Anthropic:", res.status, text);
-      return NextResponse.json({ error: "Anthropic API error", details: text }, { status: res.status });
+      return NextResponse.json({ error: "Anthropic API error", details: text }, { status: res.status, headers: { "Cache-Control": "no-store" } });
     }
 
     const data = await res.json();
@@ -248,6 +247,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(data);
   } catch (err) {
     console.error("[Anthropic Proxy] Internal Error:", err);
-    return NextResponse.json({ error: "Internal proxy error" }, { status: 500 });
+    return apiError("Internal proxy error", 500);
   }
 }
