@@ -333,6 +333,22 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                     </div>
                 )}
 
+                {/* Stale content warning banner when refresh/filter fails but cached products exist */}
+                {fetchError && serverProducts.length > 0 && (
+                    <div className="mb-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left w-full">
+                        <div>
+                            <p className="text-sm font-medium text-amber-300">కొత్త ఉత్పత్తులు లోడ్ కాలేదు — పాత జాబితా చూపిస్తున్నాము</p>
+                            <p className="text-xs text-neutral-400 mt-0.5">Could not refresh catalog. Displaying previously loaded products.</p>
+                        </div>
+                        <button
+                            onClick={() => { setFetchError(false); setCursor(null); searchPageRef.current = 0; setRetryEpoch(e => e + 1); }}
+                            className="px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-semibold hover:bg-amber-500/30 transition-colors whitespace-nowrap"
+                        >
+                            మళ్లీ ప్రయత్నించండి / Retry
+                        </button>
+                    </div>
+                )}
+
                 {/* Product Grid */}
                 {fetchError && serverProducts.length === 0 ? (
                     <div className="text-neutral-500 py-20 text-center w-full">
