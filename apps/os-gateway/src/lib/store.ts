@@ -86,7 +86,8 @@ export const useCartStore = create<CartStore>()(
             getTotal: (isTeam = false) => {
                 return get().items.reduce((total: number, item: CartItem) => {
                     const price = isTeam ? item.teamPrice : item.individualPrice;
-                    return total + (price * item.quantity);
+                    // P0-1: Per-line integer paise rounding matching server PriceResolver
+                    return total + Math.round(price * item.quantity);
                 }, 0);
             },
         }),

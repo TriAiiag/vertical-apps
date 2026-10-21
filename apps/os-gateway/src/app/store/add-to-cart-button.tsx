@@ -2,6 +2,7 @@
 
 import { useCartStore, CartStore, defaultQuantityFor } from "../../lib/store";
 import { Plus, Minus } from "lucide-react";
+import { formatMeasureQuantity } from "@jayeone/shared-logic";
 
 interface AddToCartButtonProps {
     productId: string;
@@ -42,7 +43,7 @@ export function AddToCartButton({ productId, productName, individualPrice, teamP
                 >
                     <Minus size={18} />
                 </button>
-                <span className="font-bold tracking-wider">{quantity} {unit}</span>
+                <span className="font-bold tracking-wider">{formatMeasureQuantity(quantity, unit)}</span>
                 <button
                     aria-label={`Increase ${productName} quantity`}
                     onClick={() => updateQuantity(productId, quantity + step)}

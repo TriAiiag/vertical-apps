@@ -50,7 +50,11 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
     [PaymentStatus.COD_PAID]: 'Cash Collected',
 };
 
-/** Mirror of checkoutItemSchema (gateway checkout route). */
+/**
+ * Mirror of checkoutItemSchema (gateway checkout route).
+ * quantity: positive dyadic quarter multiples allowed (multipleOf(0.25), e.g. 0.25, 0.5, 0.75, 1.0)
+ * for weight-based produce (kg).
+ */
 export interface CheckoutItemPayload {
     id?: string | null;
     name: string;
