@@ -39,48 +39,9 @@ interface Harvest3DItem {
 }
 
 
-// TODO(Phase 0e fabrication purge): this hardcoded HARVEST_3D list is mock
-// produce (stock photos, fictional harvest times) — scheduled for replacement
-// with real catalog data. Until 0e lands, prices are kept on the integer-
-// paise contract (Phase 0a) so they cannot re-seed a unit drift.
-const HARVEST_3D: Harvest3DItem[] = [
-  {
-    id: "1", name: "Gongura (Red Sorrel)", nameTelugu: "గోంగూర",
-    pricePerKg: 3000, unit: "bunch",
-    imageUrl: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400",
-    category: "Leafy Vegetables",
-    harvestedAt: "Today 6:42 AM",
-    naturalProof: "Jeevamrutha spray logged — 3 days ago",
-    inStock: true
-  },
-  {
-    id: "2", name: "Drumstick (Munagakaya)", nameTelugu: "మునగకాయ",
-    pricePerKg: 4000, unit: "kg",
-    imageUrl: "https://images.unsplash.com/photo-1576045057995-568f588f82fb?w=400",
-    category: "Vegetables",
-    harvestedAt: "Today 7:15 AM",
-    naturalProof: "Neem spray — last 5 days ago",
-    inStock: true
-  },
-  {
-    id: "3", name: "Tomato", nameTelugu: "టమాట",
-    pricePerKg: 3500, unit: "kg",
-    imageUrl: "https://images.unsplash.com/photo-1546470427-e26264be0b11?w=400",
-    category: "Vegetables",
-    harvestedAt: "Yesterday 6:00 AM",
-    naturalProof: "No sprays last 7 days — clean harvest",
-    inStock: true
-  },
-  {
-    id: "4", name: "Mirchi (Green Chilli)", nameTelugu: "మిరపకాయ",
-    pricePerKg: 3000, unit: "kg",
-    imageUrl: "https://images.unsplash.com/photo-1601004890684-d8cbf643f5f2?w=400",
-    category: "Vegetables",
-    harvestedAt: "Today 6:30 AM",
-    naturalProof: "Panchagavya — 4 days ago",
-    inStock: true
-  },
-];
+// P0-3 (Fabrication Purge): Removed hardcoded HARVEST_3D mock produce and
+// stock Unsplash imagery per root AGENTS.md §3 Non-Negotiables: No fabricated content.
+// Real verified 3D capture records will be rendered when loaded from database/catalog.
 
 // ─── LIVE FEED CARD ───────────────────────────────────────────────────
 function LiveFeedCard({ feed, onBuyNow }: { feed: LiveFeed; onBuyNow: (crop: string) => void }) {
@@ -477,30 +438,18 @@ export function FarmLiveAndBuy() {
         </div>
       )}
 
-      {/* ── 3D HARVEST VIEWER ── */}
+      {/* ── 3D HARVEST VIEWER (P0-3 Honest Fallback) ── */}
       {activeTab === "harvest" && (
-        <div className="space-y-4">
-          <p className="text-neutral-500 text-xs flex items-center gap-2">
-            <Zap size={12} className="text-amber-500" />
-            Harvested fresh this morning · Drag any vegetable to spin it 360°
+        <div className="space-y-4 py-8 text-center bg-white/[0.02] border border-white/[0.06] rounded-2xl p-6">
+          <p className="text-amber-400 font-semibold text-sm">
+            ప్రత్యక్ష చిత్రం అందుబాటులో లేదు
           </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {HARVEST_3D
-              .filter(item => !focusedCrop || item.name.toLowerCase().includes(focusedCrop.toLowerCase()))
-              .map(item => (
-                <Harvest3DViewer key={item.id} item={item} onAddToCart={handleAddToCart} />
-              ))}
-          </div>
-
-          {focusedCrop && (
-            <button
-              onClick={() => setFocusedCrop(null)}
-              className="text-neutral-500 text-xs underline"
-            >
-              ← Show all harvests
-            </button>
-          )}
+          <p className="text-neutral-400 text-xs mt-1">
+            ఈ పంట బ్యాచ్‌కు సంబంధించిన లైవ్ 3D ధృవీకరణ చిత్రం ఇంకా అందుబాటులో లేదు.
+          </p>
+          <p className="text-neutral-500 text-xs mt-0.5">
+            (Live 3D harvest imagery not available for this batch. Authentic camera records will appear once verified by field scouts.)
+          </p>
         </div>
       )}
 

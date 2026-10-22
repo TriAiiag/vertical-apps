@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useState } from "react";
-import { ArrowLeft, Package, Clock, Truck, CheckCircle, Leaf, Phone, ShieldCheck, Shrub, Settings, Search, Terminal } from "lucide-react";
+import { ArrowLeft, Package, Clock, Truck, CheckCircle, Leaf, Phone, ShieldCheck, Shrub, Settings, Search, Terminal, CameraOff } from "lucide-react";
 import Link from "next/link";
 import { getSupabase } from "../../../lib/supabase";
 import { Product3DSpin } from "../../../components/store/product-3d-spin";
@@ -244,8 +244,16 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                         {/* 1. Harvest Pulse */}
                         <div className="bg-black/60 border border-white/10 rounded-3xl p-4 flex gap-4">
                             <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl overflow-hidden shrink-0 border border-white/5 relative">
-                                <img src={order.scouting_image || "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=400&q=80"} className="w-full h-full object-cover" />
-                                <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+                                {order.scouting_image ? (
+                                    <img src={order.scouting_image} alt="Origin proof" className="w-full h-full object-cover" />
+                                ) : (
+                                    <div className="w-full h-full bg-neutral-900 flex flex-col items-center justify-center p-2 text-center">
+                                        <CameraOff size={20} className="text-neutral-600 mb-1" />
+                                        <span className="text-[9px] text-amber-400 font-medium">ప్రత్యక్ష చిత్రం లేదు</span>
+                                        <span className="text-[8px] text-neutral-500">No Image</span>
+                                    </div>
+                                )}
+                                <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
                                     <div className="w-8 h-8 rounded-full bg-black/60 backdrop-blur border border-white/10 flex items-center justify-center">
                                         <div className="w-0 h-0 border-[6px] border-y-transparent border-l-white border-r-0 ml-1" />
                                     </div>
@@ -263,8 +271,16 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                         {/* 2. Packing Pulse */}
                         <div className="bg-black/60 border border-white/10 rounded-3xl p-4 flex gap-4">
                             <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl overflow-hidden shrink-0 border border-white/5 relative">
-                                <img src={order.scouting_image || "https://images.unsplash.com/photo-1628773822503-ee3b9ba54e6f?w=400&q=80"} className="w-full h-full object-cover" />
-                                <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+                                {order.scouting_image ? (
+                                    <img src={order.scouting_image} alt="Hygiene proof" className="w-full h-full object-cover" />
+                                ) : (
+                                    <div className="w-full h-full bg-neutral-900 flex flex-col items-center justify-center p-2 text-center">
+                                        <CameraOff size={20} className="text-neutral-600 mb-1" />
+                                        <span className="text-[9px] text-amber-400 font-medium">ప్రత్యక్ష చిత్రం లేదు</span>
+                                        <span className="text-[8px] text-neutral-500">No Image</span>
+                                    </div>
+                                )}
+                                <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
                                     <div className="w-8 h-8 rounded-full bg-black/60 backdrop-blur border border-white/10 flex items-center justify-center">
                                         <div className="w-0 h-0 border-[6px] border-y-transparent border-l-white border-r-0 ml-1" />
                                     </div>
@@ -285,11 +301,14 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                                 <h4 className="text-emerald-400 font-bold text-sm tracking-wide">3. Purity Pulse</h4>
                                 <span className="text-[8px] font-black uppercase tracking-widest text-emerald-500/50">360 Verification</span>
                             </div>
-                            <Product3DSpin frames={[
-                                order.scouting_image || "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=800&q=80",
-                                order.scouting_image || "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=800&q=80",
-                                order.scouting_image || "https://images.unsplash.com/photo-1628773822503-ee3b9ba54e6f?w=800&q=80"
-                            ]} />
+                            {order.scouting_image ? (
+                                <Product3DSpin frames={[order.scouting_image, order.scouting_image, order.scouting_image]} />
+                            ) : (
+                                <div className="py-6 px-4 text-center bg-black/40 rounded-2xl border border-white/5">
+                                    <p className="text-amber-400 font-semibold text-xs">ప్రత్యక్ష 3D చిత్రం అందుబాటులో లేదు</p>
+                                    <p className="text-neutral-500 text-[10px] mt-1">Live 3D verification imagery not available for this master crate.</p>
+                                </div>
+                            )}
                             <p className="text-center text-neutral-400 text-[10px] font-black uppercase tracking-widest">
                                 Your order was packed from this verified Master Crate. Slide to Spin.
                             </p>
@@ -333,8 +352,15 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                             </div>
                         </div>
 
-                        <div className="bg-black/40 rounded-2xl border border-white/5 relative z-10 overflow-hidden">
-                            <Product3DSpin frames={Array.from({ length: 15 }).map(() => "https://images.unsplash.com/photo-1592841200221-a6898f307baa?auto=format&fit=crop&q=80&w=800")} />
+                        <div className="bg-black/40 rounded-2xl border border-white/5 relative z-10 overflow-hidden py-8 px-4 text-center">
+                            {order.scouting_image ? (
+                                <Product3DSpin frames={[order.scouting_image, order.scouting_image, order.scouting_image]} />
+                            ) : (
+                                <div>
+                                    <p className="text-amber-400 font-semibold text-xs">ప్రత్యక్ష 360° చిత్రం అందుబాటులో లేదు</p>
+                                    <p className="text-neutral-500 text-[10px] mt-1">Live 360° inspection imagery not available for this crate.</p>
+                                </div>
+                            )}
                         </div>
 
                         <div className="mt-4 flex items-center justify-between border-t border-white/5 pt-4 relative z-10">

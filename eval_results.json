@@ -1,6 +1,6 @@
 {
-  "commit_sha": "6e97dfa802e42b3f9d013f75435d1b607bf5f983",
-  "execution_timestamp": "2026-10-21T09:52:14.293640+00:00",
+  "commit_sha": "2cecffff72b73642b6292babbac7814c4a60f5b7",
+  "execution_timestamp": "2026-10-22T01:06:51.011989+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
@@ -12,7 +12,7 @@
     "apps/os-gateway/supabase/migrations/20261017000002_search_analytics.sql": "FAD6BFB16731831ACB268B79473BBEC28ED27129A56C121B9E0F552A17E371CA",
     "apps/os-gateway/src/app/api/public/products/route.ts": "C9402F46B24F38D8A731C41B37E2E344B413FB9FE33C54FD708F0525B4AA5ECB",
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
-    "apps/os-gateway/src/app/store/product-grid.tsx": "EBF0D4F964CD9EADD6A7CDA9F084E50B80602ACC5BEE9AE21301DB263F1D456E",
+    "apps/os-gateway/src/app/store/product-grid.tsx": "D2C2BCB7A362864FC5179E0C59B5C1C49D471F7F76D1698AA2EA4B9E610F8A20",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
     ".agents/evals/jayeon_evals.py": "C92633882CAF210662649CF38EA9815E250CBF646AF8144E7BB3893795C2B7E8",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
@@ -38,6 +38,7 @@
     "apps/os-gateway/src/__tests__/chaos/s4-slow-network-budget.test.ts": "ACEC71BF8FD2FD55A76CDDD94853F9344761ADFE0EFE02C71EACD079E0DD0DB9",
     "apps/os-gateway/src/__tests__/chaos/s5-lock-orphan-until-ttl.test.ts": "D448DBFD7E3321A1CD018E77BA96C104E50C213436A398CD9E31C102E36F06E4",
     "apps/os-gateway/src/__tests__/checkout/coupon-money-contract.test.ts": "EAAFC5D73EBBB4F90040CDE0A09FC7643AD536B7E542E79ECE41299660BE7A91",
+    "apps/os-gateway/src/__tests__/checkout/fractional-quantity.test.ts": "E4AB3016FD89E5B301C661E89095D609CAAEAF339EA01D5E2D3D7C76930F9DF0",
     "apps/os-gateway/src/__tests__/checkout/paise-contract.test.ts": "A4BEF951B043F0BBBB3B3CD4F0712B6025BC326A984A1E981425251B1BAB3689",
     "apps/os-gateway/src/__tests__/checkout/payment-mirror.contract.test.ts": "D73C1649BB1547F379F0F46B3D5BC627174B2B94AF4ABE1B260903FA8CEF7741",
     "apps/os-gateway/src/__tests__/checkout-pricing.test.ts": "B70937AA1354FFBECC3F10ABECB2D6163BC75FDD130DA278E5A281E9941A5863",
@@ -71,7 +72,7 @@
     "apps/os-gateway/src/__tests__/phone-normalizer.property.test.ts": "B8A17F457F404E4497AAA4C55E859F78FF2F96EF81EA957C0B12617FDE3D4845",
     "apps/os-gateway/src/__tests__/pnl-logic.property.test.ts": "A10D3786E20798C92CBD98C83A0063338D3576C78422ABA5DEAC4CE882894979",
     "apps/os-gateway/src/__tests__/proxy.test.ts": "103A2B984674F0C7C893E6F3E30102E92B68F10C7BE824B4D402DF6C43251B4C",
-    "apps/os-gateway/src/__tests__/rls-audit.test.ts": "1ACDED1C7E8A751019EDFEADDC084CEF64D4BD575B286548E08FA39102B7B1D6",
+    "apps/os-gateway/src/__tests__/rls-audit.test.ts": "C46BEC86DEE5B1F33BC59F0CC8482DD80AA50D1AC0F40C746A5A2E6988CB6845",
     "apps/os-gateway/src/__tests__/role-parity.contract.test.ts": "89D48277883EE95AFF9967F3F83CBBF23F4A75A7EDB88ADF8918B9BBCDEBE024",
     "apps/os-gateway/src/__tests__/search/search-behavioral.test.ts": "3BBB72D3540E34C69D697F96A031ABC9BF9AE453F59C858F086F4D7CBEEC5E38",
     "apps/os-gateway/src/__tests__/security/ip-utils.test.ts": "A955DE1005294E2B4AD097F30C103F2D1588BA1C3D801A475D4CAE8DE9F8AA4F",
@@ -560,7 +561,7 @@
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
       "score": 1,
-      "evidence": "migration_definitions=8, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+      "evidence": "migration_definitions=10, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",

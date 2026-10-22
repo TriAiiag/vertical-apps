@@ -68,6 +68,7 @@ interface PDDCardProps {
     }; // Added Phase 4.2.6: Guardian's Rhythm Cycle Tracking
     acousticNote?: string; // Added Phase 5: Whisper Acoustic Trust
     lastDecisionId?: string;
+    frames?: string[];
     locationVerified?: boolean;
     ndmi?: number | null;
     nitrogenStatus?: string | null;
@@ -105,7 +106,7 @@ export function PDDProductCard({ product: initialProduct }: { product: PDDCardPr
     const lang = (typeof navigator !== 'undefined' && navigator.language?.startsWith('te')) ? "te-IN" : "en-IN";
     const t = SCOUTING_LOCALES[lang]?.trust || SCOUTING_LOCALES['en-IN'].trust;
 
-    const mockFrames = [product.image];
+    const has3D = Array.isArray(product.frames) && product.frames.length >= 8;
 
     // Nutrient Matching Logic
     const matchingNutrients = product.nutrientBenefits?.filter(benefit => {
@@ -197,8 +198,8 @@ export function PDDProductCard({ product: initialProduct }: { product: PDDCardPr
 
             {/* Main Visual */}
             <div className="relative w-full aspect-square bg-gradient-to-br from-neutral-800 to-neutral-900 overflow-hidden">
-                {show3D ? (
-                    <Product3DSpin frames={mockFrames} />
+                {show3D && has3D ? (
+                    <Product3DSpin frames={product.frames || []} />
                 ) : (
                     <Image
                         src={product.image}
@@ -237,16 +238,18 @@ export function PDDProductCard({ product: initialProduct }: { product: PDDCardPr
                     ))}
                 </div>
 
-                {/* HEARTBEAT OVERLAY */}
-                <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors flex items-center justify-center">
-                    <button
-                    onClick={() => setShow3D(!show3D)}
-                    title={show3D ? 'Show photo' : 'View 3D spin'}
-                    className="p-4 bg-white/10 backdrop-blur-xl border border-white/20 rounded-full text-white opacity-0 group-hover:opacity-100 transition-all scale-75 group-hover:scale-100"
-                >
-                    <Play fill="currentColor" size={24} />
-                </button>
-                </div>
+                {/* 360 SPIN BUTTON (only when verified multi-frame capture exists) */}
+                {has3D && (
+                    <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors flex items-center justify-center">
+                        <button
+                            onClick={() => setShow3D(!show3D)}
+                            title={show3D ? 'Show photo' : 'View 360° spin'}
+                            className="p-4 bg-white/10 backdrop-blur-xl border border-white/20 rounded-full text-white opacity-0 group-hover:opacity-100 transition-all scale-75 group-hover:scale-100"
+                        >
+                            <Play fill="currentColor" size={24} />
+                        </button>
+                    </div>
+                )}
 
                 {/* 📊 PROGRESS TRACKER */}
                 <div className="absolute bottom-4 left-4 right-4 flex flex-col gap-2">
@@ -422,12 +425,12 @@ export function PDDProductCard({ product: initialProduct }: { product: PDDCardPr
                 )}
 
                 <div className="grid grid-cols-2 gap-3 mt-4">
-                    <button
-                        onClick={() => { window.location.href = `/store/${product.id}`; }}
+                    <Link
+                        href={`/store/${product.id}`}
                         className="flex items-center justify-center gap-2 py-3 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-black uppercase tracking-widest text-neutral-500 hover:bg-white/10 transition-all active:scale-95"
                     >
                         Buy Alone
-                    </button>
+                    </Link>
                     <button
                         onClick={() => {
                             const url = `${window.location.origin}/store/${product.id}?mode=team`;

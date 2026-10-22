@@ -12,23 +12,8 @@ interface MysteryItem {
 }
 
 export function HighNoonMysteryVault() {
-    // Mock Data simulating labels below the 90% confidence threshold
-    const [queue, setQueue] = useState<MysteryItem[]>([
-        {
-            id: "MV-01",
-            imageUrl: "https://images.unsplash.com/photo-1592843058863-953e5e2e1ff2?auto=format&fit=crop&q=80&w=400",
-            aiGuess: "Possible Aphid Infestation vs. Dust",
-            confidence: 76,
-            timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString()
-        },
-        {
-            id: "MV-02",
-            imageUrl: "https://images.unsplash.com/photo-1628102491629-77858ab5721f?auto=format&fit=crop&q=80&w=400",
-            aiGuess: "Sooty Mold / Hard Shadow Conflict",
-            confidence: 81,
-            timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString()
-        }
-    ]);
+    // P0-3 (Fabrication Purge): Initialized to empty queue pending real arbiter items
+    const [queue, setQueue] = useState<MysteryItem[]>([]);
 
     const [processingId, setProcessingId] = useState<string | null>(null);
 
