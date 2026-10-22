@@ -3234,15 +3234,21 @@ def eval_batch2_fractional_jest_battery() -> EvalResult:
         
     cmd = ["npx", "jest", "fractional-quantity.test.ts", "--silent", "--no-colors"]
     try:
+        # C-B3 (r195): shell=True with a list arg is POSIX-blind — only the
+        # first element ("npx") executes; the jest invocation is dropped and
+        # the eval silently under-runs. shell=False + long timeout (jest cold
+        # start with ts transforms routinely exceeds 30s on CI runners).
         proc = subprocess.run(
             cmd,
             cwd=str(APPS_DIR / "os-gateway"),
             capture_output=True,
             text=True,
-            timeout=30,
-            shell=True
+            timeout=300,
+            shell=False
         )
-        passed = (proc.returncode == 0) and ("PASS" in proc.stdout or "PASS" in proc.stderr)
+        out = (proc.stdout or "") + (proc.stderr or "")
+        jest_passed = "Tests:" in out and " 0 failed" in out.replace("\n", " ")
+        passed = (proc.returncode == 0) and jest_passed
         return EvalResult(
             name="Batch 2: Fractional Quantity Test Battery",
             category="Behavioral",
