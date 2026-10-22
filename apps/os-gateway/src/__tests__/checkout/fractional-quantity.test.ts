@@ -162,15 +162,18 @@ describe('P0-1 Layer 2: Unit-Aware Validation & Per-Line Rounding in PriceResolv
 });
 
 describe('P0-1 Telugu Measure-Word Formatter', () => {
-    it('formats kg quantities into authentic Telugu market phrases', () => {
+    it('formats kg quantities into authentic Telugu market phrases (natural forms, r195 NN-24)', () => {
         expect(formatMeasureQuantity(0.25, 'kg')).toBe('పావు కిలో');
         expect(formatMeasureQuantity(0.5, 'kg')).toBe('అర కిలో');
         expect(formatMeasureQuantity(0.75, 'kg')).toBe('750 గ్రాములు');
         expect(formatMeasureQuantity(1.0, 'kg')).toBe('1 కిలో');
         expect(formatMeasureQuantity(1.25, 'kg')).toBe('కిలో పావు');
-        expect(formatMeasureQuantity(1.5, 'kg')).toBe('కిలో సగం');
+        // NN-24: natural compound ఒకటిన్నర replaces the constructed calque కిలో సగం
+        expect(formatMeasureQuantity(1.5, 'kg')).toBe('ఒకటిన్నర కిలో');
         expect(formatMeasureQuantity(1.75, 'kg')).toBe('కిలో ముప్పావు');
         expect(formatMeasureQuantity(2.0, 'kg')).toBe('2 కిలోలు');
+        expect(formatMeasureQuantity(2.5, 'kg')).toBe('రెండున్నర కిలోలు');
+        expect(formatMeasureQuantity(3.5, 'kg')).toBe('మూడున్నర కిలోలు');
         expect(formatMeasureQuantity(5.0, 'kg')).toBe('5 కిలోలు');
     });
 
@@ -182,7 +185,31 @@ describe('P0-1 Telugu Measure-Word Formatter', () => {
         expect(formatMeasureQuantity(1, 'box')).toBe('1 డబ్బా');
         expect(formatMeasureQuantity(2, 'box')).toBe('2 డబ్బాలు');
         expect(formatMeasureQuantity(0.5, 'liter')).toBe('అర లీటరు');
+        expect(formatMeasureQuantity(0.75, 'liter')).toBe('750 ml');
         expect(formatMeasureQuantity(1.0, 'liter')).toBe('1 లీటరు');
+        expect(formatMeasureQuantity(1.5, 'liter')).toBe('ఒకటిన్నర లీటరు');
+    });
+
+    it('formats the same quantity differently per locale — fraction vocabulary is per-language knowledge (owner i18n directive, r195)', () => {
+        // Telugu: traditional quarter-words, compound AFTER the unit
+        expect(formatMeasureQuantity(0.25, 'kg', 'te')).toBe('పావు కిలో');
+        expect(formatMeasureQuantity(1.75, 'kg', 'te')).toBe('కిలో ముప్పావు');
+        // Hindi: पाव / आधा / पौने-दो (2−¼) / डेढ़ — built from the NEXT integer
+        expect(formatMeasureQuantity(0.25, 'kg', 'hi')).toBe('पाव किलो');
+        expect(formatMeasureQuantity(0.5, 'kg', 'hi')).toBe('आधा किलो');
+        expect(formatMeasureQuantity(0.75, 'kg', 'hi')).toBe('पौने एक किलो');
+        expect(formatMeasureQuantity(1.25, 'kg', 'hi')).toBe('सवा किलो');
+        expect(formatMeasureQuantity(1.5, 'kg', 'hi')).toBe('डेढ़ किलो');
+        expect(formatMeasureQuantity(1.75, 'kg', 'hi')).toBe('पौने दो किलो');
+        expect(formatMeasureQuantity(2.5, 'kg', 'hi')).toBe('ढाई किलो');
+        expect(formatMeasureQuantity(3.5, 'kg', 'hi')).toBe('साढ़े तीन किलो');
+        // English (India): decimal register — no traditional fraction words
+        expect(formatMeasureQuantity(0.25, 'kg', 'en')).toBe('250 g');
+        expect(formatMeasureQuantity(0.5, 'kg', 'en')).toBe('500 g');
+        expect(formatMeasureQuantity(1.5, 'kg', 'en')).toBe('1.5 kg');
+        // Non-kg vocabulary per locale
+        expect(formatMeasureQuantity(3, 'bunch', 'hi')).toBe('3 गठ्ठर');
+        expect(formatMeasureQuantity(3, 'bunch', 'en')).toBe('3 bunches');
     });
 
     it('formats bilingual strings for receipt transparency', () => {
