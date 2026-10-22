@@ -345,7 +345,7 @@ GRANT EXECUTE ON FUNCTION public.process_guest_checkout TO service_role;
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.release_escrow_for_order(
     p_order_id  UUID,
-    p_threshold BIGINT DEFAULT 1000000
+    p_threshold BIGINT DEFAULT 10000000
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -353,7 +353,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-    v_order         RECORD;
+    v_order         public.orders;
     v_farmer        RECORD;
     v_results       JSONB := '[]'::JSONB;
     v_established   BOOLEAN;
@@ -362,22 +362,43 @@ DECLARE
 BEGIN
     SELECT * INTO v_order
     FROM public.orders
-    WHERE id = p_order_id;
+    WHERE id = p_order_id
+    FOR UPDATE;
 
-    IF NOT FOUND THEN
+    IF v_order.id IS NULL THEN
         RAISE EXCEPTION 'release_escrow_for_order: order % not found', p_order_id;
     END IF;
 
+    -- D-1 guards, rechecked under lock ------------------------------------
     IF v_order.status <> 'COMPLETED' THEN
-        RAISE EXCEPTION 'release_escrow_for_order: order % status is %, expected COMPLETED',
-            p_order_id, v_order.status;
+        RETURN jsonb_build_object('order_id', p_order_id, 'released', false,
+                                  'reason', 'order_not_completed');
+    END IF;
+
+    IF v_order.completed_at IS NULL
+       OR v_order.completed_at > NOW() - INTERVAL '48 hours' THEN
+        RETURN jsonb_build_object('order_id', p_order_id, 'released', false,
+                                  'reason', 'dispute_window_open');
     END IF;
 
     IF v_order.payment_status <> 'PAID' THEN
-        RAISE EXCEPTION 'release_escrow_for_order: order % payment_status is %, expected PAID',
-            p_order_id, v_order.payment_status;
+        RETURN jsonb_build_object('order_id', p_order_id, 'released', false,
+                                  'reason', 'payment_status_not_paid');
     END IF;
 
+    IF EXISTS (
+        SELECT 1 FROM public.disputes d
+        WHERE d.order_id = p_order_id
+          AND d.status IN ('pending', 'under_investigation', 'escalated')
+    ) THEN
+        RETURN jsonb_build_object('order_id', p_order_id, 'released', false,
+                                  'reason', 'active_dispute');
+    END IF;
+
+    -- Audit-chain repair (idempotent, runs on EVERY path incl. replay):
+    -- flip the capture-time hold row when present. A webhook retry can
+    -- insert a hold row AFTER release ran (out-of-order delivery); the
+    -- replay path must still repair it.
     UPDATE public.escrow_ledger
        SET status = 'RELEASED',
            processed_at = NOW(),
@@ -386,6 +407,7 @@ BEGIN
        AND type = 'ESCROW_HOLD'
        AND status = 'PENDING';
 
+    -- Idempotency backstop: replay is a no-op with the prior outcome ------
     IF EXISTS (
         SELECT 1 FROM public.escrow_ledger e
         WHERE e.order_id = p_order_id AND e.type = 'ESCROW_RELEASE'
@@ -401,7 +423,8 @@ BEGIN
         RAISE EXCEPTION 'release_escrow_for_order: order % has payouts rows but no ESCROW_RELEASE audit row', p_order_id;
     END IF;
 
-    -- P0-1 FIX: Per-line rounding SUM(ROUND(qty * price)) ensures exact
+    -- Per-farmer aggregation from the system of record ---------------------
+    -- P0-1 FIX: per-line rounding SUM(ROUND(qty * price)) ensures exact
     -- bit-identical parity with TypeScript Math.round per-line accumulator.
     FOR v_farmer IN
         SELECT p.farmer_id,
@@ -414,6 +437,9 @@ BEGIN
     LOOP
         v_has_rows := TRUE;
 
+        -- D-2 gate: established = >= 3 distinct completed paid orders
+        -- containing this farmer's items. The order being released is
+        -- COMPLETED + PAID by the guards above, so it counts toward the 3.
         SELECT COUNT(DISTINCT o.id) >= 3
           INTO v_established
           FROM public.orders o
@@ -423,6 +449,7 @@ BEGIN
            AND o.status = 'COMPLETED'
            AND o.payment_status = 'PAID';
 
+        -- Conservative at the exact boundary: >= threshold reviews.
         IF v_farmer.amount >= p_threshold OR NOT v_established THEN
             v_payout_status := 'HELD_FOR_REVIEW';
         ELSE
