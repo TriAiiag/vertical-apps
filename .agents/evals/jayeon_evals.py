@@ -3247,7 +3247,11 @@ def eval_batch2_fractional_jest_battery() -> EvalResult:
             shell=False
         )
         out = (proc.stdout or "") + (proc.stderr or "")
-        jest_passed = "Tests:" in out and " 0 failed" in out.replace("\n", " ")
+        # Jest prints "Tests:  11 passed, 11 total" on success — the string
+        # "0 failed" only appears when something DID fail, so require the
+        # positive summary line instead of the absence-of-failure string.
+        import re as _re
+        jest_passed = bool(_re.search(r"Tests:\s+\d+\s+passed", out)) and (" failed" not in _re.search(r"Tests:[^\n]*", out).group(0))
         passed = (proc.returncode == 0) and jest_passed
         return EvalResult(
             name="Batch 2: Fractional Quantity Test Battery",
