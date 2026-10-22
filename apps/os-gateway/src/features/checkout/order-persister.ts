@@ -9,6 +9,9 @@ export interface CheckoutItem {
     quantity: number;
     price_locked: number;
     name: string;
+    /** NN-23 (r195): canonical unit ('kg' | 'bunch' | 'piece' | ...) — used
+     * for the Telugu measure-word in the customer's money message. */
+    unit?: string;
 }
 
 /**
@@ -159,7 +162,7 @@ export class OrderPersister {
         }
 
         const itemsSummaryTelugu = params.items
-            .map(i => `${i.name} (${formatMeasureQuantity(i.quantity, 'kg')})`)
+            .map(i => `${i.name} (${formatMeasureQuantity(i.quantity, i.unit || 'kg')})`)
             .join(', ');
 
         const whatsappText = `✅ మీ ఆర్డర్ #${shortId} నిర్ధారించబడింది! (Order #${shortId} confirmed!)\n\n` +
