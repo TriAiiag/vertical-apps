@@ -79,7 +79,10 @@ describe("Auth OTP API Endpoints", () => {
             const data = await response.json();
 
             expect(response.status).toBe(400);
-            expect(data.error).toBe("Invalid phone number format");
+            // r194 chair fix-forward (#103): 63a197b replaced raw Supabase error
+            // pass-through with the user-facing Telugu message. The old assertion
+            // expected the stale pass-through contract; assert the actual contract.
+            expect(data.error).toBe("ఓటీపీ పంపడం విఫలమైంది. దయచేసి సరైన ఫోన్ నంబర్‌ను నమోదు చేసి మళ్లీ ప్రయత్నించండి.");
         });
     });
 
