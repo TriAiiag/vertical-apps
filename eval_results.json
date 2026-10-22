@@ -1,9 +1,11 @@
 {
-  "commit_sha": "2cecffff72b73642b6292babbac7814c4a60f5b7",
-  "execution_timestamp": "2026-10-22T01:06:51.011989+00:00",
+  "commit_sha": "b952bf22248409b4ca3af50c18c61872bd72dfe0",
+  "execution_timestamp": "2026-10-22T01:22:04.183585+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
+    "supabase/migrations/20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql": "066726D68688B043160731D4059E289F8993A7F16DA45B0A17BF6C516F815F0C",
+    "apps/os-gateway/supabase/migrations/20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql": "066726D68688B043160731D4059E289F8993A7F16DA45B0A17BF6C516F815F0C",
     "supabase/migrations/20261017000000_w1_core_fts_consolidation.sql": "D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3",
     "apps/os-gateway/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql": "D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3",
     "supabase/migrations/20261017000001_products_created_at_not_null.sql": "A6EE3277A029E733069DCC248A1541D6F5EA7A8F80DD434663BC352087249B58",
@@ -14,7 +16,7 @@
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
     "apps/os-gateway/src/app/store/product-grid.tsx": "D2C2BCB7A362864FC5179E0C59B5C1C49D471F7F76D1698AA2EA4B9E610F8A20",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
-    ".agents/evals/jayeon_evals.py": "C92633882CAF210662649CF38EA9815E250CBF646AF8144E7BB3893795C2B7E8",
+    ".agents/evals/jayeon_evals.py": "4338265875BD96ACBBF5E51CE9337810FBA7844FECD653C1495B06C372D771E0",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
     ".agents/evals/fixtures/uuid_cursor_fixtures.json": "58F491FB9B3A67C302CA65AF620172F303B24287F0453083B2BFDD2080738837",
     ".agents/evals/jayeon_evals_behavioral.py": "E073BDA8E867400D7D0349965050AE2DC189048B804CB46FAF20D13BACAF8D4D",
@@ -85,8 +87,8 @@
     "apps/os-gateway/src/__tests__/webhook-revalidate.test.ts": "5EC1A3FB375CCBCA2B0BE94E64FA16A7BE683DC94BEDFE3294127CFADC9B4727",
     "apps/os-gateway/src/__tests__/webhook.test.ts": "0200FB1F5F7379BAC0A24BA02D3D4A093E333D1E0FE01784704E9554CB8BAE2F"
   },
-  "total": 98,
-  "passed": 98,
+  "total": 101,
+  "passed": 101,
   "score_pct": 100.0,
   "results": [
     {
@@ -100,6 +102,24 @@
       "category": "Database",
       "score": 1,
       "evidence": "checks_passed=22/22; failed=none"
+    },
+    {
+      "name": "Batch 2: P0-1 Fractional Quantity Contract",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "zod_schema=True, price_resolver_rounding=True, sql_quarter_guard=True, escrow_rounding=True, dual_tree_sha_match=True"
+    },
+    {
+      "name": "Batch 2: P0-3 Fabrication Purge",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "harvest_3d_purged=True, sample_log_purged=True, track_photos_purged=True, unsplash_count=0, honest_fallbacks=True"
+    },
+    {
+      "name": "Batch 2: Fractional Quantity Test Battery",
+      "category": "Behavioral",
+      "score": 1,
+      "evidence": "exit_code=0, suite=fractional-quantity.test.ts"
     },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",

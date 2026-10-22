@@ -71,6 +71,20 @@ jobs:
           fi
           echo "All behavioral evals passed (runtime + contract verified)."
 
+      - name: Run full 101-eval suite (CI Gate)
+        env:
+          JAYEON_REPO_ROOT: ${{ github.workspace }}
+          JAYEON_DATABASE_URL: postgres://eval:eval@localhost:5432/jayeon_eval
+          JAYEON_SKIP_SERVER: '1'
+        run: |
+          python3 .agents/evals/jayeon_evals.py
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "::error::Full eval suite FAILED — merge blocked."
+            exit 1
+          fi
+          echo "All 101 evals passed in CI environment."
+
   behavioral-evals-http:
     name: Behavioral Evals (HTTP — optional, needs running stack)
     runs-on: ubuntu-latest
