@@ -2833,31 +2833,19 @@ def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
     jest_executed = False
     try:
         import shutil
-        if os.name == 'nt':
-            cmd = "npm.cmd test -- search-behavioral" if shutil.which("npm.cmd") else "npm test -- search-behavioral"
-            jest_proc = subprocess.run(
-                cmd,
-                cwd=str(APPS_DIR / "os-gateway"),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=45,
-                shell=True
-            )
-        else:
-            npm_bin = shutil.which("npm") or "npm"
-            jest_proc = subprocess.run(
-                [npm_bin, "test", "--", "search-behavioral"],
-                cwd=str(APPS_DIR / "os-gateway"),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=45,
-                shell=False
-            )
-        jest_executed = (jest_proc.returncode == 0) and ("PASS" in jest_proc.stdout or "PASS" in jest_proc.stderr)
+        _npm = shutil.which("npm.cmd") or shutil.which("npm") or "npm.cmd"
+        # Use bytes mode + manual decode to survive Windows charmap/Unicode issues
+        # (Jest emits Telugu + ✓ glyphs to stderr that crash cp1252 text decoding).
+        jest_proc = subprocess.run(
+            [_npm, "test", "--", "search-behavioral"],
+            cwd=str(APPS_DIR / "os-gateway"),
+            capture_output=True,
+            timeout=120,
+            shell=False
+        )
+        _out = (jest_proc.stdout or b"").decode("utf-8", errors="replace")
+        _err = (jest_proc.stderr or b"").decode("utf-8", errors="replace")
+        jest_executed = (jest_proc.returncode == 0) and ("PASS" in _out or "PASS" in _err)
     except Exception:
         jest_executed = False
 
@@ -3232,21 +3220,22 @@ def eval_batch2_fractional_jest_battery() -> EvalResult:
     if not test_path.exists():
         return EvalResult("Batch 2: Fractional Quantity Test Battery", "Behavioral", 0, "fractional-quantity.test.ts missing", str(test_path))
         
-    cmd = ["npx", "jest", "fractional-quantity.test.ts", "--silent", "--no-colors"]
+    cmd = [shutil.which("npx.cmd") or shutil.which("npx") or "npx", "jest", "fractional-quantity.test.ts", "--silent", "--no-colors"]
     try:
         # C-B3 (r195): shell=True with a list arg is POSIX-blind — only the
         # first element ("npx") executes; the jest invocation is dropped and
         # the eval silently under-runs. shell=False + long timeout (jest cold
         # start with ts transforms routinely exceeds 30s on CI runners).
+        # Use bytes + manual decode: Jest emits Unicode glyphs to stderr
+        # that crash the Windows cp1252 charmap when text=True is used.
         proc = subprocess.run(
             cmd,
             cwd=str(APPS_DIR / "os-gateway"),
             capture_output=True,
-            text=True,
             timeout=300,
             shell=False
         )
-        out = (proc.stdout or "") + (proc.stderr or "")
+        out = (proc.stdout or b"").decode("utf-8", errors="replace") + (proc.stderr or b"").decode("utf-8", errors="replace")
         # Jest prints "Tests:  11 passed, 11 total" on success — the string
         # "0 failed" only appears when something DID fail, so require the
         # positive summary line instead of the absence-of-failure string.
