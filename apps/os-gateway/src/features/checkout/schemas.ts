@@ -14,7 +14,10 @@ import { z } from "@/lib/security/validation";
 export const checkoutItemSchema = z.object({
     id: z.string().nullable().optional(),
     name: z.string().min(1).max(160),
-    quantity: z.number().int().min(1).max(1000),
+    // P0-1: Allow positive dyadic quarter multiples (0.25, 0.50, 0.75, 1.0...)
+    // for weight-based produce (kg). Packaged / non-kg goods are checked
+    // unit-specifically at price-resolver level.
+    quantity: z.number().positive().multipleOf(0.25).max(1000),
     teamPrice: z.number().nonnegative().optional(),
     individualPrice: z.number().nonnegative().optional(),
 }).strict();

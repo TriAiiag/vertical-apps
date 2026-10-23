@@ -18,6 +18,7 @@ import Link from "next/link";
 import Image from "next/image";
 
 import { DownloadButton } from "./download-button";
+import { formatMeasureQuantityBilingual } from "@jayeone/shared-logic";
 
 export const dynamic = 'force-dynamic';
 
@@ -146,8 +147,10 @@ export default async function ReceiptPage({
                                 <div>
                                     <h4 className="text-lg font-bold text-white">{item.products.name}</h4>
                                     <p className="text-neutral-500 text-xs font-medium uppercase tracking-widest mt-1">
-                                        {/* Phase 0a: price_locked is integer paise */}
-                                        Quantity: {item.quantity} · ₹{(item.price_locked / 100).toFixed(2)}
+                                        {/* Phase 0a: price_locked is integer paise.
+                                            r195 NN-24: bilingual measure words on the
+                                            money document — పావు కిలో (0.25 kg) */}
+                                        పరిమాణం / Quantity: {formatMeasureQuantityBilingual(item.quantity, item.products?.unit || 'kg')} · ₹{(item.price_locked / 100).toFixed(2)}
                                     </p>
                                 </div>
                                 <div className="px-2 py-1 bg-emerald-500/10 rounded-lg text-[8px] font-black text-emerald-400 uppercase tracking-widest border border-emerald-500/20">

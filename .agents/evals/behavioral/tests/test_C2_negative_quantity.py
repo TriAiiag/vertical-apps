@@ -15,6 +15,7 @@ testcontainers); they skip cleanly otherwise.
 """
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from pathlib import Path
@@ -27,8 +28,21 @@ INVALID_QTYS = [
     pytest.param(-1_000_000, id="qty=-1_000_000"),
     pytest.param(0, id="qty=0"),
     pytest.param(-0.5, id="qty=-0.5"),
+    # C-B3 (r195): P0-1 legalized quarter-kilo multiples (0.25/0.5/0.75/1.5 …),
+    # so 0.5 and 1.5 are no longer invalid. Invalid = anything that is not a
+    # non-negative multiple of 0.25 for kg units, and non-integers for
+    # discrete units (bunch/piece/packet).
+    pytest.param(0.3, id="qty=0.3-not-quarter-multiple"),
+    pytest.param(0.1, id="qty=0.1-not-quarter-multiple"),
+    pytest.param(0.125, id="qty=0.125-not-quarter-multiple"),
+]
+
+VALID_QTYS = [
+    pytest.param(0.25, id="qty=0.25"),
     pytest.param(0.5, id="qty=0.5"),
+    pytest.param(0.75, id="qty=0.75"),
     pytest.param(1.5, id="qty=1.5"),
+    pytest.param(2.25, id="qty=2.25"),
 ]
 
 INIT_SCHEMA = Path("20260730000000_init_schema.sql")
@@ -241,6 +255,47 @@ def test_valid_quantity_decrements_stock(real_postgres: str, seed_product) -> No
         assert actual == initial_qty - 5, (
             f"C-2 REGRESSION: after buying 5 units, stock={actual} "
             f"(expected {initial_qty - 5})."
+        )
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+@pytest.mark.parametrize("qty", VALID_QTYS)
+def test_valid_fractional_quantity_accepted(real_postgres: str,
+                                            seed_product, qty) -> None:
+    """C-B3 (r195): P0-1 made quarter-kilo multiples legal for kg SKUs.
+
+    Positive leg of the C-2 contract: process_guest_checkout must ACCEPT
+    0.25 / 0.5 / 0.75 / 1.5 / 2.25 on a kg product (schema default unit),
+    create the order, and decrement stock by exactly qty. The negative leg
+    above still proves non-multiples (0.3 / 0.1 / 0.125) are rejected.
+    """
+    import psycopg2
+
+    product_id = seed_product["product_id"]
+    phone = seed_product["phone"]
+    initial_qty = seed_product["initial_qty"]
+
+    conn = psycopg2.connect(real_postgres)
+    conn.autocommit = False
+    try:
+        outcome = _call_process_checkout(conn, product_id, qty, phone)
+        conn.commit()
+
+        assert outcome is not None, "process_guest_checkout returned NULL"
+        outcome_json = outcome if isinstance(outcome, dict) else json.loads(outcome)
+        assert outcome_json.get("order_id"), f"no order_id in outcome: {outcome_json}"
+
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT available_quantity FROM products WHERE id = %s",
+            (product_id,))
+        row = cur.fetchone()
+        assert row is not None, "Product vanished after valid checkout!"
+        assert float(row[0]) == float(initial_qty) - float(qty), (
+            f"C-2 REGRESSION: after valid qty={qty}, stock is {row[0]}, "
+            f"expected {float(initial_qty) - float(qty)}."
         )
     finally:
         conn.rollback()

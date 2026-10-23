@@ -23,14 +23,19 @@ export interface CartItem {
 export function defaultQuantityFor(category?: string | null, name?: string | null, unit?: string | null): number {
     const cat = (category ?? '').toLowerCase();
     const n = (name ?? '').toLowerCase();
+    // C-B2 (r195): fractional defaults are only meaningful for kg SKUs.
+    // A 0.25 default on a bunch/piece/packet SKU with step 1 lands on
+    // 0.25 -> 1.25 -> 2.25 ... which the integer-unit rule rejects —
+    // making the SKU unpurchasable and unrepairable by the stepper.
+    const isKg = (unit ?? '').toLowerCase() === 'kg';
     if (n.includes('spinach') || n.includes('palak') || n.includes('gongura')
-        || n.includes('coriander') || n.includes('methi') || n.includes('sorrel')) return 1;   // 1 katta/bunch
-    if (n.includes('drumstick') || n.includes('munagakaya') || n.includes('moringa')) return 0.25; // పావు కిలో
-    if (n.includes('bhindi') || n.includes('okra')) return 0.5;                                // అర కిలో
-    if (n.includes('tomato') || n.includes('tamata')) return 1;                                // 1 kg staple
+        || n.includes('coriander') || n.includes('methi') || n.includes('sorrel')) return 1; // greens: 1 katta (bunch) either way
+    if (n.includes('drumstick') || n.includes('munagakaya') || n.includes('moringa')) return isKg ? 0.25 : 1; // పావు కిలో (kg only)
+    if (n.includes('bhindi') || n.includes('okra')) return isKg ? 0.5 : 1;                               // అర కిలో (kg only)
+    if (n.includes('tomato') || n.includes('tamata')) return 1;                                         // 1 kg staple
     if (cat.includes('fruit')) return 1;
-    if (cat.includes('spice') || cat.includes('masala')) return 0.25;                          // 250g
-    if ((unit ?? '').toLowerCase() === 'kg') return 1;                                         // whole kilo, not పావు
+    if (cat.includes('spice') || cat.includes('masala')) return isKg ? 0.25 : 1;                        // 250g (kg only)
+    if (isKg) return 1;                                                                                 // whole kilo, not పావు
     return 1;
 }
 
@@ -86,7 +91,8 @@ export const useCartStore = create<CartStore>()(
             getTotal: (isTeam = false) => {
                 return get().items.reduce((total: number, item: CartItem) => {
                     const price = isTeam ? item.teamPrice : item.individualPrice;
-                    return total + (price * item.quantity);
+                    // P0-1: Per-line integer paise rounding matching server PriceResolver
+                    return total + Math.round(price * item.quantity);
                 }, 0);
             },
         }),

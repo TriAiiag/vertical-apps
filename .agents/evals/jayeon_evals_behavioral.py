@@ -116,6 +116,18 @@ BEHAVIORAL_EVALS = {
         "description": "Phase 6 Compliance P0s: Bank encryption, consent log, age verification, safe retention cron, native secure storage",
         "category": "Compliance",
     },
+    # C-B3 (r195): test_release_escrow.py was authored in the 20260912
+    # batch but never wired into the behavioral registry - the D-1 escrow
+    # gates (48h dispute window, active-dispute refusal, FOR UPDATE
+    # serialization) had zero executed-oracle coverage until now.
+    "release_escrow_d1_gates": {
+        "test_file": "test_release_escrow.py",
+        "p0_id": "D-1",
+        "description": "Escrow release D-1 consumer protection: 48h dispute window, "
+                       "PAID check, active-dispute refusal, FOR UPDATE serialization, "
+                       "per-farmer split, D-2 established gate, dual-tree byte identity",
+        "category": "Financial Safety",
+    },
 }
 
 _TREAT_NOT_RUN_AS_PASS = os.environ.get("JAYEON_TREAT_NOT_RUN_AS_PASS") == "1"

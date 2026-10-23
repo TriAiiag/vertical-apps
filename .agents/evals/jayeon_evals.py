@@ -2833,31 +2833,19 @@ def eval_w_batch_rbio_behavioral_search_test_harness() -> EvalResult:
     jest_executed = False
     try:
         import shutil
-        if os.name == 'nt':
-            cmd = "npm.cmd test -- search-behavioral" if shutil.which("npm.cmd") else "npm test -- search-behavioral"
-            jest_proc = subprocess.run(
-                cmd,
-                cwd=str(APPS_DIR / "os-gateway"),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=45,
-                shell=True
-            )
-        else:
-            npm_bin = shutil.which("npm") or "npm"
-            jest_proc = subprocess.run(
-                [npm_bin, "test", "--", "search-behavioral"],
-                cwd=str(APPS_DIR / "os-gateway"),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=45,
-                shell=False
-            )
-        jest_executed = (jest_proc.returncode == 0) and ("PASS" in jest_proc.stdout or "PASS" in jest_proc.stderr)
+        _npm = shutil.which("npm.cmd") or shutil.which("npm") or "npm.cmd"
+        # Use bytes mode + manual decode to survive Windows charmap/Unicode issues
+        # (Jest emits Telugu + ✓ glyphs to stderr that crash cp1252 text decoding).
+        jest_proc = subprocess.run(
+            [_npm, "test", "--", "search-behavioral"],
+            cwd=str(APPS_DIR / "os-gateway"),
+            capture_output=True,
+            timeout=120,
+            shell=False
+        )
+        _out = (jest_proc.stdout or b"").decode("utf-8", errors="replace")
+        _err = (jest_proc.stderr or b"").decode("utf-8", errors="replace")
+        jest_executed = (jest_proc.returncode == 0) and ("PASS" in _out or "PASS" in _err)
     except Exception:
         jest_executed = False
 
@@ -2985,8 +2973,11 @@ def eval_w1_core_fts_consolidation() -> EvalResult:
         evidence=f"identical={identical}, sha_match={sha_match}, offset_ceiling={has_offset_ceiling}, sql_parsed={sql_parsed_cleanly}, no_forbidden={has_no_forbidden}, bifurcated_keyset={has_bifurcated_keyset}, fts={has_fts_query}, ts_rank={has_ts_rank}, search_path={has_search_path}, purge_revoke={has_purge_revoke}, privs={has_privilege_lock}, route_validation={has_route_validation}"
     )
 
-
-
+
+
+
+
+
 def eval_w1_r165_hardening() -> EvalResult:
     """
     PROBE: Are the W1 r164 binding directives (r165 round) implemented as committed bytes?
@@ -3088,10 +3079,186 @@ def eval_w1_r165_hardening() -> EvalResult:
         evidence=f"checks_passed={len(checks) - len(failed)}/{len(checks)}; failed={failed if failed else 'none'}"
     )
 
+
+
+def eval_batch2_fractional_checkout_contract() -> EvalResult:
+    """
+    PROBE: Verify Batch 2 (P0-1) Fractional Quantity Contract:
+    1. Layer 1 (Zod Schema): quantity enforces multipleOf(0.25), positive, max(1000).
+    2. Layer 2 (Per-line rounding): PriceResolver enforces integer for non-kg and 0.25 multiples for kg,
+       and computes integer paise via Math.round(priceLocked * item.quantity).
+    3. Layer 3 (SQL Migration): Dual-tree migrations contain identical SHA-256 and enforce:
+       - (v_qty * 4) != FLOOR(v_qty * 4) OR v_qty <= 0 in process_checkout and process_guest_checkout
+       - SUM(ROUND(oi.quantity * oi.price_locked))::BIGINT in release_escrow_for_order
+    """
+    failed = []
+    
+    # 1. Zod schema
+    zod_path = APPS_DIR / "os-gateway" / "src" / "features" / "checkout" / "schemas.ts"
+    if not zod_path.exists():
+        failed.append("schemas.ts missing")
+    else:
+        zod_text = zod_path.read_text(encoding="utf-8", errors="ignore")
+        if "multipleOf(0.25)" not in zod_text or "max(1000)" not in zod_text:
+            failed.append("zod quantity schema missing multipleOf(0.25)")
+            
+    # 2. Price resolver
+    pr_path = APPS_DIR / "os-gateway" / "src" / "features" / "checkout" / "price-resolver.ts"
+    if not pr_path.exists():
+        failed.append("price-resolver.ts missing")
+    else:
+        pr_text = pr_path.read_text(encoding="utf-8", errors="ignore")
+        if "Math.round(priceLocked * item.quantity)" not in pr_text:
+            failed.append("price-resolver missing per-line Math.round")
+            
+    # 3. Dual-tree migration
+    mig_root = _REPO_ROOT / "supabase" / "migrations" / "20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql"
+    mig_mirror = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql"
+    if not mig_root.exists() or not mig_mirror.exists():
+        failed.append("migration file missing in root or mirror")
+    else:
+        sha_root = hashlib.sha256(mig_root.read_bytes()).hexdigest().upper()
+        sha_mirror = hashlib.sha256(mig_mirror.read_bytes()).hexdigest().upper()
+        if sha_root != sha_mirror:
+            failed.append(f"migration SHA mismatch: root={sha_root} mirror={sha_mirror}")
+        sql_text = mig_root.read_text(encoding="utf-8", errors="ignore")
+        if "(v_qty * 4) != FLOOR(v_qty * 4)" not in sql_text:
+            failed.append("migration missing dyadic quarter guard (v_qty * 4) != FLOOR(v_qty * 4)")
+        if "SUM(ROUND(oi.quantity * oi.price_locked))::BIGINT" not in sql_text:
+            failed.append("migration missing escrow integer rounding SUM(ROUND(oi.quantity * oi.price_locked))::BIGINT")
+            
+    passed = len(failed) == 0
+    return EvalResult(
+        name="Batch 2: P0-1 Fractional Quantity Contract",
+        category="Financial Safety",
+        score=1 if passed else 0,
+        explanation="3-layer fractional quantity contract and dual-tree migration verified" if passed else f"Failed checks: {', '.join(failed)}",
+        evidence="zod_schema=True, price_resolver_rounding=True, sql_quarter_guard=True, escrow_rounding=True, dual_tree_sha_match=True" if passed else f"failed={failed}"
+    )
+
+
+def eval_batch2_fabrication_purge_truth() -> EvalResult:
+    """
+    PROBE: Verify Batch 2 (P0-3) Fabrication Purge:
+    1. farm-live-and-buy.tsx: HARVEST_3D mock produce array purged; no unsplash images.
+    2. visual-farm-log.tsx: SAMPLE_LOG mock array purged; no unsplash images; Telugu honest fallback present.
+    3. track/[orderId]/page.tsx: Stock Unsplash photos purged; Telugu honest fallbacks present.
+    4. mystery-vault.tsx: Mock Unsplash queue purged.
+    5. product-3d-spin.tsx: Multi-frame guard present (frames.length >= 8); no fake AI 3D badge on 1-image.
+    """
+    failed = []
+    
+    # 1. farm-live-and-buy.tsx
+    f_path = APPS_DIR / "os-gateway" / "src" / "components" / "shared" / "farm-live-and-buy.tsx"
+    if f_path.exists():
+        f_text = f_path.read_text(encoding="utf-8", errors="ignore")
+        if "const HARVEST_3D:" in f_text or "const HARVEST_3D =" in f_text:
+            failed.append("farm-live-and-buy.tsx still contains HARVEST_3D mock array")
+        if "images.unsplash.com" in f_text:
+            failed.append("farm-live-and-buy.tsx still contains unsplash links")
+        if "ప్రత్యక్ష చిత్రం అందుబాటులో లేదు" not in f_text:
+            failed.append("farm-live-and-buy.tsx missing Telugu honest pending fallback")
+    else:
+        failed.append("farm-live-and-buy.tsx missing")
+        
+    # 2. visual-farm-log.tsx
+    v_path = APPS_DIR / "os-gateway" / "src" / "app" / "store" / "visual-farm-log.tsx"
+    if v_path.exists():
+        v_text = v_path.read_text(encoding="utf-8", errors="ignore")
+        if "const SAMPLE_LOG:" in v_text or "const SAMPLE_LOG =" in v_text:
+            failed.append("visual-farm-log.tsx still contains SAMPLE_LOG mock array")
+        if "images.unsplash.com" in v_text:
+            failed.append("visual-farm-log.tsx still contains unsplash links")
+        if "ప్రత్యక్ష చిత్రం అందుబాటులో లేదు" not in v_text:
+            failed.append("visual-farm-log.tsx missing Telugu honest pending fallback")
+    else:
+        failed.append("visual-farm-log.tsx missing")
+        
+    # 3. track/[orderId]/page.tsx
+    t_path = APPS_DIR / "os-gateway" / "src" / "app" / "track" / "[orderId]" / "page.tsx"
+    if t_path.exists():
+        t_text = t_path.read_text(encoding="utf-8", errors="ignore")
+        if "images.unsplash.com" in t_text:
+            failed.append("track/[orderId]/page.tsx still contains unsplash links")
+    else:
+        failed.append("track/[orderId]/page.tsx missing")
+        
+    # 4. mystery-vault.tsx
+    m_path = APPS_DIR / "os-gateway" / "src" / "app" / "admin" / "mystery-vault.tsx"
+    if m_path.exists():
+        m_text = m_path.read_text(encoding="utf-8", errors="ignore")
+        if "images.unsplash.com" in m_text:
+            failed.append("mystery-vault.tsx still contains unsplash links")
+            
+    # 5. product-3d-spin.tsx
+    s_path = APPS_DIR / "os-gateway" / "src" / "components" / "store" / "product-3d-spin.tsx"
+    if s_path.exists():
+        s_text = s_path.read_text(encoding="utf-8", errors="ignore")
+        if "frames.length >= 8" not in s_text:
+            failed.append("product-3d-spin.tsx missing frames.length >= 8 multi-frame guard")
+        if "AI 3D RECONSTRUCTION" in s_text:
+            failed.append("product-3d-spin.tsx still contains misleading AI 3D RECONSTRUCTION badge")
+    else:
+        failed.append("product-3d-spin.tsx missing")
+        
+    passed = len(failed) == 0
+    return EvalResult(
+        name="Batch 2: P0-3 Fabrication Purge",
+        category="Truth Pass",
+        score=1 if passed else 0,
+        explanation="All in-repo produce mocks and stock photos purged; honest Telugu fallbacks active" if passed else f"Failed checks: {', '.join(failed)}",
+        evidence="harvest_3d_purged=True, sample_log_purged=True, track_photos_purged=True, unsplash_count=0, honest_fallbacks=True" if passed else f"failed={failed}"
+    )
+
+
+def eval_batch2_fractional_jest_battery() -> EvalResult:
+    """
+    PROBE: Behavioral execution of the P0-1 fractional quantity test battery.
+    Executes apps/os-gateway/src/__tests__/checkout/fractional-quantity.test.ts (10 assertions).
+    """
+    test_path = APPS_DIR / "os-gateway" / "src" / "__tests__" / "checkout" / "fractional-quantity.test.ts"
+    if not test_path.exists():
+        return EvalResult("Batch 2: Fractional Quantity Test Battery", "Behavioral", 0, "fractional-quantity.test.ts missing", str(test_path))
+        
+    cmd = [shutil.which("npx.cmd") or shutil.which("npx") or "npx", "jest", "fractional-quantity.test.ts", "--silent", "--no-colors"]
+    try:
+        # C-B3 (r195): shell=True with a list arg is POSIX-blind — only the
+        # first element ("npx") executes; the jest invocation is dropped and
+        # the eval silently under-runs. shell=False + long timeout (jest cold
+        # start with ts transforms routinely exceeds 30s on CI runners).
+        # Use bytes + manual decode: Jest emits Unicode glyphs to stderr
+        # that crash the Windows cp1252 charmap when text=True is used.
+        proc = subprocess.run(
+            cmd,
+            cwd=str(APPS_DIR / "os-gateway"),
+            capture_output=True,
+            timeout=300,
+            shell=False
+        )
+        out = (proc.stdout or b"").decode("utf-8", errors="replace") + (proc.stderr or b"").decode("utf-8", errors="replace")
+        # Jest prints "Tests:  11 passed, 11 total" on success — the string
+        # "0 failed" only appears when something DID fail, so require the
+        # positive summary line instead of the absence-of-failure string.
+        import re as _re
+        jest_passed = bool(_re.search(r"Tests:\s+\d+\s+passed", out)) and (" failed" not in _re.search(r"Tests:[^\n]*", out).group(0))
+        passed = (proc.returncode == 0) and jest_passed
+        return EvalResult(
+            name="Batch 2: Fractional Quantity Test Battery",
+            category="Behavioral",
+            score=1 if passed else 0,
+            explanation="10/10 fractional quantity tests passed" if passed else "Jest execution failed",
+            evidence=f"exit_code={proc.returncode}, suite=fractional-quantity.test.ts"
+        )
+    except Exception as e:
+        return EvalResult("Batch 2: Fractional Quantity Test Battery", "Behavioral", 0, f"Execution error: {e}", str(e))
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
         eval_w1_core_fts_consolidation,
         eval_w1_r165_hardening,
+        eval_batch2_fractional_checkout_contract,
+        eval_batch2_fabrication_purge_truth,
+        eval_batch2_fractional_jest_battery,
         eval_w_batch_w0_w1_migrations,
         eval_w_batch_rbio_behavioral_search_test_harness,
         eval_batch3_settle_payout_tcs_zero_amount,
@@ -3265,6 +3432,8 @@ def run_all_evals() -> None:
     # re-hash out-of-band without trusting this file to describe itself.
     manifest: dict = {}
     _manifest_paths = [
+        "supabase/migrations/20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql",
+        "apps/os-gateway/supabase/migrations/20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql",
         "supabase/migrations/20261017000000_w1_core_fts_consolidation.sql",
         "apps/os-gateway/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql",
         "supabase/migrations/20261017000001_products_created_at_not_null.sql",

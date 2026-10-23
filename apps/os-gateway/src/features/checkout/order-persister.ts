@@ -2,12 +2,16 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { getSupabaseServerClient } from "@/lib/security/route-guards";
 import { isFcmConfigured } from "@/lib/integrations/fcm-admin";
 import { NotificationSender } from "@/lib/services/notification-sender";
+import { formatMeasureQuantity } from "@jayeone/shared-logic";
 
 export interface CheckoutItem {
     product_id: string | null;
     quantity: number;
     price_locked: number;
     name: string;
+    /** NN-23 (r195): canonical unit ('kg' | 'bunch' | 'piece' | ...) — used
+     * for the Telugu measure-word in the customer's money message. */
+    unit?: string;
 }
 
 /**
@@ -157,17 +161,21 @@ export class OrderPersister {
             }
         }
 
-        const whatsappText = `✅ Order #${shortId} confirmed!\n\n` +
-              `Items: ${params.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}\n` +
-              `Total: ₹${(params.totalAmount / 100).toFixed(2)}\n` +
-              `Track: ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`;
+        const itemsSummaryTelugu = params.items
+            .map(i => `${i.name} (${formatMeasureQuantity(i.quantity, i.unit || 'kg')})`)
+            .join(', ');
+
+        const whatsappText = `✅ మీ ఆర్డర్ #${shortId} నిర్ధారించబడింది! (Order #${shortId} confirmed!)\n\n` +
+              `వస్తువులు (Items): ${itemsSummaryTelugu}\n` +
+              `మొత్తం (Total): ₹${(params.totalAmount / 100).toFixed(2)}\n` +
+              `ఆర్డర్ ట్రాకింగ్ (Track): ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`;
 
         await NotificationSender.orderConfirmed({
             customerPhone,
             customerUserId: user ? user.id : null,
             farmerUserIds,
             shortId,
-            itemsSummary: params.items.map(i => `${i.name} ×${i.quantity}`).join(', '),
+            itemsSummary: itemsSummaryTelugu,
             totalAmount: params.totalAmount,
             orderId,
             siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? '',

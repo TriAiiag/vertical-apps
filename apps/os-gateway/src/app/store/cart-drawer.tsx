@@ -11,6 +11,7 @@ import { FloatingMic } from "./floating-mic";
 import { useVoiceCommand } from "./use-voice-command";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { useTranslation } from "@/lib/i18n";
+import { formatMeasureQuantity } from "@jayeone/shared-logic";
 
 const getSupabase = () => getSupabaseBrowserClient();
 
@@ -353,7 +354,7 @@ export function CartDrawer() {
                                                 >
                                                     <Minus size={12} />
                                                 </button>
-                                                <span className="w-5 text-center font-medium text-white text-sm">{item.quantity}</span>
+                                                <span className="min-w-6 px-1 text-center font-medium text-white text-xs">{formatMeasureQuantity(item.quantity, item.unit)}</span>
                                                 <button
                                                     onClick={() => updateQuantity(item.id, item.quantity + (item.unit.toLowerCase() === 'kg' ? 0.25 : 1))}
                                                     className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-neutral-300"
@@ -362,7 +363,7 @@ export function CartDrawer() {
                                                 </button>
                                             </div>
                                             <span className="font-bold text-white text-lg">
-                                                ₹{(((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}
+                                                ₹{(Math.round((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}
                                             </span>
                                         </div>
                                     </div>
@@ -600,8 +601,8 @@ export function CartDrawer() {
                                 <p className="text-xs text-neutral-400 uppercase tracking-widest mb-3 font-semibold">Order Summary</p>
                                 {items.map((item: CartItem) => (
                                     <div key={item.id} className="flex justify-between text-sm py-1">
-                                        <span className="text-neutral-300">{item.name} × {item.quantity}</span>
-                                        <span className="text-white font-medium">₹{(((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}</span>
+                                        <span className="text-neutral-300">{item.name} × {formatMeasureQuantity(item.quantity, item.unit)}</span>
+                                        <span className="text-white font-medium">₹{(Math.round((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}</span>
                                     </div>
                                 ))}
                                 <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">

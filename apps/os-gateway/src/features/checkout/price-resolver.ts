@@ -8,6 +8,10 @@ export interface ValidatedItem {
     price_locked: number;
     price_source: "canonical" | "fallback_mock";
     name: string;
+    /** NN-23 (r195): canonical unit from the products row — threads through
+     * to the WhatsApp money message so bunch/piece items stop reading
+     * "n కిలోలు". Optional for backward compat with mock-path callers. */
+    unit?: string;
 }
 
 export class PriceResolver {
@@ -56,6 +60,22 @@ export class PriceResolver {
 
             if (!isMock && item.id && canonicalPrice !== undefined) {
                 const product = productsList.find(p => p.id === item.id);
+                if (product) {
+                    const unit = (product.unit || 'kg').toLowerCase();
+                    // P0-1: Unit-aware quantity enforcement.
+                    // kg items allow dyadic quarter increments (0.25, 0.50, 0.75, 1.0...).
+                    // bunch/bundle/piece/etc. items enforce strict positive integers.
+                    if (unit === 'kg' || unit === 'kilogram') {
+                        if ((item.quantity * 4) % 1 !== 0 || item.quantity <= 0) {
+                            throw new Error(`Invalid quantity for "${item.name}". Kilogram items must be in quarter-kilo increments (0.25, 0.5, 0.75, 1.0...).`);
+                        }
+                    } else {
+                        if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+                            throw new Error(`Invalid quantity for "${item.name}". Packaged or bundle items must be whole numbers.`);
+                        }
+                    }
+                }
+
                 if (product && Number(product.available_quantity ?? 0) < item.quantity) {
                     const err = new Error(
                         `"${item.name}" only has ${product.available_quantity} ${product.unit || 'units'} available.`
@@ -82,15 +102,23 @@ export class PriceResolver {
                 priceSource = "fallback_mock";
             }
 
+            const resolvedUnit = (() => {
+                const product = (!isMock && item.id) ? productsList.find(p => p.id === item.id) : undefined;
+                return (product?.unit || 'kg').toLowerCase();
+            })();
+
             orderItemsValidated.push({
                 product_id: (isMock || !item.id) ? null : item.id,
                 quantity: item.quantity,
                 price_locked: priceLocked,
                 price_source: priceSource,
-                name: item.name
+                name: item.name,
+                unit: resolvedUnit
             });
 
-            serverComputedTotal += priceLocked * item.quantity;
+            // P0-1 (Directive): Per-line integer paise rounding.
+            // Guarantees bit-identical parity between TS accumulator and PostgreSQL SUM(ROUND(qty * price)).
+            serverComputedTotal += Math.round(priceLocked * item.quantity);
         }
 
         return { orderItemsValidated, serverComputedTotal };

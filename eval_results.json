@@ -1,9 +1,11 @@
 {
-  "commit_sha": "6e97dfa802e42b3f9d013f75435d1b607bf5f983",
-  "execution_timestamp": "2026-10-21T09:52:14.293640+00:00",
+  "commit_sha": "77e9e5f3f4622b812e7d131322b0cb7895252ec2",
+  "execution_timestamp": "2026-10-22T03:52:20.794216+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
+    "supabase/migrations/20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql": "C6F69BCF98FE07E397A9D9B13C326384308CBFD470B44013D21A53B3FD4B2983",
+    "apps/os-gateway/supabase/migrations/20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql": "C6F69BCF98FE07E397A9D9B13C326384308CBFD470B44013D21A53B3FD4B2983",
     "supabase/migrations/20261017000000_w1_core_fts_consolidation.sql": "D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3",
     "apps/os-gateway/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql": "D10CC1F0A9D4C36391B5C4677BE4BD4532D10DBDBC8A8F73E18EF99AA977B5D3",
     "supabase/migrations/20261017000001_products_created_at_not_null.sql": "A6EE3277A029E733069DCC248A1541D6F5EA7A8F80DD434663BC352087249B58",
@@ -12,12 +14,12 @@
     "apps/os-gateway/supabase/migrations/20261017000002_search_analytics.sql": "FAD6BFB16731831ACB268B79473BBEC28ED27129A56C121B9E0F552A17E371CA",
     "apps/os-gateway/src/app/api/public/products/route.ts": "C9402F46B24F38D8A731C41B37E2E344B413FB9FE33C54FD708F0525B4AA5ECB",
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
-    "apps/os-gateway/src/app/store/product-grid.tsx": "EBF0D4F964CD9EADD6A7CDA9F084E50B80602ACC5BEE9AE21301DB263F1D456E",
+    "apps/os-gateway/src/app/store/product-grid.tsx": "D2C2BCB7A362864FC5179E0C59B5C1C49D471F7F76D1698AA2EA4B9E610F8A20",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
-    ".agents/evals/jayeon_evals.py": "C92633882CAF210662649CF38EA9815E250CBF646AF8144E7BB3893795C2B7E8",
+    ".agents/evals/jayeon_evals.py": "A22C21B06ED7074FDA80EC46C7B9EBDB888445D014B8C6E51BDA5B0887FF49BB",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
     ".agents/evals/fixtures/uuid_cursor_fixtures.json": "58F491FB9B3A67C302CA65AF620172F303B24287F0453083B2BFDD2080738837",
-    ".agents/evals/jayeon_evals_behavioral.py": "E073BDA8E867400D7D0349965050AE2DC189048B804CB46FAF20D13BACAF8D4D",
+    ".agents/evals/jayeon_evals_behavioral.py": "428B76C8D3A06665BDE94743A6B42BB42ABA4ED52BEA6A215B479276F7FEC26D",
     ".agents/evals/w1_sql_parse_bind_gate.py": "F468CC136536114409BEF8E5D6C497791E8C9C340F68B0BD4E99D4DFDE191A25",
     ".agents/evals/verify_r165_receipt.py": "0191E13DC8EDFC258865D04A368105156208EB4D6640EDFC36311200C1F2D81A",
     "apps/os-gateway/src/app/api/store/voice-command/__tests__/voice-command.test.ts": "D2E546A1BAED004521AE35F8C43CF29229A78B8741E56843100EA587C27823B5",
@@ -28,7 +30,7 @@
     "apps/os-gateway/src/__tests__/a1/a1-payout-digest-route.test.ts": "78D42354DE3BB961B808DC797687EC4D5C070356F821A01C1E172F40C070DF56",
     "apps/os-gateway/src/__tests__/arbiter.test.ts": "F71AE01FCEAE3CBDDAE950528B3B1CEB2A63F6D55E695116EC431634E776F8D5",
     "apps/os-gateway/src/__tests__/architecture-gates.test.ts": "BEC4AA605E4A10F19BAA945F21FB2D3CED35E21E8F19E26709009BD4204BEE41",
-    "apps/os-gateway/src/__tests__/auth-otp.test.ts": "FD1B8170CAA30C42E0EF9420692EE3A67259ECD8CC92A1E782DA61500F217BED",
+    "apps/os-gateway/src/__tests__/auth-otp.test.ts": "1D3D6E0E791F781428E6D879E94D66DC8B4EA62B739A61D9CAF37CD777C7B01C",
     "apps/os-gateway/src/__tests__/auth-utils.test.ts": "37685BBF863F420DFF19BD218E4A8812A206CE179EB2198C33FE8BB2875EBE7E",
     "apps/os-gateway/src/__tests__/chaos/baseline-harvest-route.test.ts": "F96B5D6072E27FB6CC6BC314116BA0991B7CB31D9351F1D0334D4EE2A4131409",
     "apps/os-gateway/src/__tests__/chaos/phase0-calibration.test.ts": "16FE3F83BF339735F9229C14F759C1B40C9E6CD2F0DD04EF7100A6635024905A",
@@ -38,6 +40,7 @@
     "apps/os-gateway/src/__tests__/chaos/s4-slow-network-budget.test.ts": "ACEC71BF8FD2FD55A76CDDD94853F9344761ADFE0EFE02C71EACD079E0DD0DB9",
     "apps/os-gateway/src/__tests__/chaos/s5-lock-orphan-until-ttl.test.ts": "D448DBFD7E3321A1CD018E77BA96C104E50C213436A398CD9E31C102E36F06E4",
     "apps/os-gateway/src/__tests__/checkout/coupon-money-contract.test.ts": "EAAFC5D73EBBB4F90040CDE0A09FC7643AD536B7E542E79ECE41299660BE7A91",
+    "apps/os-gateway/src/__tests__/checkout/fractional-quantity.test.ts": "16089A85D59A57F7B59029750A147107DC5F058FF9C131EDABE40F583199CC60",
     "apps/os-gateway/src/__tests__/checkout/paise-contract.test.ts": "A4BEF951B043F0BBBB3B3CD4F0712B6025BC326A984A1E981425251B1BAB3689",
     "apps/os-gateway/src/__tests__/checkout/payment-mirror.contract.test.ts": "D73C1649BB1547F379F0F46B3D5BC627174B2B94AF4ABE1B260903FA8CEF7741",
     "apps/os-gateway/src/__tests__/checkout-pricing.test.ts": "B70937AA1354FFBECC3F10ABECB2D6163BC75FDD130DA278E5A281E9941A5863",
@@ -71,7 +74,7 @@
     "apps/os-gateway/src/__tests__/phone-normalizer.property.test.ts": "B8A17F457F404E4497AAA4C55E859F78FF2F96EF81EA957C0B12617FDE3D4845",
     "apps/os-gateway/src/__tests__/pnl-logic.property.test.ts": "A10D3786E20798C92CBD98C83A0063338D3576C78422ABA5DEAC4CE882894979",
     "apps/os-gateway/src/__tests__/proxy.test.ts": "103A2B984674F0C7C893E6F3E30102E92B68F10C7BE824B4D402DF6C43251B4C",
-    "apps/os-gateway/src/__tests__/rls-audit.test.ts": "1ACDED1C7E8A751019EDFEADDC084CEF64D4BD575B286548E08FA39102B7B1D6",
+    "apps/os-gateway/src/__tests__/rls-audit.test.ts": "C46BEC86DEE5B1F33BC59F0CC8482DD80AA50D1AC0F40C746A5A2E6988CB6845",
     "apps/os-gateway/src/__tests__/role-parity.contract.test.ts": "89D48277883EE95AFF9967F3F83CBBF23F4A75A7EDB88ADF8918B9BBCDEBE024",
     "apps/os-gateway/src/__tests__/search/search-behavioral.test.ts": "3BBB72D3540E34C69D697F96A031ABC9BF9AE453F59C858F086F4D7CBEEC5E38",
     "apps/os-gateway/src/__tests__/security/ip-utils.test.ts": "A955DE1005294E2B4AD097F30C103F2D1588BA1C3D801A475D4CAE8DE9F8AA4F",
@@ -84,8 +87,8 @@
     "apps/os-gateway/src/__tests__/webhook-revalidate.test.ts": "5EC1A3FB375CCBCA2B0BE94E64FA16A7BE683DC94BEDFE3294127CFADC9B4727",
     "apps/os-gateway/src/__tests__/webhook.test.ts": "0200FB1F5F7379BAC0A24BA02D3D4A093E333D1E0FE01784704E9554CB8BAE2F"
   },
-  "total": 98,
-  "passed": 98,
+  "total": 101,
+  "passed": 101,
   "score_pct": 100.0,
   "results": [
     {
@@ -99,6 +102,24 @@
       "category": "Database",
       "score": 1,
       "evidence": "checks_passed=22/22; failed=none"
+    },
+    {
+      "name": "Batch 2: P0-1 Fractional Quantity Contract",
+      "category": "Financial Safety",
+      "score": 1,
+      "evidence": "zod_schema=True, price_resolver_rounding=True, sql_quarter_guard=True, escrow_rounding=True, dual_tree_sha_match=True"
+    },
+    {
+      "name": "Batch 2: P0-3 Fabrication Purge",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "harvest_3d_purged=True, sample_log_purged=True, track_photos_purged=True, unsplash_count=0, honest_fallbacks=True"
+    },
+    {
+      "name": "Batch 2: Fractional Quantity Test Battery",
+      "category": "Behavioral",
+      "score": 1,
+      "evidence": "exit_code=0, suite=fractional-quantity.test.ts"
     },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
@@ -560,7 +581,7 @@
       "name": "process_checkout Has Atomic Stock Guard",
       "category": "Correctness",
       "score": 1,
-      "evidence": "migration_definitions=8, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
+      "evidence": "migration_definitions=10, broken_GREATEST=none, unguarded(missing >= or GET DIAGNOSTICS)=none"
     },
     {
       "name": "i18n System Initialized",
@@ -578,7 +599,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",
@@ -620,7 +641,7 @@
       "name": "behavioral_C2_negative_quantity",
       "category": "Correctness",
       "score": 1,
-      "evidence": "Passed: 1, Failed: 0, Skipped: 8"
+      "evidence": "Passed: 1, Failed: 0, Skipped: 14"
     },
     {
       "name": "behavioral_O7_webhook_fail_open",

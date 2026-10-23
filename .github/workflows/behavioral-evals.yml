@@ -54,6 +54,17 @@ jobs:
         with:
           python-version: '3.12'
 
+      # C-B3 (r195): eval_batch2_fractional_jest_battery shells out to
+      # `npx jest` inside apps/os-gateway - without Node + node_modules on
+      # the runner it can only fail. Root workspace install hoists jest.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Node dependencies (workspace root)
+        run: npm ci --no-audit --no-fund
+
       - name: Install Python dependencies
         run: python3 -m pip install -r .agents/evals/requirements-behavioral.txt
 
@@ -70,6 +81,20 @@ jobs:
             exit 1
           fi
           echo "All behavioral evals passed (runtime + contract verified)."
+
+      - name: Run full 101-eval suite (CI Gate)
+        env:
+          JAYEON_REPO_ROOT: ${{ github.workspace }}
+          JAYEON_DATABASE_URL: postgres://eval:eval@localhost:5432/jayeon_eval
+          JAYEON_SKIP_SERVER: '1'
+        run: |
+          python3 .agents/evals/jayeon_evals.py
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "::error::Full eval suite FAILED — merge blocked."
+            exit 1
+          fi
+          echo "All 101 evals passed in CI environment."
 
   behavioral-evals-http:
     name: Behavioral Evals (HTTP — optional, needs running stack)

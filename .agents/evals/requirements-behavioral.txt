@@ -5,6 +5,9 @@
 # Postgres driver (DB exploit tests)
 psycopg2-binary>=2.9,<3.0
 
+# SQL AST parser (W1-Core FTS parse & bind gate)
+pglast>=6,<9
+
 # HTTP client (server tests; needs a running gateway via JAYEON_API_BASE_URL)
 httpx>=0.27,<1.0
 

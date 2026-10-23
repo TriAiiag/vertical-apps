@@ -341,7 +341,7 @@ export function ProductGrid({ initialProducts, isHighHeatEvent }: { initialProdu
                             <p className="text-xs text-neutral-400 mt-0.5">Could not refresh catalog. Displaying previously loaded products.</p>
                         </div>
                         <button
-                            onClick={() => { setFetchError(false); setCursor(null); searchPageRef.current = 0; setRetryEpoch(e => e + 1); }}
+                            onClick={() => { setFetchError(false); setPaginationError(false); setCursor(null); searchPageRef.current = 0; setRetryEpoch(e => e + 1); }}
                             className="px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-semibold hover:bg-amber-500/30 transition-colors whitespace-nowrap"
                         >
                             మళ్లీ ప్రయత్నించండి / Retry
