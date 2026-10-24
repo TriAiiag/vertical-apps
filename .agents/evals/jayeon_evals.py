@@ -3252,6 +3252,77 @@ def eval_batch2_fractional_jest_battery() -> EvalResult:
     except Exception as e:
         return EvalResult("Batch 2: Fractional Quantity Test Battery", "Behavioral", 0, f"Execution error: {e}", str(e))
 
+def eval_step2_phase1_variant_primitives() -> EvalResult:
+    """
+    PROBE: Verify Step 2 Phase 1 Variant Primitives Migration:
+    1. Dual-tree migration: identical SHA-256 in supabase/migrations/ and apps/os-gateway/supabase/migrations/.
+    2. S-V1: price_paise copied directly from price_per_unit; zero multiplication by 100; zero fabricated fallback prices.
+    3. S-V2: Additive-only in Phase 1 (no sync trigger that causes stock resurrection).
+    4. S-V3: Whole-number quantity constraint on variant order lines (chk_variant_line_integer_qty).
+    5. S-V4: FK indexes on product_variants(product_id) and order_items(variant_id) (.agents/AGENTS.md L72).
+    6. S-V5: Unit-neutral default SKU suffix '-D1' (not '-1KG').
+    7. C-V3: NO title_telugu column in product_variants.
+    """
+    failed = []
+    mig_root = _REPO_ROOT / "supabase" / "migrations" / "20261023000000_step2_variant_primitives.sql"
+    mig_mirror = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations" / "20261023000000_step2_variant_primitives.sql"
+    
+    if not mig_root.exists() or not mig_mirror.exists():
+        failed.append("migration file missing in root or mirror")
+    else:
+        sha_root = hashlib.sha256(mig_root.read_bytes()).hexdigest().upper()
+        sha_mirror = hashlib.sha256(mig_mirror.read_bytes()).hexdigest().upper()
+        if sha_root != sha_mirror:
+            failed.append(f"migration SHA mismatch: root={sha_root} mirror={sha_mirror}")
+        sql_text = mig_root.read_text(encoding="utf-8", errors="ignore")
+        
+        # S-V1: Direct copy of price_per_unit, no * 100, no fallback 5000
+        if "p.price_per_unit AS price_paise" not in sql_text and "p.price_per_unit," not in sql_text:
+            failed.append("missing direct copy of p.price_per_unit to price_paise")
+        if "* 100" in sql_text or "*100" in sql_text:
+            failed.append("detected forbidden * 100 price inflation in backfill")
+        if "ELSE 5000" in sql_text or "5000 AS price_paise" in sql_text:
+            failed.append("detected fabricated fallback price 5000 in backfill")
+            
+        # S-V2: Additive-only (no sync trigger in Phase 1)
+        if "trg_sync_product_from_variants" in sql_text or "sync_product_from_variants" in sql_text or "sync_product_from_default_variant" in sql_text:
+            failed.append("detected sync trigger in Phase 1 (violates S-V2 additive-only directive)")
+            
+        # S-V3: Whole-number quantity constraint on variant order lines
+        if "chk_variant_line_integer_qty" not in sql_text:
+            failed.append("missing chk_variant_line_integer_qty constraint on order_items")
+        if "quantity = FLOOR(quantity)" not in sql_text:
+            failed.append("missing quantity = FLOOR(quantity) integer guard")
+            
+        # S-V4: FK indexes
+        if "idx_product_variants_product_id" not in sql_text:
+            failed.append("missing FK index idx_product_variants_product_id")
+        if "idx_order_items_variant_id" not in sql_text:
+            failed.append("missing FK index idx_order_items_variant_id")
+            
+        # S-V5: Unit-neutral SKU suffix
+        if "'-D1'" not in sql_text:
+            failed.append("missing unit-neutral default SKU suffix '-D1'")
+        if "'-1KG'" in sql_text:
+            failed.append("detected hardcoded '-1KG' SKU suffix on bunch/piece goods")
+            
+        # C-V3: NO title_telugu column
+        if "title_telugu" in sql_text:
+            failed.append("detected forbidden title_telugu column in schema (C-V3)")
+            
+        # Partial unique index for default variant
+        if "uq_product_variants_one_default" not in sql_text and "idx_product_variants_one_default" not in sql_text:
+            failed.append("missing single default variant partial unique index")
+
+    passed = len(failed) == 0
+    return EvalResult(
+        name="Step 2: Phase 1 Variant Primitives Contract",
+        category="Database",
+        score=1 if passed else 0,
+        explanation="Step 2 Phase 1 additive-only schema, S-V1..S-V5 invariants verified" if passed else f"Failed checks: {', '.join(failed)}",
+        evidence="dual_tree_sha_match=True, sv1_direct_paise=True, sv2_no_trigger=True, sv3_integer_guard=True, sv4_fk_indexes=True, sv5_neutral_sku=True, cv3_no_telugu_col=True" if passed else f"failed={failed}"
+    )
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
         eval_w1_core_fts_consolidation,
@@ -3259,6 +3330,7 @@ def run_all_evals() -> None:
         eval_batch2_fractional_checkout_contract,
         eval_batch2_fabrication_purge_truth,
         eval_batch2_fractional_jest_battery,
+        eval_step2_phase1_variant_primitives,
         eval_w_batch_w0_w1_migrations,
         eval_w_batch_rbio_behavioral_search_test_harness,
         eval_batch3_settle_payout_tcs_zero_amount,

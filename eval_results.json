@@ -1,6 +1,6 @@
 {
-  "commit_sha": "77e9e5f3f4622b812e7d131322b0cb7895252ec2",
-  "execution_timestamp": "2026-10-22T03:52:20.794216+00:00",
+  "commit_sha": "ed35c8e376e3ca3c9df76392dc5ed8d5391189ad",
+  "execution_timestamp": "2026-10-23T02:52:05.653125+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
@@ -16,7 +16,7 @@
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
     "apps/os-gateway/src/app/store/product-grid.tsx": "D2C2BCB7A362864FC5179E0C59B5C1C49D471F7F76D1698AA2EA4B9E610F8A20",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
-    ".agents/evals/jayeon_evals.py": "A22C21B06ED7074FDA80EC46C7B9EBDB888445D014B8C6E51BDA5B0887FF49BB",
+    ".agents/evals/jayeon_evals.py": "8E8C1CC381A5619C1F57B9EF70304529635D8DEA838B8F1AA89ADBF43931C2D7",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
     ".agents/evals/fixtures/uuid_cursor_fixtures.json": "58F491FB9B3A67C302CA65AF620172F303B24287F0453083B2BFDD2080738837",
     ".agents/evals/jayeon_evals_behavioral.py": "428B76C8D3A06665BDE94743A6B42BB42ABA4ED52BEA6A215B479276F7FEC26D",
@@ -30,7 +30,7 @@
     "apps/os-gateway/src/__tests__/a1/a1-payout-digest-route.test.ts": "78D42354DE3BB961B808DC797687EC4D5C070356F821A01C1E172F40C070DF56",
     "apps/os-gateway/src/__tests__/arbiter.test.ts": "F71AE01FCEAE3CBDDAE950528B3B1CEB2A63F6D55E695116EC431634E776F8D5",
     "apps/os-gateway/src/__tests__/architecture-gates.test.ts": "BEC4AA605E4A10F19BAA945F21FB2D3CED35E21E8F19E26709009BD4204BEE41",
-    "apps/os-gateway/src/__tests__/auth-otp.test.ts": "1D3D6E0E791F781428E6D879E94D66DC8B4EA62B739A61D9CAF37CD777C7B01C",
+    "apps/os-gateway/src/__tests__/auth-otp.test.ts": "377886D807555FC083ACE71E1684D401D8165EE0EE4503650D15138D60741F6E",
     "apps/os-gateway/src/__tests__/auth-utils.test.ts": "37685BBF863F420DFF19BD218E4A8812A206CE179EB2198C33FE8BB2875EBE7E",
     "apps/os-gateway/src/__tests__/chaos/baseline-harvest-route.test.ts": "F96B5D6072E27FB6CC6BC314116BA0991B7CB31D9351F1D0334D4EE2A4131409",
     "apps/os-gateway/src/__tests__/chaos/phase0-calibration.test.ts": "16FE3F83BF339735F9229C14F759C1B40C9E6CD2F0DD04EF7100A6635024905A",
@@ -87,8 +87,8 @@
     "apps/os-gateway/src/__tests__/webhook-revalidate.test.ts": "5EC1A3FB375CCBCA2B0BE94E64FA16A7BE683DC94BEDFE3294127CFADC9B4727",
     "apps/os-gateway/src/__tests__/webhook.test.ts": "0200FB1F5F7379BAC0A24BA02D3D4A093E333D1E0FE01784704E9554CB8BAE2F"
   },
-  "total": 101,
-  "passed": 101,
+  "total": 102,
+  "passed": 102,
   "score_pct": 100.0,
   "results": [
     {
@@ -120,6 +120,12 @@
       "category": "Behavioral",
       "score": 1,
       "evidence": "exit_code=0, suite=fractional-quantity.test.ts"
+    },
+    {
+      "name": "Step 2: Phase 1 Variant Primitives Contract",
+      "category": "Database",
+      "score": 1,
+      "evidence": "dual_tree_sha_match=True, sv1_direct_paise=True, sv2_no_trigger=True, sv3_integer_guard=True, sv4_fk_indexes=True, sv5_neutral_sku=True, cv3_no_telugu_col=True"
     },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
@@ -599,7 +605,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]']"
     },
     {
       "name": "Onboard Requires Authentication",
