@@ -3323,6 +3323,181 @@ def eval_step2_phase1_variant_primitives() -> EvalResult:
         evidence="dual_tree_sha_match=True, sv1_direct_paise=True, sv2_no_trigger=True, sv3_integer_guard=True, sv4_fk_indexes=True, sv5_neutral_sku=True, cv3_no_telugu_col=True" if passed else f"failed={failed}"
     )
 
+
+def eval_phase2_variant_title() -> EvalResult:
+    """
+    PROBE: Does Step 2 Phase 2 (variant presentation, formatVariantTitle) satisfy
+           the PC-1 contract end-to-end through the real module?
+    PASS:  1. Structural artifacts: apps/shared-logic/src/variant-title.ts exports
+              formatVariantTitle / narrowLocale / isUnitSentinel / SENTINEL_UNIT_TOKENS
+              (+ ProductTitleInput / VariantTitleInput); index.ts re-exports it; the
+              os-gateway mock carries the PC-3 variant-title line.
+           2. The O-4 jest battery (apps/os-gateway/src/__tests__/checkout/
+              variant-title.test.ts) executes GREEN through the PC-3 mock path. It
+              pins all 20 §3 Rythu Bazar / Santha register values, compound-token
+              sentinels ('100g', '2litre'), the 3.25/10.5 decimal fallbacks, the
+              ADV-1 g/ml folds (250g -> పావు కిలో, 500ml -> అర లీటరు), the
+              non-250-multiple grams register (100/300/450 -> "N గ్రాములు"), locale
+              narrowing (ta/kn/fr -> en, TE/'' -> te), the PC-5b set-equality between
+              SENTINEL_UNIT_TOKENS and the PC-7 migration IN-list, and the twin-SHA
+              integrity of 20261024000001_retitle_variant_sentinels.sql.
+           3. Dist content assertion (r209 O-3 amendment): the BUILT
+              apps/shared-logic/dist/index.js exports a functioning
+              formatVariantTitle — package-name resolution, closing the
+              mtime-only parity hole of check-dist-parity.mjs.
+    WHY:   r207 PC-1 / r209 Part E — a failure-capable eval guarding the permanent
+           merge barrier. The r209 Part D S-1 red-leg demonstrates this eval fails
+           on assertion mismatches (Expected "2.5 kg" | Received "రెండున్నర కిలోలు"),
+           not on import crashes — a tautological eval would stay GREEN on S-1.
+    """
+    failed = []
+
+    # -- 1. structural artifacts ------------------------------------------
+    vt_path = APPS_DIR / "shared-logic" / "src" / "variant-title.ts"
+    if not vt_path.exists():
+        return EvalResult(
+            "Step 2 Phase 2: Variant Title (formatVariantTitle)", "Behavioral", 0,
+            "variant-title.ts missing", str(vt_path))
+    vt_src = vt_path.read_text(encoding="utf-8", errors="ignore")
+    for needle in (
+        "export function formatVariantTitle",
+        "export function narrowLocale",
+        "export function isUnitSentinel",
+        "export const SENTINEL_UNIT_TOKENS",
+        "export interface ProductTitleInput",
+        "export interface VariantTitleInput",
+    ):
+        if needle not in vt_src:
+            failed.append(f"variant-title.ts missing: {needle}")
+
+    idx_path = APPS_DIR / "shared-logic" / "src" / "index.ts"
+    if "export * from './variant-title'" not in idx_path.read_text(encoding="utf-8", errors="ignore"):
+        failed.append("index.ts missing variant-title re-export")
+
+    mock_path = APPS_DIR / "os-gateway" / "src" / "__tests__" / "__mocks__" / "shared-logic.ts"
+    if "shared-logic/src/variant-title" not in mock_path.read_text(encoding="utf-8", errors="ignore"):
+        failed.append("PC-3 mock wiring line missing in __mocks__/shared-logic.ts")
+
+    # -- 2. O-4 jest battery through the mock path ------------------------
+    import re as _re
+    test_path = APPS_DIR / "os-gateway" / "src" / "__tests__" / "checkout" / "variant-title.test.ts"
+    jest_evidence = "not-run"
+    if not test_path.exists():
+        failed.append("variant-title.test.ts missing")
+    else:
+        cmd = [shutil.which("npx") or "npx", "jest", "variant-title.test.ts", "--silent", "--no-colors"]
+        try:
+            proc = subprocess.run(
+                cmd, cwd=str(APPS_DIR / "os-gateway"), capture_output=True,
+                timeout=300, shell=False)
+            out = (proc.stdout or b"").decode("utf-8", errors="replace") + \
+                  (proc.stderr or b"").decode("utf-8", errors="replace")
+            m = _re.search(r"Tests:\s+(\d+)\s+passed,\s+(\d+)\s+total", out)
+            summary = _re.search(r"Tests:[^\n]*", out)
+            jest_passed = (proc.returncode == 0) and (m is not None) and (m.group(1) == m.group(2))
+            jest_evidence = summary.group(0).strip() if summary else f"exit={proc.returncode}"
+            if not jest_passed:
+                mism = [ln.strip() for ln in out.splitlines()
+                        if ln.strip().startswith(("Expected:", "Received:", "Cannot find"))][:2]
+                tail = " | ".join(mism) if mism else (
+                    out.strip().splitlines()[-1] if out.strip() else f"exit={proc.returncode}")
+                failed.append(f"O-4 jest battery RED: {tail}")
+        except Exception as e:
+            failed.append(f"jest execution error: {e}")
+            jest_evidence = str(e)
+
+    # -- 3. dist content assertion (r209 O-3 amendment) -------------------
+    dist_evidence = "not-run"
+    prereq = _ensure_shared_logic_built()
+    if prereq is not None:
+        failed.append(prereq)
+        dist_evidence = prereq[:120]
+    else:
+        node_bin = shutil.which("node") or "node"
+        dist_script = (
+            "const m = require('./apps/shared-logic/dist/index.js');"
+            "const ok = (c, l) => { if (!c) throw new Error('DIST_ASSERTION_FAILED: ' + l); };"
+            "ok(typeof m.formatVariantTitle === 'function', 'formatVariantTitle not exported from dist');"
+            "ok(m.formatVariantTitle({name:'Tomato', name_telugu:'టమాట'},"
+            " {title:'', unit:'kg', quantity:0.25}, 'te') === 'టమాట (పావు కిలో)', 'te 0.25kg register');"
+            "ok(m.formatVariantTitle({name:'Tomato'}, {unit:'kg', quantity:2.5}, 'ta')"
+            " === 'Tomato (2.5 kg)', 'ta narrowing to en decimal register');"
+            "ok(m.SENTINEL_UNIT_TOKENS.size === 42, 'sentinel set size != 42');"
+            "console.log('DIST_OK');"
+        )
+        try:
+            proc = subprocess.run(
+                [node_bin, "-e", dist_script], cwd=str(_REPO_ROOT), capture_output=True,
+                timeout=120, shell=False)
+            out = (proc.stdout or b"").decode("utf-8", errors="replace") + \
+                  (proc.stderr or b"").decode("utf-8", errors="replace")
+            dist_evidence = "DIST_OK" if proc.returncode == 0 else out.strip()[:200]
+            if proc.returncode != 0:
+                failed.append(f"dist content assertion RED: {out.strip()[:200]}")
+        except Exception as e:
+            failed.append(f"dist execution error: {e}")
+            dist_evidence = str(e)
+
+    passed = len(failed) == 0
+    structural_ok = not [f for f in failed if "missing" in f]
+    return EvalResult(
+        name="Step 2 Phase 2: Variant Title (formatVariantTitle)",
+        category="Behavioral",
+        score=1 if passed else 0,
+        explanation="PC-1 six assertion classes verified end-to-end via the O-4 battery + dist content assertion"
+                    if passed else f"Failed checks: {'; '.join(failed)}",
+        evidence=f"jest[{jest_evidence}] dist[{dist_evidence}] structural[{'ok' if structural_ok else 'defects'}]"
+    )
+
+
+def eval_migration_twin_sha_parity() -> EvalResult:
+    """
+    PROBE: Are the two migration trees — supabase/migrations/ and
+           apps/os-gateway/supabase/migrations/ — filename-set identical and
+           SHA-256 byte-identical for EVERY migration, including the new
+           20261024* files (20261024000001_retitle_variant_sentinels.sql and
+           any later WO-A / WO-B migrations) that the legacy per-migration
+           parity evals (hardcoded to old filenames) do not cover?
+    PASS:  set(root files) == set(mirror files) AND sha256(root/f) == sha256(mirror/f)
+           for every file in the tree.
+    WHY:   r209 PC-7 amendment (E-6): a general, merge-order-robust gate.
+           Discovery is dynamic, so no future migration can ship uncovered,
+           and the count is observed at run time — never a hardcoded future.
+    """
+    root_dir = _REPO_ROOT / "supabase" / "migrations"
+    mirror_dir = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations"
+    root_files = sorted(p.name for p in root_dir.glob("*.sql"))
+    mirror_files = sorted(p.name for p in mirror_dir.glob("*.sql"))
+    only_root = sorted(set(root_files) - set(mirror_files))
+    only_mirror = sorted(set(mirror_files) - set(root_files))
+    failed = []
+    if only_root:
+        failed.append(f"files only in root tree: {only_root}")
+    if only_mirror:
+        failed.append(f"files only in mirror tree: {only_mirror}")
+    sha_mismatches = []
+    checked = 0
+    for name in root_files:
+        rp = root_dir / name
+        mp = mirror_dir / name
+        if not mp.exists():
+            continue
+        checked += 1
+        if hashlib.sha256(rp.read_bytes()).hexdigest() != hashlib.sha256(mp.read_bytes()).hexdigest():
+            sha_mismatches.append(name)
+    if sha_mismatches:
+        failed.append(f"SHA mismatches: {sha_mismatches}")
+    passed = len(failed) == 0
+    return EvalResult(
+        name="Migration Dual-Tree Twin-SHA Parity (general)",
+        category="Database",
+        score=1 if passed else 0,
+        explanation="Every migration in supabase/migrations/ has a byte-identical twin in apps/os-gateway/supabase/migrations/"
+                    if passed else f"Failed checks: {'; '.join(failed)}",
+        evidence=f"files={len(root_files)} sha_checked={checked} dynamic_discovery=True"
+    )
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
         eval_w1_core_fts_consolidation,
@@ -3331,6 +3506,8 @@ def run_all_evals() -> None:
         eval_batch2_fabrication_purge_truth,
         eval_batch2_fractional_jest_battery,
         eval_step2_phase1_variant_primitives,
+        eval_phase2_variant_title,
+        eval_migration_twin_sha_parity,
         eval_w_batch_w0_w1_migrations,
         eval_w_batch_rbio_behavioral_search_test_harness,
         eval_batch3_settle_payout_tcs_zero_amount,
