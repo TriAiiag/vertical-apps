@@ -32,7 +32,7 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 
 - The eval suite (`.agents/evals/jayeon_evals.py`) requires Python `pglast`. If the W1-Core FTS eval fails with `sql_parsed=False`, install pglast before concluding a regression — the import failure is silent.
 - PostgreSQL is not installed in the standard review sandbox. Live-DB denial assertions run in CI (`behavioral-evals.yml`, postgres:15 service).
-- Baseline at freeze: `main` = `1154228a`, evals 98/98, SCA 0, tsc clean.
+- Baseline at Phase-2 delivery (r210, cut from `625c27f`): evals **104/104 observed** (102 registered + `eval_phase2_variant_title` + `eval_migration_twin_sha_parity`; restate the observed count at each later PR's merge commit — never a hardcoded future number), SCA 0, tsc clean in all six O-1 compile invocations.
 
 ## 5. Where Things Live
 

@@ -14,3 +14,5 @@ export * from './net/fetch';
 export * from './api';
 export * from './produce-lexicon';
 export * from './measure-words';
+// Step 2 Phase 2 (r210): localized variant-title synthesis
+export * from './variant-title';

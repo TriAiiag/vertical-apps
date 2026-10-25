@@ -22,7 +22,7 @@ These rules apply to ALL AI agents working on the Jayeon OS codebase
 |--------|---------------|-------------------|
 | All pillars | `python .agents\evals\jayeon_evals.py` | Same or higher score than session start |
 | Security | `python sca_v2.py` | 0 HIGH or CRITICAL findings |
-| Compilation | `npx tsc --noEmit` in each app | Exit code 0 in all 3 apps |
+| Compilation | `npx tsc -b --noEmit` in `apps/os-gateway`, `apps/JayeoneOS-Customer`, `apps/JayeoneOS-Native`, `apps/triaiiag-web`, `apps/simu` **+** `npm run typecheck` in `apps/shared-logic` | Exit code 0 in all six invocations (r209 O-1 final form) |
 | Auth coverage | `grep -rn "await fetch(" apps/ --include="*.ts" --include="*.tsx"` | Every result has `Authorization` in context |
 | Accessibility | SCA `[A11Y-*]` rules | 0 findings |
 
