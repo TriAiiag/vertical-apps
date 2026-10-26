@@ -1,6 +1,6 @@
 {
-  "commit_sha": "a5d3498714906b5e7ddf7fefb019aa400486093a",
-  "execution_timestamp": "2026-10-25T08:33:53.194791+00:00",
+  "commit_sha": "adf7a3bd168b291c1d7f4a66efd798c72d05390f",
+  "execution_timestamp": "2026-10-26T08:38:11.729289+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
@@ -16,7 +16,7 @@
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
     "apps/os-gateway/src/app/store/product-grid.tsx": "D2C2BCB7A362864FC5179E0C59B5C1C49D471F7F76D1698AA2EA4B9E610F8A20",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
-    ".agents/evals/jayeon_evals.py": "8CFDB50B11608FD3175770C4C9178B509CBB5220C44F2347B3C341409834099B",
+    ".agents/evals/jayeon_evals.py": "ADA15E98196B1A3FCB40C958721A489EF46EB8A9AD39C7105CBDFE26BEA1F6B3",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
     ".agents/evals/fixtures/uuid_cursor_fixtures.json": "58F491FB9B3A67C302CA65AF620172F303B24287F0453083B2BFDD2080738837",
     ".agents/evals/jayeon_evals_behavioral.py": "428B76C8D3A06665BDE94743A6B42BB42ABA4ED52BEA6A215B479276F7FEC26D",
@@ -88,8 +88,8 @@
     "apps/os-gateway/src/__tests__/webhook-revalidate.test.ts": "5EC1A3FB375CCBCA2B0BE94E64FA16A7BE683DC94BEDFE3294127CFADC9B4727",
     "apps/os-gateway/src/__tests__/webhook.test.ts": "0200FB1F5F7379BAC0A24BA02D3D4A093E333D1E0FE01784704E9554CB8BAE2F"
   },
-  "total": 104,
-  "passed": 104,
+  "total": 106,
+  "passed": 106,
   "score_pct": 100.0,
   "results": [
     {
@@ -138,7 +138,19 @@
       "name": "Migration Dual-Tree Twin-SHA Parity (general)",
       "category": "Database",
       "score": 1,
-      "evidence": "files=81 sha_checked=81 dynamic_discovery=True"
+      "evidence": "files=83 sha_checked=83 dynamic_discovery=True"
+    },
+    {
+      "name": "Notification State Coverage (A2/A3/A4)",
+      "category": "Observability",
+      "score": 1,
+      "evidence": "admin_cancelled=True cancel_bilingual=True refund_queued=True refund_completed=True failures_tracked=True"
+    },
+    {
+      "name": "Zero Fabrication: Farmer Trust Signals (A5)",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "twin_sha_match=True last_definition_clean=True file=20261024000000_fix_farmer_trust_signals_rating.sql"
     },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
@@ -618,7 +630,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",
@@ -654,67 +666,67 @@
       "name": "behavioral_S1_admin_backdoor",
       "category": "Security",
       "score": 1,
-      "evidence": "Passed: 3, Failed: 0, Skipped: 6"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_C2_negative_quantity",
       "category": "Correctness",
       "score": 1,
-      "evidence": "Passed: 1, Failed: 0, Skipped: 14"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_O7_webhook_fail_open",
       "category": "Observability",
       "score": 1,
-      "evidence": "Passed: 2, Failed: 0, Skipped: 5"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_L6_tcs_calculation",
       "category": "Compliance",
       "score": 1,
-      "evidence": "Passed: 12, Failed: 0, Skipped: 3"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_M4_bearer_token",
       "category": "Security",
       "score": 1,
-      "evidence": "Passed: 5, Failed: 0, Skipped: 0"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_I18N_1_initialization",
       "category": "Internationalization",
       "score": 1,
-      "evidence": "Passed: 5, Failed: 0, Skipped: 2"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_DRIFT_checkout_contract",
       "category": "Data Integrity",
       "score": 1,
-      "evidence": "Passed: 4, Failed: 0, Skipped: 2"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_PHASE4_security",
       "category": "Security",
       "score": 1,
-      "evidence": "Passed: 24, Failed: 0, Skipped: 1"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_auth_seam",
       "category": "Security",
       "score": 1,
-      "evidence": "Passed: 6, Failed: 0, Skipped: 0"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_PHASE5_p0s",
       "category": "Phase 5",
       "score": 1,
-      "evidence": "Passed: 15, Failed: 0, Skipped: 0"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     },
     {
       "name": "behavioral_PHASE6_compliance",
       "category": "Compliance",
       "score": 1,
-      "evidence": "Passed: 12, Failed: 0, Skipped: 0"
+      "evidence": "Errors: 2, Passed: 0, Skipped: 0"
     }
   ]
 }

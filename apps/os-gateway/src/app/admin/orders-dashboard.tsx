@@ -18,6 +18,15 @@ interface CustomerJoin {
     neighborhood_pod?: string | null;
 }
 
+interface NotificationFailure {
+    id: string;
+    order_id: string | null;
+    channel: string;
+    payload_digest: string | null;
+    reason: string | null;
+    created_at: string;
+}
+
 interface Order {
     id: string;
     total_amount: number;
@@ -55,6 +64,7 @@ const CUSTOMER_MESSAGES: Record<string, string> = {
 
 export function OrdersDashboard() {
     const [orders, setOrders] = useState<Order[]>([]);
+    const [notificationFailures, setNotificationFailures] = useState<NotificationFailure[]>([]);
     const [loading, setLoading] = useState(true);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
     // 🔧 v9 #1: Today vs 7-day toggle. Default = "today" so the brother opens
@@ -115,6 +125,20 @@ export function OrdersDashboard() {
             // silently showing an empty list. Without this, he'd think "no
             // orders today" when actually the query failed.
             console.error('[OrdersDashboard] fetch failed:', error);
+        }
+
+        try {
+            const { data: failureData } = await supabase
+                .from('notification_failures')
+                .select('id, order_id, channel, payload_digest, reason, created_at')
+                .is('resolved_at', null)
+                .order('created_at', { ascending: false })
+                .limit(20);
+            if (failureData) {
+                setNotificationFailures(failureData);
+            }
+        } catch (fErr) {
+            console.warn('[OrdersDashboard] notification_failures fetch non-fatal:', fErr);
         }
         setLoading(false);
     };
@@ -243,6 +267,13 @@ export function OrdersDashboard() {
                         <p className="text-[10px] text-emerald-400 font-medium uppercase tracking-widest">Total</p>
                     </div>
                 </div>
+                <div className="flex-shrink-0 bg-rose-500/10 border border-rose-500/20 rounded-2xl px-5 py-3 flex items-center gap-3">
+                    <AlertCircle size={18} className="text-rose-400" />
+                    <div>
+                        <p className="text-2xl font-bold text-white">{notificationFailures.length}</p>
+                        <p className="text-[10px] text-rose-400 font-medium uppercase tracking-widest">Notification Failures</p>
+                    </div>
+                </div>
                 <button onClick={fetchOrders} className="flex-shrink-0 bg-white/[0.05] border border-white/10 rounded-2xl px-4 py-3 flex items-center gap-2 text-neutral-400 hover:text-white hover:bg-white/[0.08] transition-all">
                     <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
                     <span className="text-xs font-medium">Refresh</span>
@@ -297,6 +328,30 @@ export function OrdersDashboard() {
                     <span className="text-xs font-medium">Harvest Summary</span>
                 </button>
             </div>
+
+            {/* Notification Failures Alert (A4) */}
+            {notificationFailures.length > 0 && (
+                <div className="mb-6 bg-rose-950/20 border border-rose-500/30 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-rose-400 font-semibold text-xs uppercase tracking-wider">
+                            <AlertCircle size={16} />
+                            <span>Unresolved Notification Failures ({notificationFailures.length})</span>
+                        </div>
+                    </div>
+                    <div className="divide-y divide-rose-900/30 max-h-48 overflow-y-auto">
+                        {notificationFailures.map(f => (
+                            <div key={f.id} className="py-2 flex items-center justify-between text-xs">
+                                <div className="space-x-2">
+                                    <span className="font-mono text-rose-300">#{f.order_id ? f.order_id.slice(-6).toUpperCase() : 'N/A'}</span>
+                                    <span className="text-neutral-400">[{f.channel}]</span>
+                                    <span className="text-neutral-300">{f.reason || 'Send Failed'}</span>
+                                </div>
+                                <span className="text-[10px] text-neutral-500">{new Date(f.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* 🔧 v9 #1: Date range toggle — Today (default) vs Last 7 days */}
             <div className="flex gap-2 mb-4">

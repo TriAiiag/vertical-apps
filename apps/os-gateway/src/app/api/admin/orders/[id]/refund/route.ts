@@ -6,6 +6,7 @@ import { apiSuccess, apiError } from '@/lib/api-utils';
 import { FEATURE_FLAGS as featureFlags } from "@/lib/feature-flags";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIP } from "@/lib/security/ip-utils";
+import { sendTrackedWhatsApp } from "@/lib/os/whatsapp";
 const SESSION_COOKIE = "jayeone_admin_session";
 
 export const POST = withErrorMonitoring(async (
@@ -37,7 +38,7 @@ export const POST = withErrorMonitoring(async (
         // 1. Check order status
         const { data: order, error: fetchError } = await supabaseAdmin
             .from('orders')
-            .select('id, payment_status, total_amount, razorpay_order_id')
+            .select('id, payment_status, total_amount, razorpay_order_id, customer_phone, customer_id')
             .eq('id', orderId)
             .single();
 
@@ -98,6 +99,33 @@ export const POST = withErrorMonitoring(async (
                 queued: false,
                 error: 'Refund queue is unavailable (escrow_ledger write failed). Order status was restored - fix the table before retrying.'
             }, { status: 503 });
+        }
+
+        // A3: Queued notification fired only on successful ESCROW_REFUND insert
+        if (order.customer_phone) {
+            const shortId = orderId.slice(-6).toUpperCase();
+            const refundQueuedMsg = `💳 మీ ఆర్డర్ #${shortId} రీఫండ్ ప్రక్రియ ప్రారంభమైంది. (Refund initiated for Order #${shortId}.)\n` +
+                `మొత్తం (Amount): ₹${(refundAmount / 100).toFixed(2)}\n` +
+                `బ్యాంకు ఖాతాలో 5-7 పని దినాలలో జమ అవుతుంది. (Will be credited to original payment method in 5-7 business days.)`;
+
+            let customerUserId: string | null = null;
+            if (order.customer_id) {
+                const { data: cRow } = await supabaseAdmin
+                    .from('customers')
+                    .select('user_id')
+                    .eq('id', order.customer_id)
+                    .single();
+                customerUserId = cRow?.user_id ?? null;
+            }
+
+            await sendTrackedWhatsApp({
+                orderId,
+                to: order.customer_phone,
+                text: refundQueuedMsg,
+                status: 'REFUND_QUEUED',
+                customerUserId,
+                shortId,
+            }).catch(err => console.error('[RefundAPI] notify queued failed:', err));
         }
 
         // 4. Loyalty points reversal

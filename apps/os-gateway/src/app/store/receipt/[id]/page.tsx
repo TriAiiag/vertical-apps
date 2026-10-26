@@ -107,7 +107,7 @@ export default async function ReceiptPage({
                     <Link href="/store" className="p-2 hover:bg-white/5 rounded-full transition-colors">
                         <ArrowLeft size={20} />
                     </Link>
-                    <h1 className="text-sm font-black uppercase tracking-[0.3em]">Trust Receipt</h1>
+                    <h1 className="text-sm font-black uppercase tracking-[0.3em]">రసీదు / Trust Receipt</h1>
                     <DownloadButton />
                 </div>
             </div>
@@ -118,8 +118,8 @@ export default async function ReceiptPage({
                     <div className="inline-flex items-center justify-center w-20 h-20 rounded-[32px] bg-emerald-500/10 border-2 border-emerald-500/20 text-emerald-500 mb-2">
                         <CheckCircle2 size={40} />
                     </div>
-                    <h2 className="text-3xl font-black italic tracking-tighter uppercase">Order Confirmed</h2>
-                    <p className="text-neutral-500 text-sm font-medium">Thank you, {maskName(order.customers?.full_name)}. Your trust supports local regenerative farming.</p>
+                    <h2 className="text-3xl font-black italic tracking-tighter uppercase">ఆర్డర్ నిర్ధారించబడింది / Order Confirmed</h2>
+                    <p className="text-neutral-500 text-sm font-medium">ధన్యవాదాలు, {maskName(order.customers?.full_name)}. మీ నమ్మకం ప్రకృతి వ్యవసాయాన్ని ప్రోత్సహిస్తుంది. (Thank you. Your trust supports natural farming.)</p>
                 </div>
 
                 {/* QR Code & ID Section */}
@@ -203,7 +203,7 @@ export default async function ReceiptPage({
                     before it may appear on a receipt. */}
                 <div className="bg-white/[0.03] border border-white/10 rounded-[32px] p-8 space-y-4">
                     <div className="pt-4 border-t border-white/10 flex justify-between items-end">
-                        <span className="text-xs font-black uppercase tracking-widest">Total Secured</span>
+                        <span className="text-xs font-black uppercase tracking-widest">మొత్తం చెల్లింపు / Total Secured</span>
                         <span className="text-3xl font-black italic tracking-tighter text-emerald-400">₹{(order.total_amount / 100).toFixed(2)}</span>
                     </div>
                 </div>

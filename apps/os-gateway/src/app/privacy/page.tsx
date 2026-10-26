@@ -56,8 +56,10 @@ export default function PrivacyPolicyPage() {
             <p className="text-slate-300 leading-relaxed text-sm">
               We process agricultural and personal data strictly on a lawful basis with explicit consent.
               Under India's DPDP Act you have rights to access, correct, and erase your data.
-              These rights are currently exercised through our Grievance Officer (details below),
-              not through automated self-service endpoints. We do not retain information
+              These rights are currently exercised by contacting our customer support team at{" "}
+              <a href="mailto:hello@triaiiag.com" className="text-emerald-400 underline hover:text-emerald-300">
+                hello@triaiiag.com
+              </a>, not through automated self-service endpoints. We do not retain information
               longer than necessary to fulfill your crop's seasonal lifecycle.
             </p>
           </div>
@@ -116,7 +118,11 @@ export default function PrivacyPolicyPage() {
               3. Your Rights as a Data Principal
             </h2>
             <p className="text-slate-300 leading-relaxed">
-              You can exercise the following rights by contacting our Grievance Officer (self-service endpoints are on our roadmap):
+              You can exercise the following rights by contacting our customer support team at{" "}
+              <a href="mailto:hello@triaiiag.com" className="text-emerald-400 underline hover:text-emerald-300">
+                hello@triaiiag.com
+              </a>{" "}
+              (self-service endpoints are on our roadmap):
             </p>
             <div className="space-y-3">
               <div className="flex gap-3 items-start">

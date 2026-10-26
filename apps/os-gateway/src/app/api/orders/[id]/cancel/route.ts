@@ -4,6 +4,8 @@ import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { requireCustomerSession, getSupabaseServerClient } from '@/lib/security/route-guards';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { rpcWithPolicy } from '@/lib/resilience/policies';
+import { sendTrackedWhatsApp } from '@/lib/os/whatsapp';
+import { NotificationSender } from '@/lib/services/notification-sender';
 
 export const POST = withErrorMonitoring(async (
     req: NextRequest,
@@ -32,7 +34,7 @@ export const POST = withErrorMonitoring(async (
         // attempt previously died with a 404.
         const { data: order, error: orderError } = await supabase
             .from('orders')
-            .select('customer_id, payment_status, razorpay_order_id, payment_method, total_amount')
+            .select('customer_id, payment_status, razorpay_order_id, payment_method, total_amount, customer_phone')
             .eq('id', orderId)
             .single();
 
@@ -71,6 +73,30 @@ export const POST = withErrorMonitoring(async (
             return NextResponse.json({ error: reason }, { status: statusCode });
         }
 
+        // Dispatch cancellation notification (A2: bilingual, WhatsApp for all; FCM for authenticated users)
+        const shortId = orderId.slice(-6).toUpperCase();
+        const cancelMsg = `❌ మీ ఆర్డర్ #${shortId} రద్దు చేయబడింది. (Order #${shortId} was cancelled.)\n` +
+            `సహాయం కోసం మమ్మల్ని సంప్రదించండి: hello@triaiiag.com`;
+
+        if (order.customer_phone) {
+            await sendTrackedWhatsApp({
+                orderId,
+                to: order.customer_phone,
+                text: cancelMsg,
+                status: 'CANCELLED',
+                customerUserId: user.id,
+                shortId,
+            }).catch(err => console.error('[Cancel Order] WhatsApp cancel notify failed:', err));
+        }
+
+        if (user?.id) {
+            await NotificationSender.sendPushToUser(user.id, {
+                title: 'Jayeon OS',
+                body: `Order #${shortId} was cancelled.`,
+                link: `/track/${orderId}`,
+            }).catch(err => console.error('[Cancel Order] FCM cancel push failed:', err));
+        }
+
         // STEP 2: Queue refund if payment was captured (fail-loud: a missing
         // escrow_ledger table previously made this insert fail SILENTLY - the
         // customer was told success while the refund was never queued)
@@ -90,9 +116,24 @@ export const POST = withErrorMonitoring(async (
                     warning: 'Order cancelled and stock restored, but the refund could NOT be queued. Support must process this refund manually.'
                 });
             }
+
+            // A3: Queued notification fired only on successful ESCROW_REFUND insert
+            if (order.customer_phone) {
+                const refundQueuedMsg = `💳 మీ ఆర్డర్ #${shortId} రీఫండ్ ప్రక్రియ ప్రారంభమైంది. (Refund initiated for Order #${shortId}.)\n` +
+                    `మొత్తం (Amount): ₹${(order.total_amount / 100).toFixed(2)}\n` +
+                    `బ్యాంకు ఖాతాలో 5-7 పని దినాలలో జమ అవుతుంది. (Credited within 5-7 business days.)`;
+                await sendTrackedWhatsApp({
+                    orderId,
+                    to: order.customer_phone,
+                    text: refundQueuedMsg,
+                    status: 'REFUND_QUEUED',
+                    customerUserId: user.id,
+                    shortId,
+                }).catch(err => console.error('[Cancel Order] Refund queued notify failed:', err));
+            }
+
             return NextResponse.json({ success: true, refund_queued: true });
         }
-
 
         return NextResponse.json({ success: true });
     } catch (e: any) {

@@ -7,6 +7,8 @@ interface TrustPanelProps {
     grade: 'A' | 'B' | 'C' | null;
     verificationSource: string;
     freshness: string;
+    rating?: number | null;
+    reviewCount?: number;
 }
 
 export const TrustPanel: React.FC<TrustPanelProps> = ({
@@ -14,7 +16,9 @@ export const TrustPanel: React.FC<TrustPanelProps> = ({
     lastVerified,
     grade,
     verificationSource,
-    freshness
+    freshness,
+    rating,
+    reviewCount,
 }) => {
     return (
         <div className="bg-stone-50 rounded-3xl p-6 border border-stone-100 space-y-6">
@@ -60,6 +64,20 @@ export const TrustPanel: React.FC<TrustPanelProps> = ({
                         <span className="text-[9px] font-black uppercase tracking-widest">Freshness</span>
                     </div>
                     <p className="text-xs font-bold">{freshness}</p>
+                </div>
+                <div className="space-y-1 col-span-2 pt-2 border-t border-stone-200/60">
+                    <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">రైతు రేటింగ్ (Farmer Rating)</span>
+                        {rating === null || rating === undefined || reviewCount === 0 ? (
+                            <span className="text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200/60">
+                                కొత్త రైతు (New Farmer)
+                            </span>
+                        ) : (
+                            <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/60">
+                                ★ {Number(rating).toFixed(1)} ({reviewCount} reviews)
+                            </span>
+                        )}
+                    </div>
                 </div>
             </div>
 
