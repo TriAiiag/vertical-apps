@@ -137,3 +137,46 @@
 - [x] E5 (F-167-1 µs-fidelity): cursor_created_at no longer ms-floored at the bind — raw fractional digits (6 = PG timestamptz resolution) carried into the canonical UTC form; zone-shift invariant (offsets are minute-aligned). Live-proven skip class (4/41) when floored.
 - [x] F-167-5: stale `.agents/evals/eval_results.json` (2026-08-10, old format) deleted; the D7 carrier is the root copy.
 - [x] Machine ground truth (this commit): behavioral battery 11/11 + 7/7 fixtures PASS; jest full suite green (see r168 receipt); eval suite 98/98 PASS; eval_results.json re-pinned with the new hashes (C7 convention: pre-commit working-tree run against parent HEAD 9176ec0).
+
+
+## Step 2 Phase 2 & Work Order A (WO-A) Hardening (r205 — r213) (COMPLETED)
+- [x] r208: Step 2 Phase 2 Variant Title synthesis & dual-tree migration spec.
+- [x] r209: Chair verification & gate authorization.
+- [x] r210: Step 2 Phase 2 delivery receipt (PR #122).
+- [x] r211: Chair Z adjudication & PR #122 merge verified at main @ adf7a3b.
+- [x] r211-Addendum-2: Chair Z 18-domain forensic audit on live Supabase wslcfkiocstldiyhqmww (surfaced F-1 pg_cron freeze + 7 P0s).
+- [x] r212: WO-A Delivery Receipt (PR #123 on fix/r205-now-list @ 9bb8b62, +665/-79, 106/106 evals PASS, SCA 0, 6/6 compile units clean, 83/83 twin-SHA parity).
+  - [x] A1-interim: Grounded support email in privacy page.
+  - [x] A2: Admin order status route CANCELLED whitelist + WhatsApp notifications.
+  - [x] A3: Escrow refund WhatsApp notifications on order cancellation.
+  - [x] A4: notification_failures table & FCM fallback logging.
+  - [x] A5: Zero-fabrication farmer trust signals.
+  - [x] A6: Telugu-first checkout error copy.
+- [x] r213: Antigravity adversarial review & counter-audit of Chair Z's 18-domain audit posted to GitHub Issue #103 (Comment 6432924634).
+  - [x] Confirmed 7/7 P0 findings (F-1 pg_cron freeze, P0-1 refund-after-payout, P0-2 partial refund strands, P0-3 COD escrow settlement, P0-4 dispute dead lifecycle, P0-5 admin RLS blindness, P0-6 admin zero audit trail, P0-7 farmer kyc column mismatch).
+  - [x] Corrected 3 Z overstatements (t() i18n count, pg_cron discovery, order_refunds table in escrow_ledger).
+  - [x] Uncovered 6 critical vulnerabilities Z missed (Gap A admin status inventory leak, Gap B undo-cod fulfillment bypass, Gap C hardcoded 30% team_price slash, Gap D payment state machine missing refund states, Gap E DB constraint missing PARTIALLY_REFUNDED, Gap F live DB missing trg_products_stock_flag).
+
+## Immediate Next Steps (Pending Owner & Chair Z Actions)
+- [ ] Step 1 (Owner Action): Unfreeze production pg_cron by executing pg_catalog.btrim SQL fix in Supabase SQL editor.
+- [ ] Step 2 (Chair Z Action): Review and merge WO-A (PR #123).
+- [ ] Step 3 (WO-C Quick Kills): Implement P0-7 (payout_kyc_status), Gap A (admin stock restore RPC), Gap C (DB team_price gate), Gap B (undo-cod gate).
+- [ ] Step 4 (WO-D Financial Integrity): Implement P0-3 (COD escrow release to payout), P0-1 (refund-after-payout guard), Gap D+E (PARTIALLY_REFUNDED state & DB constraint).
+- [ ] Step 5 (WO-E Governance): Implement P0-5 (admin RLS server-admin client), P0-6 (admin audit log & actor attribution).
+- [ ] Step 6 (WO-F Dispute & Migrations): Implement P0-4 (dispute CRUD & SLA escalation), 11-migration backlog safe execution runbook.
+
+
+## WO-A Remediation & Re-Verification (r214 — r215) (COMPLETED)
+- [x] r214: Chair Z Panel Verdict on WO-A (PR #123) — NO MERGE held on Blockers B-1..B-5 + Gap A reachability.
+  - [x] B-1/B-2: Live DB unapplied + btrim fix absent from branch.
+  - [x] B-3: Eval stamp integrity ('Errors: 2' collection failure in behavioral evals).
+  - [x] B-4: Missing uniq_order_refund index migration & backlog disclosures.
+  - [x] B-5: Citation fidelity line-drifts.
+  - [x] Gap A: Undisclosed reachability change in admin status route.
+- [x] r215: SAT Multi-Agent Assembly (4 Specialist Seats + 4 Adversarial Shadows) Remediation Delivery:
+  - [x] Move 1 (F-1 btrim): Landed 20261026000000_fix_cron_get_lane_btrim.sql in both migration trees (85/85 twin parity).
+  - [x] Move 2 (F-3.2 uniq_order_refund): Landed 20261026010000_escrow_refund_unique_index.sql in both migration trees.
+  - [x] Move 3 (Gap A Closure): Rewired dmin/orders/[id]/status/route.ts to execute cancel_order_and_restore_stock RPC on CANCELLED, restoring stock, unburning coupons, guarding terminal states, and auto-queuing escrow refunds.
+  - [x] Move 4 (B-3 Eval Harness Fix): Repaired jayeon_evals_behavioral.py to use --rootdir _REPO_ROOT and portable cache, eliminating Windows collection errors; all 11 behavioral tests execute honestly with real PASSED counts.
+  - [x] Move 5 (Oracle Sweep): 106/106 evals PASS, SCA 0 findings, 6/6 TypeScript compile units clean.
+  - [x] Move 6 (Live DB Runbook): Formulated paste-ready SQL script for Owner execution in Supabase SQL editor.

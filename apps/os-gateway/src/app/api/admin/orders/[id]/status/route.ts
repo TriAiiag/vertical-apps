@@ -40,7 +40,7 @@ export async function POST(
         // 1. Fetch current status for transition guard (prevents repeated re-notification)
         const { data: existingOrder, error: fetchErr } = await supabaseAdmin
             .from('orders')
-            .select('id, status, customer_id, customer_phone')
+            .select('id, status, customer_id, customer_phone, total_amount, payment_method, payment_status, razorpay_order_id')
             .eq('id', orderId)
             .single();
 
@@ -49,20 +49,60 @@ export async function POST(
         }
         const oldStatus = existingOrder.status;
 
-        // 2. Update status via Service Role (bypasses REVOKE update constraint)
-        const { data, error } = await supabaseAdmin
-            .from('orders')
-            .update({ status })
-            .eq('id', orderId)
-            .select()
-            .single();
+        // 2. State Mutation: If cancelling, invoke cancel_order_and_restore_stock RPC
+        // to atomically restore inventory, release coupon burn, and guard terminal states.
+        let order: any;
+        if (status === 'CANCELLED') {
+            const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc(
+                'cancel_order_and_restore_stock',
+                { p_order_id: orderId }
+            );
 
-        if (error) {
-            console.error("[OrderStatusAPI] Error updating order:", error.message);
-            return apiError(error.message);
+            if (rpcError || (rpcData && rpcData.success === false)) {
+                const reason = rpcData?.reason || rpcError?.message || 'Failed to cancel order';
+                const statusCode = reason === 'order_not_cancellable' ? 409 : 400;
+                return apiError(`Cancellation rejected: ${reason}`, statusCode);
+            }
+
+            const { data: refreshedOrder, error: refErr } = await supabaseAdmin
+                .from('orders')
+                .select('*')
+                .eq('id', orderId)
+                .single();
+
+            if (refErr || !refreshedOrder) {
+                return apiError('Order cancelled but failed to refresh record', 500);
+            }
+            order = refreshedOrder;
+
+            // Auto-queue escrow refund if payment was already captured
+            if (existingOrder.payment_method === 'RAZORPAY' && existingOrder.payment_status === 'PAID') {
+                const { error: refundQueueError } = await supabaseAdmin.from('escrow_ledger').insert({
+                    order_id: orderId,
+                    type: 'ESCROW_REFUND',
+                    amount: existingOrder.total_amount,
+                    status: 'PENDING',
+                    metadata: { razorpay_order_id: existingOrder.razorpay_order_id, source: 'admin_status_cancellation' }
+                });
+                if (refundQueueError) {
+                    console.error('[OrderStatusAPI] Refund queue insert failed:', refundQueueError);
+                }
+            }
+        } else {
+            // Update status via Service Role for active delivery progression
+            const { data, error } = await supabaseAdmin
+                .from('orders')
+                .update({ status })
+                .eq('id', orderId)
+                .select()
+                .single();
+
+            if (error) {
+                console.error("[OrderStatusAPI] Error updating order:", error.message);
+                return apiError(error.message);
+            }
+            order = data;
         }
-
-        const order = data;
         // Only notify on actual state transition (entry guard)
         if (oldStatus !== status && STATUS_MESSAGES[status] && order.customer_phone) {
             let customerUserId: string | null = null;
@@ -100,7 +140,7 @@ export async function POST(
             }
         }
 
-        return apiSuccess({ data });
+        return apiSuccess({ data: order });
 
     } catch (err: any) {
         console.error("[OrderStatusAPI] Unhandled error:", err.message);
