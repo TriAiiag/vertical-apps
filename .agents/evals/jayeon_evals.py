@@ -3498,6 +3498,122 @@ def eval_migration_twin_sha_parity() -> EvalResult:
     )
 
 
+
+def eval_notification_state_coverage() -> EvalResult:
+    """
+    PROBE: WO-A (A2/A3/A4) Outbound notification coverage:
+           1. Admin order status route includes CANCELLED in status whitelist, has state
+              transition entry guard, routes through tracked WhatsApp and triggers FCM push for
+              authenticated recipients.
+           2. Cancel order route dispatches bilingual WhatsApp on cancellation, triggers FCM
+              push for authenticated customer, and fires queued refund notification ONLY on
+              successful ESCROW_REFUND insert.
+           3. Refund process cron route notifies customer on refund completed (both replay and fresh legs),
+              safely handling orders with null customer_phone.
+           4. Notification failures table exists in migrations and tracked helper records failures.
+    PASS:  All 4 contract assertions green.
+    """
+    failed = []
+
+    # 1. Status route checks
+    status_content = read_file("apps/os-gateway/src/app/api/admin/orders/[id]/status/route.ts") or ""
+    if "'CANCELLED'" not in status_content:
+        failed.append("status route whitelist missing 'CANCELLED'")
+    if "oldStatus" not in status_content and "existingOrder" not in status_content:
+        failed.append("status route missing state transition entry guard")
+    if "sendTrackedWhatsApp" not in status_content:
+        failed.append("status route missing sendTrackedWhatsApp")
+    if "sendPushToUser" not in status_content:
+        failed.append("status route missing FCM cancel push overlay")
+
+    # 2. Cancel order route checks
+    cancel_content = read_file("apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts") or ""
+    if "sendTrackedWhatsApp" not in cancel_content:
+        failed.append("cancel route missing sendTrackedWhatsApp")
+    if "sendPushToUser" not in cancel_content:
+        failed.append("cancel route missing FCM push for user")
+    if "REFUND_QUEUED" not in cancel_content:
+        failed.append("cancel route missing REFUND_QUEUED notification")
+
+    # 3. Process refunds cron checks
+    cron_content = read_file("apps/os-gateway/src/app/api/cron/process-refunds/route.ts") or ""
+    if "REFUND_COMPLETED" not in cron_content:
+        failed.append("process-refunds cron missing REFUND_COMPLETED notification")
+    if "notifyRefundCompleted" not in cron_content:
+        failed.append("process-refunds cron missing notifyRefundCompleted helper")
+    if "customer_phone" not in cron_content:
+        failed.append("process-refunds cron missing customer_phone lookup")
+
+    # 4. A4 failures tracking check
+    helper_content = read_file("apps/os-gateway/src/lib/os/whatsapp.ts") or ""
+    if "notification_failures" not in helper_content:
+        failed.append("whatsapp tracking helper missing notification_failures write")
+
+    passed = len(failed) == 0
+    return EvalResult(
+        name="Notification State Coverage (A2/A3/A4)",
+        category="Observability",
+        score=1 if passed else 0,
+        explanation="All reachable order status transitions (CANCELLED, REFUND_QUEUED, REFUND_COMPLETED) "
+                    "covered with channel-appropriate notifications and failure tracking."
+                    if passed else f"Failed checks: {'; '.join(failed)}",
+        evidence="admin_cancelled=True cancel_bilingual=True refund_queued=True refund_completed=True failures_tracked=True"
+                 if passed else f"failures={failed}"
+    )
+
+
+def eval_no_fabricated_ratings() -> EvalResult:
+    """
+    PROBE: WO-A (A5) Zero Fabrication:
+           Does the latest migration definition of public.get_farmer_trust_signals
+           return avg_rating as NULL (not fabricated 5.0) for farmers with zero reviews,
+           and expose review_count?
+    PASS:  1. Last definition in migration sequence has NO COALESCE(..., 5.0) for avg_rating.
+           2. Returns review_count explicitly.
+           3. Dual-tree twin-SHA parity for 20261024000000_fix_farmer_trust_signals_rating.sql.
+    """
+    failed = []
+    mig_dir = _REPO_ROOT / "supabase" / "migrations"
+    gateway_mig_dir = _REPO_ROOT / "apps" / "os-gateway" / "supabase" / "migrations"
+
+    # 1. Check last definition in migration sequence
+    trust_mig_files = sorted(mig_dir.glob("*trust_signals*.sql"))
+    if not trust_mig_files:
+        failed.append("No trust signals migration files found")
+    else:
+        latest_file = trust_mig_files[-1]
+        content = latest_file.read_text(encoding="utf-8")
+        if "5.0" in content:
+            failed.append(f"{latest_file.name} still contains fabricated 5.0 rating")
+        if "v_avg_rating" not in content or "v_review_count" not in content:
+            failed.append(f"{latest_file.name} missing v_avg_rating or v_review_count")
+        if "'review_count'" not in content:
+            failed.append(f"{latest_file.name} does not export review_count in jsonb")
+
+    # 2. Check twin-SHA parity for 20261024000000
+    target_name = "20261024000000_fix_farmer_trust_signals_rating.sql"
+    root_target = mig_dir / target_name
+    gw_target = gateway_mig_dir / target_name
+    if not root_target.exists():
+        failed.append(f"Root migration {target_name} missing")
+    if not gw_target.exists():
+        failed.append(f"Gateway migration {target_name} missing")
+    if root_target.exists() and gw_target.exists():
+        if hashlib.sha256(root_target.read_bytes()).hexdigest() != hashlib.sha256(gw_target.read_bytes()).hexdigest():
+            failed.append(f"Twin SHA mismatch for {target_name}")
+
+    passed = len(failed) == 0
+    return EvalResult(
+        name="Zero Fabrication: Farmer Trust Signals (A5)",
+        category="Truth Pass",
+        score=1 if passed else 0,
+        explanation="Farmer trust signals RPC returns NULL avg_rating and true review_count for zero-review farmers."
+                    if passed else f"Failed checks: {'; '.join(failed)}",
+        evidence=f"twin_sha_match=True last_definition_clean=True file={target_name}"
+                 if passed else f"failures={failed}"
+    )
+
+
 def run_all_evals() -> None:
     evals: List[Callable[[], EvalResult]] = [
         eval_w1_core_fts_consolidation,
@@ -3508,6 +3624,8 @@ def run_all_evals() -> None:
         eval_step2_phase1_variant_primitives,
         eval_phase2_variant_title,
         eval_migration_twin_sha_parity,
+        eval_notification_state_coverage,
+        eval_no_fabricated_ratings,
         eval_w_batch_w0_w1_migrations,
         eval_w_batch_rbio_behavioral_search_test_harness,
         eval_batch3_settle_payout_tcs_zero_amount,

@@ -152,12 +152,18 @@ def run_behavioral_eval(eval_key: str) -> EvalResult:
 
     deselect_open_findings = os.environ.get("JAYEON_INCLUDE_OPEN_FINDINGS") != "1"
 
+    import tempfile
+    cache_dir = os.path.join(tempfile.gettempdir(), "pytest-cache")
     cmd = [
         sys.executable, "-m", "pytest", str(test_file),
-        "-c", "/dev/null", "--tb=short", "-v", "--no-header",
-        "-p", "no:cacheprovider", "--rootdir", str(_BEHAVIORAL_DIR),
-        "-o", "cache_dir=/tmp/pytest-cache",
+        "--tb=short", "-v", "--no-header",
+        "-p", "no:cacheprovider",
+        "--rootdir", str(_REPO_ROOT),
+        "-o", f"cache_dir={cache_dir}",
     ]
+    if os.name != "nt" and os.path.exists("/dev/null"):
+        cmd.extend(["-c", "/dev/null"])
+
     if deselect_open_findings:
         cmd += ["-m", "not open_finding"]
 
@@ -166,7 +172,7 @@ def run_behavioral_eval(eval_key: str) -> EvalResult:
     try:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=300,
-            env=env, cwd=str(_BEHAVIORAL_DIR))
+            env=env, cwd=str(_REPO_ROOT))
     except subprocess.TimeoutExpired:
         return EvalResult(
             name=f"behavioral_{eval_key}", category=config["category"],

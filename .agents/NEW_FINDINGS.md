@@ -228,3 +228,52 @@
 - Why it matters: Low — availability blip.
 - Fix applied: Not fixed in r168 (observability hook suggested).
 - Suggested eval probe: assert a structured warn is emitted when the fallback fires in cursor mode.
+
+
+## 2026-10-26 — F-213-A: Admin status update leaks inventory & bypasses cancel_order_and_restore_stock RPC
+- Status: [PENDING — queued for WO-C]
+- What I found: In admin/orders/[id]/status/route.ts, an admin marking status CANCELLED runs a bare .update({ status }). It completely bypasses cancel_order_and_restore_stock RPC, meaning reserved inventory is never incremented back in products / product_variants, and coupon redemptions remain permanently locked.
+- Where: apps/os-gateway/src/app/api/admin/orders/[id]/status/route.ts:35-50
+- Why it matters: Critical — permanent inventory ghost-depletion and locked customer coupons upon admin cancellation.
+- Fix applied: None yet. Must invoke cancel_order_and_restore_stock RPC when transitioning to CANCELLED.
+- Suggested eval probe: Assert admin status route invokes cancel_order_and_restore_stock RPC on CANCELLED.
+
+## 2026-10-26 — F-213-B: undo-cod-collected ignores order fulfillment status
+- Status: [PENDING — queued for WO-C]
+- What I found: In admin/orders/[id]/undo-cod-collected/route.ts, cash collection can be undone within 24h (COD_PAID -> COD_PENDING), but the route never inspects order.status. An order already COMPLETED and delivered can be reverted to COD_PENDING.
+- Where: apps/os-gateway/src/app/api/admin/orders/[id]/undo-cod-collected/route.ts:40-60
+- Why it matters: High — creates false customer debt records and corrupts financial settlement on delivered goods.
+- Fix applied: None yet. Must reject undo if order status is DELIVERED or COMPLETED.
+- Suggested eval probe: Assert undo-cod-collected returns 400/409 if order status is COMPLETED or DELIVERED.
+
+## 2026-10-26 — F-213-C: PriceResolver & detail client hardcode 30% discount, overwriting farmer team_price
+- Status: [PENDING — queued for WO-C]
+- What I found: PriceResolver:88-89 and product-detail-client.tsx:20 hardcode Math.floor(canonicalPrice * 0.70) when isApplyingTeamPrice is truthy, completely ignoring the DB team_price / team_price_paise configured by the farmer. Furthermore, no server-side check verifies cluster membership.
+- Where: apps/os-gateway/src/features/checkout/price-resolver.ts:88-89 & apps/os-gateway/src/app/store/[id]/product-detail-client.tsx:20
+- Why it matters: Critical — farmers suffer arbitrary 30% revenue slashing regardless of their configured wholesale prices.
+- Fix applied: None yet. Must read DB team_price_paise and verify cluster membership on the server.
+- Suggested eval probe: AST check asserting no * 0.70 or * 0.7 in PriceResolver and product components; verify team_price is read from product/variant record.
+
+## 2026-10-26 — F-213-D: Payment state machine excludes REFUND_INITIATED and REFUNDED statuses
+- Status: [PENDING — queued for WO-D]
+- What I found: payment-state-machine.ts:8-12 defines PaymentStatus as 'PENDING' | 'PAID' | 'FAILED' | 'COD_PENDING' | 'COD_PAID'. Refund statuses are completely absent, forcing refund routes to bypass state machine validation entirely.
+- Where: apps/os-gateway/src/lib/payments/payment-state-machine.ts:8-12
+- Why it matters: High — state machine cannot govern the full monetary lifecycle, inviting invalid transitions.
+- Fix applied: None yet. Must add REFUND_INITIATED and REFUNDED to union and transition graph.
+- Suggested eval probe: TypeScript type assertions verifying PaymentStatus includes refund states and valid transition rules.
+
+## 2026-10-26 — F-213-E: PostgreSQL constraint orders_payment_status_allowed lacks PARTIALLY_REFUNDED
+- Status: [PENDING — queued for WO-D]
+- What I found: DB CHECK constraint only permits 'COD_PENDING', 'COD_PAID', 'PENDING', 'PAID', 'FAILED', 'REFUNDED', 'REFUND_INITIATED'. Because PARTIALLY_REFUNDED does not exist, process-refunds marks partial refunds as REFUNDED, stranding the farmer's remaining balance in escrow.
+- Where: supabase/migrations/20260827000001_recreate_claim_pending_refund.sql:66-69
+- Why it matters: Critical — farmer escrow funds are permanently stranded on any partial refund.
+- Fix applied: None yet. Forward-only migration needed to expand CHECK constraint to include PARTIALLY_REFUNDED.
+- Suggested eval probe: SQL AST inspection verifying PARTIALLY_REFUNDED is allowed in payment_status CHECK constraint.
+
+## 2026-10-26 — F-213-F: Live DB missing trg_products_stock_flag trigger causes OOS01 loops
+- Status: [PENDING — queued for 11-migration backlog reconciliation]
+- What I found: 20261019000000_products_stock_flag_coherence.sql is among the 11 unapplied migrations in production. In live DB, products with available_quantity <= 0 remain is_active = true, causing storefront to serve out-of-stock products that fail with OOS01 at checkout.
+- Where: supabase/migrations/20261019000000_products_stock_flag_coherence.sql
+- Why it matters: High — degrades rural customer trust via repeat cart checkout rejections.
+- Fix applied: None yet. Requires safe forward application via the migration backlog runbook.
+- Suggested eval probe: Live DB smoke asserting trigger trg_products_stock_flag exists on products.

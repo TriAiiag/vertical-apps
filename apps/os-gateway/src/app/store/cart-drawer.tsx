@@ -141,12 +141,12 @@ export function CartDrawer() {
         // or fail opaquely; fail fast with an honest message instead. This
         // guard + disabled={isOnline ? ... : true} below are the two halves
         // of the split-brain tripwire.
-        if (!isOnline) { setFormError("You are offline — connect to the internet to place an order."); return false; }
+        if (!isOnline) { setFormError("మీరు ఆఫ్‌లైన్‌లో ఉన్నారు - ఆర్డర్ చేయడానికి ఇంటర్నెట్‌కు కనెక్ట్ అవ్వండి. (You are offline - connect to internet.)"); return false; }
         // Validate form
         setFormError("");
-        if (!customerName.trim()) { setFormError("Please enter your name"); return false; }
-        if (customerPhone.replace(/\D/g, '').length < 10) { setFormError("Please enter a valid phone number"); return false; }
-        if (!customerAddress.trim()) { setFormError("Please enter your delivery address"); return false; }
+        if (!customerName.trim()) { setFormError("దయచేసి మీ పేరు నమోదు చేయండి (Please enter your name)"); return false; }
+        if (customerPhone.replace(/\D/g, '').length < 10) { setFormError("దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ నమోదు చేయండి (Please enter a valid phone number)"); return false; }
+        if (!customerAddress.trim()) { setFormError("దయచేసి డెలివరీ చిరునామా నమోదు చేయండి (Please enter your delivery address)"); return false; }
 
         setIsCheckingOut(true);
 
@@ -181,7 +181,7 @@ export function CartDrawer() {
 
             if (!result.success) {
                 console.error("Order save failed:", result.error);
-                setFormError(result.error || "Unable to place order. Please try again.");
+                setFormError(result.error || "ఆర్డర్ చేయడంలో సమస్య ఎదురైంది. దయచేసి మళ్లీ ప్రయత్నించండి. (Unable to place order. Please try again.)");
                 setIsCheckingOut(false);
                 return false;
             }
@@ -199,7 +199,7 @@ export function CartDrawer() {
 
         } catch (e) {
             console.error("Network error placing order:", e);
-            setFormError("Connection error. Please check your internet and try again.");
+            setFormError("నెట్‌వర్క్ సమస్య. దయచేసి మీ ఇంటర్నెట్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి. (Connection error. Please try again.)");
             setIsCheckingOut(false);
             return false;
         }
@@ -283,9 +283,9 @@ export function CartDrawer() {
                 <div className="flex justify-between items-center p-6 border-b border-white/10">
                     <h2 className="text-xl font-semibold tracking-tight flex items-center gap-3 text-white">
                         <ShoppingBag className="text-emerald-500" size={20} />
-                        {step === "cart" && "Shopping Cart"}
-                        {step === "details" && "Delivery Details"}
-                        {step === "done" && "Order Confirmed"}
+                        {step === "cart" && "షాపింగ్ కార్ట్ / Shopping Cart"}
+                        {step === "details" && "డెలివరీ వివరాలు / Delivery Details"}
+                        {step === "done" && "ఆర్డర్ నిర్ధారించబడింది / Order Confirmed"}
                     </h2>
                     <div className="flex items-center gap-2">
                         {step !== "done" && (
@@ -324,8 +324,8 @@ export function CartDrawer() {
                             {items.length === 0 ? (
                                 <div className="h-full flex flex-col items-center justify-center text-neutral-500 gap-3">
                                     <ShoppingBag size={40} opacity={0.3} />
-                                    <p className="text-base font-light">Your cart is empty</p>
-                                    <p className="text-sm text-neutral-600">Browse products in our store</p>
+                                    <p className="text-base font-light">మీ కార్ట్ ఖాళీగా ఉంది (Your cart is empty)</p>
+                                    <p className="text-sm text-neutral-600">తాజా పంటలను బ్రౌజ్ చేయండి (Browse products in our store)</p>
                                 </div>
                             ) : (
                                 items.map((item: CartItem) => (
@@ -474,7 +474,7 @@ export function CartDrawer() {
                                 disabled={getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT}
                                 className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50"
                             >
-                                Proceed to Checkout →
+                                చెక్‌అవుట్‌కు వెళ్లండి / Proceed to Checkout →
                             </button>
                         </div>
                     </>
@@ -484,7 +484,7 @@ export function CartDrawer() {
                 {step === "details" && (
                     <>
                         <div className="flex-grow overflow-y-auto p-6 flex flex-col gap-5">
-                            <p className="text-neutral-400 text-sm">Please fill in your details for delivery</p>
+                            <p className="text-neutral-400 text-sm">డెలివరీ కోసం మీ వివరాలను పూరించండి (Please fill in your delivery details)</p>
 
                             <SavedAddressSelector 
                                 onSelect={(addr) => { 
@@ -498,7 +498,7 @@ export function CartDrawer() {
 
                             {/* Name */}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">Your Name *</label>
+                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">మీ పేరు / Your Name *</label>
                                 <div className="relative">
                                     <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
                                     <input
@@ -513,7 +513,7 @@ export function CartDrawer() {
 
                             {/* Phone */}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">Phone Number *</label>
+                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">ఫోన్ నంబర్ / Phone Number *</label>
                                 <div className="relative">
                                     <Phone size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
                                     <input
@@ -528,7 +528,7 @@ export function CartDrawer() {
 
                             {/* Address */}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">Delivery Address *</label>
+                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">డెలివరీ చిరునామా / Delivery Address *</label>
                                 <div className="relative">
                                     <MapPin size={16} className="absolute left-4 top-4 text-neutral-500" />
                                     <textarea
@@ -643,18 +643,18 @@ export function CartDrawer() {
                                 className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {isCheckingOut ? (
-                                    <><Loader2 size={18} className="animate-spin" /> Placing Order...</>
+                                    <><Loader2 size={18} className="animate-spin" /> ఆర్డర్ అవుతోంది / Placing Order...</>
                                 ) : !isOnline ? (
                                     "Offline — Reconnect to Order"
                                 ) : (
-                                    "Place Order"
+                                    "ఆర్డర్ చేయండి / Place Order"
                                 )}
                             </button>
                             <button
                                 onClick={() => setStep("cart")}
                                 className="w-full py-3 rounded-full bg-white/[0.05] border border-white/10 text-neutral-300 font-medium text-sm hover:bg-white/[0.08] transition-all"
                             >
-                                ← Back to Cart
+                                ← కార్ట్‌కు తిరిగి వెళ్లండి / Back to Cart
                             </button>
                         </div>
                     </>
@@ -664,11 +664,11 @@ export function CartDrawer() {
                 {step === "done" && (
                     <div className="flex-grow flex flex-col items-center justify-center p-8 text-center">
                         <CheckCircle2 size={56} className="text-emerald-500 mb-6" />
-                        <h2 className="text-2xl font-bold text-white mb-2">Order Placed!</h2>
-                        <p className="text-neutral-400 mb-4 text-sm">Your order has been sent. Check WhatsApp for confirmation.</p>
+                        <h2 className="text-2xl font-bold text-white mb-2">ఆర్డర్ పూర్తయింది! (Order Placed!)</h2>
+                        <p className="text-neutral-400 mb-4 text-sm">మీ ఆర్డర్ నమోదు చేయబడింది. నిర్ధారణ కోసం వాట్సాప్ చూడండి. (Your order has been placed. Check WhatsApp for confirmation.)</p>
 
                         <div className="bg-black/50 rounded-2xl p-4 mb-5 border border-white/10 w-full max-w-xs">
-                            <p className="text-xs text-neutral-500 uppercase tracking-widest mb-1">Order Number</p>
+                            <p className="text-xs text-neutral-500 uppercase tracking-widest mb-1">ఆర్డర్ సంఖ్య / Order Number</p>
                             <p className="text-xl font-bold text-emerald-400 tracking-widest">{orderNumber}</p>
                         </div>
 

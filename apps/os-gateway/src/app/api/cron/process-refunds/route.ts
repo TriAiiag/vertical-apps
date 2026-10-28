@@ -39,8 +39,38 @@ import { apiSuccess, apiError } from '@/lib/api-utils';
 import Razorpay from 'razorpay';
 import { withCronLock } from '@/lib/cron/with-cron-lock';
 import { fireWithPolicy, rpcWithPolicy, razorpayPolicy } from '@/lib/resilience/policies';
+import { sendTrackedWhatsApp } from '@/lib/os/whatsapp';
 
 export const dynamic = 'force-dynamic';
+
+async function notifyRefundCompleted(supabase: any, orderId: string, amountPaise: number, rzpRefundId: string) {
+    try {
+        const { data: orderRow, error } = await supabase
+            .from('orders')
+            .select('customer_phone, total_amount')
+            .eq('id', orderId)
+            .single();
+
+        if (error || !orderRow || !orderRow.customer_phone) {
+            // NULL-phone edge handled safely
+            return;
+        }
+
+        const shortId = orderId.slice(-6).toUpperCase();
+        const refundCompletedMsg = `✅ మీ ఆర్డర్ #${shortId} రీఫండ్ విజయవంతంగా పూర్తయింది. (Refund of ₹${((orderRow.total_amount || amountPaise) / 100).toFixed(2)} completed for Order #${shortId}.)\n` +
+            `సహాయం కోసం మమ్మల్ని సంప్రదించండి: hello@triaiiag.com`;
+
+        await sendTrackedWhatsApp({
+            orderId,
+            to: orderRow.customer_phone,
+            text: refundCompletedMsg,
+            status: 'REFUND_COMPLETED',
+            shortId,
+        });
+    } catch (err) {
+        console.warn('[RefundCron] notifyRefundCompleted non-fatal error:', err);
+    }
+}
 
 export async function GET(req: NextRequest) {
     const guard = await requireCronSecret(req);
@@ -118,6 +148,7 @@ export async function GET(req: NextRequest) {
                     await supabase.from('orders')
                         .update({ payment_status: 'REFUNDED' })
                         .eq('id', job.order_id);
+                    await notifyRefundCompleted(supabase, job.order_id, job.amount, already.id);
                     console.warn('[RefundCron] Idempotent replay — refund already exists:', already.id);
                     return apiSuccess({ ran_at: new Date().toISOString(), replayed: true });
                 }
@@ -157,6 +188,7 @@ export async function GET(req: NextRequest) {
             await supabase.from('orders')
                 .update({ payment_status: 'REFUNDED' })
                 .eq('id', job.order_id);
+            await notifyRefundCompleted(supabase, job.order_id, job.amount, rzpRefund.id);
 
         } catch (err: any) {
             console.error("[route] Error:", err);

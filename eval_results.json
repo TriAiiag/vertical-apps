@@ -1,6 +1,6 @@
 {
-  "commit_sha": "a5d3498714906b5e7ddf7fefb019aa400486093a",
-  "execution_timestamp": "2026-10-25T08:33:53.194791+00:00",
+  "commit_sha": "9bb8b6274084b86837ea290fe8da0b25ee0e4432",
+  "execution_timestamp": "2026-10-27T12:39:18.528286+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
@@ -16,14 +16,14 @@
     "apps/os-gateway/src/app/store/page.tsx": "BD2A459CBBD9DC91F9984CC6FD309B741CCDB9C73B85DE2F09387840290591CC",
     "apps/os-gateway/src/app/store/product-grid.tsx": "D2C2BCB7A362864FC5179E0C59B5C1C49D471F7F76D1698AA2EA4B9E610F8A20",
     "apps/os-gateway/src/app/api/orders/webhook/route.ts": "3E7F00CFB222F830B77D9BBE6EEE33BD9A9A5793252CDE607439D0A4A819DBEB",
-    ".agents/evals/jayeon_evals.py": "8CFDB50B11608FD3175770C4C9178B509CBB5220C44F2347B3C341409834099B",
+    ".agents/evals/jayeon_evals.py": "ADA15E98196B1A3FCB40C958721A489EF46EB8A9AD39C7105CBDFE26BEA1F6B3",
     ".agents/evals/w1_uuid_cursor_battery.py": "B69684A6B007237FEFA1A4F45A347D4F77312303CB47AFD5C62AE64279B970C6",
     ".agents/evals/fixtures/uuid_cursor_fixtures.json": "58F491FB9B3A67C302CA65AF620172F303B24287F0453083B2BFDD2080738837",
-    ".agents/evals/jayeon_evals_behavioral.py": "428B76C8D3A06665BDE94743A6B42BB42ABA4ED52BEA6A215B479276F7FEC26D",
+    ".agents/evals/jayeon_evals_behavioral.py": "AB9DB29AFE7492664D18E8E9B43BA462DD8BB176D8C8776E374B8112230857A9",
     ".agents/evals/w1_sql_parse_bind_gate.py": "F468CC136536114409BEF8E5D6C497791E8C9C340F68B0BD4E99D4DFDE191A25",
     ".agents/evals/verify_r165_receipt.py": "0191E13DC8EDFC258865D04A368105156208EB4D6640EDFC36311200C1F2D81A",
     "apps/os-gateway/src/app/api/store/voice-command/__tests__/voice-command.test.ts": "D2E546A1BAED004521AE35F8C43CF29229A78B8741E56843100EA587C27823B5",
-    "task.md": "0BF91AF356E611AEBF89AEBB3E6E0832FAFFE7304B881842FD68B1042EB3D1EB",
+    "task.md": "A2D6EC760A9BC7286907B3F3BB0F972395D39612A4B3D29F31CCE523F306CD6B",
     "apps/os-gateway/src/__tests__/a1/a1-claim-lease-hotfix.test.ts": "F41580F8D2442B773570848C36356F275671F9D4DB935D4414DAE2D5BF07BAAF",
     "apps/os-gateway/src/__tests__/a1/a1-migration-contract.test.ts": "47A528286E1F980EFDCE57426EFA8835F29AF91E4647BFD318CE593239D834E2",
     "apps/os-gateway/src/__tests__/a1/a1-notification-sender.test.ts": "8C63CAE6E291A8AC0438B7EED8AC9FEFBB97BE8F5F2E7CD225B5FEA6298AD735",
@@ -88,8 +88,8 @@
     "apps/os-gateway/src/__tests__/webhook-revalidate.test.ts": "5EC1A3FB375CCBCA2B0BE94E64FA16A7BE683DC94BEDFE3294127CFADC9B4727",
     "apps/os-gateway/src/__tests__/webhook.test.ts": "0200FB1F5F7379BAC0A24BA02D3D4A093E333D1E0FE01784704E9554CB8BAE2F"
   },
-  "total": 104,
-  "passed": 104,
+  "total": 106,
+  "passed": 106,
   "score_pct": 100.0,
   "results": [
     {
@@ -138,7 +138,19 @@
       "name": "Migration Dual-Tree Twin-SHA Parity (general)",
       "category": "Database",
       "score": 1,
-      "evidence": "files=81 sha_checked=81 dynamic_discovery=True"
+      "evidence": "files=85 sha_checked=85 dynamic_discovery=True"
+    },
+    {
+      "name": "Notification State Coverage (A2/A3/A4)",
+      "category": "Observability",
+      "score": 1,
+      "evidence": "admin_cancelled=True cancel_bilingual=True refund_queued=True refund_completed=True failures_tracked=True"
+    },
+    {
+      "name": "Zero Fabrication: Farmer Trust Signals (A5)",
+      "category": "Truth Pass",
+      "score": 1,
+      "evidence": "twin_sha_match=True last_definition_clean=True file=20261024000000_fix_farmer_trust_signals_rating.sql"
     },
     {
       "name": "W-Batch: W-0 & W-1 Migration Topology",
@@ -432,7 +444,7 @@
       "name": "Task.md Exists and Is Active",
       "category": "Protocol",
       "score": 1,
-      "evidence": "106 completed tasks, 0 in progress."
+      "evidence": "122 completed tasks, 0 in progress."
     },
     {
       "name": "T0-A: Product create uses farmer auth",
@@ -618,7 +630,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",
