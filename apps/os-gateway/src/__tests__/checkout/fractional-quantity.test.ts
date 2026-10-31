@@ -82,7 +82,7 @@ describe('P0-1 Layer 2: Unit-Aware Validation & Per-Line Rounding in PriceResolv
 
         const { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices([
             { id: 'drumstick-1', name: 'Drumstick', quantity: 0.25 }
-        ], false);
+        ]);
 
         expect(orderItemsValidated).toHaveLength(1);
         expect(orderItemsValidated[0].quantity).toBe(0.25);
@@ -108,7 +108,7 @@ describe('P0-1 Layer 2: Unit-Aware Validation & Per-Line Rounding in PriceResolv
         const { serverComputedTotal } = await PriceResolver.resolvePrices([
             { id: 'drumstick-1', name: 'Drumstick A', quantity: 0.25 },
             { id: 'drumstick-2', name: 'Drumstick B', quantity: 0.25 }
-        ], false);
+        ]);
 
         // Line 1: Math.round(4550 * 0.25) = 1138
         // Line 2: Math.round(4550 * 0.25) = 1138
@@ -136,7 +136,7 @@ describe('P0-1 Layer 2: Unit-Aware Validation & Per-Line Rounding in PriceResolv
 
         await expect(PriceResolver.resolvePrices([
             { id: 'palak-1', name: 'Palak Leaves', quantity: 0.25 }
-        ], false)).rejects.toThrow(/Packaged or bundle items must be whole numbers/);
+        ])).rejects.toThrow(/Packaged or bundle items must be whole numbers/);
     });
 
     it('allows integer quantities on bunch units', async () => {
@@ -154,7 +154,7 @@ describe('P0-1 Layer 2: Unit-Aware Validation & Per-Line Rounding in PriceResolv
 
         const { orderItemsValidated, serverComputedTotal } = await PriceResolver.resolvePrices([
             { id: 'palak-1', name: 'Palak Leaves', quantity: 2 }
-        ], false);
+        ]);
 
         expect(orderItemsValidated[0].quantity).toBe(2);
         expect(serverComputedTotal).toBe(4000);

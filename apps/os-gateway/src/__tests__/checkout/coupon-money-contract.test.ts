@@ -54,7 +54,6 @@ async function runCheckout(couponCode: string) {
         customerPhone: "9999999999",
         customerAddress: "1 Test Lane, Hyderabad",
         matchedCluster: null,
-        isApplyingTeamPrice: false,
         clientTotal: PAISE_100 + PAISE_TIP_10,
         ip: "127.0.0.1",
         idempotencyKey: null,

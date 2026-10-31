@@ -24,7 +24,6 @@ export class CheckoutService {
         customerPhone: string;
         customerAddress: string;
         matchedCluster?: { id: string } | null;
-        isApplyingTeamPrice: boolean;
         clientTotal: number;
         ip: string;
         idempotencyKey?: string | null;
@@ -41,7 +40,6 @@ export class CheckoutService {
             customerPhone,
             customerAddress,
             matchedCluster,
-            isApplyingTeamPrice,
             clientTotal,
             ip,
             idempotencyKey
@@ -83,12 +81,17 @@ export class CheckoutService {
             matchedCluster?.id
                 ? ClusterService.verifyMembership(matchedCluster.id, customerPhone)
                 : Promise.resolve(true),
-            PriceResolver.resolvePrices(items, isApplyingTeamPrice),
+            PriceResolver.resolvePrices(items),
             couponFetch,
         ]);
 
+        // N-3 (r225f, issue #103): cluster_members is read by
+        // verifyMembership but written by nothing in the tree — a hard
+        // failure here would 400 every matched-cluster checkout against
+        // an unpopulated table. Informational only until a membership
+        // writer ships; the discount this gate protected is dead (G-9).
         if (matchedCluster?.id && !clusterValid) {
-            throw new Error("Cluster membership verification failed.");
+            console.warn(`[CheckoutService] Cluster membership not found for ${cleanPhone} in cluster ${matchedCluster.id} — proceeding without cluster gating (N-3: table unpopulated).`);
         }
 
         const { orderItemsValidated } = priceResult;

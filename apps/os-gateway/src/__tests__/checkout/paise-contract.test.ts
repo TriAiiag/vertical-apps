@@ -106,7 +106,6 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
             customerPhone: "9999999999",
             customerAddress: "1 Test Lane, Hyderabad",
             matchedCluster: null,
-            isApplyingTeamPrice: false,
             clientTotal: RUPEES_100_IN_PAISE + RUPEES_10_TIP_IN_PAISE,
             ip: "127.0.0.1",
             idempotencyKey: null,
@@ -122,7 +121,10 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
     });
 
     it("CHECKOUT: persisted order total is integer paise (order-persister receives 11000)", async () => {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        // M1-a: this is a const-destructuring require, so only
+        // no-require-imports fires — no-var-requires (var-only rule) never
+        // reports here and its disable directive reads as unused under flat
+        // config's default reporting.
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { OrderPersister } = require("@/features/checkout/order-persister");
         await CheckoutService.processCheckout({
@@ -132,7 +134,6 @@ describe("Phase 0a — integer-paise contract across the money path", () => {
             customerPhone: "9999999999",
             customerAddress: "1 Test Lane, Hyderabad",
             matchedCluster: null,
-            isApplyingTeamPrice: false,
             clientTotal: 11000,
             ip: "127.0.0.1",
             idempotencyKey: null,

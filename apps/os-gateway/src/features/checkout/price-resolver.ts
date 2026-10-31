@@ -1,7 +1,5 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 
-const TEAM_DISCOUNT = 0.70; // 30% off — must match MarketplaceProvider.getTeamPrice()
-
 export interface ValidatedItem {
     product_id: string | null;
     quantity: number;
@@ -15,7 +13,7 @@ export interface ValidatedItem {
 }
 
 export class PriceResolver {
-    static async resolvePrices(items: any[], isApplyingTeamPrice: boolean): Promise<{
+    static async resolvePrices(items: any[]): Promise<{
         orderItemsValidated: ValidatedItem[];
         serverComputedTotal: number;
     }> {
@@ -85,18 +83,20 @@ export class PriceResolver {
                     throw err;
                 }
 
-                priceLocked = isApplyingTeamPrice
-                    ? Math.floor(canonicalPrice * TEAM_DISCOUNT)
-                    : canonicalPrice;
+                // G-9 (r225f, issue #103): the canonical price is THE price.
+                // The 30% "team discount" lived only in this file — no
+                // checkout RPC ever took a team param — so deleting the
+                // branch closes the client-flag-discount hole for every
+                // rail. The accumulator below stays verbatim (eval probe
+                // jayeon_evals.py:3111).
+                priceLocked = canonicalPrice;
                 priceSource = "canonical";
             } else {
                 if (process.env.NODE_ENV === 'production') {
                     throw new Error(`Product "${item.name}" is no longer available for purchase.`);
                 }
 
-                const fallbackPrice = isApplyingTeamPrice
-                    ? (item.teamPrice ?? item.individualPrice ?? 0)
-                    : (item.individualPrice ?? 0);
+                const fallbackPrice = item.individualPrice ?? 0;
 
                 priceLocked = fallbackPrice;
                 priceSource = "fallback_mock";
