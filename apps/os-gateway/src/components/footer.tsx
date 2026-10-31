@@ -30,6 +30,10 @@ export function Footer() {
                             <Link href="/contact" className="text-neutral-500 text-sm hover:text-white transition-colors">Contact</Link>
                             <Link href="/refund" className="text-neutral-500 text-sm hover:text-white transition-colors">Returns & Refunds</Link>
                             <Link href="/privacy" className="text-neutral-500 text-sm hover:text-white transition-colors">Privacy Policy</Link>
+                            {/* H-1c (r225f): /terms is a real, substantive page —
+                                link it so the MRP/price-accuracy commitments it
+                                carries are discoverable from every storefront page. */}
+                            <Link href="/terms" className="text-neutral-500 text-sm hover:text-white transition-colors">Terms of Service</Link>
                         </div>
                     </div>
                 </div>

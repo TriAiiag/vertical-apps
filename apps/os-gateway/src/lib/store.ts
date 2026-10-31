@@ -45,6 +45,12 @@ export function defaultQuantityFor(category?: string | null, name?: string | nul
 export interface CartStore {
     items: CartItem[];
     isOpen: boolean;
+    /** H-1b-2 (N-1, r225f): cart-session-stable checkout identity. */
+    checkoutAttemptId?: string | null;
+    /** R2 (chair rider): the cart+phone fingerprint the key was minted for;
+     *  a retry after editing the cart must NOT reuse the old key. */
+    checkoutAttemptFingerprint?: string | null;
+    setCheckoutAttempt: (id: string | null, fingerprint: string | null) => void;
     addItem: (item: Omit<CartItem, 'quantity'> & { category?: string | null }) => void;
     removeItem: (id: string) => void;
     updateQuantity: (id: string, quantity: number) => void;
@@ -58,6 +64,16 @@ export const useCartStore = create<CartStore>()(
         (set, get) => ({
             items: [],
             isOpen: false,
+            // H-1b-2 (N-1, r225f): persisted so a retry after a lost response
+            // — even across a reload — reuses the same key and hits the
+            // server's dedup cache (Redis SETNX + 24h DB cache + RPC replay)
+            // instead of minting a second order. Cleared on confirmed success.
+            checkoutAttemptId: null,
+            checkoutAttemptFingerprint: null,
+            setCheckoutAttempt: (id: string | null, fingerprint: string | null) => set({
+                checkoutAttemptId: id,
+                checkoutAttemptFingerprint: fingerprint,
+            }),
 
             addItem: (newItem: Omit<CartItem, 'quantity'> & { category?: string | null }) => set((state: CartStore) => {
                 const existingItem = state.items.find((item: CartItem) => item.id === newItem.id);
@@ -101,7 +117,11 @@ export const useCartStore = create<CartStore>()(
         }),
         {
             name: 'jayeone-cart',
-            partialize: (state: CartStore) => ({ items: state.items }),
+            partialize: (state: CartStore) => ({
+                items: state.items,
+                checkoutAttemptId: state.checkoutAttemptId,
+                checkoutAttemptFingerprint: state.checkoutAttemptFingerprint,
+            }),
         }
     )
 );

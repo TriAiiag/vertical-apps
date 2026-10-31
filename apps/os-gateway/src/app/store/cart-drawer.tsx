@@ -148,8 +148,24 @@ export function CartDrawer() {
         setIsCheckingOut(true);
 
         try {
-            // 🔧 BATCH 2 FIX: Add idempotency key to prevent double-charge on double-click
-            const idempotencyKey = crypto.randomUUID();
+            // H-1b-2 (N-1, r225f): the idempotency key is CART-SESSION-STABLE,
+            // not per-attempt. A 2G user whose response is lost and who taps
+            // "Place Order" again (or reloads and retries) must land on the
+            // server's existing dedup cache (Redis SETNX + 24h DB cache + RPC
+            // replay) — minting a fresh key per tap created duplicate COD
+            // orders and double stock burn. The key regenerates only when the
+            // cart contents or phone change (R2 fingerprint) and clears on
+            // confirmed success.
+            const attemptFingerprint = [
+                customerPhone.replace(/\D/g, ''),
+                ...items.map((i: CartItem) => `${i.id}:${i.quantity}:${i.individualPrice}`)
+            ].join('|');
+            const { checkoutAttemptId, checkoutAttemptFingerprint, setCheckoutAttempt } = useCartStore.getState();
+            let idempotencyKey = checkoutAttemptId;
+            if (!idempotencyKey || checkoutAttemptFingerprint !== attemptFingerprint) {
+                idempotencyKey = crypto.randomUUID();
+                setCheckoutAttempt(idempotencyKey, attemptFingerprint);
+            }
             const response = await fetch("/api/orders/checkout", {
                 method: "POST",
                 headers: {
@@ -186,13 +202,28 @@ export function CartDrawer() {
                 saveAddress(customerName.trim(), customerPhone.trim(), customerAddress.trim(), true);
             }
 
-            setIsCheckingOut(false);
-            setVerifiedTotal(typeof result.verifiedTotal === "number" ? result.verifiedTotal : null);
-            setOrderNumber(result.orderId || `JF-${String(Date.now()).slice(-5)}`);
-            setReceiptToken(result.receiptToken || "");
-            setStep("done");
-            clearCart();
-            return true;
+            if (result.orderId) {
+                setIsCheckingOut(false);
+                setVerifiedTotal(typeof result.verifiedTotal === "number" ? result.verifiedTotal : null);
+                setOrderNumber(result.orderId);
+                setReceiptToken(result.receiptToken || "");
+                setStep("done");
+                clearCart();
+                // H-1b-2: the attempt identity dies with the confirmed order;
+                // the next cart session mints a fresh key.
+                useCartStore.getState().setCheckoutAttempt(null, null);
+                return true;
+            } else {
+                // H-1b (r225f): no fabricated JF- numbers, no cart wipe on an
+                // unconfirmed order — the basket survives so a retry doesn't
+                // rebuild it from scratch, and the customer is told to check
+                // order history before trying again (a lost response may
+                // still have persisted server-side; the stable idempotency
+                // key above makes that retry safe).
+                setFormError("Order not confirmed — check order history before retrying. (ఆర్డర్ నిర్ధారణ కాలేదు — మళ్లీ ప్రయత్నించే ముందు ఆర్డర్ చరిత్ర తనిఖీ చేయండి.)");
+                setIsCheckingOut(false);
+                return false;
+            }
 
         } catch (e) {
             console.error("Network error placing order:", e);
