@@ -27,7 +27,6 @@ export interface VoiceCatalogProduct {
   name: string;
   unit: string;
   price_per_unit: number;
-  team_price?: number | null;
 }
 
 interface VoiceCommandResult {
@@ -77,7 +76,6 @@ export function VoiceCartAssistant({ products }: { products: VoiceCatalogProduct
             id: product.id,
             name: product.name,
             individualPrice: product.price_per_unit,
-            teamPrice: product.team_price || product.price_per_unit,
             unit: product.unit,
           });
           // Model quantity is advisory (in the product's own unit); the cart's

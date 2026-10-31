@@ -5,7 +5,10 @@ export interface CartItem {
     id: string;
     name: string;
     individualPrice: number;
-    teamPrice: number;
+    /** M1-b (r225f): vestigial — kept optional so persisted localStorage
+     *  carts that still carry a teamPrice field hydrate cleanly. Nothing
+     *  reads it, the server ignores it, and no caller sets it anymore. */
+    teamPrice?: number;
     unit: string;
     quantity: number;
 }
@@ -47,7 +50,7 @@ export interface CartStore {
     updateQuantity: (id: string, quantity: number) => void;
     clearCart: () => void;
     toggleCart: () => void;
-    getTotal: (isTeam?: boolean) => number;
+    getTotal: () => number;
 }
 
 export const useCartStore = create<CartStore>()(
@@ -88,11 +91,11 @@ export const useCartStore = create<CartStore>()(
 
             toggleCart: () => set((state: CartStore) => ({ isOpen: !state.isOpen })),
 
-            getTotal: (isTeam = false) => {
+            // M1-b (r225f): single price — the team tier is dead. Per-line
+            // integer paise rounding stays (P0-1 server parity).
+            getTotal: () => {
                 return get().items.reduce((total: number, item: CartItem) => {
-                    const price = isTeam ? item.teamPrice : item.individualPrice;
-                    // P0-1: Per-line integer paise rounding matching server PriceResolver
-                    return total + Math.round(price * item.quantity);
+                    return total + Math.round(item.individualPrice * item.quantity);
                 }, 0);
             },
         }),

@@ -1,6 +1,6 @@
 "use client"
 
-import { X, Minus, Plus, ShoppingBag, Loader2, CheckCircle2, MapPin, Phone, User, Users, Sparkles, QrCode, ArrowRight, Star } from "lucide-react";
+import { X, Minus, Plus, ShoppingBag, Loader2, CheckCircle2, MapPin, Phone, User, Sparkles, QrCode, ArrowRight, Star } from "lucide-react";
 import { useCartStore, CartItem } from "../../lib/store";
 import { useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
@@ -25,6 +25,9 @@ export function CartDrawer() {
     const [step, setStep] = useState<CheckoutStep>("cart");
     const [orderNumber, setOrderNumber] = useState("");
     const [receiptToken, setReceiptToken] = useState("");
+    // N-2 (r225f): the server's verified total, rendered on the done step —
+    // the drawer's own arithmetic is display-only until this lands.
+    const [verifiedTotal, setVerifiedTotal] = useState<number | null>(null);
     const [savedAccount, setSavedAccount] = useState(false);
     const [otpSendFailed, setOtpSendFailed] = useState(false); // 🔧 Progressive registration state
 
@@ -44,7 +47,6 @@ export function CartDrawer() {
 
     // Neighborhood Clustering State (CEO Request)
     const [matchedCluster, setMatchedCluster] = useState<{ id: string; name: string, members?: number } | null>(null);
-    const [isApplyingTeamPrice, setIsApplyingTeamPrice] = useState(false);
 
     // 🎙️ M-3 (issue #44): Telugu voice confirm — FloatingMic + parse route.
     // Returns the model's Telugu `spoken` line for the status strip below the
@@ -76,19 +78,14 @@ export function CartDrawer() {
                        .select('*', { count: 'exact', head: true })
                        .eq('status', 'active')
                        .ilike('area', `%${match.name}%`);
-                    
+
                     const podMembers = count || 0;
-                    
-                    if (podMembers >= 3) {
-                        setMatchedCluster({ id: match.id, name: match.name, members: podMembers });
-                        setIsApplyingTeamPrice(true);
-                    } else {
-                        setMatchedCluster({ id: match.id, name: match.name, members: podMembers });
-                        setIsApplyingTeamPrice(false);
-                    }
+                    // M1-b (r225f): matchedCluster rides the checkout payload
+                    // for cluster attribution only — it no longer drives any
+                    // price tier or banner in this drawer.
+                    setMatchedCluster({ id: match.id, name: match.name, members: podMembers });
                 } else {
                     setMatchedCluster(null);
-                    setIsApplyingTeamPrice(false);
                 }
             }
         } catch (e) {
@@ -111,7 +108,7 @@ export function CartDrawer() {
             const res = await fetch("/api/discount/validate", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ code: couponCode, orderTotal: getTotal(isApplyingTeamPrice) })
+                body: JSON.stringify({ code: couponCode, orderTotal: getTotal() })
             });
             const data = await res.json();
             if (res.ok && data && data.is_valid) {
@@ -166,7 +163,6 @@ export function CartDrawer() {
                     items,
                     totalAmount: getTotal() - (appliedCoupon?.discount || 0),
                     matchedCluster,
-                    isApplyingTeamPrice,
                     farmerTip,
                     couponCode: appliedCoupon?.code,
                     // r128 (C1 fix): the storefront's documented flow is
@@ -191,6 +187,7 @@ export function CartDrawer() {
             }
 
             setIsCheckingOut(false);
+            setVerifiedTotal(typeof result.verifiedTotal === "number" ? result.verifiedTotal : null);
             setOrderNumber(result.orderId || `JF-${String(Date.now()).slice(-5)}`);
             setReceiptToken(result.receiptToken || "");
             setStep("done");
@@ -335,8 +332,7 @@ export function CartDrawer() {
                                                 <h3 className="font-semibold text-white text-base">{item.name}</h3>
                                                 <p className="text-neutral-400 text-xs mt-0.5">
                                                     {/* Phase 0a: cart prices are integer paise; render rupees */}
-                                                    ₹{((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) / 100).toFixed(2)} per {item.unit}
-                                                    {isApplyingTeamPrice && <span className="ml-2 text-emerald-500 font-bold">(Team Price)</span>}
+                                                    ₹{(item.individualPrice / 100).toFixed(2)} per {item.unit}
                                                 </p>
                                             </div>
                                             <button
@@ -363,7 +359,7 @@ export function CartDrawer() {
                                                 </button>
                                             </div>
                                             <span className="font-bold text-white text-lg">
-                                                ₹{(Math.round((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}
+                                                ₹{(Math.round(item.individualPrice * item.quantity) / 100).toFixed(2)}
                                             </span>
                                         </div>
                                     </div>
@@ -372,27 +368,13 @@ export function CartDrawer() {
                         </div>
 
                         <div className="p-6 border-t border-white/10 bg-black/40">
-                            {matchedCluster && isApplyingTeamPrice && (
-                                <div className="mb-4 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center gap-3">
-                                    <Sparkles className="text-emerald-500 animate-pulse" size={18} />
-                                    <div className="flex-1">
-                                        <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Neighborhood Discount Unlocked!</p>
-                                        <p className="text-[9px] text-emerald-500/70">{matchedCluster.members} members active in {matchedCluster.name}</p>
-                                    </div>
-                                </div>
-                            )}
-                            {matchedCluster && !isApplyingTeamPrice && (
-                                <div className="mb-4 p-3 bg-white/5 border border-white/10 rounded-2xl flex items-center gap-3">
-                                    <Users className="text-neutral-500" size={18} />
-                                    <div className="flex-1">
-                                        <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Neighborhood Pod Start</p>
-                                        <p className="text-[9px] text-neutral-500">Need {3 - (matchedCluster.members || 0)} more orders in {matchedCluster.name} to unlock 5% discount.</p>
-                                    </div>
-                                </div>
-                            )}
+                            {/* M1-b (r225f): neighborhood pod banners removed — the
+                                "team price" they teased never had a server-side
+                                pricing rule; matchedCluster still rides the checkout
+                                payload for cluster attribution only. */}
                             <div className="flex justify-between items-end mb-4">
                                 <span className="text-neutral-400 font-medium text-sm uppercase">Subtotal</span>
-                                <span className="text-xl font-bold text-white">₹{(getTotal(isApplyingTeamPrice) / 100).toFixed(2)}</span>
+                                <span className="text-xl font-bold text-white">₹{(getTotal() / 100).toFixed(2)}</span>
                             </div>
 
                             {/* Phase 0a honest-total: the historical "Logistics
@@ -439,18 +421,13 @@ export function CartDrawer() {
                             <div className="flex justify-between items-end mb-1 pt-2 border-t border-white/5">
                                 <span className="text-neutral-400 font-black text-sm uppercase">Grand Total</span>
                                 <div className="text-right">
-                                    {isApplyingTeamPrice && (
-                                        <p className="text-[10px] text-emerald-500 font-black uppercase mb-1">
-                                            Saved ₹{((getTotal(false) - getTotal(true)) / 100).toFixed(2)}
-                                        </p>
-                                    )}
                                     <span className="text-3xl font-black text-white">
-                                        ₹{((getTotal(isApplyingTeamPrice) - (appliedCoupon?.discount || 0)) / 100).toFixed(2)}
+                                        ₹{((getTotal() - (appliedCoupon?.discount || 0)) / 100).toFixed(2)}
                                     </span>
                                 </div>
                             </div>
 
-                            {getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT && (
+                            {getTotal() < MIN_ORDER_AMOUNT && (
                                 <div className="mb-3">
                                     {/* Truth Pass Batch C: honest minimum, shown as a progress meter —
                                         ₹have of ₹amount — instead of a bare warning. The free-delivery
@@ -460,18 +437,18 @@ export function CartDrawer() {
                                     <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-2">
                                         <div
                                             className="h-full bg-amber-400 rounded-full transition-all"
-                                            style={{ width: `${Math.min(100, (getTotal(isApplyingTeamPrice) / MIN_ORDER_AMOUNT) * 100)}%` }}
+                                            style={{ width: `${Math.min(100, (getTotal() / MIN_ORDER_AMOUNT) * 100)}%` }}
                                         />
                                     </div>
                                     <p className="text-xs text-amber-400 text-center font-medium bg-amber-500/10 border border-amber-500/20 rounded-xl py-2 px-3">
-                                        {t("cart.min_order_warning", { amount: MIN_ORDER_AMOUNT / 100, diff: ((MIN_ORDER_AMOUNT - getTotal(isApplyingTeamPrice)) / 100).toFixed(0) })}
+                                        {t("cart.min_order_warning", { amount: MIN_ORDER_AMOUNT / 100, diff: ((MIN_ORDER_AMOUNT - getTotal()) / 100).toFixed(0) })}
                                     </p>
                                 </div>
                             )}
 
                             <button
                                 onClick={handleProceedToDetails}
-                                disabled={getTotal(isApplyingTeamPrice) < MIN_ORDER_AMOUNT}
+                                disabled={getTotal() < MIN_ORDER_AMOUNT}
                                 className="w-full py-4 rounded-full bg-emerald-500 text-black font-bold text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50"
                             >
                                 చెక్‌అవుట్‌కు వెళ్లండి / Proceed to Checkout →
@@ -602,12 +579,12 @@ export function CartDrawer() {
                                 {items.map((item: CartItem) => (
                                     <div key={item.id} className="flex justify-between text-sm py-1">
                                         <span className="text-neutral-300">{item.name} × {formatMeasureQuantity(item.quantity, item.unit)}</span>
-                                        <span className="text-white font-medium">₹{(Math.round((isApplyingTeamPrice ? item.teamPrice : item.individualPrice) * item.quantity) / 100).toFixed(2)}</span>
+                                        <span className="text-white font-medium">₹{(Math.round(item.individualPrice * item.quantity) / 100).toFixed(2)}</span>
                                     </div>
                                 ))}
                                 <div className="border-t border-white/10 mt-2 pt-2 flex justify-between">
                                     <span className="text-white font-bold text-sm uppercase">Items Total</span>
-                                    <span className="text-white font-bold">₹{(getTotal(isApplyingTeamPrice) / 100).toFixed(2)}</span>
+                                    <span className="text-white font-bold">₹{(getTotal() / 100).toFixed(2)}</span>
                                 </div>
                                 {farmerTip > 0 && (
                                     <div className="flex justify-between text-emerald-500 text-xs mt-1">
@@ -625,7 +602,7 @@ export function CartDrawer() {
                                     <span className="text-white font-bold">Grand Total</span>
                                     {/* Phase 0a honest-total: matches the server's
                                         verifiedTotal = serverComputedTotal + tip − coupon. */}
-                                    <span className="text-emerald-500 font-bold text-xl">₹{((getTotal(isApplyingTeamPrice) + farmerTip - (appliedCoupon?.discount || 0)) / 100).toFixed(2)}</span>
+                                    <span className="text-emerald-500 font-bold text-xl">₹{((getTotal() + farmerTip - (appliedCoupon?.discount || 0)) / 100).toFixed(2)}</span>
                                 </div>
                             </div>
 
@@ -671,6 +648,17 @@ export function CartDrawer() {
                             <p className="text-xs text-neutral-500 uppercase tracking-widest mb-1">ఆర్డర్ సంఖ్య / Order Number</p>
                             <p className="text-xl font-bold text-emerald-400 tracking-widest">{orderNumber}</p>
                         </div>
+
+                        {verifiedTotal !== null && (
+                            <div className="bg-black/50 rounded-2xl p-4 mb-5 border border-white/10 w-full max-w-xs">
+                                <p className="text-xs text-neutral-500 uppercase tracking-widest mb-1">చెల్లించవలసిన తుది మొత్తం / Final Verified Total</p>
+                                {/* N-2 (r225f): the server's number, not the client's —
+                                    verifiedTotal is integer paise; + farmerTip = the amount
+                                    collected on harvest. Self-corrects stale cached
+                                    bundles that still show a team-tier total. */}
+                                <p className="text-xl font-bold text-emerald-400">₹{((verifiedTotal + farmerTip) / 100).toFixed(2)}</p>
+                            </div>
+                        )}
 
                         {/* 🔧 PROGRESSIVE REGISTRATION: Swiggy/Zepto pattern — */}
                         {/* Guest checkout first, then offer to save details.       */}

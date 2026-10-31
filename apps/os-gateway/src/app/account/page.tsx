@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ShoppingBag, Heart, LogOut, User, MapPin, Clock, Wallet, Package } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { getSupabase, signOut } from "../../lib/supabase";
 import { FEATURE_FLAGS } from '@/lib/feature-flags';
 import { useCartStore } from "../../lib/store";
@@ -49,6 +50,7 @@ const STATUS_LABELS: Record<string, string> = {
 export default function AccountPage() {
     const [user, setUser] = useState<UserProfile | null>(null);
     const [orders, setOrders] = useState<Order[]>([]);
+    const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -57,7 +59,7 @@ export default function AccountPage() {
 
         supabase.auth.getSession().then(async ({ data: { session } }) => {
             if (!session?.user) {
-                window.location.href = "/login?redirectTo=/account";
+                router.push("/login?redirectTo=/account");
                 return;
             }
 
@@ -90,7 +92,8 @@ export default function AccountPage() {
 
     const handleSignOut = async () => {
         await signOut();
-        window.location.href = "/store";
+        // M1-b: router nav per @next/next/no-location-assign-relative-destination
+        router.push("/store");
     };
 
     const handleReorder = async (orderId: string) => {
@@ -108,7 +111,7 @@ export default function AccountPage() {
             const productIds = orderItems.map(item => item.product_id);
             const { data: products, error: productsError } = await supabase
                 .from('products')
-                .select('id, name, price_per_unit, team_price, unit, available_quantity, is_active')
+                .select('id, name, price_per_unit, unit, available_quantity, is_active')
                 .in('id', productIds)
                 .eq('is_active', true);
 
@@ -125,13 +128,6 @@ export default function AccountPage() {
                         id: product.id,
                         name: product.name,
                         individualPrice: product.price_per_unit,
-                        // Truth Pass: real team_price from the row — a
-                        // `price * 0.9` multiplier invents a 10% discount
-                        // that no pricing rule grants. When the column is
-                        // NULL (it is never written today), team price
-                        // falls back to the individual price; no invented
-                        // number is shown to the buyer.
-                        teamPrice: product.team_price || product.price_per_unit,
                         unit: product.unit || 'kg'
                     });
                     updateQuantity(product.id, quantityToAdd);
@@ -140,7 +136,7 @@ export default function AccountPage() {
             }
 
             if (addedCount > 0) {
-                window.location.href = "/store";
+                router.push("/store");
             } else {
                 setErrorMsg("None of the items from this order are currently available.");
             }

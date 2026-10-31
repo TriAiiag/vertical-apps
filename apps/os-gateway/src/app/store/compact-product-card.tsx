@@ -75,7 +75,6 @@ export function CompactProductCard({ product, priority = false }: { product: any
             productId={product.id}
             productName={product.name}
             individualPrice={pricePaise}
-            teamPrice={product.team_price || pricePaise}
             unit={product.unit || 'kg'}
             category={product.category}
         />
