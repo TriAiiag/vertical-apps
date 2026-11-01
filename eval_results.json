@@ -1,6 +1,6 @@
 {
-  "commit_sha": "5cbc0e5a0cb16ddbc5dcdbae65f24bd8ace7a68f",
-  "execution_timestamp": "2026-10-31T15:13:03.984143+00:00",
+  "commit_sha": "e10d90b7b28d9cfbddf581f2da8bf1a9af0385d1",
+  "execution_timestamp": "2026-11-01T10:05:40.413127+00:00",
   "c7_disclosure": "Committed eval_results.json stamps the pre-commit working-tree verification run against parent HEAD commit; verified by automated gate C8.",
   "working_tree_dirty": true,
   "manifest": {
@@ -63,7 +63,7 @@
     "apps/os-gateway/src/__tests__/logger.property.test.ts": "302AF94682B4CA24941A6D5E373807AAAE09E90F4A7E3BC6EF1CA001EB1564C5",
     "apps/os-gateway/src/__tests__/m5/m5-notification-sender.test.ts": "588F653935F27650BA0790C06DA812E96C680B368F83E102DF30A4D4E75A06CE",
     "apps/os-gateway/src/__tests__/m5/m5-push-register-route.test.ts": "BF8F72525D63ED4BA6AEA5F73F80C7A88AC9E78D77B5A75B670B3428A2203836",
-    "apps/os-gateway/src/__tests__/m5/m5-sw-offline-tripwires.test.ts": "64E4AAB0E1B18929582E5DDA60769BB695BAABE307270E75163FB3FEE02A59E5",
+    "apps/os-gateway/src/__tests__/m5/m5-sw-offline-tripwires.test.ts": "F7F05199AB14F01F963BF1E9941B4B25125E80869A2E3934238A2896C4606F56",
     "apps/os-gateway/src/__tests__/payment-state-machine.property.test.ts": "DF3493CFCCCA1C351327FDA9AE07AEBE445D7B7CA8D073BE1DD91522CB1F098F",
     "apps/os-gateway/src/__tests__/payment-verify-hardened.test.ts": "69E073F74C6B7E56CC81DBCB3506DEA7806F2680214E0576B1DED3107243D2FD",
     "apps/os-gateway/src/__tests__/payment-verify.test.ts": "672D633B0A1EA2D3463CEBA1A684B27F6732148514779D2A7DAEFCEC062EA581",
@@ -630,7 +630,7 @@
       "name": "TCS Calculation Is Functional",
       "category": "Compliance",
       "score": 1,
-      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway/src/__tests__/a1/a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/checkout/paise-contract.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway/src/__tests__/payout/async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/app/api/cron/payout/route.ts:[tcs_amount,cumulative_turnover]', 'os-gateway/src/lib/compliance/tcs-service.ts:[tcs_amount,cumulative_turnover]']"
+      "evidence": "tcs_amount=True, threshold_50lakh=True, cumulative_turnover=True, hits=['os-gateway\\\\src\\\\__tests__\\\\a1\\\\a1-notification-sender.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\checkout\\\\paise-contract.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\async-payout-route.test.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\__tests__\\\\payout\\\\release-escrow-route.test.ts:[threshold_50lakh]', 'os-gateway\\\\src\\\\lib\\\\compliance\\\\tcs-service.ts:[tcs_amount,cumulative_turnover]', 'os-gateway\\\\src\\\\app\\\\api\\\\cron\\\\payout\\\\route.ts:[tcs_amount,cumulative_turnover]']"
     },
     {
       "name": "Onboard Requires Authentication",

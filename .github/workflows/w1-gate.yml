@@ -75,6 +75,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Parse+policy gate (live stage runs in J4)
@@ -144,6 +148,10 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Live bind probe against postgres:17
