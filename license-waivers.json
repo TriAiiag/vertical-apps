@@ -1,0 +1,250 @@
+{
+  "$schema_note": "Waivers are reviewed YELLOW-tier decisions. RED (NC/ND/SSPL/proprietary) can NEVER be waived.",
+  "waivers": [
+    {
+      "package": "@img/sharp-libvips-darwin-arm64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-darwin-x64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linux-arm",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linux-arm64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linux-ppc64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linux-riscv64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linux-s390x",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linux-x64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linuxmusl-arm64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-libvips-linuxmusl-x64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-wasm32",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-win32-arm64",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-win32-ia32",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@img/sharp-win32-x64",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "scope": "prod-optional-binary",
+      "rationale": "libvips prebuilt system-library binaries invoked via dynamic linking by sharp (Apache-2.0 wrapper). Industry-standard server-side image pipeline; no static linking, no modification, no redistribution of libvips source.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "package-lock.json license field; sharp docs (sharp.pixelplumbing.com)"
+    },
+    {
+      "package": "@sentry/cli",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-darwin",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-linux-arm",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-linux-arm64",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-linux-i686",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-linux-x64",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-win32-arm64",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-win32-i686",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "@sentry/cli-win32-x64",
+      "version": "2.58.6",
+      "license": "FSL-1.1-MIT",
+      "scope": "prod-buildtime-cli",
+      "rationale": "Functional Source License 1.1 with MIT fallback. Build-time CLI for sourcemap uploads (invoked by next build withSentryConfig), never request-path code. FSL permits any non-competing use; TriAiiag agri-commerce does not compete with Sentry. MIT fallback applies after the change date.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "registry.npmjs.org/@sentry/cli/2.58.6 license field; sentry.io/fsl"
+    },
+    {
+      "package": "pglast",
+      "version": "*",
+      "license": "GPL-3.0-or-later",
+      "scope": "test-toolchain-only",
+      "rationale": "SQL parse/bind verification tooling executed in CI and dev sandboxes for the W1 gate and behavioral evals. Never imported by any shipped runtime artifact; GPL test-time tooling does not contaminate the product (same principle as building with GCC).",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "pglast 8.7 dist-info License-Expression: GPL-3.0-or-later (pip-licenses ground truth)"
+    },
+    {
+      "package": "psycopg2-binary",
+      "version": "*",
+      "license": "LGPL-3.0",
+      "scope": "test-toolchain-only",
+      "rationale": "Postgres driver for behavioral evals against ephemeral/test databases. LGPL with exceptions permits unmodified dynamic linking; test-scope only, production gateway uses supabase-js (MIT) over HTTPS.",
+      "reviewer": "Chair Z (verification seat), r214 audit 2026-11-02",
+      "evidence": "psycopg2-binary 2.9.13 dist-info: \"License: LGPL with exceptions\" (pip-licenses ground truth)"
+    }
+  ],
+  "resolved_unknowns": [
+    {
+      "package": "limiter",
+      "version": "1.1.5",
+      "license": "MIT",
+      "evidence": "shipped package.json licenses[] \u2014 https://unpkg.com/limiter@1.1.5/package.json"
+    },
+    {
+      "package": "exit",
+      "version": "0.1.2",
+      "license": "MIT",
+      "evidence": "shipped package.json licenses[] \u2014 https://unpkg.com/exit@0.1.2/package.json"
+    },
+    {
+      "package": "posthog-js",
+      "version": "1.382.0",
+      "license": "Apache-2.0",
+      "evidence": "shipped LICENSE file (\"Licensed under the Apache License, Version 2.0\") \u2014 https://unpkg.com/posthog-js@1.382.0/LICENSE"
+    }
+  ]
+}

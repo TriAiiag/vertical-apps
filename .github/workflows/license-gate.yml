@@ -1,0 +1,81 @@
+# Tool: License Gate — fail-closed dependency license census
+# Catches: non-commercial (NC/ND), AGPL/SSPL, and unknown-license dependencies
+#          entering the tree; enforces recorded waivers + attribution notices.
+# Delivered: Chair Z r214 (Issue #103), adopted per ADR (write ADR-0007 on landing).
+# Policy: GREEN / NOTICE / YELLOW(waiver required) / RED(fail) — see scripts/license-census.py
+
+name: License Gate
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'apps/*/package.json'
+      - 'license-waivers.json'
+      - 'scripts/license-census.py'
+      - '.agents/evals/requirements*.txt'
+      - '.github/workflows/license-gate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'apps/*/package.json'
+      - 'license-waivers.json'
+      - 'scripts/license-census.py'
+      - '.agents/evals/requirements*.txt'
+  schedule:
+    - cron: '0 7 * * 1'  # weekly re-census (license metadata can change upstream)
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  license-gate:
+    name: Dependency License Census (fail-closed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: License census — npm tree (prod + dev)
+        run: python3 scripts/license-census.py --check
+
+      - name: License census — behavioral-evals Python toolchain
+        run: |
+          python3 -m venv /tmp/lic
+          /tmp/lic/bin/pip install -q \
+            -r .agents/evals/requirements-behavioral.txt pip-licenses
+          /tmp/lic/bin/pip-licenses --format=json > /tmp/pip-licenses.json
+          python3 scripts/license-census.py --check --skip-npm \
+            --pip-json /tmp/pip-licenses.json
+
+      - name: Regenerate THIRD-PARTY-NOTICES.md (drift detector)
+        run: |
+          python3 scripts/license-census.py --skip-npm \
+            --pip-json /tmp/pip-licenses.json \
+            --write-notices /tmp/THIRD-PARTY-NOTICES.md
+          if ! diff -q THIRD-PARTY-NOTICES.md /tmp/THIRD-PARTY-NOTICES.md > /dev/null 2>&1; then
+            echo "::warning::THIRD-PARTY-NOTICES.md is out of date. Regenerate with:"
+            echo "::warning::python3 scripts/license-census.py --write-notices THIRD-PARTY-NOTICES.md"
+            # Non-blocking for the first 30 days after adoption; flip to
+            # `exit 1` once the notices file is committed repo-wide.
+          fi
+
+      - name: Upload notices artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notices
+          path: /tmp/THIRD-PARTY-NOTICES.md
+          if-no-files-found: ignore
