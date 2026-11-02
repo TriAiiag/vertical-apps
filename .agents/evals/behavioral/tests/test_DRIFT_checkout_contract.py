@@ -279,7 +279,11 @@ def test_process_checkout_callable_with_app_signature(
     conn.autocommit = False
     product_id = str(_uuid.uuid4())
     farmer_id = str(_uuid.uuid4())
-    phone = f"eval-{product_id[:8]}"
+    # P0-1 (20261021200000) hardening: process_guest_checkout requires a
+    # >=10-digit phone (same contract as app zod customerPhone min(10)).
+    # Old "eval-<uuid8>" fixture had zero digits -> INVALID_PHONE raised
+    # before the signature-under-test ran. See r214 fixture ruling.
+    phone = f"9{_uuid.UUID(product_id).int % 10**10:010d}"
     try:
         cur = conn.cursor()
 
