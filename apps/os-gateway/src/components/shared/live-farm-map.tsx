@@ -69,6 +69,18 @@ export function LiveFarmMap() {
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="w-8 h-8 rounded-full border-t-2 border-emerald-500 animate-spin" />
         </div>
+      ) : pins.length === 0 ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10 pointer-events-none">
+          <div className="w-12 h-12 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-center mb-3">
+            <MapPin className="text-neutral-500" size={22} />
+          </div>
+          <p className="text-neutral-300 font-semibold text-sm max-w-sm">
+            ఫీల్డ్ స్కాన్‌లు ఇంకా నమోదు కాలేదు
+          </p>
+          <p className="text-neutral-500 text-xs mt-1 max-w-md">
+            No field disease scans recorded yet. Pins appear as farmers scan crop health.
+          </p>
+        </div>
       ) : (
         <div className="absolute inset-0 w-full h-full p-8 relative">
             {/* The Pins */}

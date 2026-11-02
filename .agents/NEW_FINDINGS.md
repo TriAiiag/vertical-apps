@@ -277,3 +277,11 @@
 - Why it matters: High — degrades rural customer trust via repeat cart checkout rejections.
 - Fix applied: None yet. Requires safe forward application via the migration backlog runbook.
 - Suggested eval probe: Live DB smoke asserting trigger trg_products_stock_flag exists on products.
+
+## 2026-11-02 — Storefront UX Triage & Image Fallback Debt (WO-C / Issue #126)
+- Status: [EVAL-ADDED via wo-c-storefront-triage.test.ts]
+- What I found: (1) Dead "START POD" banner on farm-live-and-buy.tsx had no event handler or backend; (2) compact-product-card.tsx used style.display = "none" on image onError, leaving an opaque black square when images 404; (3) live-farm-map.tsx rendered an empty 500px black grid with no empty state when pins.length === 0; (4) cart-drawer.tsx dropped the Telugu sentence-final danda.
+- Where: apps/os-gateway/src/components/shared/farm-live-and-buy.tsx, compact-product-card.tsx, live-farm-map.tsx, cart-drawer.tsx
+- Why it matters: Violates Non-Negotiable #1 (no mock UI promises) and creates ugly broken visual states for real shoppers.
+- Fix applied: (1) Purged dead Pod button; (2) added useState image error tracking with honest 🌿 badge fallback; (3) added Telugu-first empty state overlay; (4) restored Telugu sentence-final danda.
+- Suggested eval probe: apps/os-gateway/src/__tests__/store/wo-c-storefront-triage.test.ts pins all 4 invariants.

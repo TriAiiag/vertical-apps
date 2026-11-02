@@ -1,16 +1,18 @@
 "use client";
 
-import type { SyntheticEvent } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ShieldCheck } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
 
 export function CompactProductCard({ product, priority = false }: { product: any; priority?: boolean }) {
+  const [imgError, setImgError] = useState(false);
   // Truth Pass: no shared stock-photo fallback. When the farmer has not
-  // uploaded an image we render the honest placeholder below — never a
-  // fake photo that 404s and never a stand-in that misrepresents the crop.
-  const hasImage = Boolean(product.image);
+  // uploaded an image or when the image fails to load (404/network drop),
+  // we render the honest placeholder below — never a fake photo, never a
+  // black square that misrepresents the crop.
+  const showFallback = !product.image || imgError;
   // Phase 0a: price_per_unit is integer paise — render rupees.
   const pricePaise = product.price_per_unit || product.price || 0;
 
@@ -27,7 +29,7 @@ export function CompactProductCard({ product, priority = false }: { product: any
         className="relative w-full aspect-square bg-neutral-900 block"
         aria-label={`View ${product.name} details`}
       >
-        {hasImage ? (
+        {!showFallback ? (
             <Image
               src={product.image}
               alt={product.name}
@@ -35,11 +37,11 @@ export function CompactProductCard({ product, priority = false }: { product: any
               priority={priority}
               className="object-cover"
               sizes="(max-width: 640px) 50vw, 33vw"
-              onError={(e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = "none"; }}
+              onError={() => setImgError(true)}
             />
         ) : (
             <div className="absolute inset-0 flex items-center justify-center bg-neutral-800">
-                <span className="text-4xl">🌿</span>
+                <span className="text-4xl" role="img" aria-label={product.name ? `${product.name} placeholder` : "Crop placeholder"}>🌿</span>
             </div>
         )}
         {/* Verification badge — Truth Pass: gated on real arbiter status,

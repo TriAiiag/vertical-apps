@@ -424,17 +424,6 @@ export function FarmLiveAndBuy() {
               <LiveFeedCard key={feed.id} feed={feed} onBuyNow={handleBuyNow} />
             ))}
           </div>
-
-          {/* Group buying teaser */}
-          <div className="bg-gradient-to-r from-purple-500/10 to-blue-500/10 border border-purple-500/20 rounded-2xl p-4 flex items-center justify-between">
-            <div>
-              <p className="text-white font-black text-sm">🏘️ Invite your neighbours</p>
-              <p className="text-neutral-400 text-xs mt-0.5">Order together → get group discount. One delivery drop to your building.</p>
-            </div>
-            <button className="px-4 py-2 bg-purple-500/20 border border-purple-500/30 text-purple-400 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-purple-500/30 transition-all shrink-0 ml-3">
-              Start Pod
-            </button>
-          </div>
         </div>
       )}
 

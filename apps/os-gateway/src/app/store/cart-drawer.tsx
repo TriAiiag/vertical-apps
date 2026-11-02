@@ -138,7 +138,7 @@ export function CartDrawer() {
         // or fail opaquely; fail fast with an honest message instead. This
         // guard + disabled={isOnline ? ... : true} below are the two halves
         // of the split-brain tripwire.
-        if (!isOnline) { setFormError("మీరు ఆఫ్‌లైన్‌లో ఉన్నారు - ఆర్డర్ చేయడానికి ఇంటర్నెట్‌కు కనెక్ట్ అవ్వండి / You are offline - connect to internet."); return false; }
+        if (!isOnline) { setFormError("మీరు ఆఫ్‌లైన్‌లో ఉన్నారు - ఆర్డర్ చేయడానికి ఇంటర్నెట్‌కు కనెక్ట్ అవ్వండి. / You are offline - connect to internet."); return false; }
         // Validate form
         setFormError("");
         if (!customerName.trim()) { setFormError("దయచేసి మీ పేరు నమోదు చేయండి (Please enter your name)"); return false; }
