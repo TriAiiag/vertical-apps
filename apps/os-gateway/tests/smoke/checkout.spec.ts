@@ -13,6 +13,17 @@ test('products page loads', async ({ page }) => {
 
 test('guest can add to cart', async ({ page }) => {
   await page.goto('/store');
-  await page.locator('[data-testid="add-to-cart"]').first().click();
-  await expect(page.locator('[data-testid="cart-count"]')).not.toHaveText('0');
+  // F-9 fix (r220), two defects found in the old assertion:
+  // 1. `not.toHaveText('0')` was vacuous — the badge renders 'Cart' (empty)
+  //    or `₹N` (items), never '0', so it could not fail.
+  // 2. A single click races React hydration on this heavy dev-mode page: the
+  //    SSR'd button is visible but inert until listeners attach, so a
+  //    pre-hydration click is silently dropped. The vacuous assertion had
+  //    been masking that race all along.
+  // The rupee form proves the click mutated the cart store and the
+  // subscribed header re-rendered; toPass retries the lost-click case.
+  await expect(async () => {
+    await page.locator('[data-testid="add-to-cart"]').first().click();
+    await expect(page.locator('[data-testid="cart-count"]')).toHaveText(/^₹/, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
 });
