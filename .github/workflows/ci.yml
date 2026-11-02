@@ -76,22 +76,33 @@ jobs:
 
   # F-9 (r220): the oracle the hermetic e2e no longer carries — "real
   # deployment reachable + catalog non-empty + public route shapes sane" —
-  # lives here, reusing the existing scripts/smoke-live.ts probe. Runs ONLY
-  # when the owner has set STAGING_URL (costs nothing otherwise) and is
-  # non-blocking by design: staging liveness must never gate merges.
+  # lives here, reusing the existing scripts/smoke-live.ts probe.
+  # GATING NOTE: the `secrets` context is NOT allowed in a job-level `if`
+  # (GitHub rejects the whole workflow with zero jobs — learned the hard
+  # way on run #397). The job therefore gates on main pushes only (PRs
+  # skip it entirely, zero minutes), and a ~1s step-level secret check —
+  # allowed there — short-circuits until the owner sets STAGING_URL.
+  # Non-blocking by design: staging liveness must never gate merges.
   staging-smoke:
     name: Staging Live Smoke (secrets-gated, non-blocking)
     runs-on: ubuntu-latest
-    if: ${{ secrets.STAGING_URL != '' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     continue-on-error: true
     timeout-minutes: 5
     steps:
+      - name: Gate - staging target present?
+        id: gate
+        run: echo "enabled=${{ secrets.STAGING_URL != '' }}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.enabled == 'true'
         with: { node-version: '20', cache: 'npm' }
       - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
+        if: steps.gate.outputs.enabled == 'true'
         timeout-minutes: 5
       - run: npm run smoke:live -w apps/os-gateway
+        if: steps.gate.outputs.enabled == 'true'
         env:
           GATEWAY_BASE_URL: ${{ secrets.STAGING_URL }}
 
