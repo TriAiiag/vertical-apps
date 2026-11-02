@@ -46,3 +46,7 @@ next-env.d.ts
 
 .vercel
 .env*.local
+
+# playwright (F-9 r220): local run artifacts must never be tracked
+playwright-report/
+test-results/

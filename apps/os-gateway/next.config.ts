@@ -22,6 +22,16 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
+    // F-9 (r220): dev-mode CSP must allow 'unsafe-eval' — the Next.js dev
+    // runtime (webpack HMR / react-refresh) evaluates strings, and the
+    // production-only script-src made every `next dev` page NON-INTERACTIVE
+    // (EvalError on load; clicks silently dead). This was masked in CI by a
+    // vacuous e2e assertion (checkout.spec "add to cart"). Production keeps
+    // the strict policy — React prod bundles never need eval.
+    const isDev = process.env.NODE_ENV === "development";
+    const scriptSrc = `script-src 'self' https://checkout.razorpay.com 'unsafe-inline'${
+      isDev ? " 'unsafe-eval'" : ""
+    }`;
     return [
       {
         source: "/(.*)",
@@ -35,9 +45,9 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=(self), payment=(self https://checkout.razorpay.com)"
           },
-          { 
-            key: "Content-Security-Policy", 
-            value: "default-src 'self'; script-src 'self' https://checkout.razorpay.com 'unsafe-inline'; connect-src 'self' https://*.supabase.co https://api.anthropic.com https://api.groq.com https://generativelanguage.googleapis.com https://us.i.posthog.com https://api.together.xyz https://*.ingest.sentry.io https://*.ingest.us.sentry.io wss://*.supabase.co; img-src 'self' data: blob: https://*.supabase.co https://images.unsplash.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https://checkout.razorpay.com; font-src 'self' data: https://fonts.gstatic.com;" 
+          {
+            key: "Content-Security-Policy",
+            value: `default-src 'self'; ${scriptSrc}; connect-src 'self' https://*.supabase.co https://api.anthropic.com https://api.groq.com https://generativelanguage.googleapis.com https://us.i.posthog.com https://api.together.xyz https://*.ingest.sentry.io https://*.ingest.us.sentry.io wss://*.supabase.co; img-src 'self' data: blob: https://*.supabase.co https://images.unsplash.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https://checkout.razorpay.com; font-src 'self' data: https://fonts.gstatic.com;`,
           },
         ],
       },
