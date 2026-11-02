@@ -5,7 +5,10 @@ export interface CartItem {
     id: string;
     name: string;
     individualPrice: number;
-    teamPrice: number;
+    /** M1-b (r225f): vestigial — kept optional so persisted localStorage
+     *  carts that still carry a teamPrice field hydrate cleanly. Nothing
+     *  reads it, the server ignores it, and no caller sets it anymore. */
+    teamPrice?: number;
     unit: string;
     quantity: number;
 }
@@ -42,12 +45,18 @@ export function defaultQuantityFor(category?: string | null, name?: string | nul
 export interface CartStore {
     items: CartItem[];
     isOpen: boolean;
+    /** H-1b-2 (N-1, r225f): cart-session-stable checkout identity. */
+    checkoutAttemptId?: string | null;
+    /** R2 (chair rider): the cart+phone fingerprint the key was minted for;
+     *  a retry after editing the cart must NOT reuse the old key. */
+    checkoutAttemptFingerprint?: string | null;
+    setCheckoutAttempt: (id: string | null, fingerprint: string | null) => void;
     addItem: (item: Omit<CartItem, 'quantity'> & { category?: string | null }) => void;
     removeItem: (id: string) => void;
     updateQuantity: (id: string, quantity: number) => void;
     clearCart: () => void;
     toggleCart: () => void;
-    getTotal: (isTeam?: boolean) => number;
+    getTotal: () => number;
 }
 
 export const useCartStore = create<CartStore>()(
@@ -55,6 +64,16 @@ export const useCartStore = create<CartStore>()(
         (set, get) => ({
             items: [],
             isOpen: false,
+            // H-1b-2 (N-1, r225f): persisted so a retry after a lost response
+            // — even across a reload — reuses the same key and hits the
+            // server's dedup cache (Redis SETNX + 24h DB cache + RPC replay)
+            // instead of minting a second order. Cleared on confirmed success.
+            checkoutAttemptId: null,
+            checkoutAttemptFingerprint: null,
+            setCheckoutAttempt: (id: string | null, fingerprint: string | null) => set({
+                checkoutAttemptId: id,
+                checkoutAttemptFingerprint: fingerprint,
+            }),
 
             addItem: (newItem: Omit<CartItem, 'quantity'> & { category?: string | null }) => set((state: CartStore) => {
                 const existingItem = state.items.find((item: CartItem) => item.id === newItem.id);
@@ -88,17 +107,21 @@ export const useCartStore = create<CartStore>()(
 
             toggleCart: () => set((state: CartStore) => ({ isOpen: !state.isOpen })),
 
-            getTotal: (isTeam = false) => {
+            // M1-b (r225f): single price — the team tier is dead. Per-line
+            // integer paise rounding stays (P0-1 server parity).
+            getTotal: () => {
                 return get().items.reduce((total: number, item: CartItem) => {
-                    const price = isTeam ? item.teamPrice : item.individualPrice;
-                    // P0-1: Per-line integer paise rounding matching server PriceResolver
-                    return total + Math.round(price * item.quantity);
+                    return total + Math.round(item.individualPrice * item.quantity);
                 }, 0);
             },
         }),
         {
             name: 'jayeone-cart',
-            partialize: (state: CartStore) => ({ items: state.items }),
+            partialize: (state: CartStore) => ({
+                items: state.items,
+                checkoutAttemptId: state.checkoutAttemptId,
+                checkoutAttemptFingerprint: state.checkoutAttemptFingerprint,
+            }),
         }
     )
 );

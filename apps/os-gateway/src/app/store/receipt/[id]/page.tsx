@@ -80,8 +80,9 @@ export default async function ReceiptPage({
                 products (
                     name,
                     verification_images,
-                    lat,
-                    lng,
+                    unit,
+                    location_verified,
+                    last_decision_id,
                     last_scan_at,
                     market_grade
                 )
@@ -170,7 +171,7 @@ export default async function ReceiptPage({
                                     {(!item.products.verification_images || item.products.verification_images.length === 0) && (
                                         <div className="col-span-4 py-8 bg-black/20 rounded-2xl border border-white/5 flex flex-col items-center justify-center text-center">
                                             <Package size={24} className="text-neutral-700 mb-2" />
-                                            <span className="text-[10px] text-neutral-600 font-bold uppercase tracking-widest">Legacy Harvest Proof Active</span>
+                                            <span className="text-[10px] text-neutral-600 font-bold uppercase tracking-widest">No verification images recorded</span>
                                         </div>
                                     )}
                                 </div>
@@ -178,14 +179,19 @@ export default async function ReceiptPage({
                                 <div className="flex justify-between items-center pt-2">
                                     <div className="flex items-center gap-2">
                                         <MapPin size={12} className="text-emerald-500" />
+                                        {/* H-1 (r225f): boolean trust signal, parity with the
+                                            public API's locationVerified: !!last_decision_id.
+                                            No raw coordinates on a printable, token-linkable
+                                            document (DPDP) — and no fabricated fallback
+                                            coordinates either. */}
                                         <span className="text-[10px] text-neutral-400 font-mono">
-                                            {item.products.lat?.toFixed(4) || "17.4474"}° N, {item.products.lng?.toFixed(4) || "78.3762"}° E
+                                            {item.products.location_verified && item.products.last_decision_id ? "Location verified ✓ — scan on file" : "Location not yet verified"}
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <Clock size={12} className="text-neutral-500" />
                                         <span className="text-[10px] text-neutral-500 font-mono">
-                                            {item.products.last_scan_at ? new Date(item.products.last_scan_at).toLocaleTimeString() : "Harvest Prime"}
+                                            {item.products.last_scan_at ? new Date(item.products.last_scan_at).toLocaleTimeString() : "Not scanned yet"}
                                         </span>
                                     </div>
                                 </div>

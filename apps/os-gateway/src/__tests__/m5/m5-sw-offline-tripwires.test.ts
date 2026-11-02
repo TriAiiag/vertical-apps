@@ -159,7 +159,7 @@ describe('T2(b) — mechanical mutation census vs SW allowlist', () => {
 
 describe('T2(a) — checkout unreachable while offline (cart-drawer.tsx)', () => {
     it('handlePlaceOrder early-returns when offline', () => {
-        expect(CART).toMatch(/if\s*\(!isOnline\)\s*\{\s*setFormError\([^)]*offline[^)]*\)\s*;\s*return\s+false\s*;\s*\}/i);
+        expect(CART).toMatch(/if\s*\(!isOnline\)\s*\{\s*setFormError\([^;]*offline[^;]*\)\s*;\s*return\s+false\s*;\s*\}/i);
     });
 
     it('the Place Order button is disabled while offline', () => {

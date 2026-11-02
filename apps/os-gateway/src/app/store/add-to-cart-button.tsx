@@ -8,12 +8,11 @@ interface AddToCartButtonProps {
     productId: string;
     productName: string;
     individualPrice: number;
-    teamPrice: number;
     unit: string;
     category?: string | null;
 }
 
-export function AddToCartButton({ productId, productName, individualPrice, teamPrice, unit, category }: AddToCartButtonProps) {
+export function AddToCartButton({ productId, productName, individualPrice, unit, category }: AddToCartButtonProps) {
     const items = useCartStore((state: CartStore) => state.items);
     const addItem = useCartStore((state: CartStore) => state.addItem);
     const updateQuantity = useCartStore((state: CartStore) => state.updateQuantity);
@@ -30,7 +29,7 @@ export function AddToCartButton({ productId, productName, individualPrice, teamP
     const defaultQty = defaultQuantityFor(category, productName, unit);
 
     const handleInitialAdd = () => {
-        addItem({ id: productId, name: productName, individualPrice, teamPrice, unit, category });
+        addItem({ id: productId, name: productName, individualPrice, unit, category });
     };
 
     if (quantity > 0) {

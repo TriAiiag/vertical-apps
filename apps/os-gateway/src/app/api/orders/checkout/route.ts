@@ -82,7 +82,6 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             ...validation.data,
             items: validation.data.items,
             farmerTip: validation.data.farmerTip || 0,
-            isApplyingTeamPrice: validation.data.isApplyingTeamPrice || false,
             clientTotal: validation.data.totalAmount,
             ip,
             idempotencyKey,
