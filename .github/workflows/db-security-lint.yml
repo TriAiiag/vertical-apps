@@ -28,7 +28,11 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # r220: pinned. `latest` needs an anonymous GitHub API call to
+          # resolve the release — run #194 died on "rate limit exceeded",
+          # an infra failure unrelated to any code change. Pinning matches
+          # the gitleaks 8.18.4 discipline and makes runs reproducible.
+          version: 3.0.0
 
       - name: Start local Supabase
         run: supabase start
@@ -52,7 +56,11 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # r220: pinned. `latest` needs an anonymous GitHub API call to
+          # resolve the release — run #194 died on "rate limit exceeded",
+          # an infra failure unrelated to any code change. Pinning matches
+          # the gitleaks 8.18.4 discipline and makes runs reproducible.
+          version: 3.0.0
 
       - name: Start local Supabase
         run: supabase start
