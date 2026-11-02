@@ -87,7 +87,13 @@ def seed_product(real_postgres: str) -> Dict[str, Any]:
 
     product_id = str(uuid.uuid4())
     farmer_id = str(uuid.uuid4())
-    phone = f"eval-{product_id[:8]}"
+    # P0-1 (20261021200000) hardening: process_guest_checkout strips non-digits
+    # and requires >=10 digits (mirrors app zod customerPhone min(10)). The old
+    # "eval-<uuid8>" fixture had ZERO digits, so the RPC raised INVALID_PHONE
+    # before the quantity-under-test was ever evaluated — every DB test was
+    # failing (or false-passing) on the phone gate. Numeric 11-digit phone:
+    # unique per product_id, satisfies the >=10-digit contract.
+    phone = f"9{uuid.UUID(product_id).int % 10**10:010d}"
     initial_qty = 100
 
     conn = psycopg2.connect(real_postgres)
@@ -284,8 +290,12 @@ def test_valid_fractional_quantity_accepted(real_postgres: str,
         conn.commit()
 
         assert outcome is not None, "process_guest_checkout returned NULL"
-        outcome_json = outcome if isinstance(outcome, dict) else json.loads(outcome)
-        assert outcome_json.get("order_id"), f"no order_id in outcome: {outcome_json}"
+        # r214: process_guest_checkout returns the order UUID directly (scalar
+        # return, pinned by DRIFT test_rpc_returns_scalar_for_app; consumed as
+        # a plain string by OrderPersister.persistOrder via orderId=result.data).
+        # The old JSONB parsing below predates that contract and crashed with
+        # TypeError("the JSON object must be str...not UUID").
+        uuid.UUID(str(outcome))
 
         cur = conn.cursor()
         cur.execute(
