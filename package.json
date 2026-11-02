@@ -14,19 +14,20 @@
     "brace-expansion": "^1.1.21",
     "tar": "^7.5.22",
     "fast-jwt": "^6.3.4",
-    "fast-uri": "^4.1.5",
+    "fast-uri": "^4.2.3",
     "find-my-way": "^9.6.1",
     "esbuild": "^0.28.2",
     "cookie": "^0.7.2",
     "axios": "^1.20.0",
     "js-yaml": "^4.3.1",
     "nanoid": "^3.3.18",
-    "dompurify": "^3.4.16",
+    "dompurify": "^3.4.17",
     "form-data": "^4.0.6",
     "@opentelemetry/core": "^2.8.0",
     "react": "19.2.5",
     "react-dom": "19.2.5",
-    "@grpc/grpc-js": "^1.14.5"
+    "@grpc/grpc-js": "^1.14.5",
+    "follow-redirects": "^1.16.2"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
