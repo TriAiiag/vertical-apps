@@ -63,7 +63,7 @@ jobs:
           node-version: '20'
 
       - name: Install Node dependencies (workspace root)
-        run: npm ci --no-audit --no-fund
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
 
       - name: Install Python dependencies
         run: python3 -m pip install -r .agents/evals/requirements-behavioral.txt
