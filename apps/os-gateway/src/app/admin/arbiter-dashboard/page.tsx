@@ -290,7 +290,7 @@ export default function ArbiterDashboard() {
                             <div key={i} className="flex items-center gap-4 p-3 bg-black/20 rounded-2xl border border-white/5 hover:bg-white/5 transition-all group">
                                 <div className="w-12 h-12 rounded-xl bg-neutral-900 border border-white/10 overflow-hidden flex-shrink-0">
                                     {item.image_url ? (
-                                        <img src={item.image_url} className="w-full h-full object-cover" />
+                                        <img src={item.image_url} alt="" className="w-full h-full object-cover" />
                                     ) : (
                                         <div className="w-full h-full flex items-center justify-center text-neutral-700">
                                             <Leaf size={20} />

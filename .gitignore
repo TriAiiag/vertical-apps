@@ -70,3 +70,7 @@ serviceAccount*.json
 # without it white-screens at module scope (GoLiveScreen.tsx:36-38).
 !apps/JayeoneOS-Native/.env.production
 .w1_gate_pgdata/
+
+# r223: axe runtime scan output (local runs)
+apps/os-gateway/tests/a11y/results/
+apps/os-gateway/a11y-static-results.json

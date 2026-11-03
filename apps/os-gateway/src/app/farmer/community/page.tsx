@@ -142,7 +142,6 @@ export default function FarmerCommunityHubPage() {
             <button
               key={crop}
               type="button"
-              role="button"
               aria-label={`Filter posts by crop ${crop}`}
               onClick={() => setSelectedCropFilter(crop)}
               className={`px-4 py-2 rounded-full text-xs font-bold tracking-wide transition-all whitespace-nowrap ${
@@ -222,7 +221,6 @@ export default function FarmerCommunityHubPage() {
                 <div className="flex items-center gap-4">
                   <button
                     type="button"
-                    role="button"
                     aria-label={`Upvote remedy for ${post.issueTitle}`}
                     onClick={() => handleUpvote(post.id)}
                     className={`inline-flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-xl border transition-all ${

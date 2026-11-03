@@ -27,7 +27,13 @@ export function CompactProductCard({ product, priority = false }: { product: any
       <Link
         href={`/store/${product.id}`}
         className="relative w-full aspect-square bg-neutral-900 block"
-        aria-label={`View ${product.name} details`}
+        aria-label={`View ${product.name} details${
+            product.arbiter_status === 'VERIFIED' || product.arbiter_status === 'SAFE'
+                ? ' — Verified'
+                : product.arbiter_status
+                  ? ' — Under review'
+                  : ''
+        }`}
       >
         {!showFallback ? (
             <Image
@@ -41,7 +47,7 @@ export function CompactProductCard({ product, priority = false }: { product: any
             />
         ) : (
             <div className="absolute inset-0 flex items-center justify-center bg-neutral-800">
-                <span className="text-4xl" role="img" aria-label={product.name ? `${product.name} placeholder` : "Crop placeholder"}>🌿</span>
+                <span className="text-4xl" aria-hidden="true">🌿</span>
             </div>
         )}
         {/* Verification badge — Truth Pass: gated on real arbiter status,

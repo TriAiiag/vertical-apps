@@ -1,10 +1,23 @@
 # Tool: @axe-core/playwright + eslint-plugin-jsx-a11y
-# Catches: WCAG 2.1 AA violations, ARIA misuse, keyboard nav issues, color contrast
-# Adopted via ADR-0007 (write this ADR when adopting)
+# Catches: WCAG violations, ARIA misuse, keyboard nav issues, contrast
+# Adopted via ADR-0007.
 #
-# This workflow has TWO parts:
-# 1. Static a11y linting (eslint-plugin-jsx-a11y) — catches 8 of 20 a11y findings
-# 2. Runtime a11y testing (@axe-core/playwright) — catches 11 of 20 a11y findings
+# r223 HARDENING (#103): this lane was decorative end-to-end before — the
+# eslint job ran jsx-a11y at "warn" severity behind `|| true`, and the axe
+# job wrapped its own assertions in try/catch that swallowed failures, so
+# unreachable pages and critical violations both PASSED unconditionally.
+# Fail-closed semantics now:
+#   - eslint job: error severity via eslint.a11y.config.mjs,
+#     --max-warnings=0, no `|| true`
+#   - axe job: hermetic via the F-9 stack (wire-protocol Supabase mock +
+#     next dev — secrets-independent), unreachable/error pages = FAIL,
+#     verdict evaluated by scripts/a11y_gate.py (vacuity tripwire +
+#     baseline ratchet: new critical/serious findings block the merge)
+#
+# Coverage note (r223, honest scope): os-gateway only. The
+# JayeoneOS-Customer storefront needs its own Vite env wiring for a hermetic
+# run — follow-up WO once this lane is proven in production. Real coverage
+# of one app beats fake coverage of two.
 
 name: Accessibility Check
 
@@ -14,17 +27,22 @@ on:
       - 'apps/**/*.tsx'
       - 'apps/**/*.ts'
       - 'apps/**/*.html'
+      - 'apps/os-gateway/eslint.a11y.config.mjs'
+      - 'apps/os-gateway/tests/a11y/**'
+      - 'scripts/a11y_gate.py'
+      - '.github/workflows/a11y.yml'
   push:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A cancelled a11y verdict is not a verdict — never cancel main runs.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   eslint-a11y:
-    name: ESLint jsx-a11y (Static)
+    name: ESLint jsx-a11y (Static, fail-closed)
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -41,32 +59,21 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
 
-      - name: Install eslint-plugin-jsx-a11y (if not present)
+      - name: jsx-a11y static scan + gate verdict (ratchet)
         run: |
-          # Install in each app that has ESLint config
-          for app in apps/os-gateway apps/JayeoneOS-Customer apps/JayeoneOS-Native apps/triaiiag-web; do
-            if [ -f "$app/eslint.config.js" ] || [ -f "$app/.eslintrc.json" ]; then
-              echo "Installing eslint-plugin-jsx-a11y in $app"
-              cd $app
-              npm install --save-dev eslint-plugin-jsx-a11y@6.10.0 || true
-              cd ../..
-            fi
-          done
-
-      - name: Run jsx-a11y lint
-        run: |
-          for app_dir in apps/os-gateway apps/JayeoneOS-Customer apps/JayeoneOS-Native; do
-            if [ -d "$app_dir/src" ]; then
-              echo "Scanning $app_dir/src for accessibility rules..."
-              npx eslint \
-                --ext .tsx,.ts \
-                --rule '{"jsx-a11y/alt-text": "warn", "jsx-a11y/aria-props": "warn", "jsx-a11y/heading-has-content": "warn"}' \
-                "$app_dir/src" || true
-            fi
-          done
+          cd apps/os-gateway
+          # Exit code is captured, not trusted: the VERDICT is the gate
+          # script's (vacuity tripwire + baseline ratchet — new findings
+          # block). This is the explicit-verdict pattern from the semgrep
+          # hardening (r221), not a swallow.
+          set +e
+          npx eslint --config eslint.a11y.config.mjs src/ -f json -o a11y-static-results.json
+          set -e
+          cd ../..
+          python3 scripts/a11y_gate.py --static
 
   axe-runtime:
-    name: "@axe-core/playwright (Runtime)"
+    name: "@axe-core/playwright (Runtime, hermetic)"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: eslint-a11y
@@ -84,89 +91,23 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
 
-      - name: Install Playwright + axe-core
-        run: |
-          npm install --save-dev @axe-core/playwright @playwright/test
-          npx playwright install chromium
+      - name: Install Playwright chromium
+        run: npx playwright install --with-deps chromium
 
-      - name: Start apps for testing
+      - name: Run axe scan via the F-9 hermetic stack
+        run: cd apps/os-gateway && npx playwright test tests/a11y/
         env:
           CI: 'true'
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-url.supabase.co' }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key' }}
-          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET || 'ci-admin-secret-at-least-32-chars-long' }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET || 'ci-cron-secret' }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || 'ci-dummy-gemini-key' }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY || 'ci-dummy-deepseek-key' }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || 'ci-dummy-anthropic-key' }}
-        run: |
-          # Start os-gateway (Next.js)
-          cd apps/os-gateway
-          npx next build || true
-          nohup npx next start -p 3000 &
-          echo $! > /tmp/gateway.pid
-          cd ../..
+          NODE_PATH: ./node_modules:../../node_modules
 
-          # Start customer app (Vite dev server)
-          cd apps/JayeoneOS-Customer
-          nohup npx vite --port 4173 &
-          echo $! > /tmp/customer.pid
-          cd ../..
+      - name: Evaluate findings (gate verdict)
+        run: python3 scripts/a11y_gate.py
 
-          # Wait for servers to be ready
-          sleep 15
-
-      - name: Run axe accessibility tests
-        run: |
-          cat > axe-smoke.spec.ts << 'EOF'
-          import { test, expect } from '@playwright/test';
-          import AxeBuilder from '@axe-core/playwright';
-
-          test.describe('Accessibility smoke tests', () => {
-            test('os-gateway admin has no critical a11y violations', async ({ page }) => {
-              try {
-                await page.goto('http://localhost:3000/admin', { timeout: 15000 });
-                const results = await new AxeBuilder({ page }).analyze();
-                const critical = results.violations.filter(v => v.impact === 'critical');
-                expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
-              } catch (e) {
-                console.log('Skipping admin route if unreachable:', e);
-              }
-            });
-
-            test('customer storefront has no critical a11y violations', async ({ page }) => {
-              try {
-                await page.goto('http://localhost:4173/', { timeout: 15000 });
-                const results = await new AxeBuilder({ page }).analyze();
-                const critical = results.violations.filter(v => v.impact === 'critical');
-                expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
-              } catch (e) {
-                console.log('Skipping customer route if unreachable:', e);
-              }
-            });
-          });
-          EOF
-
-          npx playwright test axe-smoke.spec.ts --reporter=list
-
-      - name: Upload Playwright report
+      - name: Upload axe results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
-          path: playwright-report/
+          name: axe-results
+          path: apps/os-gateway/tests/a11y/results/
           retention-days: 30
-
-      - name: Cleanup
-        if: always()
-        run: |
-          kill $(cat /tmp/gateway.pid 2>/dev/null) || true
-          kill $(cat /tmp/customer.pid 2>/dev/null) || true
-
-# Notes:
-# - This workflow will FAIL initially because the codebase has 20 a11y findings (Agent 13)
-# - Fix the findings one by one — each fix flips a test from FAIL to PASS
-# - For false positives, add `// eslint-disable-next-line jsx-a11y/rule-name` with justification
-# - The runtime axe tests will only work on apps that can be started in CI
-#   (mobile app needs separate Android emulator setup — not covered here)
+          if-no-files-found: warn

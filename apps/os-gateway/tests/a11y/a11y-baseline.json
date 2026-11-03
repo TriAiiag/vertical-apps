@@ -1,0 +1,17 @@
+[
+  {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "routes": [
+      "/",
+      "/about",
+      "/admin",
+      "/contact",
+      "/login",
+      "/store",
+      "/track"
+    ],
+    "justification": "r223: design-system contrast debt \u2014 muted text classes (text-neutral-500/600, text-xs labels) on dark backgrounds across 7 routes. Requires a palette decision (design pass WO), not per-page CSS drive-bys. Must shrink, never grow."
+  }
+]
