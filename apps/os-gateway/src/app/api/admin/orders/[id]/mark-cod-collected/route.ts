@@ -21,7 +21,7 @@ export async function POST(
 
     const supabaseAdmin = getSupabaseServerAdmin();
     const { data: order, error: fetchError } = await supabaseAdmin
-        .from('orders').select('payment_method, payment_status').eq('id', orderId).single();
+        .from('orders').select('payment_method, payment_status, total_amount, razorpay_order_id').eq('id', orderId).single();
     if (fetchError || !order) return apiError("Order not found", 404);
 
     const paymentMethod = (order.payment_method || 'RAZORPAY') as PaymentMethod;
@@ -38,5 +38,34 @@ export async function POST(
         .select('id, payment_status, updated_at').single();
 
     if (updateError || !updated) return apiError("Concurrent update conflict. Refresh and retry.", 409);
+
+    // WO-D P0-3 (r228, issue #103): cash collected = the platform now HOLDS
+    // the farmer's money — write the capture-time ESCROW_HOLD audit row so
+    // the COD rail joins the same escrow chain the Razorpay webhook writes.
+    // release_escrow_for_order flips it PENDING -> RELEASED at settlement;
+    // the unique index uq_escrow_hold_per_order backstops double-writes (the
+    // atomic COD_PENDING->COD_PAID flip above already serializes this route,
+    // so a violation here means a cross-writer bug we WANT to hear about).
+    const { error: holdError } = await supabaseAdmin
+        .from('escrow_ledger')
+        .insert({
+            order_id: orderId,
+            type: 'ESCROW_HOLD',
+            amount: order.total_amount, // cash in hand (paise)
+            status: 'PENDING',
+            metadata: {
+                rail: 'COD',
+                written_by: 'mark-cod-collected',
+                razorpay_order_id: order.razorpay_order_id ?? null,
+            },
+        });
+    if (holdError) {
+        // Fail-loud but non-blocking: the money state is already correct
+        // (COD_PAID); a missing hold row does not block release (the RPC
+        // is self-healing per 20260912000000) — but the audit trail gap
+        // must be visible to operators.
+        console.error('[MarkCODCollected] ESCROW_HOLD audit write failed:', holdError.message);
+    }
+
     return apiSuccess({ order: updated, message: "Marked as cash collected. Undo available for 24h." });
 }

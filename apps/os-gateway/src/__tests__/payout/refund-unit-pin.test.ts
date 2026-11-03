@@ -75,7 +75,7 @@ describe("GET /api/cron/process-refunds — escrow amount contract (paise)", () 
             update: jest.fn().mockReturnThis(),
             insert: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
-            single: jest.fn(),
+            single: jest.fn().mockResolvedValue({ data: { total_amount: 100000 }, error: null }),
             rpc: jest.fn().mockResolvedValue({ data: escrowRefundJob, error: null }),
         };
         (getSupabaseServerAdmin as jest.Mock).mockReturnValue(mockSupabase);
@@ -116,7 +116,7 @@ describe("GET /api/cron/process-refunds — escrow amount contract (paise)", () 
         expect(sentAmount).toBe(escrowRefundJob.amount);
     });
 
-    it("marks the escrow job COMPLETED and the order REFUNDED after a successful refund", async () => {
+    it("marks the escrow job COMPLETED and the order REFUNDED after a successful FULL refund", async () => {
         const req = new NextRequest("http://localhost:3000/api/cron/process-refunds", {
             headers: { authorization: "Bearer test-cron-secret" },
         });
@@ -168,5 +168,49 @@ describe("GET /api/cron/process-refunds — escrow amount contract (paise)", () 
         expect(res.status).toBe(500);
         const body = await res.json();
         expect(body.error).toContain("claim failed");
+    });
+
+    // ── WO-D Gap D/E (r228, issue #103) ────────────────────────────────────
+    it("marks a PARTIAL refund PARTIALLY_REFUNDED — never lies REFUNDED for partial money", async () => {
+        // ₹400 refund on a ₹1,000 order (both paise): the pre-fix code stamped
+        // REFUNDED here — a money-state lie (full refund recorded, remainder
+        // nowhere). The pin: partial amount < order total ⇒ PARTIALLY_REFUNDED.
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { ...escrowRefundJob, amount: 40000 },
+            error: null,
+        });
+        const req = new NextRequest("http://localhost:3000/api/cron/process-refunds", {
+            headers: { authorization: "Bearer test-cron-secret" },
+        });
+        const res = await GET(req);
+        expect(res.status).toBe(200);
+        expect(mockSupabase.update).toHaveBeenCalledWith({ payment_status: "PARTIALLY_REFUNDED" });
+        // And the refund STILL executes at the exact partial paise amount.
+        expect(mockRefund).toHaveBeenCalledWith(CAPTURED_PAYMENT_ID, {
+            amount: 40000,
+            notes: { idempotency_key: `refund_${ORDER_ID}_${CAPTURED_PAYMENT_ID}` },
+        });
+    });
+
+    it("derives FULL vs PARTIAL on the idempotent replay path too", async () => {
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { ...escrowRefundJob, amount: 40000 },
+            error: null,
+        });
+        mockFetchMultipleRefund.mockResolvedValue({
+            items: [
+                {
+                    id: "rfnd_OLD2",
+                    notes: { idempotency_key: `refund_${ORDER_ID}_${CAPTURED_PAYMENT_ID}` },
+                },
+            ],
+        });
+        const req = new NextRequest("http://localhost:3000/api/cron/process-refunds", {
+            headers: { authorization: "Bearer test-cron-secret" },
+        });
+        const res = await GET(req);
+        expect(res.status).toBe(200);
+        expect(mockSupabase.update).toHaveBeenCalledWith({ payment_status: "PARTIALLY_REFUNDED" });
+        expect(mockRefund).not.toHaveBeenCalled();
     });
 });

@@ -44,6 +44,9 @@ const buildChain = (terminals: Record<string, any>) => {
         update: jest.fn().mockReturnThis(),
         insert: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
+        // WO-D r228: the settlement guard chains .limit(1) — the mock must
+        // speak the route's full query vocabulary or it fails as a phantom 500.
+        limit: jest.fn().mockReturnThis(),
         single: jest.fn().mockImplementation(() => Promise.resolve(terminals[table]?.single ?? { data: null, error: null })),
         then: jest.fn().mockImplementation((resolve: (v: any) => void) => resolve(terminals[table]?.then ?? { data: [], error: null })),
     });

@@ -81,7 +81,7 @@ excluded via `payment_status='REFUNDED'`, and the hold row flips to
   RPC errors — isolated, retried naturally next pass),
   `holds_marked_refunded`.
 - **A release is refused with a reason** (`dispute_window_open`,
-  `active_dispute`, `payment_status_not_paid`, `order_not_completed`,
+  `active_dispute`, `payment_status_not_releasable` (formerly `payment_status_not_paid`), `order_not_completed`,
   `no_farmer_items`) — refusals are not errors; the order re-enters the
   scan pool when its blocker clears.
 - **Fail-loud**: a dropped scan RPC returns 500 (Round-10 F1 lesson) —

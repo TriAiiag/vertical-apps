@@ -76,6 +76,50 @@ export const POST = withErrorMonitoring(async (
              return apiError("Order status changed concurrently. Please try again.", 409);
         }
 
+        // WO-D P0-1 (r228, issue #103): refuse refunds on settled orders.
+        //
+        // BEFORE this guard, an order released to farmer payout kept
+        // payment_status='PAID' (release never touches it), so this route
+        // would queue a gateway refund for money already paid out — the
+        // platform pays twice. Checked AFTER the atomic claim, so the
+        // refund-vs-release race is closed by construction on BOTH sides:
+        //   refund first  → release RPC rechecks payment_status under FOR
+        //                   UPDATE, sees REFUND_INITIATED, refuses;
+        //   release first → this EXISTS check sees ESCROW_RELEASE/payouts,
+        //                   we roll back to PAID and refuse.
+        // (The customer-cancel route is structurally safe: cancellable
+        // statuses are pre-COMPLETED, release requires COMPLETED+48h —
+        // the sets are disjoint; see 20260826000000 cancel contract.)
+        const { data: settlement } = await supabaseAdmin
+            .from('escrow_ledger')
+            .select('id, type')
+            .eq('order_id', orderId)
+            .eq('type', 'ESCROW_RELEASE')
+            .limit(1);
+        const releasedViaLedger = (settlement?.length ?? 0) > 0;
+
+        let releasedViaPayouts = false;
+        if (!releasedViaLedger) {
+            const { data: payoutRows } = await supabaseAdmin
+                .from('payouts')
+                .select('id')
+                .eq('order_id', orderId)
+                .limit(1);
+            releasedViaPayouts = (payoutRows?.length ?? 0) > 0;
+        }
+
+        if (releasedViaLedger || releasedViaPayouts) {
+            await supabaseAdmin.from('orders')
+                .update({ payment_status: originalStatus })
+                .eq('id', orderId)
+                .eq('payment_status', 'REFUND_INITIATED');
+            return NextResponse.json({
+                success: false,
+                queued: false,
+                error: 'Order already settled to farmer payout. Refunding would pay twice — use the dispute flow / manual clawback instead.'
+            }, { status: 409 });
+        }
+
         // 3. Queue the refund — cron will process it safely (fail-loud + status
         // rollback: a missing escrow_ledger table previously made this insert fail
         // SILENTLY while the route answered {queued:true} and stranded the order at

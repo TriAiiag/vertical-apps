@@ -41,5 +41,21 @@ export async function POST(
         .select('id, payment_status').single();
 
     if (updateError || !updated) return apiError("Concurrent update conflict. Refresh and retry.", 409);
+
+    // WO-D P0-3 (r228): the 24h undo reverses the cash-collection claim, so
+    // the ESCROW_HOLD written at collection must not keep reading PENDING —
+    // the platform no longer holds that money. Flip to REVERSED (ledger rows
+    // are never deleted; reversal is an append-of-state, same discipline as
+    // mark_holds_of_refunded_orders).
+    const { error: holdFlipError } = await supabaseAdmin
+        .from('escrow_ledger')
+        .update({ status: 'REVERSED', processed_at: new Date().toISOString() })
+        .eq('order_id', orderId)
+        .eq('type', 'ESCROW_HOLD')
+        .eq('status', 'PENDING');
+    if (holdFlipError) {
+        console.error('[UndoCODCollected] ESCROW_HOLD reversal failed:', holdFlipError.message);
+    }
+
     return apiSuccess({ order: updated, message: "Undone. Order is back to COD_PENDING." });
 }

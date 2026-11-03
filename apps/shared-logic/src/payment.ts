@@ -19,10 +19,14 @@ export enum PaymentMethod {
 
 /**
  * Order payment lifecycle — mirrors the DB CHECK constraint
- * (20260730000000_init_schema):
+ * (20260730000000_init_schema, vocabulary extended by
+ * 20261103000000_wo_d_partially_refunded_state):
  *   COD_PENDING -> COD_PAID        (pay-on-harvest cash rail)
  *   PENDING     -> PAID | FAILED   (Razorpay online rail)
  *   PAID        -> REFUND_INITIATED -> REFUNDED (admin refund flow)
+ *   PAID        -> REFUND_INITIATED -> PARTIALLY_REFUNDED (single partial
+ *                 refund — terminal under the one-refund-per-order contract;
+ *                 further adjustments ride the dispute flow; WO-D r228)
  * CANCELLED is an order status (OrderStatus), not a payment status.
  */
 export enum PaymentStatus {
@@ -33,6 +37,7 @@ export enum PaymentStatus {
     REFUND_INITIATED = 'REFUND_INITIATED',
     COD_PENDING = 'COD_PENDING',
     COD_PAID = 'COD_PAID',
+    PARTIALLY_REFUNDED = 'PARTIALLY_REFUNDED',
 }
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -48,6 +53,7 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
     [PaymentStatus.REFUND_INITIATED]: 'Refund Being Processed',
     [PaymentStatus.COD_PENDING]: 'Pay on Harvest',
     [PaymentStatus.COD_PAID]: 'Cash Collected',
+    [PaymentStatus.PARTIALLY_REFUNDED]: 'Partially Refunded',
 };
 
 /**

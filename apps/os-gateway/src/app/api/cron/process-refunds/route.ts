@@ -41,6 +41,17 @@ import { withCronLock } from '@/lib/cron/with-cron-lock';
 import { fireWithPolicy, rpcWithPolicy, razorpayPolicy } from '@/lib/resilience/policies';
 import { sendTrackedWhatsApp } from '@/lib/os/whatsapp';
 
+
+/**
+ * WO-D Gap D/E (r228, issue #103): derive the post-refund payment_status.
+ * A refund of less than the order total is a PARTIAL refund — stamping it
+ * REFUNDED lied about the money state (full refund recorded for a partial
+ * one) and left no legal home for the remainder. PARTIALLY_REFUNDED is
+ * terminal under the one-refund-per-order contract (uniq_order_refund).
+ */
+function postRefundStatus(refundAmountPaise: number, orderTotalPaise: number): 'REFUNDED' | 'PARTIALLY_REFUNDED' {
+    return refundAmountPaise < orderTotalPaise ? 'PARTIALLY_REFUNDED' : 'REFUNDED';
+}
 export const dynamic = 'force-dynamic';
 
 async function notifyRefundCompleted(supabase: any, orderId: string, amountPaise: number, rzpRefundId: string) {
@@ -145,8 +156,11 @@ export async function GET(req: NextRequest) {
                             metadata: { ...job.metadata, razorpay_refund_id: already.id }
                         })
                         .eq('id', job.id);
+                    // WO-D r228: replay path derives partial vs full the same way.
+                    const { data: replayOrder } = await supabase.from('orders')
+                        .select('total_amount').eq('id', job.order_id).single();
                     await supabase.from('orders')
-                        .update({ payment_status: 'REFUNDED' })
+                        .update({ payment_status: postRefundStatus(job.amount, replayOrder?.total_amount ?? job.amount) })
                         .eq('id', job.order_id);
                     await notifyRefundCompleted(supabase, job.order_id, job.amount, already.id);
                     console.warn('[RefundCron] Idempotent replay — refund already exists:', already.id);
@@ -185,8 +199,12 @@ export async function GET(req: NextRequest) {
                 })
                 .eq('id', job.id);
 
+            // WO-D r228: partial refund → PARTIALLY_REFUNDED (terminal);
+            // full refund → REFUNDED. Never lie about the money state.
+            const { data: orderRow } = await supabase.from('orders')
+                .select('total_amount').eq('id', job.order_id).single();
             await supabase.from('orders')
-                .update({ payment_status: 'REFUNDED' })
+                .update({ payment_status: postRefundStatus(job.amount, orderRow?.total_amount ?? job.amount) })
                 .eq('id', job.order_id);
             await notifyRefundCompleted(supabase, job.order_id, job.amount, rzpRefund.id);
 

@@ -457,10 +457,11 @@ def test_t3_dispute_hold_resume_and_housekeeping(release_db):
         )
         assert cur.fetchone()[0] == "REFUNDED"
 
-        # And the refunded order is never releaseable.
+        # And the refunded order is never releaseable (re-pinned to WO-D r228 vocabulary).
         never = _release(conn, refunded)
         assert never["released"] is False
-        assert never["reason"] == "payment_status_not_paid"
+        assert never["reason"] == "payment_status_not_releasable"
+        assert never.get("payment_status") == "REFUNDED"
         conn.commit()
     finally:
         conn.rollback()
@@ -497,6 +498,107 @@ def test_t4_threshold_boundary(release_db):
         assert [f["status"] for f in out_at["farmers"]] == ["HELD_FOR_REVIEW"]
         out_below = _release(conn, below)
         assert [f["status"] for f in out_below["farmers"]] == ["PENDING"]
+    finally:
+        conn.rollback()
+        cur = conn.cursor()
+        _cleanup(cur, orders, farmers)
+        conn.commit()
+
+
+# --------------------------------------------------------------------- #
+# WO-D r228 (issue #103) — COD settlement lane + PARTIALLY_REFUNDED
+# --------------------------------------------------------------------- #
+
+WO_D_STATE_MIGRATION = "20261103000000_wo_d_partially_refunded_state.sql"
+WO_D_COD_MIGRATION = "20261103000001_wo_d_cod_release_lane.sql"
+
+
+def _read_rel(rel: str) -> str:
+    for base in (Path("supabase/migrations"), Path("apps/os-gateway/supabase/migrations")):
+        p = Path(base) / rel
+        if p.is_file():
+            return p.read_text(encoding="utf-8")
+    raise AssertionError(f"WO-D migration missing from BOTH trees: {rel}")
+
+
+def test_s7_wo_d_state_migration_shape():
+    """PARTIALLY_REFUNDED lands via the catalog-swap pattern, both trees."""
+    sql = _read_rel(WO_D_STATE_MIGRATION)
+    a = (Path("supabase/migrations") / WO_D_STATE_MIGRATION).read_bytes()
+    b = (Path("apps/os-gateway/supabase/migrations") / WO_D_STATE_MIGRATION).read_bytes()
+    assert a == b, "WO-D state migration: trees drifted (byte-diff)"
+    assert "pg_constraint" in sql and "DROP CONSTRAINT %I" in sql, "must drop by catalog lookup"
+    assert "'PARTIALLY_REFUNDED'" in sql
+    assert sql.count("orders_payment_status_allowed") == 1
+
+
+def test_s7_wo_d_cod_migration_shape():
+    """Scan + release admit (PAID, COD_PAID); old single-rail gate is gone."""
+    sql = _read_rel(WO_D_COD_MIGRATION)
+    a = (Path("supabase/migrations") / WO_D_COD_MIGRATION).read_bytes()
+    b = (Path("apps/os-gateway/supabase/migrations") / WO_D_COD_MIGRATION).read_bytes()
+    assert a == b, "WO-D COD migration: trees drifted (byte-diff)"
+    assert "payment_status IN ('PAID', 'COD_PAID')" in sql, "scan admission set"
+    assert "payment_status NOT IN ('PAID', 'COD_PAID')" in sql, "release guard under lock"
+    assert "'payment_status_not_releasable'" in sql
+    # Active-SQL pin only: the header comment QUOTES the old gate as prose
+    # (defect history). The runnable predicate is what must be gone.
+    assert "AND o.payment_status = 'PAID'" not in sql, "the single-rail gate must be gone"
+    assert "IF v_order.payment_status = 'PAID'" not in sql, "single-rail release guard must be gone"
+    assert len(re.findall(r"REVOKE EXECUTE", sql)) == 2
+    assert len(re.findall(r"GRANT EXECUTE[^\n]*service_role", sql)) == 2
+
+
+def test_t4_cod_orders_release_p0_3(release_db):
+    """WO-D P0-3: COD_PAID orders release like PAID ones; COD_PENDING does
+    not; the established-farmer count is rail-blind (3 COD_PAID history
+    orders qualify a farmer for auto-PENDING)."""
+    conn = release_db
+    cur = conn.cursor()
+    orders, farmers = [], []
+    try:
+        cod_f = _mk_farmer(cur, "cod")
+        pend_f = _mk_farmer(cur, "codpend")
+        farmers += [cod_f, pend_f]
+        p_cod = _mk_product(cur, cod_f, 4_000)
+        p_pend = _mk_product(cur, pend_f, 2_500)
+
+        # 3 COD_PAID history orders for the COD farmer (rail-blind
+        # established count).
+        for _ in range(3):
+            h = _mk_order(cur, status="COMPLETED", payment_status="COD_PAID", completed_hours_ago=2)
+            _add_item(cur, h, p_cod, "1", 4_000)
+            orders.append(h)
+
+        cod_oid = _mk_order(cur, status="COMPLETED", payment_status="COD_PAID", completed_hours_ago=49)
+        _add_item(cur, cod_oid, p_cod, "2", 4_000)  # 8000
+        orders.append(cod_oid)
+
+        # Control 1: uncollected COD never releases.
+        cod_pending = _mk_order(cur, status="COMPLETED", payment_status="COD_PENDING", completed_hours_ago=49)
+        _add_item(cur, cod_pending, p_pend, "1", 2_500)
+        orders.append(cod_pending)
+
+        # Control 2: refund-shaped statuses refuse with the new reason.
+        refunded = _mk_order(cur, status="COMPLETED", payment_status="REFUNDED", completed_hours_ago=49)
+        _add_item(cur, refunded, p_pend, "1", 2_500)
+        orders.append(refunded)
+
+        out = _release(conn, cod_oid)
+        assert out["released"] is True, out
+        assert [f["amount"] for f in out["farmers"]] == [8000]
+        # Rail-blind history: 3 COD_PAID orders qualify as established.
+        assert out["farmers"][0]["status"] == "PENDING", out
+
+        pending_out = _release(conn, cod_pending)
+        assert pending_out["released"] is False, pending_out
+        assert pending_out["reason"] == "payment_status_not_releasable", pending_out
+
+        refunded_out = _release(conn, refunded)
+        assert refunded_out["released"] is False, refunded_out
+        assert refunded_out["reason"] == "payment_status_not_releasable", refunded_out
+        # The refusal carries the offending vocabulary (fail-loud diagnostics).
+        assert refunded_out.get("payment_status") == "REFUNDED", refunded_out
     finally:
         conn.rollback()
         cur = conn.cursor()
