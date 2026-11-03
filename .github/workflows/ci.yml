@@ -48,9 +48,11 @@ jobs:
             --fail
 
   e2e:
-    name: E2E Smoke Tests (Playwright)
+    name: E2E Smoke + Persona Tests (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # r225: 10 -> 20 min — the L2 persona suite adds five mobile-device
+    # journeys incl. rural-2G emulation; dev-compile dominates first hits.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,7 +60,7 @@ jobs:
       - run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
       - run: npm install @tailwindcss/oxide-linux-x64-gnu lightningcss-linux-x64-gnu --legacy-peer-deps --no-audit --no-fund || true
       - run: npx playwright install --with-deps chromium
-      - run: cd apps/os-gateway && npx playwright test tests/smoke/
+      - run: cd apps/os-gateway && npx playwright test tests/smoke/ tests/personas/
         env:
           CI: 'true'
           NODE_PATH: ./node_modules:../../node_modules

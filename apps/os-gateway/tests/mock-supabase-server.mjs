@@ -170,6 +170,21 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // L2 (r225, issue #103): process_guest_checkout — the money-path RPC the
+  // persona suite's COD journey exercises. The real function returns the
+  // new order's UUID as a PostgREST scalar (text); OrderPersister then
+  // slices it for the short display id and mints the receipt token from
+  // the full UUID. Deterministic per-process UUID keeps the receipt
+  // journey re-runnable without cleaning DB state (there is no DB).
+  // Returning `[]` here (the old rpc catch-all) would make `orderId` an
+  // empty ARRAY — truthy, slicing to "" — a shape lie the real DB never
+  // produces. process_checkout (authenticated rail) stays on the catch-all:
+  // the persona tier is guest-only, matching the SW/CSP scope notes above.
+  if (path === '/rest/v1/rpc/process_guest_checkout') {
+    send(res, 200, 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d');
+    return;
+  }
+
   if (path.startsWith('/rest/v1/rpc/')) {
     // search_products_v2 etc. return row arrays; not exercised by smoke.
     send(res, 200, []);
