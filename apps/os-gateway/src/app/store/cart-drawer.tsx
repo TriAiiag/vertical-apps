@@ -176,7 +176,24 @@ export function CartDrawer() {
                     customerName: customerName.trim(),
                     customerPhone: customerPhone.trim(),
                     customerAddress: customerAddress.trim(),
-                    items,
+                    // r225 (L2 persona suite, issue #103): map to the wire
+                    // contract EXACTLY. The stored CartItem (and the addItem
+                    // spread) carry `unit` and `category` for UI-side logic
+                    // (stepper step, "per kg" labels, default quantity), but
+                    // checkoutItemSchema is .strict() — posting them whole
+                    // 400s with `Unrecognized keys: "unit", "category"` on
+                    // EVERY guest COD order. Found by the first real browser
+                    // journey through the full checkout (P2); the smoke tier
+                    // stops at add-to-cart and never saw it. The server's
+                    // strictness stays: a public API should reject what it
+                    // does not define, so the client sends the minimal shape.
+                    items: items.map((i: CartItem) => ({
+                        id: i.id,
+                        name: i.name,
+                        quantity: i.quantity,
+                        individualPrice: i.individualPrice,
+                        ...(i.teamPrice !== undefined ? { teamPrice: i.teamPrice } : {}),
+                    })),
                     totalAmount: getTotal() - (appliedCoupon?.discount || 0),
                     matchedCluster,
                     farmerTip,
