@@ -43,7 +43,7 @@ const nextConfig: NextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(self), payment=(self https://checkout.razorpay.com)"
+            value: "camera=(), microphone=(), geolocation=(self), payment=(self \"https://checkout.razorpay.com\")"
           },
           {
             key: "Content-Security-Policy",
