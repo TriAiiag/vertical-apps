@@ -45,7 +45,13 @@ describe('WO-C Storefront UX Triage Pinning Tests (Issue #126)', () => {
 
         it('renders the honest 🌿 badge when image fails or is missing', () => {
             expect(fileContent).toMatch(/showFallback\s*=\s*!product\.image\s*\|\|\s*imgError/);
-            expect(fileContent).toMatch(/role="img"/);
+            // r223 a11y (#103): the placeholder emoji is decorative —
+            // aria-hidden, no role="img"/aria-label. A labeled placeholder
+            // inside the card link re-introduced an axe serious finding
+            // (label-content-name-mismatch); the link's own aria-label
+            // ("View <crop> details — <status>") carries the accessible name.
+            expect(fileContent).toMatch(/aria-hidden="true"/);
+            expect(fileContent).not.toMatch(/role="img"/);
             expect(fileContent).toContain('🌿');
         });
     });
