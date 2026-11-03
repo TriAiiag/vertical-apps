@@ -540,7 +540,10 @@ def test_s7_wo_d_cod_migration_shape():
     assert "payment_status IN ('PAID', 'COD_PAID')" in sql, "scan admission set"
     assert "payment_status NOT IN ('PAID', 'COD_PAID')" in sql, "release guard under lock"
     assert "'payment_status_not_releasable'" in sql
-    assert "payment_status = 'PAID'" not in sql, "the single-rail gate must be gone"
+    # Active-SQL pin only: the header comment QUOTES the old gate as prose
+    # (defect history). The runnable predicate is what must be gone.
+    assert "AND o.payment_status = 'PAID'" not in sql, "the single-rail gate must be gone"
+    assert "IF v_order.payment_status = 'PAID'" not in sql, "single-rail release guard must be gone"
     assert len(re.findall(r"REVOKE EXECUTE", sql)) == 2
     assert len(re.findall(r"GRANT EXECUTE[^\n]*service_role", sql)) == 2
 
