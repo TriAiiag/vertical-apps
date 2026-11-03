@@ -108,7 +108,7 @@ export default function FarmerCommunityHubPage() {
               Farmer Community Hub
             </h1>
             <p className="text-sm text-neutral-400 mt-1">
-              Peer-to-peer anonymized diagnostic exchange & AI-scanned organic remedy wisdom.
+              Peer-to-peer anonymized diagnostic exchange &amp; AI-scanned organic remedy wisdom.
             </p>
           </div>
 

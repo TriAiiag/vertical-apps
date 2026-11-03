@@ -17,7 +17,11 @@ export class IntelligenceVault {
         const iv = randomBytes(16);
         const salt = randomBytes(16);
         const key = scryptSync(userSecret, salt, 32);
-        const cipher = createCipheriv(ALGORITHM, key, iv);
+        // r221 gate-integrity: pin GCM auth tag to 128 bits on both sides.
+        // Unpinned setAuthTag() accepts variable-length tags (Node DEP0182)
+        // and weakens forgery resistance; 16-byte tags are what encrypt()
+        // always emitted, so existing vault data decrypts unchanged.
+        const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: 16 });
 
         let encrypted = cipher.update(data, 'utf8', 'hex');
         encrypted += cipher.final('hex');
@@ -41,7 +45,7 @@ export class IntelligenceVault {
         const authTag = Buffer.from(authTagHex, 'hex');
         
         const key = scryptSync(userSecret, salt, 32);
-        const decipher = createDecipheriv(ALGORITHM, key, iv);
+        const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: 16 });
         decipher.setAuthTag(authTag);
 
         let decrypted = decipher.update(dataHex, 'hex', 'utf8');

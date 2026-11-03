@@ -446,7 +446,7 @@ export function AITrainingLab() {
                                         {img.status === 'verified' && (
                                             <div className="flex items-center gap-2 text-emerald-400">
                                                 <Check size={14} />
-                                                <span className="text-[10px] font-bold uppercase tracking-widest">Fine-Tuned & Verified</span>
+                                                <span className="text-[10px] font-bold uppercase tracking-widest">Fine-Tuned &amp; Verified</span>
                                             </div>
                                         )}
                                     </div>

@@ -323,7 +323,7 @@ export function CropMonitoringHub() {
                         </div>
                         <div>
                             <h3 className="text-white font-black text-lg uppercase tracking-widest leading-none">Guardian's Rhythm</h3>
-                            <p className="text-emerald-500 text-[10px] font-bold uppercase tracking-widest mt-1">Status: Active & Synchronized</p>
+                            <p className="text-emerald-500 text-[10px] font-bold uppercase tracking-widest mt-1">Status: Active &amp; Synchronized</p>
                         </div>
                     </div>
                     {/* Cycle Progress Bar */}

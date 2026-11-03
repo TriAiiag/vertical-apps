@@ -232,7 +232,7 @@ function LoginContent() {
                                 {isLoading ? (
                                     <><Loader2 size={20} className="animate-spin" /> Verifying...</>
                                 ) : (
-                                    <>Verify & Login <ArrowRight size={16} /></>
+                                    <>Verify &amp; Login <ArrowRight size={16} /></>
                                 )}
                             </button>
                         </form>

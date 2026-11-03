@@ -158,7 +158,7 @@ export function PnLDashboard() {
                 <div>
                     <h1 className="text-2xl font-bold text-white flex items-center gap-3">
                         <DollarSign className="w-7 h-7 text-emerald-400" />
-                        Daily P&L &amp; Expenses Accounting
+                        Daily P&amp;L &amp; Expenses Accounting
                     </h1>
                     <p className="text-sm text-slate-400 mt-1">
                         Khatabook platform operating ledger for Jayeone Farm (Online + COD vs Fuel/Procurement/Packaging)

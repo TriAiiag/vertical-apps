@@ -143,7 +143,7 @@ export default function ArbiterDashboard() {
                         </div>
                         <h1 className="text-2xl font-black tracking-tight">Arbiter Intelligence Hub</h1>
                     </div>
-                    <p className="text-neutral-500 text-sm">Monitoring Reinforcement Learning Drift & Safety Overrides</p>
+                    <p className="text-neutral-500 text-sm">Monitoring Reinforcement Learning Drift &amp; Safety Overrides</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button 
