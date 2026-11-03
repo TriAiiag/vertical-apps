@@ -1,6 +1,18 @@
 # Tool: semgrep — Static Analysis for Security Patterns
 # Catches: SQL injection, hardcoded secrets, XSS, path traversal, crypto misuse
-# Adopted via ADR-0005 (write this ADR when adopting)
+# Gate record: ADR-0009 (gate-integrity hardening, fail-closed semantics).
+# (ADR-0004/0005 were never issued - intentional gap, see ADR-0006 numbering note.)
+#
+# Gate-integrity hardening (r221, #103): this lane previously scanned ZERO
+# files on every run since adoption — the scan target list included a phantom
+# top-level `shared-logic/` (the directory is `apps/shared-logic/`), semgrep
+# raised a fatal SemgrepError ("Invalid scanning root"), and `|| true` on the
+# scan step swallowed it while the job stayed green. Verified empirically from
+# run artifacts (`paths.scanned: []`). The lane now fails closed:
+#   - no `|| true` on the scan (operational failures are red)
+#   - explicit verdict step (scripts/semgrep_gate.py): ERROR findings block,
+#     zero-paths-scanned blocks (vacuity tripwire), WARNINGs annotate
+#   - the PR comment step is reachable and robust to missing artifacts
 
 name: Semgrep Security Scan
 
@@ -8,15 +20,17 @@ on:
   pull_request:
     paths:
       - 'apps/**'
-      - 'packages/**'
       - 'supabase/**'
+      - '.github/workflows/semgrep.yml'
+      - 'scripts/semgrep_gate.py'
   push:
     branches: [main]
   workflow_dispatch:
 
+# Never cancel a scan on main: a cancelled security verdict is not a verdict.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   semgrep:
@@ -27,23 +41,26 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      issues: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1  # the scan reads the working tree only; full history wastes minutes
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install semgrep
+      - name: Install semgrep (pinned)
         run: pip install semgrep==1.173.0
 
       - name: Run semgrep with security rulesets
+        # NO `|| true`: operational failures (invalid roots, registry outage,
+        # parser fatals) must fail the lane. A security gate that goes green
+        # when it cannot scan is worse than no gate at all.
+        # Targets: apps/ (includes apps/shared-logic) and supabase/.
         run: |
           semgrep scan \
             --config p/owasp-top-ten \
@@ -55,7 +72,13 @@ jobs:
             --exclude 'dist' \
             --exclude 'scratch' \
             --json --output semgrep-results.json \
-            apps/ shared-logic/ supabase/ || true
+            apps/ supabase/
+
+      - name: Evaluate findings (gate verdict)
+        # Fail-closed verdict: operational errors and zero-paths-scanned fail
+        # the lane; ERROR-severity findings block the merge; WARNINGs and
+        # partial-parse blind spots surface as annotations.
+        run: python3 scripts/semgrep_gate.py
 
       - name: Upload semgrep results
         if: always()
@@ -64,38 +87,55 @@ jobs:
           name: semgrep-results
           path: semgrep-results.json
           retention-days: 30
+          if-no-files-found: warn
 
-      - name: Comment on PR (if findings)
+      - name: Comment on PR (if blocked)
         if: failure() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            const results = JSON.parse(fs.readFileSync('semgrep-results.json', 'utf8'));
-            const errorFindings = results.results.filter(r => r.extra.severity === 'ERROR');
-
-            if (errorFindings.length === 0) return;
-
-            const body = [
-              '## ⚠️ Semgrep Security Findings',
-              '',
-              `**${errorFindings.length} ERROR severity findings** blocked this PR:`,
-              '',
-              ...errorFindings.slice(0, 10).map(r => (
-                `- \`${r.path}:${r.start.line}\` — [${r.check_id.split('.').pop()}] ${r.extra.message.slice(0, 100)}`
-              )),
-              '',
-              errorFindings.length > 10 ? `... and ${errorFindings.length - 10} more` : '',
-              '',
-              'See the uploaded `semgrep-results.json` artifact for full details.',
-              '',
-              'To fix: address each ERROR severity finding, then re-push.',
-              'To bypass (NOT recommended): add inline `// nosemgrep` comment with justification.'
-            ].join('\n');
-
-            github.rest.issues.createComment({
+            let body;
+            if (fs.existsSync('semgrep-results.json')) {
+              try {
+                const results = JSON.parse(fs.readFileSync('semgrep-results.json', 'utf8'));
+                const errorFindings = (results.results || []).filter(r => r.extra.severity === 'ERROR');
+                if (results.errors && results.errors.length) {
+                  body = [
+                    '## ⚠️ Semgrep Security Scan — operational error',
+                    '',
+                    'The scan did not complete (fail-closed). Check the run log.',
+                    ...results.errors.slice(0, 5).map(e => '- `' + String(e.message || '').slice(0, 160) + '`')
+                  ].join('\n');
+                } else if (errorFindings.length === 0) {
+                  body = '## ⚠️ Semgrep Security Scan failed\n\nCheck the run log for the failing step.';
+                } else {
+                  body = [
+                    '## ⚠️ Semgrep Security Findings',
+                    '',
+                    '**' + errorFindings.length + ' ERROR severity findings** blocked this PR:',
+                    '',
+                    ...errorFindings.slice(0, 10).map(r =>
+                      '- `' + r.path + ':' + r.start.line + '` — [' + r.check_id.split('.').pop() + '] ' + r.extra.message.slice(0, 100)
+                    ),
+                    '',
+                    errorFindings.length > 10 ? '... and ' + (errorFindings.length - 10) + ' more' : '',
+                    '',
+                    'See the uploaded `semgrep-results.json` artifact for full details.',
+                    '',
+                    'To fix: address each ERROR severity finding, then re-push.',
+                    'To bypass (NOT recommended): add inline `// nosemgrep` comment with justification.'
+                  ].join('\n');
+                }
+              } catch (err) {
+                body = '## ⚠️ Semgrep Security Scan failed\n\nResults artifact unreadable; check the run log.';
+              }
+            } else {
+              body = '## ⚠️ Semgrep Security Scan failed\n\nNo results artifact — the scan itself failed. Check the run log.';
+            }
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body
+              body: body
             });

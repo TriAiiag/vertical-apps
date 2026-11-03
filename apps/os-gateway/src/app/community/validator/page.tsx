@@ -149,7 +149,7 @@ export default function MolecularKnowledgeValidator() {
                   
                   {result.ingestedToVault && (
                       <div className="inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-500/30">
-                          <CheckCircle size={14} /> Remedy passed thresholds & automatically ingested into Global RAG Vault.
+                          <CheckCircle size={14} /> Remedy passed thresholds &amp; automatically ingested into Global RAG Vault.
                       </div>
                   )}
                 </div>

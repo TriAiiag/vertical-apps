@@ -372,7 +372,7 @@ export function FarmerDashboardHub() {
                                             className="flex items-center gap-3 px-8 py-4 bg-blue-500 text-black font-black text-[10px] uppercase tracking-widest rounded-2xl hover:scale-105 transition-all shadow-xl shadow-blue-500/20 disabled:opacity-50"
                                         >
                                             {isProcessing ? <Timer className="animate-spin" size={14} /> : <MessageCircle size={14} fill="currentColor" />}
-                                            Confirm Batch Pack & Notify
+                                            Confirm Batch Pack &amp; Notify
                                         </button>
                                     </div>
                                 </div>
@@ -443,7 +443,7 @@ export function FarmerDashboardHub() {
                                     </div>
                                     <div className="text-center">
                                         <p className="text-white font-bold">Drop GoPro .mp4 here</p>
-                                        <p className="text-neutral-500 text-xs mt-1">AI will verify GPS & Time metadata automatically.</p>
+                                        <p className="text-neutral-500 text-xs mt-1">AI will verify GPS &amp; Time metadata automatically.</p>
                                     </div>
                                     <div className="mt-4 px-4 py-2 bg-white/10 text-[10px] font-black text-neutral-400 uppercase tracking-widest rounded-xl">
                                         Max File Size: 1.2 GB
