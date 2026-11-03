@@ -230,6 +230,7 @@ export function FieldReporterFAB() {
 
             <button
                 onClick={() => setIsOpen(!isOpen)}
+                aria-label="Field Reporter — report an issue"
                 className="w-14 h-14 bg-blue-600 hover:bg-blue-500 rounded-full flex items-center justify-center text-white shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-transform hover:scale-105 relative"
             >
                 <MessageSquarePlus size={24} />

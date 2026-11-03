@@ -324,6 +324,7 @@ export function CartDrawer() {
                         )}
                         <button
                             onClick={handleClose}
+                            aria-label="Close cart"
                             className="p-2 rounded-full hover:bg-white/10 transition-colors group"
                         >
                             <X size={20} className="text-neutral-400 group-hover:text-white transition-colors" />

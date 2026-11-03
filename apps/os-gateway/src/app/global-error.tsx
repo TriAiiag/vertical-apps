@@ -9,7 +9,7 @@ export default function GlobalError({ error, reset }: { error: Error; reset: () 
   }, [error]);
 
   return (
-    <html>
+    <html lang="en">
       <body className="flex flex-col items-center justify-center min-h-screen bg-gray-50 p-4 text-center">
         <h2 className="text-2xl font-bold text-red-600 mb-2">
           Something went wrong!

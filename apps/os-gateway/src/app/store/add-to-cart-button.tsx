@@ -57,7 +57,7 @@ export function AddToCartButton({ productId, productName, individualPrice, unit,
     return (
         <button
             data-testid="add-to-cart"
-            aria-label={`Add ${productName} to cart`}
+            aria-label={`Add ${defaultQty} ${unit} ${productName} to cart`}
             onClick={handleInitialAdd}
             className="w-full py-3.5 rounded-full font-semibold text-base transition-all duration-300 ring-1 flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-[0_0_20px_-5px_rgba(16,185,129,0.4)] hover:scale-[1.02] ring-emerald-400/30 active:scale-95"
         >

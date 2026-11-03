@@ -375,7 +375,7 @@ export function CropMonitoringHub() {
                         {[0, 1, 2, 3].map((i) => (
                             <div key={i} className="aspect-square rounded-lg bg-black/40 border border-white/5 overflow-hidden relative">
                                 {selectedImages[i] ? (
-                                    <img src={selectedImages[i]} className="w-full h-full object-cover" />
+                                    <img src={selectedImages[i]} alt="" className="w-full h-full object-cover" />
                                 ) : (
                                     <label className="w-full h-full flex items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
                                         <Camera size={14} className="text-neutral-700" />
