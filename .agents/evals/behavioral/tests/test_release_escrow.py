@@ -457,10 +457,11 @@ def test_t3_dispute_hold_resume_and_housekeeping(release_db):
         )
         assert cur.fetchone()[0] == "REFUNDED"
 
-        # And the refunded order is never releaseable.
+        # And the refunded order is never releaseable (re-pinned to WO-D r228 vocabulary).
         never = _release(conn, refunded)
         assert never["released"] is False
-        assert never["reason"] == "payment_status_not_paid"
+        assert never["reason"] == "payment_status_not_releasable"
+        assert never.get("payment_status") == "REFUNDED"
         conn.commit()
     finally:
         conn.rollback()
