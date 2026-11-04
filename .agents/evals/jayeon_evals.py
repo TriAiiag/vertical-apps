@@ -1311,21 +1311,130 @@ def eval_sprint_m_payout_upi_cooling_period() -> EvalResult:
 
 def eval_sprint_m_payout_kyc_verification() -> EvalResult:
     """
-    PROBE: Does payout-setup require kyc_status to be 'verified'?
-    PASS:  kyc_status and 'verified' both appear in non-comment code.
-    WHY:   Regulatory compliance — unverified farmers must not be able to configure payouts.
+    PROBE (WO-E F-01 repair, r234): payout KYC must be gated at USE-time on
+    a schema-true column.
+    HISTORY: the original eval was word-presence-only ("kyc_status" and
+    "verified" both present in the route) and was defined TWICE — the
+    shadow copy at a later line made this check invisible. Both defects
+    were buried in r234: the route queried farmers.kyc_status (a column NO
+    migration ever creates — every save 403'd on a migrations-built DB)
+    and self-stamped payout_kyc_status='VERIFIED' (the gate certified
+    itself). A word-presence eval cannot see any of that; this one does.
+    PASS:
+      (a) schema-presence: every farmers column the payout-setup route
+          selects EXISTS in the migration chain, and the update payload
+          never self-stamps payout_kyc_status;
+      (b) use-time gate at the release decision: a migration defines a
+          release_escrow_for_order that forces HELD_FOR_REVIEW when
+          farmers.payout_kyc_status IS DISTINCT FROM 'VERIFIED';
+      (c) use-time gate at the disbursement decision: the admin payout
+          review route refuses approve until payout_kyc_status ===
+          'VERIFIED'.
+    WHY: regulatory truth — unverified farmers must not RECEIVE payouts;
+    saving payout details is allowed (they are inert until disbursement).
     """
-    content = read_file("apps/os-gateway/src/app/api/farmer/payout-setup/route.ts")
+    route_rel = "apps/os-gateway/src/app/api/farmer/payout-setup/route.ts"
+    review_rel = "apps/os-gateway/src/app/api/admin/payouts/[id]/review/route.ts"
+    content = read_file(route_rel)
     if not content:
-        return EvalResult("Sprint M — Payout KYC Gate", "Security", 0, "File not found", "")
+        return EvalResult("Sprint M — Payout KYC Gate", "Security", 0, "File not found", route_rel)
     no_comments = _strip_comments(content)
-    passed = "kyc_status" in no_comments and "verified" in no_comments
+
+    # (a) route<->schema integration: build the REAL farmers column set
+    # from the migration chain, then hold every selected column against it.
+    # This is the class fix both external audits demanded — a route
+    # selecting a nonexistent column parses fine and fails only in
+    # production (PGRST204 -> null row -> wrong code path).
+    mig_dir = _REPO_ROOT / "supabase" / "migrations"
+    schema_cols = set()
+    create_re = re.compile(
+        r"CREATE TABLE IF NOT EXISTS farmers \(([\s\S]*?)\n\);"
+    )
+    col_re = re.compile(
+        r"^([a-z_][a-z0-9_]*)\s+"
+        r"(?:UUID|TEXT|TIMESTAMPTZ|INTEGER|BIGINT|BOOLEAN|DOUBLE PRECISION|JSONB|NUMERIC|TEXT\[\]|DATE)"
+    )
+    alter_re = re.compile(
+        r"ALTER TABLE (?:public\.)?farmers\s+ADD COLUMN IF NOT EXISTS ([\s\S]*?);"
+    )
+    prefix_re = re.compile(r"^(?:ADD COLUMN IF NOT EXISTS|ADD COLUMN)\s+", re.IGNORECASE)
+    piece_re = re.compile(r"^([a-z_][a-z0-9_]*)\s+")
+    for mig in sorted(mig_dir.glob("*.sql")):
+        try:
+            sql = mig.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = create_re.search(sql)
+        if m:
+            for line in m.group(1).split("\n"):
+                cm = col_re.match(line.strip())
+                if cm:
+                    schema_cols.add(cm.group(1))
+        for am in alter_re.finditer(sql):
+            for piece in am.group(1).split(","):
+                cleaned = prefix_re.sub("", piece.strip())
+                pm = piece_re.match(cleaned)
+                if pm:
+                    schema_cols.add(pm.group(1))
+    if not schema_cols:
+        return EvalResult(
+            "Sprint M — Payout KYC Gate", "Security", 0,
+            "Migration chain unreadable — cannot verify route against schema.",
+            f"scanned dir: {mig_dir}",
+        )
+
+    problems = []
+    for sel in re.findall(r'\.select\("([^"]+)"\)', no_comments):
+        for raw in sel.split(","):
+            col = raw.strip().split(" as ")[0].strip()
+            if col and col not in schema_cols:
+                problems.append(f"selects nonexistent farmers column: {col}")
+    # The self-stamp: the requester's save must never write the pass state.
+    if re.search(r'payout_kyc_status\s*:\s*["\']VERIFIED["\']', no_comments):
+        problems.append("self-stamps payout_kyc_status='VERIFIED' (the gate certifies itself)")
+
+    # (b) use-time gate at the release decision (money moves into the
+    # payouts ledger): scan the migration chain for the KYC recheck — the
+    # canonical column fetched per farmer, then held against 'VERIFIED'.
+    release_gate_found = False
+    for mig in sorted(mig_dir.glob("*.sql")):
+        try:
+            sql = mig.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if (
+            "release_escrow_for_order" in sql
+            and re.search(r"SELECT f\.payout_kyc_status\s+INTO v_kyc_status", sql)
+            and re.search(r"v_kyc_status IS DISTINCT FROM 'VERIFIED'", sql)
+            and "HELD_FOR_REVIEW" in sql
+        ):
+            release_gate_found = True
+            break
+    if not release_gate_found:
+        problems.append("release_escrow_for_order lacks the payout_kyc_status use-time recheck")
+
+    # (c) use-time gate at the disbursement decision (held -> payable):
+    review = read_file(review_rel)
+    review_ok = bool(review) and 'payout_kyc_status !== "VERIFIED"' in _strip_comments(review)
+    if not review_ok:
+        problems.append("payout review route does not refuse approve for unverified KYC")
+
+    passed = not problems
     return EvalResult(
         name="Sprint M — Payout KYC Gate",
         category="Security",
         score=1 if passed else 0,
-        explanation="Payout setup must gate on verified KYC status.",
-        evidence="KYC gate found." if passed else "REGRESSION: kyc_status check missing from payout-setup."
+        explanation=(
+            "Payout KYC is enforced at money movement (release + disbursement) "
+            "on the schema-true payout_kyc_status column; config-time saving is "
+            "allowed and never self-certifies."
+        ),
+        evidence=(
+            "schema_cols=" + str(len(schema_cols))
+            + "; route clean; release gate present; review gate present"
+            if passed
+            else "; ".join(problems)
+        ),
     )
 
 
@@ -1573,24 +1682,12 @@ def eval_sprint_m_payout_upi_cooling_period() -> EvalResult:
         evidence="Found." if passed else "Not found."
     )
 
-def eval_sprint_m_payout_kyc_verification() -> EvalResult:
-    """
-    PROBE: Does payout-setup POST require KYC verification?
-    PASS:  Checks kyc_status === 'verified' or similar.
-    WHY:   Unverified farmers cannot setup payouts due to regulatory rules.
-    """
-    content = read_file("apps/os-gateway/src/app/api/farmer/payout-setup/route.ts")
-    if not content:
-        return EvalResult("Sprint M — Payout KYC", "Security", 0, "File not found", "")
-    no_comments = _strip_comments(content)
-    passed = "kyc_status" in no_comments and "verified" in no_comments
-    return EvalResult(
-        name="Sprint M — Payout KYC",
-        category="Security",
-        score=1 if passed else 0,
-        explanation="Payout setup must ensure farmer KYC is verified.",
-        evidence="Found." if passed else "Not found."
-    )
+# WO-E F-01 (r234): a SECOND definition of eval_sprint_m_payout_kyc_verification
+# used to live here — a verbatim shadow of the first that silently replaced it
+# at import time (Python name binding: later def wins). A duplicate eval is
+# worse than a weak eval: it makes the register say "covered" while the only
+# active copy is the one nobody reviewed. Deleted; the canonical
+# schema-presence definition lives at the original site above.
 
 def eval_sprint_m_media_moderation_gemini() -> EvalResult:
     """

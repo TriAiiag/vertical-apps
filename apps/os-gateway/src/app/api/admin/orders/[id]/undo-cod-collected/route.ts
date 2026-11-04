@@ -10,6 +10,18 @@ const SESSION_COOKIE = "jayeone_admin_session";
  * 🔧 FEATURE v9 #3: Undo Mark Cash Collected (COD)
  * POST /api/admin/orders/[id]/undo-cod-collected
  * Transitions COD_PAID → COD_PENDING within 24h window.
+ *
+ * WO-E F-02 (r234, issue #103): the entire mutation now lives in ONE
+ * database transaction — the undo_cod_collection RPC — instead of the old
+ * two-statement route (flip payment_status, then reverse the ESCROW_HOLD
+ * with only a console.error on failure: a corrupted ledger under a green
+ * 200). The RPC rechecks every guard under FOR UPDATE: COD rail + COD_PAID
+ * state, the 24h window, fulfillment status (COMPLETED/CANCELLED refuse),
+ * and settlement (ESCROW_RELEASE / payouts rows refuse), then flips the
+ * payment status AND reverses the hold atomically.
+ *
+ * This route keeps only the cheap pre-checks for fast-fail UX; the RPC is
+ * the authority under lock. Refusal reasons map to honest status codes.
  */
 export async function POST(
     req: NextRequest,
@@ -35,27 +47,57 @@ export async function POST(
         return apiError("Undo window expired (24h). Use the dispute flow.", 403);
     }
 
-    const { data: updated, error: updateError } = await supabaseAdmin
-        .from('orders').update({ payment_status: 'COD_PENDING' })
-        .eq('id', orderId).eq('payment_status', 'COD_PAID')
-        .select('id, payment_status').single();
+    // The single-transaction authority. Refusals are structured reasons,
+    // not exceptions — mapped below. A transport-level error (exception /
+    // error payload) is surfaced as 500: never success-with-corruption.
+    const { data: rpcResult, error: rpcError } = await supabaseAdmin
+        .rpc('undo_cod_collection', { p_order_id: orderId });
 
-    if (updateError || !updated) return apiError("Concurrent update conflict. Refresh and retry.", 409);
-
-    // WO-D P0-3 (r228): the 24h undo reverses the cash-collection claim, so
-    // the ESCROW_HOLD written at collection must not keep reading PENDING —
-    // the platform no longer holds that money. Flip to REVERSED (ledger rows
-    // are never deleted; reversal is an append-of-state, same discipline as
-    // mark_holds_of_refunded_orders).
-    const { error: holdFlipError } = await supabaseAdmin
-        .from('escrow_ledger')
-        .update({ status: 'REVERSED', processed_at: new Date().toISOString() })
-        .eq('order_id', orderId)
-        .eq('type', 'ESCROW_HOLD')
-        .eq('status', 'PENDING');
-    if (holdFlipError) {
-        console.error('[UndoCODCollected] ESCROW_HOLD reversal failed:', holdFlipError.message);
+    if (rpcError) {
+        console.error('[UndoCODCollected] undo_cod_collection RPC failed:', rpcError.message);
+        return apiError("Undo failed at the database layer. Nothing was changed.", 500);
+    }
+    if (!rpcResult || typeof rpcResult !== 'object') {
+        console.error('[UndoCODCollected] RPC returned no result object:', rpcResult);
+        return apiError("Undo returned an unexpected result. Nothing was changed.", 500);
     }
 
-    return apiSuccess({ order: updated, message: "Undone. Order is back to COD_PENDING." });
+    const result = rpcResult as {
+        undone?: boolean;
+        reason?: string;
+        order_status?: string;
+        payment_status?: string;
+        holds_reversed?: number;
+    };
+
+    if (result.undone) {
+        return apiSuccess({
+            order: { id: orderId, payment_status: 'COD_PENDING' },
+            holds_reversed: result.holds_reversed ?? 0,
+            message: "Undone. Order is back to COD_PENDING; the escrow hold is reversed.",
+        });
+    }
+
+    switch (result.reason) {
+        case 'not_cod_rail':
+            return apiError("Invalid transition (not_cod_rail): order is not on the COD rail.", 400);
+        case 'not_cod_paid':
+            // The route pre-checked the transition; a mismatch here means a
+            // concurrent writer moved the row between read and lock.
+            return apiError("Concurrent update conflict (not_cod_paid). Refresh and retry.", 409);
+        case 'undo_window_expired':
+            return apiError("Undo window expired (undo_window_expired, 24h). Use the dispute flow.", 403);
+        case 'order_terminal':
+            return apiError(
+                `Order is ${result.order_status ?? 'terminal'} (order_terminal) — cash collection can no longer be undone. Use the dispute flow.`,
+                409,
+            );
+        case 'already_released':
+            return apiError("Escrow already released (already_released) — undo would corrupt the settlement ledger.", 409);
+        case 'already_paid_out':
+            return apiError("Farmer payout already exists (already_paid_out) — undo would corrupt the payout ledger.", 409);
+        default:
+            console.error('[UndoCODCollected] RPC refused with unknown reason:', result.reason);
+            return apiError(`Undo refused by the database guard (${result.reason ?? 'unknown'}). Nothing was changed.`, 409);
+    }
 }
