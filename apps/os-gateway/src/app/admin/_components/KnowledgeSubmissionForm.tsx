@@ -71,10 +71,11 @@ export function KnowledgeSubmissionForm({
           <div className="space-y-4">
 
             <div>
-              <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+              <label htmlFor="ksf-topic" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
                 What problem does this solve? *
               </label>
               <input
+                id="ksf-topic"
                 value={topic}
                 onChange={e => setTopic(e.target.value)}
                 placeholder="e.g. Stem borer in tomato, Leaf curl in chilli..."
@@ -83,10 +84,11 @@ export function KnowledgeSubmissionForm({
             </div>
 
             <div>
-              <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+              <label htmlFor="ksf-remedy" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
                 The Remedy — What to Do *
               </label>
               <textarea
+                id="ksf-remedy"
                 value={remedyText}
                 onChange={e => setRemedyText(e.target.value)}
                 placeholder="Write the remedy in full. Include quantities, timing, how to prepare, how to apply. More detail = better judgment by the layers."
@@ -97,10 +99,11 @@ export function KnowledgeSubmissionForm({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+                <label htmlFor="ksf-crop" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
                   Crop
                 </label>
                 <input
+                  id="ksf-crop"
                   value={cropName}
                   onChange={e => setCropName(e.target.value)}
                   placeholder="Tomato, Gongura..."
@@ -108,10 +111,11 @@ export function KnowledgeSubmissionForm({
                 />
               </div>
               <div>
-                <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+                <label htmlFor="ksf-source-type" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
                   Source Type
                 </label>
                 <select
+                  id="ksf-source-type"
                   value={sourceType}
                   onChange={e => setSourceType(e.target.value as KnowledgeEntry["source_type"])}
                   className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-violet-500/40 transition-colors appearance-none"
@@ -127,10 +131,11 @@ export function KnowledgeSubmissionForm({
             </div>
 
             <div>
-              <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+              <label htmlFor="ksf-climate-zone" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
                 Climate Zone (where this was proven)
               </label>
               <select
+                id="ksf-climate-zone"
                 value={climateZone}
                 onChange={e => setClimateZone(e.target.value)}
                 className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-violet-500/40 transition-colors"

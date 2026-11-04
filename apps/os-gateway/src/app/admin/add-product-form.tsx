@@ -120,8 +120,9 @@ export function AddProductForm() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {/* Name Dropdown */}
                     <div className="flex flex-col gap-2">
-                        <label className="text-xs font-semibold text-neutral-400 tracking-wider uppercase">Select Crop</label>
+                        <label htmlFor="apf-crop" className="text-xs font-semibold text-neutral-400 tracking-wider uppercase">Select Crop</label>
                         <select
+                            id="apf-crop"
                             name="name"
                             value={formData.name}
                             onChange={handleChange}
@@ -133,8 +134,9 @@ export function AddProductForm() {
 
                     {/* Price */}
                     <div className="flex flex-col gap-2">
-                        <label className="text-xs font-semibold text-neutral-400 tracking-wider uppercase">Price (₹) per {activeCropData.unit}</label>
+                        <label htmlFor="apf-price" className="text-xs font-semibold text-neutral-400 tracking-wider uppercase">Price (₹) per {activeCropData.unit}</label>
                         <input
+                            id="apf-price"
                             required
                             type="number"
                             name="price_per_unit"
@@ -147,11 +149,12 @@ export function AddProductForm() {
 
                     {/* Stock Estimate */}
                     <div className="flex flex-col gap-2">
-                        <label className="text-xs font-semibold text-neutral-400 tracking-wider uppercase flex items-center gap-2">
+                        <label htmlFor="apf-yield" className="text-xs font-semibold text-neutral-400 tracking-wider uppercase flex items-center gap-2">
                             <TrendingUp size={14} className="text-emerald-500" />
                             Est. Yield ({activeCropData.unit})
                         </label>
                         <input
+                            id="apf-yield"
                             required
                             type="number"
                             name="stock_available"

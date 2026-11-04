@@ -72,8 +72,9 @@ export function AddProductForm() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs text-neutral-400 mb-1">Crop Name</label>
+          <label htmlFor="fapf-name" className="block text-xs text-neutral-400 mb-1">Crop Name</label>
           <input
+            id="fapf-name"
             type="text"
             required
             value={formData.name}
@@ -85,8 +86,9 @@ export function AddProductForm() {
 
         <div className="flex gap-4">
           <div className="flex-1">
-            <label className="block text-xs text-neutral-400 mb-1">Price (₹ per unit)</label>
+            <label htmlFor="fapf-price" className="block text-xs text-neutral-400 mb-1">Price (₹ per unit)</label>
             <input
+              id="fapf-price"
               type="number"
               step="0.01"
               required
@@ -97,8 +99,9 @@ export function AddProductForm() {
             />
           </div>
           <div className="w-24">
-            <label className="block text-xs text-neutral-400 mb-1">Unit</label>
+            <label htmlFor="fapf-unit" className="block text-xs text-neutral-400 mb-1">Unit</label>
             <select
+              id="fapf-unit"
               value={formData.unit}
               onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
               className="w-full bg-white/[0.05] border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500/50"
@@ -111,8 +114,9 @@ export function AddProductForm() {
         </div>
 
         <div>
-          <label className="block text-xs text-neutral-400 mb-1">Available Quantity</label>
+          <label htmlFor="fapf-quantity" className="block text-xs text-neutral-400 mb-1">Available Quantity</label>
           <input
+            id="fapf-quantity"
             type="number"
             step="0.1"
             required
@@ -124,8 +128,9 @@ export function AddProductForm() {
         </div>
 
         <div>
-          <label className="block text-xs text-neutral-400 mb-1">Description (Optional)</label>
+          <label htmlFor="fapf-description" className="block text-xs text-neutral-400 mb-1">Description (Optional)</label>
           <textarea
+            id="fapf-description"
             value={formData.description}
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
             className="w-full bg-white/[0.05] border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-500/50"

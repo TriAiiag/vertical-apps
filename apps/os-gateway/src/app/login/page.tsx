@@ -172,12 +172,13 @@ function LoginContent() {
                                 </div>
                             )}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
+                                <label htmlFor="login-phone" className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
                                     Phone Number
                                 </label>
                                 <div className="flex items-center gap-2">
                                     <span className="text-neutral-400 font-bold text-lg px-3 py-3 bg-white/[0.05] rounded-xl border border-white/10">+91</span>
                                     <input
+                                        id="login-phone"
                                         type="tel"
                                         placeholder="9876543210"
                                         value={phone}
@@ -211,10 +212,11 @@ function LoginContent() {
                             </div>
 
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
+                                <label htmlFor="login-otp" className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
                                     Enter 6-Digit Code
                                 </label>
                                 <input
+                                    id="login-otp"
                                     type="text"
                                     placeholder="• • • • • •"
                                     value={otp}

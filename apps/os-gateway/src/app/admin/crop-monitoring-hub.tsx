@@ -468,11 +468,11 @@ export function CropMonitoringHub() {
                     <div className="space-y-6">
                         {secondaryQuestions?.map((q) => (
                             <div key={q.id} className="space-y-3">
-                                <label className="text-neutral-300 text-sm font-bold flex items-center gap-2">
+                                <div id={`cmh-q-${q.id}`} className="text-neutral-300 text-sm font-bold flex items-center gap-2">
                                     <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                                     {q.question}
-                                </label>
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                </div>
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3" role="group" aria-labelledby={`cmh-q-${q.id}`}>
                                     {q.options.map((opt: string) => (
                                         <button
                                             key={opt}

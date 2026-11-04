@@ -284,8 +284,8 @@ export function FarmerDashboardHub() {
                                 )}
                                 {cameraMode === 'cctv' && (
                                     <div className="space-y-2">
-                                        <label className="text-[10px] text-neutral-500 font-black uppercase tracking-widest">IP Camera / RTSP Link</label>
-                                        <input type="text" placeholder="rtsp://192.168.1.100:554/stream" value={externalStreamUrl} onChange={e => setExternalStreamUrl(e.target.value)} className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500 transition-colors" />
+                                        <label htmlFor="fdh-rtsp-url" className="text-[10px] text-neutral-500 font-black uppercase tracking-widest">IP Camera / RTSP Link</label>
+                                        <input id="fdh-rtsp-url" type="text" placeholder="rtsp://192.168.1.100:554/stream" value={externalStreamUrl} onChange={e => setExternalStreamUrl(e.target.value)} className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500 transition-colors" />
                                     </div>
                                 )}
                             </div>

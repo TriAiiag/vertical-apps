@@ -13,10 +13,11 @@ export function SearchForm({ crop, setCrop, problem, setProblem, onSubmit }: Sea
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+          <label htmlFor="search-crop" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
             Crop *
           </label>
           <input
+            id="search-crop"
             value={crop}
             onChange={e => setCrop(e.target.value)}
             placeholder="Tomato, Gongura..."
@@ -24,10 +25,11 @@ export function SearchForm({ crop, setCrop, problem, setProblem, onSubmit }: Sea
           />
         </div>
         <div>
-          <label className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
+          <label htmlFor="search-problem" className="text-neutral-500 text-[10px] font-black uppercase tracking-widest block mb-1.5">
             Problem *
           </label>
           <input
+            id="search-problem"
             value={problem}
             onChange={e => setProblem(e.target.value)}
             placeholder="Leaf curl, Aphid..."

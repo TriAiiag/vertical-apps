@@ -161,7 +161,7 @@ export default async function ReceiptPage({
 
                             {/* Trust Story Mini-Carousel */}
                             <div className="p-6 space-y-4">
-                                <label className="text-[9px] text-neutral-500 font-black uppercase tracking-widest block">Verification Mandate (4-Frame Proof)</label>
+                                <span className="text-[9px] text-neutral-500 font-black uppercase tracking-widest block">Verification Mandate (4-Frame Proof)</span>
                                 <div className="grid grid-cols-4 gap-2">
                                     {item.products.verification_images?.slice(0, 4).map((img: string, i: number) => (
                                         <div key={i} className="aspect-[3/4] bg-neutral-900 rounded-xl overflow-hidden border border-white/5">

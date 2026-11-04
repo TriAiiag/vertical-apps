@@ -214,10 +214,11 @@ export function FarmerVerificationForm({ farmerId }: { farmerId?: string }) {
                 <div className="grid grid-cols-1 gap-4">
                     {/* AgriStack Integration */}
                     <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6">
-                        <label className="text-xs font-bold text-neutral-500 uppercase tracking-widest flex items-center gap-2 mb-3">
+                        <label htmlFor="fv-agristack-id" className="text-xs font-bold text-neutral-500 uppercase tracking-widest flex items-center gap-2 mb-3">
                             <FileBadge size={14} className="text-blue-400" /> India AgriStack Farmer ID
                         </label>
                         <input
+                            id="fv-agristack-id"
                             type="text"
                             placeholder="e.g. IN-AP-14-XXXX"
                             value={agristackId}
