@@ -74,7 +74,8 @@ export function NerfVisionLab() {
                 {/* Left Panel: Ingest & Status */}
                 <div className="space-y-6">
                     {!videoFile ? (
-                        <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-violet-500/30 rounded-2xl cursor-pointer hover:bg-violet-500/5 transition-all group">
+                        <label htmlFor="nvl-video-file" className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-violet-500/30 rounded-2xl cursor-pointer hover:bg-violet-500/5 transition-all group">
+                            <span className="sr-only">Upload plant video (Sovereign 3D Ingest)</span>
                             <div className="flex flex-col items-center justify-center pt-5 pb-6 text-violet-400 group-hover:text-violet-300 transition-colors gap-3">
                                 <div className="p-4 bg-violet-500/20 rounded-full">
                                     <Video size={32} />
@@ -84,7 +85,7 @@ export function NerfVisionLab() {
                                     <p className="text-[10px] uppercase font-bold tracking-widest text-violet-500/60 mt-1">Sovereign 3D Ingest</p>
                                 </div>
                             </div>
-                            <input type="file" className="hidden" accept="video/mp4,video/webm" onChange={handleVideoSelect} />
+                            <input id="nvl-video-file" type="file" className="hidden" accept="video/mp4,video/webm" onChange={handleVideoSelect} />
                         </label>
                     ) : (
                         <div className="bg-black/50 rounded-2xl overflow-hidden relative border border-white/5 h-48 flex items-center justify-center">

@@ -524,10 +524,11 @@ export function CartDrawer() {
 
                             {/* Name */}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">మీ పేరు / Your Name *</label>
+                                <label htmlFor="cart-customer-name" className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">మీ పేరు / Your Name *</label>
                                 <div className="relative">
                                     <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
                                     <input
+                                        id="cart-customer-name"
                                         type="text"
                                         placeholder="Enter your full name"
                                         value={customerName}
@@ -539,10 +540,11 @@ export function CartDrawer() {
 
                             {/* Phone */}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">ఫోన్ నంబర్ / Phone Number *</label>
+                                <label htmlFor="cart-customer-phone" className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">ఫోన్ నంబర్ / Phone Number *</label>
                                 <div className="relative">
                                     <Phone size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
                                     <input
+                                        id="cart-customer-phone"
                                         type="tel"
                                         placeholder="9876543210"
                                         value={customerPhone}
@@ -554,10 +556,11 @@ export function CartDrawer() {
 
                             {/* Address */}
                             <div>
-                                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">డెలివరీ చిరునామా / Delivery Address *</label>
+                                <label htmlFor="cart-customer-address" className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-2 block">డెలివరీ చిరునామా / Delivery Address *</label>
                                 <div className="relative">
                                     <MapPin size={16} className="absolute left-4 top-4 text-neutral-500" />
                                     <textarea
+                                        id="cart-customer-address"
                                         placeholder="Flat/House No, Street, Area, City, PIN"
                                         value={customerAddress}
                                         onChange={(e) => {

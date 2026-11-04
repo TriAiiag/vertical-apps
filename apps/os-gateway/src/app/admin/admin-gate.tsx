@@ -102,10 +102,11 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
                     onSubmit={handleLogin}
                     className="bg-white/[0.03] border border-white/10 backdrop-blur-xl rounded-3xl p-8"
                 >
-                    <label className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
+                    <label htmlFor="admin-gate-password" className="text-xs font-semibold text-neutral-400 tracking-widest uppercase mb-2 block">
                         Admin Password
                     </label>
                     <input
+                        id="admin-gate-password"
                         type="password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}

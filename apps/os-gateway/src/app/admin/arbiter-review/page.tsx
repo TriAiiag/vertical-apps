@@ -197,19 +197,19 @@ export default function ArbiterReviewPage() {
                                         <h4 className="text-[10px] font-black uppercase tracking-widest text-neutral-500">Arbiter Intelligence Payload</h4>
                                         <div className="bg-black/40 rounded-3xl p-6 border border-white/5 grid grid-cols-2 gap-6">
                                             <div>
-                                                <label className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">Detected Issue</label>
+                                                <span className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">Detected Issue</span>
                                                 <p className="text-white font-bold">{selectedReview.disease || "Healthy"}</p>
                                             </div>
                                             <div>
-                                                <label className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">AI Confidence</label>
+                                                <span className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">AI Confidence</span>
                                                 <p className="text-amber-500 font-bold">{selectedReview.confidence}%</p>
                                             </div>
                                             <div>
-                                                <label className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">AI Recommendation</label>
+                                                <span className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">AI Recommendation</span>
                                                 <p className="text-white/60 text-xs italic">{selectedReview.final_status}</p>
                                             </div>
                                             <div>
-                                                <label className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">Farmer</label>
+                                                <span className="text-neutral-500 text-[8px] font-black uppercase tracking-widest block mb-1">Farmer</span>
                                                 <p className="text-emerald-500 font-bold">{selectedReview.farmers?.name}</p>
                                             </div>
                                         </div>

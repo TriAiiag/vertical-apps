@@ -60,8 +60,8 @@ export function SavedAddressSelector({ onSelect }: Props) {
 
     return (
         <div className="mb-4">
-            <label className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-3 block">Saved Addresses</label>
-            <div className="flex flex-col gap-2">
+            <span id="saved-addresses-caption" className="text-xs font-semibold text-neutral-400 uppercase tracking-widest mb-3 block">Saved Addresses</span>
+            <div className="flex flex-col gap-2" role="group" aria-labelledby="saved-addresses-caption">
                 {addresses.map(addr => (
                     <button
                         type="button"

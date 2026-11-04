@@ -47,10 +47,11 @@ export default function AgriTransitionTracker() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
                         {/* Left Side */}
                         <div className="bg-black/40 border border-white/5 rounded-2xl p-6">
-                            <label className="text-xs font-bold text-neutral-500 uppercase tracking-widest block mb-2">Current Chemical Cost (per acre)</label>
+                            <label htmlFor="transition-chem-cost" className="text-xs font-bold text-neutral-500 uppercase tracking-widest block mb-2">Current Chemical Cost (per acre)</label>
                             <div className="relative">
                                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 font-mono">₹</span>
                                 <input
+                                    id="transition-chem-cost"
                                     type="number"
                                     value={chemCost ? chemCost : ''}
                                     onChange={(e) => setChemCost(Number(e.target.value))}
@@ -63,7 +64,7 @@ export default function AgriTransitionTracker() {
 
                         {/* Right Side */}
                         <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-6 flex flex-col justify-center">
-                            <label className="text-xs font-bold text-emerald-500/50 uppercase tracking-widest block mb-2">Jayeone Natural Equivalent</label>
+                            <span className="text-xs font-bold text-emerald-500/50 uppercase tracking-widest block mb-2">Jayeone Natural Equivalent</span>
                             <div className="text-3xl font-black text-emerald-400 font-mono mb-1">
                                 ₹{naturalEquivalentCost.toFixed(2)}
                             </div>

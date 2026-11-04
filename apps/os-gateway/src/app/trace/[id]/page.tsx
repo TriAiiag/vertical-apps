@@ -143,11 +143,11 @@ export default async function TraceabilityPage({ params }: { params: Promise<{ i
                                     <div className="flex-1 space-y-4">
                                         <div className="grid grid-cols-2 gap-4">
                                             <div>
-                                                <label className="text-[8px] text-neutral-500 uppercase font-black block">Diagnosis</label>
+                                                <span className="text-[8px] text-neutral-500 uppercase font-black block">Diagnosis</span>
                                                 <span className="text-sm font-bold text-emerald-400">{trace.diagnosis || 'Healthy'}</span>
                                             </div>
                                             <div>
-                                                <label className="text-[8px] text-neutral-500 uppercase font-black block">Confidence</label>
+                                                <span className="text-[8px] text-neutral-500 uppercase font-black block">Confidence</span>
                                                 <span className="text-sm font-bold text-white">{trace.purityScore}%</span>
                                             </div>
                                         </div>

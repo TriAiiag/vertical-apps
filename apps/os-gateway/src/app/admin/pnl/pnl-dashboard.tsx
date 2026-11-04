@@ -266,8 +266,9 @@ export function PnLDashboard() {
                     </h3>
                     <form onSubmit={handleAddExpense} className="space-y-4">
                         <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">Expense Category</label>
+                            <label htmlFor="pnl-expense-category" className="block text-xs font-medium text-slate-400 mb-1">Expense Category</label>
                             <select
+                                id="pnl-expense-category"
                                 value={category}
                                 onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-emerald-500"
@@ -280,8 +281,9 @@ export function PnLDashboard() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">Amount (₹ INR Integer)</label>
+                            <label htmlFor="pnl-expense-amount" className="block text-xs font-medium text-slate-400 mb-1">Amount (₹ INR Integer)</label>
                             <input
+                                id="pnl-expense-amount"
                                 type="number"
                                 required
                                 min="1"
@@ -294,8 +296,9 @@ export function PnLDashboard() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">Date</label>
+                            <label htmlFor="pnl-expense-date" className="block text-xs font-medium text-slate-400 mb-1">Date</label>
                             <input
+                                id="pnl-expense-date"
                                 type="date"
                                 required
                                 value={expenseDate}
@@ -305,8 +308,9 @@ export function PnLDashboard() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">Description / Note (Optional)</label>
+                            <label htmlFor="pnl-expense-description" className="block text-xs font-medium text-slate-400 mb-1">Description / Note (Optional)</label>
                             <input
+                                id="pnl-expense-description"
                                 type="text"
                                 maxLength={100}
                                 placeholder="e.g. Purchased 40kg tomatoes from Anantapur mandi"

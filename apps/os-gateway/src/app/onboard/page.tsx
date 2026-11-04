@@ -241,8 +241,9 @@ const OnboardingPage = () => {
 
               <div className="space-y-6">
                 <div className="space-y-2 group">
-                  <label className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">Full Name</label>
-                  <input 
+                  <label htmlFor="onboard-full-name" className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">Full Name</label>
+                  <input
+                    id="onboard-full-name"
                     type="text" 
                     placeholder="Enter your name" 
                     className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 outline-none focus:border-emerald-500/50 focus:bg-white/[0.07] transition-all text-xl"
@@ -252,8 +253,9 @@ const OnboardingPage = () => {
                 </div>
 
                 <div className="space-y-2 group">
-                  <label className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">WhatsApp Phone</label>
-                  <input 
+                  <label htmlFor="onboard-phone" className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">WhatsApp Phone</label>
+                  <input
+                    id="onboard-phone"
                     type="tel" 
                     placeholder="+91 ..." 
                     className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 outline-none focus:border-emerald-500/50 focus:bg-white/[0.07] transition-all text-xl"
@@ -263,8 +265,9 @@ const OnboardingPage = () => {
                 </div>
 
                 <div className="space-y-2 group">
-                  <label className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">Date of Birth</label>
-                  <input 
+                  <label htmlFor="onboard-dob" className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400">Date of Birth</label>
+                  <input
+                    id="onboard-dob"
                     type="date" 
                     className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 outline-none focus:border-emerald-500/50 focus:bg-white/[0.07] transition-all text-xl [color-scheme:dark]"
                     value={formData.date_of_birth}
@@ -275,8 +278,8 @@ const OnboardingPage = () => {
                 </div>
 
                 <div className="space-y-2 group">
-                  <label className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400 text-center block">Communication Language</label>
-                  <div className="grid grid-cols-2 gap-4">
+                  <span id="onboard-lang-caption" className="text-xs font-bold uppercase tracking-widest text-emerald-400/70 group-focus-within:text-emerald-400 text-center block">Communication Language</span>
+                  <div className="grid grid-cols-2 gap-4" role="group" aria-labelledby="onboard-lang-caption">
                     {['Telugu', 'English'].map(lang => (
                         <button 
                             key={lang}
@@ -316,8 +319,9 @@ const OnboardingPage = () => {
                       
                       {isSelected && (
                         <div className="px-4 pb-4 animate-in fade-in slide-in-from-top-2">
-                          <label className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 mb-2 block">Planting Date</label>
-                          <input 
+                          <label htmlFor={`onboard-planting-${crop.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 mb-2 block">Planting Date</label>
+                          <input
+                            id={`onboard-planting-${crop.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
                             type="date"
                             className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:border-emerald-500/50 outline-none"
                             onChange={(e) => {
