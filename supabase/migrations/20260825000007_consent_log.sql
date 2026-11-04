@@ -86,19 +86,30 @@ CREATE POLICY service_role_all_consent
 -- ----------------------------------------------------------------
 -- 3. Constraints
 -- ----------------------------------------------------------------
-ALTER TABLE public.consent_log
-    ADD CONSTRAINT chk_consent_type_valid
-    CHECK (consent_type IN (
-        'privacy_policy',
-        'terms',
-        'marketing',
-        'data_processing'
-    ));
+-- r241 repair: guard both CHECK adds for re-runs (idempotency).
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.consent_log'::regclass
+                     AND conname = 'chk_consent_type_valid') THEN
+        ALTER TABLE public.consent_log
+            ADD CONSTRAINT chk_consent_type_valid
+            CHECK (consent_type IN (
+                'privacy_policy',
+                'terms',
+                'marketing',
+                'data_processing'
+            ));
+    END IF;
 
--- withdrawn_at, if set, must be after consented_at.
-ALTER TABLE public.consent_log
-    ADD CONSTRAINT chk_withdrawn_after_consented
-    CHECK (withdrawn_at IS NULL OR withdrawn_at >= consented_at);
+    -- withdrawn_at, if set, must be after consented_at.
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'public.consent_log'::regclass
+                     AND conname = 'chk_withdrawn_after_consented') THEN
+        ALTER TABLE public.consent_log
+            ADD CONSTRAINT chk_withdrawn_after_consented
+            CHECK (withdrawn_at IS NULL OR withdrawn_at >= consented_at);
+    END IF;
+END $$;
 
 COMMENT ON TABLE public.consent_log IS
     '🔐 P0-L2: Immutable audit trail of user consent captures. Required by DPDP 2023 §6–§8 and GDPR Art. 7. Write-once; withdrawals update withdrawn_at rather than delete the row.';

@@ -92,6 +92,9 @@ BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'farmers') THEN
         DROP POLICY IF EXISTS "Enable insert for all" ON public.farmers;
         DROP POLICY IF EXISTS "Enable update for self" ON public.farmers;
+        -- r241 repair: farmers_update_self already exists in prod (off-book
+        -- consolidated-RLS session); unguarded CREATE aborted the whole file.
+        DROP POLICY IF EXISTS "farmers_update_self" ON public.farmers;
         CREATE POLICY "farmers_update_self" ON public.farmers 
             FOR UPDATE TO authenticated 
             USING (auth.uid() = user_id) 
@@ -101,12 +104,14 @@ BEGIN
     -- Wallets
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'wallet_transactions') THEN
         DROP POLICY IF EXISTS "System full transaction access" ON public.wallet_transactions;
+        DROP POLICY IF EXISTS "wallet_tx_service" ON public.wallet_transactions;
         CREATE POLICY "wallet_tx_service" ON public.wallet_transactions 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
 
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'wallets') THEN
         DROP POLICY IF EXISTS "System full access" ON public.wallets;
+        DROP POLICY IF EXISTS "wallets_service" ON public.wallets;
         CREATE POLICY "wallets_service" ON public.wallets 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
@@ -114,12 +119,14 @@ BEGIN
     -- Knowledge Base & Training Lake
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'knowledge_vault') THEN
         DROP POLICY IF EXISTS "Allow authed insert kb" ON public.knowledge_vault;
+        DROP POLICY IF EXISTS "kb_service_insert" ON public.knowledge_vault;
         CREATE POLICY "kb_service_insert" ON public.knowledge_vault 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
 
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'training_data_lake') THEN
         DROP POLICY IF EXISTS "training_data_lake_insert_policy" ON public.training_data_lake;
+        DROP POLICY IF EXISTS "training_data_lake_service_insert" ON public.training_data_lake;
         CREATE POLICY "training_data_lake_service_insert" ON public.training_data_lake 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
@@ -128,12 +135,14 @@ BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'disease_detections') THEN
         DROP POLICY IF EXISTS "Enable all for service key" ON public.disease_detections;
         DROP POLICY IF EXISTS "Enable insert for all" ON public.disease_detections;
+        DROP POLICY IF EXISTS "disease_detections_service" ON public.disease_detections;
         CREATE POLICY "disease_detections_service" ON public.disease_detections 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
 
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'field_observations') THEN
         DROP POLICY IF EXISTS "field_observations: Service role full access" ON public.field_observations;
+        DROP POLICY IF EXISTS "field_observations_service" ON public.field_observations;
         CREATE POLICY "field_observations_service" ON public.field_observations 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
@@ -141,12 +150,14 @@ BEGIN
     -- Addresses & Wishlists
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'saved_addresses') THEN
         DROP POLICY IF EXISTS "Addresses write based on phone" ON public.saved_addresses;
+        DROP POLICY IF EXISTS "saved_addresses_service" ON public.saved_addresses;
         CREATE POLICY "saved_addresses_service" ON public.saved_addresses 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
 
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'wishlist_items') THEN
         DROP POLICY IF EXISTS "Wishlist write based on phone" ON public.wishlist_items;
+        DROP POLICY IF EXISTS "wishlist_items_service" ON public.wishlist_items;
         CREATE POLICY "wishlist_items_service" ON public.wishlist_items 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;
@@ -154,6 +165,7 @@ BEGIN
     -- Product Reviews
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'product_reviews') THEN
         DROP POLICY IF EXISTS "Allow authenticated users to insert reviews" ON public.product_reviews;
+        DROP POLICY IF EXISTS "product_reviews_service" ON public.product_reviews;
         CREATE POLICY "product_reviews_service" ON public.product_reviews 
             FOR ALL TO service_role USING (true) WITH CHECK (true);
     END IF;

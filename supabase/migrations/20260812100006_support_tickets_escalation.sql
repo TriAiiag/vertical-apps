@@ -15,10 +15,13 @@ CREATE TABLE IF NOT EXISTS support_tickets (
 -- Enable RLS
 ALTER TABLE support_tickets ENABLE ROW LEVEL SECURITY;
 
+-- r241 repair: guard for re-runs (idempotency — policy names exist after first apply)
+DROP POLICY IF EXISTS "Customers view own tickets" ON support_tickets;
 CREATE POLICY "Customers view own tickets"
 ON support_tickets FOR SELECT
 USING (auth.uid() = customer_id);
 
+DROP POLICY IF EXISTS "Customers create tickets" ON support_tickets;
 CREATE POLICY "Customers create tickets"
 ON support_tickets FOR INSERT
 WITH CHECK (auth.uid() = customer_id);

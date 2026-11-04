@@ -22,7 +22,10 @@ CREATE INDEX IF NOT EXISTS idx_disputes_buyer_id ON public.disputes(buyer_id);
 CREATE INDEX IF NOT EXISTS idx_disputes_status ON public.disputes(status);
 
 -- 3. Farm Plot & Family Member Indexes (from 51.0, 55.0)
+-- r241 repair: idx_family_members_farmer_id below needs farmer_id, which prod's
+-- family_members lacks (only user_id exists). Add it alongside user_id.
 ALTER TABLE public.family_members ADD COLUMN IF NOT EXISTS user_id UUID;
+ALTER TABLE public.family_members ADD COLUMN IF NOT EXISTS farmer_id UUID REFERENCES public.farmers(id);
 CREATE INDEX IF NOT EXISTS idx_farm_plots_farmer_id ON public.farm_plots(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_family_members_farmer_id ON public.family_members(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_family_members_user_id ON public.family_members(user_id);
@@ -31,7 +34,9 @@ CREATE INDEX IF NOT EXISTS idx_family_members_user_id ON public.family_members(u
 ALTER TABLE public.rate_limits ADD COLUMN IF NOT EXISTS ip TEXT;
 ALTER TABLE public.rate_limits ADD COLUMN IF NOT EXISTS endpoint TEXT;
 CREATE INDEX IF NOT EXISTS idx_rate_limits_ip_endpoint ON public.rate_limits(ip, endpoint);
-CREATE INDEX IF NOT EXISTS idx_processed_webhooks_event ON public.processed_webhooks(event_id);
+-- r241 repair: prod processed_webhooks has razorpay_event_id (not event_id) —
+-- it is the dedup column (UNIQUE constraint webhook side); index that.
+CREATE INDEX IF NOT EXISTS idx_processed_webhooks_event ON public.processed_webhooks(razorpay_event_id);
 CREATE INDEX IF NOT EXISTS idx_checkout_idempotency_created ON public.checkout_idempotency(created_at);
 
 -- 5. Product Quality & Lifecycle Queries (from 12.0, 16.0)

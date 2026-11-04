@@ -41,5 +41,9 @@
 -- NOTE: CONCURRENTLY prevents a share lock on the live table during index
 -- build. This means the migration cannot run inside a transaction block.
 -- Supabase migrations outside transaction context are idempotent by design.
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_vault_embedding_hnsw
+-- r241 repair: CONCURRENTLY cannot run inside the per-file transaction that
+-- supabase db push wraps every migration in (verified on clone: 'CREATE INDEX
+-- CONCURRENTLY cannot run inside a transaction block'). knowledge_vault is tiny
+-- (47 rows); a plain build is instant and safe.
+CREATE INDEX IF NOT EXISTS idx_vault_embedding_hnsw
 ON public.knowledge_vault USING hnsw (embedding vector_cosine_ops);

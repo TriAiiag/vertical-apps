@@ -30,6 +30,20 @@ CREATE POLICY "Admins and reviewers can manage scan reviews" ON public.scan_revi
     USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'))
     WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'));
 
+-- r241 repair: arbiter_decisions.farmer_id is TEXT in prod (72/72 rows are valid
+-- UUIDs, verified read-only on 2026-11-04) while auth.uid() is UUID — the policy
+-- below dies with 'operator does not exist: text = uuid'. Convert the column.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = 'public.arbiter_decisions'::regclass
+          AND a.attname = 'farmer_id' AND a.atttypid = 'text'::regtype
+    ) THEN
+        ALTER TABLE public.arbiter_decisions
+            ALTER COLUMN farmer_id TYPE uuid USING farmer_id::uuid;
+    END IF;
+END $$;
+
 DROP POLICY IF EXISTS "Farmers can read their own scan reviews" ON public.scan_reviews;
 CREATE POLICY "Farmers can read their own scan reviews" ON public.scan_reviews
     FOR SELECT TO authenticated
