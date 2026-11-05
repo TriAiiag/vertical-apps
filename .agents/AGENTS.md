@@ -79,4 +79,5 @@ These rules apply to ALL AI agents creating, modifying, or reviewing PostgreSQL 
 ## 7. Forward-Only Migrations
 - Always write idempotent, forward-fixing migrations (`IF NOT EXISTS` / `IF EXISTS`). Never write data-destroying rollbacks in production.
 - Never use `service_role` in client components or export it via `NEXT_PUBLIC_*`.
+- **Applied-migration immutability (r181, A6):** once a migration has been applied anywhere, its file is frozen history. Drift between an applied file and the live catalog (column lists, FK actions, constraints) is a **DRIFT-class finding** — reconcile with a new forward migration or a documented reconciliation in the chain-repair PR (the #143 pattern), never by editing the applied file and never by assuming the file is truth. Precedent: `init_schema.sql:219` declares `order_items.product_id … ON DELETE SET NULL` while the live FK is `ON DELETE RESTRICT` with no bridging migration (r180 DRIFT-1).
 
