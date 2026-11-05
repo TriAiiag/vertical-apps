@@ -69,21 +69,29 @@ export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
     // r181 shadow-B SB-1: maskField returns '****'+last4, so a source whose
     // decrypted length is ≤4 would be echoed IN FULL inside the "mask". Legacy
     // rows written before validation existed are reachable on the READ side,
-    // so short sources are nulled instead of masked.
-    const maskOrShort = (crypto: { decrypt: (v: string) => string; mask: (v: string) => string }, source: string | null | undefined): string | null => {
-      if (!source) return null;
+    // so short sources are nulled instead of masked. Masking stays a direct
+    // BankAccountCrypto.mask / IfscCrypto.mask call — never a raw slice, which
+    // would display ciphertext fragments on encrypted rows.
+    const accountSource = farmer.bank_account_number_encrypted || farmer.bank_account_number;
+    let bankAccountMasked: string | null = null;
+    if (accountSource) {
       try {
-        const plain = crypto.decrypt(source);
-        if (!plain || plain.length <= 4) return null;
-        const masked = crypto.mask(source);
-        return masked === "****" ? null : masked;
+        const plain = BankAccountCrypto.decrypt(accountSource);
+        bankAccountMasked = plain && plain.length > 4 ? BankAccountCrypto.mask(accountSource) : null;
       } catch {
-        return null; // corrupt envelope — never leak, never crash
+        bankAccountMasked = null; // corrupt envelope — never leak, never crash
       }
-    };
-
-    const maskedAccount = maskOrShort(BankAccountCrypto, farmer.bank_account_number_encrypted || farmer.bank_account_number);
-    const maskedIfsc = maskOrShort(IfscCrypto, farmer.bank_ifsc_encrypted || farmer.bank_ifsc_code);
+    }
+    const ifscSource = farmer.bank_ifsc_encrypted || farmer.bank_ifsc_code;
+    let ifscMasked: string | null = null;
+    if (ifscSource) {
+      try {
+        const plain = IfscCrypto.decrypt(ifscSource);
+        ifscMasked = plain && plain.length > 4 ? IfscCrypto.mask(ifscSource) : null;
+      } catch {
+        ifscMasked = null;
+      }
+    }
 
     return apiSuccess({
       farmer_id: farmer.id,
@@ -91,9 +99,9 @@ export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       payout_upi_pending: farmer.payout_upi_pending || null,
       payout_upi_change_requested_at: farmer.payout_upi_change_requested_at || null,
       // 🔐 P0-L7: masked display via field-crypto (envelope if present, legacy plaintext otherwise)
-      bank_account_number: maskedAccount,
+      bank_account_number: bankAccountMasked,
       // r181: IFSC masked on GET too (was raw here while POST masked it — inconsistent exposure)
-      bank_ifsc_code: maskedIfsc,
+      bank_ifsc_code: ifscMasked,
       payout_kyc_status: farmer.payout_kyc_status || "UNVERIFIED",
     });
   } catch (err: unknown) {
