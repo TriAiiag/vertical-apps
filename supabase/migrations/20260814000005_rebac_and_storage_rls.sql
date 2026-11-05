@@ -12,6 +12,13 @@ ALTER TABLE public.family_members ADD COLUMN IF NOT EXISTS farmer_id UUID REFERE
 -- below. Clean installs get it from 20260810000001; the off-book prod shape does
 -- not, so add it here (nullable-free: NOT NULL DEFAULT true, empty table = zero risk).
 ALTER TABLE public.family_members ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+-- r242 repair (clean-install 42703, caught by the fail-loud db-reset lane):
+-- the orders policy below references fm.user_id, which the CLEAN chain
+-- only adds later (20260818100001). Alias-qualified subquery columns are
+-- validated at CREATE POLICY time, so a one-pass install died with
+-- SQLSTATE 42703. Add it here (the prod shape already has it; the later
+-- ADD COLUMN IF NOT EXISTS becomes a no-op on both).
+ALTER TABLE public.family_members ADD COLUMN IF NOT EXISTS user_id UUID;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS farmer_id UUID REFERENCES public.farmers (id);
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 
