@@ -8,12 +8,34 @@ import { withFarmerAuth } from "@/lib/security/with-auth";
 import { sendWhatsAppAlert } from "@/lib/integrations/whatsapp";
 import { BankAccountCrypto, IfscCrypto } from "@/lib/security/field-crypto"; // 🔐 P0-L7 write-path encryption (Phase-6 audit)
 
+// r181 (Issue #145 part A / PR #146 adjudication):
+//  - Identity: session.userId is an auth.users.id. Every lookup resolves the farmer
+//    row through farmers.user_id (partial UNIQUE index) and writes target the
+//    returned entity id — never session.userId directly.
+//  - KYC: the pre-config gate reads payout_kyc_status (live column, default
+//    'UNVERIFIED'; PR #142 adds the admin verification workflow with the same
+//    'VERIFIED'/'REJECTED'/'SUSPENDED' domain). The route no longer self-stamps
+//    payout_kyc_status='VERIFIED' — self-verification is closed.
+//  - Alerts moved AFTER the committed update (r180: notification-before-commit
+//    could announce a change that never happened).
+//  - Input hardening: explicit-null = not provided; strings trimmed and length-
+//    capped; bank account must be 5-20 digits (also closes the ≤4-char mask echo
+//    edge in maskField); empty payloads are rejected.
+//  - GET masks BOTH bank fields (IFSC was previously returned raw on GET while
+//    POST masked it).
+// Schema note: the *_encrypted envelope columns arrive with migration
+// 20260825000005_encrypt_bank_fields.sql (PR #143 chain). The write path keeps the
+// envelope form (L-7); see the r181 PR description for the ordering dependency.
+
 interface PayoutSetupRequest {
-  farmer_id: string;
-  payout_upi_id?: string;
-  bank_account_number?: string;
-  bank_ifsc_code?: string;
+  payout_upi_id?: string | null;
+  bank_account_number?: string | null;
+  bank_ifsc_code?: string | null;
 }
+
+const UPI_VPA_RE = /^[\w.-]{2,64}@[\w.-]{2,64}$/;
+const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const BANK_ACCOUNT_RE = /^[0-9]{5,20}$/;
 
 export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
   try {
@@ -23,18 +45,22 @@ export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       return apiError("Rate limit exceeded.", 429);
     }
 
-    const farmerId = session.userId;
-
     const supabase = getSupabaseServerAdmin();
+
     const { data: farmer, error } = await supabase
       .from("farmers")
       .select("id, name, phone, payout_upi_id, bank_account_number, bank_account_number_encrypted, bank_ifsc_code, bank_ifsc_encrypted, payout_kyc_status, payout_upi_pending, payout_upi_change_requested_at")
-      .eq("id", farmerId)
+      .eq("user_id", session.userId)
       .single();
 
     if (error || !farmer) {
       return apiError("Farmer record not found.", 404);
     }
+
+    const maskedAccount = BankAccountCrypto.mask(farmer.bank_account_number_encrypted || farmer.bank_account_number);
+    const maskedIfsc = farmer.bank_ifsc_encrypted
+      ? IfscCrypto.mask(farmer.bank_ifsc_encrypted)
+      : (farmer.bank_ifsc_code ? IfscCrypto.mask(farmer.bank_ifsc_code) : null);
 
     return apiSuccess({
       farmer_id: farmer.id,
@@ -42,10 +68,9 @@ export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       payout_upi_pending: farmer.payout_upi_pending || null,
       payout_upi_change_requested_at: farmer.payout_upi_change_requested_at || null,
       // 🔐 P0-L7: masked display via field-crypto (envelope if present, legacy plaintext otherwise)
-      bank_account_number: BankAccountCrypto.mask(farmer.bank_account_number_encrypted || farmer.bank_account_number) === "****"
-          ? null
-          : BankAccountCrypto.mask(farmer.bank_account_number_encrypted || farmer.bank_account_number),
-      bank_ifsc_code: farmer.bank_ifsc_encrypted ? IfscCrypto.mask(farmer.bank_ifsc_encrypted) : (farmer.bank_ifsc_code || null),
+      bank_account_number: maskedAccount === "****" ? null : maskedAccount,
+      // r181: IFSC masked on GET too (was raw here while POST masked it — inconsistent exposure)
+      bank_ifsc_code: maskedIfsc === "****" ? null : maskedIfsc,
       payout_kyc_status: farmer.payout_kyc_status || "UNVERIFIED",
     });
   } catch (err: unknown) {
@@ -62,73 +87,113 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       return apiError("Rate limit exceeded.", 429);
     }
 
-    const body = (await req.json()) as PayoutSetupRequest;
-
-    // Validate UPI ID format if provided
-    if (body.payout_upi_id && !/^[\w.-]+@[\w.-]+$/.test(body.payout_upi_id)) {
-      return apiError("Invalid UPI VPA format.", 400);
+    let body: PayoutSetupRequest;
+    try {
+      body = (await req.json()) as PayoutSetupRequest;
+    } catch {
+      return apiError("Request body must be valid JSON.", 400);
+    }
+    if (!body || typeof body !== "object") {
+      return apiError("Request body must be a JSON object.", 400);
     }
 
-    // Validate IFSC Code format if provided
-    if (body.bank_ifsc_code && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(body.bank_ifsc_code)) {
+    // r181: explicit null = field not provided (previously null slipped past the
+    // truthiness validation but still triggered writes/alerts).
+    const upiId = typeof body.payout_upi_id === "string" ? body.payout_upi_id.trim() : undefined;
+    const bankAccount = typeof body.bank_account_number === "string" ? body.bank_account_number.trim() : undefined;
+    const ifscCode = typeof body.bank_ifsc_code === "string" ? body.bank_ifsc_code.trim().toUpperCase() : undefined;
+
+    if (upiId !== undefined && !UPI_VPA_RE.test(upiId)) {
+      return apiError("Invalid UPI VPA format.", 400);
+    }
+    if (ifscCode !== undefined && !IFSC_RE.test(ifscCode)) {
       return apiError("Invalid IFSC code format.", 400);
+    }
+    if (bankAccount !== undefined && !BANK_ACCOUNT_RE.test(bankAccount)) {
+      return apiError("Invalid bank account number — expected 5-20 digits.", 400);
+    }
+    if (upiId === undefined && bankAccount === undefined && ifscCode === undefined) {
+      return apiError("Nothing to update — provide at least one payout field.", 400);
     }
 
     const supabase = getSupabaseServerAdmin();
-    
-    // Domain: Payout UPI Requires KYC Verified
-    const { data: farmerCheck } = await supabase.from("farmers").select("kyc_status, phone").eq("id", session.userId).single();
-    if (!farmerCheck || farmerCheck.kyc_status !== 'verified') {
-        return apiError("KYC must be verified before configuring payout methods.", 403);
+
+    // Resolve the farmer row through farmers.user_id BEFORE any check or write.
+    const { data: farmerRow, error: farmerRowError } = await supabase
+      .from("farmers")
+      .select("id, phone, payout_kyc_status")
+      .eq("user_id", session.userId)
+      .single();
+
+    if (farmerRowError || !farmerRow) {
+      return apiError("Farmer record not found.", 404);
     }
+    const farmerId = farmerRow.id;
+
+    // Domain: Payout configuration requires KYC VERIFIED. payout_kyc_status is the
+    // live column (20260818100002); 'VERIFIED' matches PR #142's admin workflow
+    // domain. Self-verification stays closed — this route never stamps it.
+    if (farmerRow.payout_kyc_status !== "VERIFIED") {
+      return apiError("KYC must be verified before configuring payout methods.", 403);
+    }
+
     const updatePayload: Record<string, unknown> = {
-      payout_kyc_status: "VERIFIED",
       updated_at: new Date().toISOString(),
     };
 
-    if (body.payout_upi_id !== undefined) {
-        if (farmerCheck.phone) {
-          await sendWhatsAppAlert(farmerCheck.phone, "SECURITY ALERT: Your Jayeon OS payout UPI ID change has been initiated. If you did not request this, contact support immediately.");
-        }
-        updatePayload.payout_upi_pending = body.payout_upi_id;
-        updatePayload.payout_upi_change_requested_at = new Date().toISOString();
+    if (upiId !== undefined) {
+      updatePayload.payout_upi_pending = upiId;
+      updatePayload.payout_upi_change_requested_at = new Date().toISOString();
     }
-    // 🔐 P0-L7 (Phase-6 audit correction): the submitted migration added *_encrypted columns
-    // but NEVER updated this writer — new rows would keep arriving in plaintext, leaving L-7 open.
-    // Write-path now stores ChaCha20-Poly1305 envelopes. Plaintext columns are kept (read-side
-    // fallback) until the drop migration 20260826000005 runs after the backfill script.
-    if (body.bank_account_number !== undefined) {
-        // 🔐 Round 10 (F8): silent-instrument asymmetry — UPI changes alert the
-        // farmer, bank changes did not. A stolen session could redirect payouts
-        // with zero out-of-band signal.
-        if (farmerCheck.phone) {
-          await sendWhatsAppAlert(farmerCheck.phone, "SECURITY ALERT: Your Jayeon OS bank account details change has been initiated. If you did not request this, contact support immediately.");
-        }
-        updatePayload.bank_account_number_encrypted = BankAccountCrypto.encrypt(body.bank_account_number);
-        updatePayload.bank_account_number = null; // blank the legacy plaintext copy
+    // 🔐 P0-L7 write path: envelopes in the *_encrypted columns; the legacy
+    // plaintext copies are blanked. Requires 20260825000005 (PR #143 chain).
+    if (bankAccount !== undefined) {
+      updatePayload.bank_account_number_encrypted = BankAccountCrypto.encrypt(bankAccount);
+      updatePayload.bank_account_number = null; // blank the legacy plaintext copy
     }
-    if (body.bank_ifsc_code !== undefined) {
-        updatePayload.bank_ifsc_encrypted = IfscCrypto.encrypt(body.bank_ifsc_code);
-        updatePayload.bank_ifsc_code = null; // blank the legacy plaintext copy
+    if (ifscCode !== undefined) {
+      updatePayload.bank_ifsc_encrypted = IfscCrypto.encrypt(ifscCode);
+      updatePayload.bank_ifsc_code = null; // blank the legacy plaintext copy
     }
 
-    const { data: updated, error } = await supabase
+    const { data: updated, error: updateError } = await supabase
       .from("farmers")
       .update(updatePayload)
-      .eq("id", session.userId)
+      .eq("id", farmerId)
       .select("id, payout_upi_id, bank_ifsc_encrypted, bank_ifsc_code, payout_kyc_status, payout_upi_pending, payout_upi_change_requested_at")
       .single();
 
-    if (error) {
-      console.error("[payout-setup POST] Database error:", error);
+    if (updateError || !updated) {
+      console.error("[payout-setup POST] Database error:", updateError);
       return apiError("An error occurred updating payout details. Please try again.", 500);
     }
 
-    // 🔐 P0-L7: strip raw crypto envelopes / plaintext columns from the response —
-    // the original returned bank_ifsc_code in the clear here.
+    // r181: alerts fire only AFTER the update commits (r180: notification-before-
+    // commit could announce a change that never happened). A failed alert is
+    // logged, not surfaced to the farmer as a failed update.
+    if (farmerRow.phone) {
+      if (upiId !== undefined) {
+        try {
+          await sendWhatsAppAlert(farmerRow.phone, "SECURITY ALERT: Your Jayeon OS payout UPI ID change has been initiated. If you did not request this, contact support immediately.");
+        } catch (alertErr) {
+          console.error("[payout-setup POST] UPI change alert failed:", alertErr);
+        }
+      }
+      if (bankAccount !== undefined) {
+        // 🔐 Round 10 (F8): silent-instrument asymmetry — UPI and bank changes
+        // both alert the farmer out-of-band.
+        try {
+          await sendWhatsAppAlert(farmerRow.phone, "SECURITY ALERT: Your Jayeon OS bank account details change has been initiated. If you did not request this, contact support immediately.");
+        } catch (alertErr) {
+          console.error("[payout-setup POST] bank change alert failed:", alertErr);
+        }
+      }
+    }
+
+    // 🔐 P0-L7: strip raw crypto envelopes / plaintext columns from the response.
     const { bank_ifsc_encrypted, bank_ifsc_code, bank_account_number, bank_account_number_encrypted, ...payoutSafe } = updated as Record<string, unknown>;
     return apiSuccess({
-      message: body.payout_upi_id 
+      message: upiId !== undefined
         ? "UPI change staged. It will be activated after 24 hours for security."
         : "Farmer payout receiving options successfully updated.",
       payout: {
@@ -141,4 +206,3 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
     return apiError("Internal server error updating payout details.", 500);
   }
 }), { route: '/api/farmer/payout-setup', method: 'POST' });
-
