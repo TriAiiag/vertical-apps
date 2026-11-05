@@ -8,27 +8,27 @@
 ALTER TABLE public.clusters ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public can view active clusters" ON public.clusters;
 CREATE POLICY "Public can view active clusters" ON public.clusters
-    FOR SELECT USING (is_active = TRUE);
+FOR SELECT USING (is_active = TRUE);
 
 DROP POLICY IF EXISTS "Admins can manage clusters" ON public.clusters;
 CREATE POLICY "Admins can manage clusters" ON public.clusters
-    FOR ALL TO authenticated
-    USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'service_role'))
-    WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'service_role'));
+FOR ALL TO authenticated
+USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'service_role'))
+WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'service_role'));
 
 ALTER TABLE public.cluster_members ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Members can view their own cluster membership" ON public.cluster_members;
 CREATE POLICY "Members can view their own cluster membership" ON public.cluster_members
-    FOR SELECT TO authenticated
-    USING (phone = (SELECT phone FROM public.profiles WHERE id = auth.uid()) OR (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+FOR SELECT TO authenticated
+USING (phone = (SELECT phone FROM public.profiles WHERE id = auth.uid()) OR (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
 
 -- 2. Scan Reviews Policies
 ALTER TABLE public.scan_reviews ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Admins and reviewers can manage scan reviews" ON public.scan_reviews;
 CREATE POLICY "Admins and reviewers can manage scan reviews" ON public.scan_reviews
-    FOR ALL TO authenticated
-    USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'))
-    WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'));
+FOR ALL TO authenticated
+USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'))
+WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'));
 
 -- r241 repair: arbiter_decisions.farmer_id is TEXT in prod (72/72 rows are valid
 -- UUIDs, verified read-only on 2026-11-04) while auth.uid() is UUID — the policy
@@ -46,54 +46,69 @@ END $$;
 
 DROP POLICY IF EXISTS "Farmers can read their own scan reviews" ON public.scan_reviews;
 CREATE POLICY "Farmers can read their own scan reviews" ON public.scan_reviews
-    FOR SELECT TO authenticated
-    USING (scan_id IN (SELECT id FROM public.arbiter_decisions WHERE farmer_id = auth.uid()));
+FOR SELECT TO authenticated
+USING (scan_id IN (SELECT id FROM public.arbiter_decisions WHERE farmer_id = auth.uid()));
 
 -- 3. Disputes Policies
 ALTER TABLE public.disputes ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can view relevant disputes" ON public.disputes;
 CREATE POLICY "Users can view relevant disputes" ON public.disputes
-    FOR SELECT TO authenticated
-    USING (
-        buyer_id = auth.uid()
-        OR farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid())
-        OR (auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer')
-    );
+FOR SELECT TO authenticated
+USING (
+  buyer_id = auth.uid()
+  OR farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid())
+  OR (auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer')
+);
 
 DROP POLICY IF EXISTS "Users can insert own disputes" ON public.disputes;
 CREATE POLICY "Users can insert own disputes" ON public.disputes
-    FOR INSERT TO authenticated
-    WITH CHECK (buyer_id = auth.uid());
+FOR INSERT TO authenticated
+WITH CHECK (buyer_id = auth.uid());
 
 DROP POLICY IF EXISTS "Admins and reviewers can update disputes" ON public.disputes;
 CREATE POLICY "Admins and reviewers can update disputes" ON public.disputes
-    FOR UPDATE TO authenticated
-    USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'))
-    WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'));
+FOR UPDATE TO authenticated
+USING ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'))
+WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'reviewer'));
 
 -- 4. Farm Plots Policies
 ALTER TABLE public.farm_plots ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Enable read for self farm plots" ON public.farm_plots;
 CREATE POLICY "Enable read for self farm plots" ON public.farm_plots
-    FOR SELECT TO authenticated
-    USING (
-        farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid())
-        OR (auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'agronomist')
-    );
+FOR SELECT TO authenticated
+USING (
+  farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid())
+  OR (auth.jwt() -> 'app_metadata' ->> 'role') IN ('admin', 'agronomist')
+);
 
 DROP POLICY IF EXISTS "Enable write for self farm plots" ON public.farm_plots;
 CREATE POLICY "Enable write for self farm plots" ON public.farm_plots
-    FOR ALL TO authenticated
-    USING (farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid()))
-    WITH CHECK (farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid()));
+FOR ALL TO authenticated
+USING (farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid()))
+WITH CHECK (farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid()));
 
 -- 5. Family Members Policies
 ALTER TABLE public.family_members ENABLE ROW LEVEL SECURITY;
+-- r242 repair (review P1, forged membership): the old "family_own" FOR ALL
+-- policy let ANY authenticated user insert a row with their own user_id and
+-- an arbitrary farmer_id — combined with the orders policy's phone match
+-- that was a self-service cross-tenant read. Membership is an INVITATION:
+-- only the farmer OWNER (mapped through farmers.user_id) can create, change
+-- or deactivate it. The invited member can READ their own row and nothing
+-- else — they cannot re-point farmer_id, re-activate a revoked row, or
+-- grant themselves membership.
 DROP POLICY IF EXISTS "family_own" ON public.family_members;
-CREATE POLICY "family_own" ON public.family_members
-    FOR ALL TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+-- Legacy 20260810000001 name (clean installs only): same identity-space
+-- mixing (auth.uid() = farmer_id), retired here so both histories converge.
+DROP POLICY IF EXISTS "Farmers manage own family members" ON public.family_members;
+CREATE POLICY "family_owner_manages_members" ON public.family_members
+FOR ALL TO authenticated
+USING (farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid()))
+WITH CHECK (farmer_id IN (SELECT id FROM public.farmers WHERE user_id = auth.uid()));
+
+CREATE POLICY "family_member_reads_own_row" ON public.family_members
+FOR SELECT TO authenticated
+USING (auth.uid() = user_id);
 
 -- 6. Rate Limits Table Policy
 ALTER TABLE public.rate_limits ENABLE ROW LEVEL SECURITY;

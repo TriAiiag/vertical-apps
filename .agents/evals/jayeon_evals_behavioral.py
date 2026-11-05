@@ -120,6 +120,18 @@ BEHAVIORAL_EVALS = {
     # batch but never wired into the behavioral registry - the D-1 escrow
     # gates (48h dispute window, active-dispute refusal, FOR UPDATE
     # serialization) had zero executed-oracle coverage until now.
+    # r242 (migration-chain repair review P1): live RLS denial suite for
+    # the family-membership invitation model — forged-membership INSERT and
+    # farmer_id re-point must be refused; owner, invited-member and
+    # revocation paths must keep working.
+    "family_rls_forged_membership": {
+        "test_file": "test_family_member_rls.py",
+        "p0_id": "RLS-1",
+        "description": "Family-membership invitation model: forged membership "
+                       "denied at write AND read time; farmer-owner mapping via "
+                       "farmers.user_id; is_active revocation honored live",
+        "category": "Security",
+    },
     "release_escrow_d1_gates": {
         "test_file": "test_release_escrow.py",
         "p0_id": "D-1",
