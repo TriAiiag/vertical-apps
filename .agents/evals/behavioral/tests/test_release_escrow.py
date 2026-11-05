@@ -232,11 +232,14 @@ def release_db(real_postgres: str):
         conn.close()
 
 
-def _mk_farmer(cur, tag: str) -> str:
+def _mk_farmer(cur, tag: str, kyc: str = "UNVERIFIED") -> str:
+    """r242: payout KYC is explicit. Positive-path tests pass kyc='VERIFIED'
+    to isolate what they measure (D-2 establishment, thresholds, rails) from
+    the KYC gate; the KYX-negative controls stay UNVERIFIED on purpose."""
     fid = str(uuid.uuid4())
     cur.execute(
-        "INSERT INTO farmers (id, name, phone) VALUES (%s, %s, %s)",
-        (fid, f"Rel Farmer {tag}", f"rel-{tag}-{fid[:8]}"),
+        "INSERT INTO farmers (id, name, phone, payout_kyc_status) VALUES (%s, %s, %s, %s)",
+        (fid, f"Rel Farmer {tag}", f"rel-{tag}-{fid[:8]}", kyc),
     )
     return fid
 
@@ -301,17 +304,22 @@ def _cleanup(cur, order_ids: list[str], farmer_ids: list[str]):
 
 def test_t1_d1_window_multi_farmer_split_and_d2_gate(release_db):
     """49h-old COMPLETED+PAID order: farmer with 0 history -> HELD_FOR_REVIEW;
-    farmer with 3 completed paid orders -> PENDING; early window refused."""
+    farmer with 3 completed paid orders -> PENDING; early window refused.
+    r242: an ESTABLISHED but payout-KYC-UNVERIFIED farmer also holds — the
+    KYC gate is independent of the D-2 establishment gate."""
     conn = release_db
     cur = conn.cursor()
     orders, farmers = [], []
     try:
-        # Farmer NEW (no history) and farmer EST (3 young history orders).
-        new_f = _mk_farmer(cur, "new")
-        est_f = _mk_farmer(cur, "est")
-        farmers += [new_f, est_f]
+        # Farmer NEW (no history) and farmer EST (3 young history orders),
+        # both KYC-VERIFIED so D-2 is the only variable. KYC control below.
+        new_f = _mk_farmer(cur, "new", kyc="VERIFIED")
+        est_f = _mk_farmer(cur, "est", kyc="VERIFIED")
+        unverified_f = _mk_farmer(cur, "kyc", kyc="UNVERIFIED")
+        farmers += [new_f, est_f, unverified_f]
         p_new = _mk_product(cur, new_f, 3_350)
         p_est = _mk_product(cur, est_f, 5_000)
+        p_unv = _mk_product(cur, unverified_f, 5_000)
 
         # 3 history orders for EST (COMPLETED+PAID, inside the 48h window so
         # they are NOT releaseable themselves).
@@ -320,10 +328,21 @@ def test_t1_d1_window_multi_farmer_split_and_d2_gate(release_db):
             _add_item(cur, h, p_est, "1", 5_000)
             orders.append(h)
 
+        # Same establishment for the KYC control (3 history orders).
+        for _ in range(3):
+            h = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=2)
+            _add_item(cur, h, p_unv, "1", 5_000)
+            orders.append(h)
+
         oid = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=49)
         _add_item(cur, oid, p_new, "2", 3_350)   # new farmer: 6700
         _add_item(cur, oid, p_est, "1", 5_000)   # established: 5000
         orders.append(oid)
+
+        # KYC control order: established + unverified -> HELD_FOR_REVIEW.
+        unv_oid = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=49)
+        _add_item(cur, unv_oid, p_unv, "1", 5_000)
+        orders.append(unv_oid)
 
         # Early-window control.
         early = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=47)
@@ -335,8 +354,15 @@ def test_t1_d1_window_multi_farmer_split_and_d2_gate(release_db):
         by_farmer = {f["farmer_id"]: f for f in out["farmers"]}
         assert by_farmer[new_f]["amount"] == 6700
         assert by_farmer[new_f]["status"] == "HELD_FOR_REVIEW"   # D-2: new farmer
+        assert by_farmer[new_f]["kyc_verified"] is True
         assert by_farmer[est_f]["amount"] == 5000
         assert by_farmer[est_f]["status"] == "PENDING"           # D-2: established
+
+        # WO-E F-01: establishment does NOT bypass the KYC gate.
+        unv_out = _release(conn, unv_oid)
+        assert unv_out["released"] is True, unv_out
+        assert unv_out["farmers"][0]["status"] == "HELD_FOR_REVIEW", unv_out
+        assert unv_out["farmers"][0]["kyc_verified"] is False, unv_out
 
         early_out = _release(conn, early)
         assert early_out["released"] is False
@@ -472,19 +498,26 @@ def test_t3_dispute_hold_resume_and_housekeeping(release_db):
 
 def test_t4_threshold_boundary(release_db):
     """Established farmer, amount EXACTLY the threshold -> HELD (>= reviews);
-    a rupee below the threshold -> PENDING."""
+    a rupee below the threshold -> PENDING. r242: an unverified farmer holds
+    even below the threshold — KYC is not a function of amount."""
     conn = release_db
     cur = conn.cursor()
     orders, farmers = [], []
     try:
-        f = _mk_farmer(cur, "thr")
-        farmers.append(f)
+        f = _mk_farmer(cur, "thr", kyc="VERIFIED")
+        unv = _mk_farmer(cur, "thrunv", kyc="UNVERIFIED")
+        farmers += [f, unv]
         p = _mk_product(cur, f, 5_000)
+        p_unv = _mk_product(cur, unv, 5_000)
 
-        # Establishment: 3 young history orders.
+        # Establishment: 3 young history orders for both.
         for _ in range(3):
             h = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=2)
             _add_item(cur, h, p, "1", 5_000)
+            orders.append(h)
+        for _ in range(3):
+            h = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=2)
+            _add_item(cur, h, p_unv, "1", 5_000)
             orders.append(h)
 
         at = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=72)
@@ -493,11 +526,16 @@ def test_t4_threshold_boundary(release_db):
         below = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=72)
         _add_item(cur, below, p, "1999.8", 5_000)  # 9,999,000 paise
         orders.append(below)
+        unv_below = _mk_order(cur, status="COMPLETED", payment_status="PAID", completed_hours_ago=72)
+        _add_item(cur, unv_below, p_unv, "1999.8", 5_000)  # below threshold, unverified
+        orders.append(unv_below)
 
         out_at = _release(conn, at)
         assert [f["status"] for f in out_at["farmers"]] == ["HELD_FOR_REVIEW"]
         out_below = _release(conn, below)
         assert [f["status"] for f in out_below["farmers"]] == ["PENDING"]
+        out_unv = _release(conn, unv_below)
+        assert [f["status"] for f in out_unv["farmers"]] == ["HELD_FOR_REVIEW"], out_unv
     finally:
         conn.rollback()
         cur = conn.cursor()
@@ -557,11 +595,13 @@ def test_t4_cod_orders_release_p0_3(release_db):
     cur = conn.cursor()
     orders, farmers = [], []
     try:
-        cod_f = _mk_farmer(cur, "cod")
-        pend_f = _mk_farmer(cur, "codpend")
-        farmers += [cod_f, pend_f]
+        cod_f = _mk_farmer(cur, "cod", kyc="VERIFIED")
+        pend_f = _mk_farmer(cur, "codpend", kyc="VERIFIED")
+        unv_f = _mk_farmer(cur, "codunv", kyc="UNVERIFIED")
+        farmers += [cod_f, pend_f, unv_f]
         p_cod = _mk_product(cur, cod_f, 4_000)
         p_pend = _mk_product(cur, pend_f, 2_500)
+        p_unv = _mk_product(cur, unv_f, 4_000)
 
         # 3 COD_PAID history orders for the COD farmer (rail-blind
         # established count).
@@ -570,9 +610,20 @@ def test_t4_cod_orders_release_p0_3(release_db):
             _add_item(cur, h, p_cod, "1", 4_000)
             orders.append(h)
 
+        # Same establishment for the KYC control.
+        for _ in range(3):
+            h = _mk_order(cur, status="COMPLETED", payment_status="COD_PAID", completed_hours_ago=2)
+            _add_item(cur, h, p_unv, "1", 4_000)
+            orders.append(h)
+
         cod_oid = _mk_order(cur, status="COMPLETED", payment_status="COD_PAID", completed_hours_ago=49)
         _add_item(cur, cod_oid, p_cod, "2", 4_000)  # 8000
         orders.append(cod_oid)
+
+        # KYC control order: established, rail-qualified, but UNVERIFIED.
+        unv_oid = _mk_order(cur, status="COMPLETED", payment_status="COD_PAID", completed_hours_ago=49)
+        _add_item(cur, unv_oid, p_unv, "1", 4_000)
+        orders.append(unv_oid)
 
         # Control 1: uncollected COD never releases.
         cod_pending = _mk_order(cur, status="COMPLETED", payment_status="COD_PENDING", completed_hours_ago=49)
@@ -589,6 +640,12 @@ def test_t4_cod_orders_release_p0_3(release_db):
         assert [f["amount"] for f in out["farmers"]] == [8000]
         # Rail-blind history: 3 COD_PAID orders qualify as established.
         assert out["farmers"][0]["status"] == "PENDING", out
+
+        # WO-E F-01: the same COD qualification does NOT bypass KYC.
+        unv_out = _release(conn, unv_oid)
+        assert unv_out["released"] is True, unv_out
+        assert unv_out["farmers"][0]["status"] == "HELD_FOR_REVIEW", unv_out
+        assert unv_out["farmers"][0]["kyc_verified"] is False, unv_out
 
         pending_out = _release(conn, cod_pending)
         assert pending_out["released"] is False, pending_out

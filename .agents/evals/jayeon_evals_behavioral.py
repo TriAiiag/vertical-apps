@@ -245,12 +245,32 @@ def run_behavioral_eval(eval_key: str) -> EvalResult:
 
 
 def _failure_lines(output: str) -> str:
+    """Failing test ids, verbatim (r242). pytest -v prints one result line
+    per test as '<path>::<test> FAILED [ nn%]' and the short summary repeats
+    'FAILED <path>::<test> - <reason>'. The old matcher only accepted lines
+    STARTING with 'FAILED', which never matches the -v result lines — so a
+    red group surfaced as a bare '3/18 failed' with no test names. Both
+    shapes are collected now."""
     lines = []
     for line in output.split("\n"):
         s = line.strip()
-        if s.startswith("FAILED") or "BYPASS" in s or s.startswith("E ") and "BYPASS" in s:
+        is_result_line = (
+            s.startswith("FAILED")
+            or s.startswith("ERROR")
+            or s.endswith("FAILED")
+            or s.endswith("ERROR")
+            or " FAILED [" in s
+            or " ERROR [" in s
+        )
+        if is_result_line and "::" in s:
             lines.append(s[:200])
-    return " | ".join(lines[:3]) if lines else output[-400:]
+        elif s.startswith("E ") and "BYPASS" in s:
+            lines.append(s[:200])
+        elif "BYPASS" in s and "::" in s:
+            lines.append(s[:200])
+    seen = set()
+    uniq = [l for l in lines if not (l in seen or seen.add(l))]
+    return " | ".join(uniq[:6]) if uniq else output[-400:]
 
 
 def run_all_behavioral_evals() -> list:

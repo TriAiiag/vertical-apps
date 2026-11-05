@@ -139,6 +139,17 @@ async function handlePayout(req: NextRequest): Promise<Response> {
           throw new Error(`Settle failed: ${settleError.message}`);
         }
 
+        // WO-E F-01 (r242): structured KYC refusal from the settle boundary.
+        // NOT an error and NOT retryable — the RPC already moved the payout
+        // to HELD_FOR_REVIEW (the admin review queue). Burning retry_count
+        // here would push a held payout toward FAILED for a non-fault.
+        if (settle?.kyc_hold) {
+          console.warn(
+            `[Payout Cron] payout ${job.id} held: farmer payout KYC not VERIFIED at settlement (moved to HELD_FOR_REVIEW)`
+          );
+          continue;
+        }
+
         const wasReplayed = Boolean(settle?.replayed);
         if (wasReplayed) replayedCount++;
 

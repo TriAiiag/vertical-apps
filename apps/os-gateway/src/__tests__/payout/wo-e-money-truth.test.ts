@@ -83,18 +83,22 @@ const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..', '..');
 describe('WO-E migration pins (both trees byte-identical)', () => {
     const kycMig = '20261104000000_wo_e_payout_kyc_use_time_gate.sql';
     const undoMig = '20261104000001_wo_e_undo_cod_collection.sql';
+    const queueMig = '20261104000002_wo_e_queue_kyc_boundary.sql';
+    const kycFlowMig = '20261104000003_wo_e_kyc_verification_workflow.sql';
     const trees = [
         path.join(REPO_ROOT, 'supabase', 'migrations'),
         path.join(REPO_ROOT, 'apps', 'os-gateway', 'supabase', 'migrations'),
     ];
 
-    test.each(trees)('both WO-E migrations exist: %s', (dir) => {
+    test.each(trees)('all four WO-E migrations exist: %s', (dir) => {
         expect(fs.existsSync(path.join(dir, kycMig))).toBe(true);
         expect(fs.existsSync(path.join(dir, undoMig))).toBe(true);
+        expect(fs.existsSync(path.join(dir, queueMig))).toBe(true);
+        expect(fs.existsSync(path.join(dir, kycFlowMig))).toBe(true);
     });
 
-    test('the two trees are byte-identical for both WO-E migrations', () => {
-        for (const mig of [kycMig, undoMig]) {
+    test('the two trees are byte-identical for all four WO-E migrations', () => {
+        for (const mig of [kycMig, undoMig, queueMig, kycFlowMig]) {
             const a = fs.readFileSync(path.join(trees[0], mig));
             const b = fs.readFileSync(path.join(trees[1], mig));
             expect(a.equals(b)).toBe(true);
@@ -147,6 +151,47 @@ describe('WO-E migration pins (both trees byte-identical)', () => {
         // Security posture: service_role-only, house pattern.
         expect(sql).toMatch(/REVOKE EXECUTE/);
         expect(sql).toMatch(/GRANT EXECUTE[^\n]*service_role/);
+    });
+
+    test('r242: the queue boundary closes the pre-existing queue bypass', () => {
+        const sql = fs.readFileSync(path.join(trees[0], queueMig), 'utf8');
+        // Claim joins farmers and requires VERIFIED — old PENDING rows of
+        // unverified farmers are not claimable.
+        expect(sql).toMatch(/f\.payout_kyc_status = 'VERIFIED'/);
+        // Settle rechecks KYC under the row lock with a STRUCTURED refusal.
+        expect(sql).toContain("'kyc_hold', true");
+        // Existing queue rows are quarantined once, via a reusable sweep.
+        expect(sql).toMatch(/quarantine_unverified_pending_payouts/);
+        // Privileges enumerate pg_proc — no static signatures (AGENTS.md §2).
+        expect(sql).toMatch(/pg_get_function_identity_arguments/);
+    });
+
+    test('r242: COD undo invariants + the dedicated collection clock + one-transaction mark', () => {
+        const sql = fs.readFileSync(path.join(trees[0], undoMig), 'utf8');
+        // The immutable clock, written only by mark_cod_collection.
+        expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS cod_collected_at TIMESTAMPTZ/);
+        expect(sql).toMatch(/v_window_clock := COALESCE\(v_order\.cod_collected_at, v_order\.updated_at\)/);
+        // The hold invariant: post-r242 collection with zero holds refuses;
+        // legacy no-hold proceeds but SAYS so.
+        expect(sql).toContain("'hold_invariant_violation'");
+        expect(sql).toContain("'legacy_no_hold'");
+        expect(sql).toMatch(/v_holds_reversed <> v_pending_holds/);
+        // The mark side is one transaction too (flip + clock + hold).
+        expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.mark_cod_collection/);
+        expect(sql).toMatch(/cod_collected_at = NOW\(\)/);
+    });
+
+    test('r242: the KYC verification workflow is an auditable single door', () => {
+        const sql = fs.readFileSync(path.join(trees[0], kycFlowMig), 'utf8');
+        expect(sql).toMatch(/CREATE TABLE IF NOT EXISTS public\.payout_kyc_verifications/);
+        expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.verify_farmer_payout_kyc/);
+        // Every decision is attributable: actor identity is mandatory.
+        expect(sql).toMatch(/actor identity is mandatory/);
+        // The vocabulary is closed.
+        expect(sql).toMatch(/decision IN \('VERIFIED', 'REJECTED', 'SUSPENDED'\)/);
+        // Farmers can read their own decisions; only service_role writes.
+        expect(sql).toMatch(/farmers read own payout KYC decisions/);
+        expect(sql).toMatch(/pg_get_function_identity_arguments/);
     });
 });
 

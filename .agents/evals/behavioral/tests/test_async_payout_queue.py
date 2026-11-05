@@ -21,6 +21,7 @@ apps/os-gateway/src/__tests__/payout/async-payout-route.test.ts
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import uuid
@@ -75,9 +76,14 @@ def payout_db(real_postgres: str):
         )
     farmer_id = str(uuid.uuid4())
     try:
+        # r242: the claim boundary now requires payout KYC VERIFIED — the
+        # queue-mechanics tests measure lease/exactly-once/retry semantics,
+        # so their farmer is VERIFIED; the KYC-boundary tests below use
+        # their own UNVERIFIED farmer.
         cur.execute(
             "INSERT INTO farmers (id, name, phone, pan_number, "
-            "cumulative_turnover) VALUES (%s, %s, %s, %s, %s)",
+            "cumulative_turnover, payout_kyc_status) "
+            "VALUES (%s, %s, %s, %s, %s, 'VERIFIED')",
             (farmer_id, "Eval Farmer", f"eval-{farmer_id[:8]}",
              "ABCDE1234F", 4_900_000),
         )
@@ -132,9 +138,17 @@ def _settle(
     import json
 
     cur = conn.cursor()
+    # r242: NAMED binding — 20261015000000 reordered gross/tcs vs the
+    # 20261014 signature this helper was written against; positional
+    # binds silently crossed (tcs<->gross, net<->cumulative) once that
+    # migration landed and these tests stopped running in CI.
     cur.execute(
-        "SELECT settle_payout_tcs(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-        (payout_id, tcs, gross, cumulative, net,
+        "SELECT settle_payout_tcs("
+        "p_payout_id := %s, p_gross_amount := %s, p_tcs_amount := %s, "
+        "p_net_amount := %s, p_cumulative_turnover := %s, "
+        "p_financial_year := %s, p_financial_quarter := %s, "
+        "p_rate_applied := %s, p_pan_provided := %s)",
+        (payout_id, gross, tcs, net, cumulative,
          "FY2026-27", "Q1", 0.001, True),
     )
     result = cur.fetchone()[0]
@@ -333,13 +347,26 @@ def test_t2_concurrent_claims_are_disjoint(payout_db) -> None:
     """Two simultaneous claims → disjoint items (SKIP LOCKED proof)."""
     import psycopg2
 
-    conn_url = payout_db[0].dsn if hasattr(payout_db[0], "dsn") else None
-    # Reconnect from the fixture's DSN for a genuinely concurrent second tx.
+    # Reconnect for a genuinely concurrent second tx. r242: rebuild the DSN
+    # from JAYEON_DATABASE_URL — get_dsn_parameters() deliberately omits the
+    # password, so the old reconstruction could only work on trust-auth
+    # servers (this suite has never actually run green through a passworded
+    # CI container).
+    import os
+    from urllib.parse import unquote, urlparse
     base = payout_db[0]
-    dsn = " ".join(
-        f"{k}={v}" for k, v in base.get_dsn_parameters().items()
-        if k in ("host", "port", "dbname", "user", "password") and v
-    )
+    url = os.environ.get("JAYEON_DATABASE_URL", "")
+    u = urlparse(url)
+    if u.hostname:
+        dsn = f"host={u.hostname} port={u.port or 5432} dbname={u.path.lstrip(chr(47))} user={u.username}"
+        if u.password:
+            dsn += f" password={unquote(u.password)}"
+    else:
+        base = payout_db[0]
+        dsn = " ".join(
+            f"{k}={v}" for k, v in base.get_dsn_parameters().items()
+            if k in ("host", "port", "dbname", "user", "password") and v
+        )
     farmer_id = payout_db[1]
     pa = _seed_payout(base, farmer_id)
     pb = _seed_payout(base, farmer_id)
@@ -433,4 +460,158 @@ def test_t4_stale_processing_reclaimed_after_lease(payout_db) -> None:
     assert job3 and str(job3["id"]) == p, (
         "T4 FAIL: stale (>5 min) PROCESSING orphan was NOT reclaimed — "
         "crashed items strand forever (tripwire 4 / GP-4)."
+    )
+
+
+# --------------------------------------------------------------------- #
+# WO-E r242 — KYC enforcement at the queue boundary
+# (review required-correction: old PENDING payouts of unverified farmers
+#  must not be claimable; settle rechecks KYC under the lock)
+# --------------------------------------------------------------------- #
+
+KYC_MIGRATION_NAME = "20261104000002_wo_e_queue_kyc_boundary.sql"
+KYC_MIGRATION_RELS = (
+    Path("supabase/migrations") / KYC_MIGRATION_NAME,
+    Path("apps/os-gateway/supabase/migrations") / KYC_MIGRATION_NAME,
+)
+
+
+def test_kyc_boundary_migration_in_both_trees(repo_root: Path) -> None:
+    """The queue-KYC migration is mirrored byte-identical in both trees."""
+    digests = []
+    for rel in KYC_MIGRATION_RELS:
+        p = repo_root / rel
+        assert p.is_file(), f"Missing queue-KYC migration: {p}"
+        digests.append(hashlib.sha256(p.read_bytes()).hexdigest())
+    assert digests[0] == digests[1], (
+        "Queue-KYC migration differs between supabase/ and apps/os-gateway/ trees."
+    )
+
+
+def test_kyc_boundary_shape(repo_root: Path) -> None:
+    """The claim SQL joins farmers and requires VERIFIED; the settle body
+    rechecks KYC under the lock and refuses with a STRUCTURED kyc_hold
+    (not an exception — the cron must not burn retry_count on a hold)."""
+    sql = _read(repo_root, KYC_MIGRATION_RELS[0])
+    body = _strip_sql_comments(sql)
+    assert "f.payout_kyc_status = 'VERIFIED'" in body, (
+        "WO-E BYPASS: claim_payout_for_processing does not require the "
+        "farmer to be payout-KYC VERIFIED — old queue rows stay claimable."
+    )
+    assert "kyc_hold" in body, (
+        "WO-E BYPASS: settle_payout_tcs has no structured KYC refusal."
+    )
+    assert "quarantine_unverified_pending_payouts" in body, (
+        "WO-E BYPASS: existing unverified queue rows are never quarantined."
+    )
+    assert "pg_get_function_identity_arguments" in body, (
+        "WO-E BYPASS: privileges use static signatures instead of the "
+        "catalog-driven enumeration the DB protocol mandates."
+    )
+
+
+def test_t5_unverified_farmer_not_claimable(payout_db) -> None:
+    """WO-E r242: an UNVERIFIED farmer's PENDING payout is invisible to the
+    claim RPC (the pre-r242 queue bypass), and the quarantine RPC sweeps it
+    to HELD_FOR_REVIEW where the admin review queue can see it."""
+    conn, _farmer_id = payout_db
+    cur = conn.cursor()
+
+    unv_farmer = str(uuid.uuid4())
+    cur.execute(
+        "INSERT INTO farmers (id, name, phone, payout_kyc_status) "
+        "VALUES (%s, %s, %s, 'UNVERIFIED')",
+        (unv_farmer, "Unverified Farmer", f"unv-{unv_farmer[:8]}"),
+    )
+    p_unv = _seed_payout(conn, unv_farmer)
+    try:
+        # The bypass under test: an old PENDING row of an unverified farmer.
+        job = _claim(conn)
+        assert job is None or str(job["id"]) != p_unv, (
+            "WO-E BYPASS: unverified farmer's PENDING payout was claimed — "
+            "the pre-r242 queue bypass is still live."
+        )
+
+        # Quarantine: the reusable sweep moves it to the review door.
+        cur.execute("SELECT quarantine_unverified_pending_payouts()")
+        swept = cur.fetchone()[0]
+        assert swept >= 1, "quarantine RPC swept nothing."
+        cur.execute(
+            "SELECT status, error_message FROM payouts WHERE id = %s", (p_unv,))
+        status, err = cur.fetchone()
+        assert status == "HELD_FOR_REVIEW", (
+            f"WO-E BYPASS: quarantined payout is {status}, not HELD_FOR_REVIEW."
+        )
+        assert err and "KYC" in err, "quarantine row carries no reason."
+        conn.commit()
+    finally:
+        conn.rollback()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM payouts WHERE farmer_id = %s", (unv_farmer,))
+        cur.execute("DELETE FROM farmers WHERE id = %s", (unv_farmer,))
+        conn.commit()
+
+
+def test_t6_settle_refuses_unverified_under_lock(payout_db) -> None:
+    """WO-E r242: settle_payout_tcs rechecks KYC under the payout-row lock.
+    A payout claimed while verified, then revoked before settle, moves to
+    HELD_FOR_REVIEW with a STRUCTURED kyc_hold — no retry burn, no PROCESSED."""
+    import json as _json
+
+    conn, farmer_id = payout_db
+    p = _seed_payout(conn, farmer_id)
+
+    # Claim succeeds (farmer VERIFIED at claim time)...
+    job = _claim(conn)
+    assert job and str(job["id"]) == p
+
+    # ...then KYC is revoked between claim and settle (the race under test).
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE farmers SET payout_kyc_status = 'SUSPENDED' WHERE id = %s",
+        (farmer_id,),
+    )
+    conn.commit()
+
+    cur.execute(
+        "SELECT settle_payout_tcs("
+        "p_payout_id := %s, p_gross_amount := %s, p_tcs_amount := %s, "
+        "p_net_amount := %s, p_cumulative_turnover := %s, "
+        "p_financial_year := %s, p_financial_quarter := %s, "
+        "p_rate_applied := %s, p_pan_provided := %s)",
+        (p, 200_000, 200, 199_800, 5_100_000,
+         "FY2026-27", "Q1", 0.001, True),
+    )
+    result = cur.fetchone()[0]
+    conn.commit()
+    if isinstance(result, str):
+        result = _json.loads(result)
+
+    assert result.get("kyc_hold") is True, (
+        f"WO-E BYPASS: settle did not refuse with kyc_hold (got {result})."
+    )
+    assert result.get("settled") is False
+
+    cur.execute("SELECT status FROM payouts WHERE id = %s", (p,))
+    assert cur.fetchone()[0] == "HELD_FOR_REVIEW", (
+        "WO-E BYPASS: KYC-refused payout not moved to HELD_FOR_REVIEW."
+    )
+    cur.execute(
+        "SELECT COUNT(*) FROM tcs_remittance_log WHERE payout_id = %s", (p,))
+    assert cur.fetchone()[0] == 0, "KYC-refused settle still wrote a TCS audit row."
+    cur.execute(
+        "SELECT cumulative_turnover FROM farmers WHERE id = %s", (farmer_id,))
+    assert cur.fetchone()[0] == 4_900_000, "KYC-refused settle still moved turnover."
+
+    # The replay path stays honest: re-settling after re-verification works.
+    cur.execute(
+        "UPDATE farmers SET payout_kyc_status = 'VERIFIED' WHERE id = %s",
+        (farmer_id,),
+    )
+    cur.execute(
+        "UPDATE payouts SET status = 'PENDING' WHERE id = %s", (p,))
+    conn.commit()
+    ok = _settle(conn, p, 200, 200_000, 5_100_000, 199_800)
+    assert ok.get("replayed") is False and "kyc_hold" not in ok, (
+        f"re-verified settle did not go through (got {ok})."
     )
