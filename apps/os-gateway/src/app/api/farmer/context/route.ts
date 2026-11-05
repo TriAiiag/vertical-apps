@@ -38,7 +38,16 @@ export const GET = withFarmerAuth(async (session, req) => {
       .eq('user_id', session.userId)
       .single();
 
-    if (farmerError || !farmer) {
+    if (farmerError) {
+      // Error taxonomy (r181 shadow-B NB-2): only "no such row" is a 404;
+      // schema/transient errors are 500s and must not masquerade as "not found".
+      if (farmerError.code === 'PGRST116') {
+        return apiError('Farmer profile not found.', 404);
+      }
+      console.error('[Farmer Context API] Farmer lookup error:', farmerError);
+      return apiError('Internal server error', 500);
+    }
+    if (!farmer) {
       return apiError('Farmer profile not found.', 404);
     }
 

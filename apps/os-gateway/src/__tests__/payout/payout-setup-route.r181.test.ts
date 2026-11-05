@@ -45,19 +45,33 @@ jest.mock("@/lib/sentry/error-monitor", () => ({
 jest.mock("@/lib/integrations/whatsapp", () => ({
   sendWhatsAppAlert: jest.fn(async () => { events.push("alert"); return true; }),
 }));
-// Deterministic field-crypto double with the real mask semantics ('****'+last4).
-jest.mock("@/lib/security/field-crypto", () => ({
-  BankAccountCrypto: {
-    encrypt: (s: string) => `enc:acct:${s}`,
-    decrypt: (e: string) => String(e).replace(/^enc:acct:/, ""),
-    mask: (v: string) => (v ? "****" + String(v).slice(-4) : "****"),
-  },
-  IfscCrypto: {
-    encrypt: (s: string) => `enc:ifsc:${s}`,
-    decrypt: (e: string) => String(e).replace(/^enc:ifsc:/, ""),
-    mask: (v: string) => (v ? "****" + String(v).slice(-4) : "****"),
-  },
-}));
+// Deterministic field-crypto double. Faithful to the real field-crypto
+// semantics (r181 shadow-B): mask() decrypts FIRST, then slices — so envelope
+// inputs mask to the plaintext's last-4, and legacy plaintext passes through
+// decrypt unchanged (the plaintext fallback).
+jest.mock("@/lib/security/field-crypto", () => {
+  const unprefix = (v: string, p: string) => String(v).replace(p, "");
+  return {
+    BankAccountCrypto: {
+      encrypt: (s: string) => `enc:acct:${s}`,
+      decrypt: (e: string) => unprefix(e, /^enc:acct:/),
+      mask: (v: string) => {
+        if (!v) return "****";
+        const plain = unprefix(String(v), /^enc:acct:/);
+        return plain ? "****" + plain.slice(-4) : "****";
+      },
+    },
+    IfscCrypto: {
+      encrypt: (s: string) => `enc:ifsc:${s}`,
+      decrypt: (e: string) => unprefix(e, /^enc:ifsc:/),
+      mask: (v: string) => {
+        if (!v) return "****";
+        const plain = unprefix(String(v), /^enc:ifsc:/);
+        return plain ? "****" + plain.slice(-4) : "****";
+      },
+    },
+  };
+});
 
 import { GET, POST } from "../../app/api/farmer/payout-setup/route";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
@@ -145,10 +159,60 @@ describe("GET /api/farmer/payout-setup", () => {
     expect(farmersChain.filters).toContainEqual(["eq", ["user_id", AUTH_USER_ID]]);
   });
 
-  it("P2: zero-row mapping returns 404", async () => {
+  it("P2: zero-row mapping returns 404; transient lookup error returns 500", async () => {
     scripted = [contract(null, { code: "PGRST116", message: "Cannot coerce the result to a single JSON object" })];
+    const res404 = await GET(getReq() as any);
+    expect(res404.status).toBe(404);
+
+    scripted = [contract(null, { code: "XX000", message: "connection refused" })];
+    const res500 = await GET(getReq() as any);
+    expect(res500.status).toBe(500);
+  });
+
+  it("P2b: legacy ≤4-char bank values are nulled, not masked-in-full (r181 shadow-B SB-1)", async () => {
+    scripted = [
+      contract({
+        id: FARMER_ROW_ID, name: "Old", phone: PHONE,
+        payout_upi_id: null,
+        bank_account_number: "4923",   // short legacy row — mask would echo it whole
+        bank_ifsc_code: "SBIN0001234",
+        payout_kyc_status: "UNVERIFIED",
+        payout_upi_pending: null, payout_upi_change_requested_at: null,
+      }),
+    ];
     const res = await GET(getReq() as any);
-    expect(res.status).toBe(404);
+    const body = await res.json();
+    const raw = JSON.stringify(body);
+    expect(res.status).toBe(200);
+    expect(body.bank_account_number).toBeNull();
+    expect(raw).not.toContain("4923");
+    // IFSC is 11 chars — still masked normally
+    expect(body.bank_ifsc_code).toBe("****1234");
+  });
+
+  it("P2c: envelope-present GET (post-#143 target state) masks the DECRYPTED value", async () => {
+    scripted = [
+      contract({
+        id: FARMER_ROW_ID, name: "New", phone: PHONE,
+        payout_upi_id: "x@upi",
+        bank_account_number: null,
+        bank_account_number_encrypted: "enc:acct:998877665544",
+        bank_ifsc_code: null,
+        bank_ifsc_encrypted: "enc:ifsc:SBIN0005678",
+        payout_kyc_status: "VERIFIED",
+        payout_upi_pending: null, payout_upi_change_requested_at: null,
+      }),
+    ];
+    const res = await GET(getReq() as any);
+    const body = await res.json();
+    const raw = JSON.stringify(body);
+    expect(res.status).toBe(200);
+    expect(body.bank_account_number).toBe("****5544");
+    expect(body.bank_ifsc_code).toBe("****5678");
+    expect(raw).not.toContain("998877665544");
+    expect(raw).not.toContain("SBIN0005678");
+    expect(raw).not.toContain("enc:acct:");
+    expect(raw).not.toContain("enc:ifsc:");
   });
 });
 
@@ -181,7 +245,8 @@ describe("POST /api/farmer/payout-setup", () => {
     // Self-verification closed: the route must not stamp payout_kyc_status
     expect(updateChain.updatePayload).not.toHaveProperty("payout_kyc_status");
     expect(updateChain.updatePayload).toMatchObject({ payout_upi_pending: "new@upi" });
-    // Alert ordering: committed update first, alert second
+    // Alert ordering vs the update call (commit-before-notify is proven by P10:
+    // a FAILED update sends no alert at all).
     expect(events).toEqual(["update", "alert"]);
     expect(sendWhatsAppAlert).toHaveBeenCalledTimes(1);
   });
@@ -189,9 +254,15 @@ describe("POST /api/farmer/payout-setup", () => {
   it("P5: bank fields write envelopes + blank plaintext; response leaks nothing", async () => {
     scripted = [
       contract(verifiedFarmer),
+      // r181 shadow-B: the post-update row carries the envelope + legacy columns —
+      // the response-strip assertions below are NOT vacuous.
       contract({
         id: FARMER_ROW_ID, payout_upi_id: "old@upi", payout_kyc_status: "VERIFIED",
         payout_upi_pending: null, payout_upi_change_requested_at: null,
+        bank_account_number_encrypted: "enc:acct:9876543210",
+        bank_account_number: "9876543210",
+        bank_ifsc_encrypted: "enc:ifsc:SBIN0001234",
+        bank_ifsc_code: "SBIN0001234",
       }),
     ];
     const res = await POST(postReq({
@@ -209,6 +280,8 @@ describe("POST /api/farmer/payout-setup", () => {
       bank_ifsc_encrypted: "enc:ifsc:SBIN0001234",
       bank_ifsc_code: null,
     });
+    // r181 shadow-B: updated_at is stamped on every write
+    expect(typeof updateChain.updatePayload!.updated_at).toBe("string");
     // No plaintext-only write of bank data, ever (Phase-6 L-7)
     expect(updateChain.updatePayload!.bank_account_number).not.toBe("9876543210");
     expect(raw).not.toContain("9876543210");
@@ -217,6 +290,24 @@ describe("POST /api/farmer/payout-setup", () => {
     expect(raw).not.toContain("enc:ifsc:");
     // Bank change alone triggers exactly one alert, after the write
     expect(events).toEqual(["update", "alert"]);
+  });
+
+  it("P5b: IFSC-only change still alerts (r181 shadow-B NB-1 — routing changes are never silent)", async () => {
+    scripted = [
+      contract(verifiedFarmer),
+      contract({ id: FARMER_ROW_ID, payout_upi_id: "old@upi", payout_kyc_status: "VERIFIED",
+        payout_upi_pending: null, payout_upi_change_requested_at: null,
+        bank_ifsc_encrypted: "enc:ifsc:SBIN0001234", bank_ifsc_code: null }),
+    ];
+    const res = await POST(postReq({ bank_ifsc_code: "SBIN0009999" }) as any);
+    expect(res.status).toBe(200);
+    expect(events).toEqual(["update", "alert"]);
+    expect(sendWhatsAppAlert).toHaveBeenCalledTimes(1);
+    const updateChain = chains.find((c) => c.ops.includes("update"))!;
+    expect(updateChain.updatePayload).toMatchObject({
+      bank_ifsc_encrypted: "enc:ifsc:SBIN0009999",
+      bank_ifsc_code: null,
+    });
   });
 
   it("P6: malformed JSON body returns 400 (not 500)", async () => {

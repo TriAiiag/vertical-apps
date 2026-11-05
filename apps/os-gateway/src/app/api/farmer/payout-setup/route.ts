@@ -53,14 +53,37 @@ export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       .eq("user_id", session.userId)
       .single();
 
-    if (error || !farmer) {
+    if (error) {
+      // Error taxonomy (r181 shadow-B NB-2): only "no such row" is a 404;
+      // schema/transient errors are 500s and must not masquerade as "not found".
+      if (error.code === "PGRST116") {
+        return apiError("Farmer record not found.", 404);
+      }
+      console.error("[payout-setup GET] Farmer lookup error:", error);
+      return apiError("Internal server error reading payout details.", 500);
+    }
+    if (!farmer) {
       return apiError("Farmer record not found.", 404);
     }
 
-    const maskedAccount = BankAccountCrypto.mask(farmer.bank_account_number_encrypted || farmer.bank_account_number);
-    const maskedIfsc = farmer.bank_ifsc_encrypted
-      ? IfscCrypto.mask(farmer.bank_ifsc_encrypted)
-      : (farmer.bank_ifsc_code ? IfscCrypto.mask(farmer.bank_ifsc_code) : null);
+    // r181 shadow-B SB-1: maskField returns '****'+last4, so a source whose
+    // decrypted length is ≤4 would be echoed IN FULL inside the "mask". Legacy
+    // rows written before validation existed are reachable on the READ side,
+    // so short sources are nulled instead of masked.
+    const maskOrShort = (crypto: { decrypt: (v: string) => string; mask: (v: string) => string }, source: string | null | undefined): string | null => {
+      if (!source) return null;
+      try {
+        const plain = crypto.decrypt(source);
+        if (!plain || plain.length <= 4) return null;
+        const masked = crypto.mask(source);
+        return masked === "****" ? null : masked;
+      } catch {
+        return null; // corrupt envelope — never leak, never crash
+      }
+    };
+
+    const maskedAccount = maskOrShort(BankAccountCrypto, farmer.bank_account_number_encrypted || farmer.bank_account_number);
+    const maskedIfsc = maskOrShort(IfscCrypto, farmer.bank_ifsc_encrypted || farmer.bank_ifsc_code);
 
     return apiSuccess({
       farmer_id: farmer.id,
@@ -68,9 +91,9 @@ export const GET = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       payout_upi_pending: farmer.payout_upi_pending || null,
       payout_upi_change_requested_at: farmer.payout_upi_change_requested_at || null,
       // 🔐 P0-L7: masked display via field-crypto (envelope if present, legacy plaintext otherwise)
-      bank_account_number: maskedAccount === "****" ? null : maskedAccount,
+      bank_account_number: maskedAccount,
       // r181: IFSC masked on GET too (was raw here while POST masked it — inconsistent exposure)
-      bank_ifsc_code: maskedIfsc === "****" ? null : maskedIfsc,
+      bank_ifsc_code: maskedIfsc,
       payout_kyc_status: farmer.payout_kyc_status || "UNVERIFIED",
     });
   } catch (err: unknown) {
@@ -125,7 +148,15 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       .eq("user_id", session.userId)
       .single();
 
-    if (farmerRowError || !farmerRow) {
+    if (farmerRowError) {
+      // Error taxonomy (r181 shadow-B NB-2): only "no such row" is a 404.
+      if (farmerRowError.code === "PGRST116") {
+        return apiError("Farmer record not found.", 404);
+      }
+      console.error("[payout-setup POST] Farmer lookup error:", farmerRowError);
+      return apiError("Internal server error updating payout details.", 500);
+    }
+    if (!farmerRow) {
       return apiError("Farmer record not found.", 404);
     }
     const farmerId = farmerRow.id;
@@ -171,21 +202,21 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
     // r181: alerts fire only AFTER the update commits (r180: notification-before-
     // commit could announce a change that never happened). A failed alert is
     // logged, not surfaced to the farmer as a failed update.
+    // r181 shadow-B NB-1: IFSC-only changes alert too — a stolen session must not
+    // be able to alter payout routing with zero out-of-band signal.
     if (farmerRow.phone) {
+      const alertTexts: string[] = [];
       if (upiId !== undefined) {
-        try {
-          await sendWhatsAppAlert(farmerRow.phone, "SECURITY ALERT: Your Jayeon OS payout UPI ID change has been initiated. If you did not request this, contact support immediately.");
-        } catch (alertErr) {
-          console.error("[payout-setup POST] UPI change alert failed:", alertErr);
-        }
+        alertTexts.push("SECURITY ALERT: Your Jayeon OS payout UPI ID change has been initiated. If you did not request this, contact support immediately.");
       }
-      if (bankAccount !== undefined) {
-        // 🔐 Round 10 (F8): silent-instrument asymmetry — UPI and bank changes
-        // both alert the farmer out-of-band.
+      if (bankAccount !== undefined || ifscCode !== undefined) {
+        alertTexts.push("SECURITY ALERT: Your Jayeon OS bank account details change has been initiated. If you did not request this, contact support immediately.");
+      }
+      for (const text of alertTexts) {
         try {
-          await sendWhatsAppAlert(farmerRow.phone, "SECURITY ALERT: Your Jayeon OS bank account details change has been initiated. If you did not request this, contact support immediately.");
+          await sendWhatsAppAlert(farmerRow.phone, text);
         } catch (alertErr) {
-          console.error("[payout-setup POST] bank change alert failed:", alertErr);
+          console.error("[payout-setup POST] payout change alert failed:", alertErr);
         }
       }
     }

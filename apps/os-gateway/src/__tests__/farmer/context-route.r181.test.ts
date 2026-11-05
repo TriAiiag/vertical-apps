@@ -98,17 +98,22 @@ const farmerRow = {
 describe("GET /api/farmer/context — r181 mapping + metrics", () => {
   it("T1: happy path resolves the farmer via user_id and returns derived metrics", async () => {
     const nowIso = new Date().toISOString();
+    // r181 shadow-B NB-7: relative fixture — the sleeper ordered 40 days ago,
+    // inside the 90-day window but outside the 30-day one. No hard-coded dates.
+    const sleeperDate = new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString();
     scripted = [
       contract(farmerRow),                                     // farmers lookup
       contract([{ id: "o1", customer_id: "c1" }, { id: "o2", customer_id: "c2" }]), // 7-day orders
       contract([                                               // 90-day orders
         { id: "o1", customer_id: "c1", created_at: nowIso },
         { id: "o2", customer_id: "c2", created_at: nowIso },
-        { id: "o3", customer_id: "c3", created_at: "2026-10-01T00:00:00Z" }, // older than 30d
+        { id: "o3", customer_id: "c3", created_at: sleeperDate },
       ]),
       contract([{ id: "p1", name: "Tomato" }]),                // active products
       contract([{ id: "p1" }, { id: "p2" }]),                  // all products (revenue ids)
-      contract([{ quantity: 2, price_locked: 5000 }, { quantity: 1, price_locked: 10000 }]), // items
+      // r181 shadow-B: PostgREST-faithful types — quantity NUMERIC(10,2) arrives
+      // as a STRING ("2.00"), price_locked INTEGER as a number.
+      contract([{ quantity: "2.00", price_locked: 5000 }, { quantity: "1.00", price_locked: 10000 }]), // items
     ];
 
     const res = await GET(getReq() as any);
@@ -132,6 +137,13 @@ describe("GET /api/farmer/context — r181 mapping + metrics", () => {
     expect(body.farmer.totalRevenue).toBe(200);    // (2×5000 + 1×10000) paise → ₹200
     expect(body.farmer.todaysCrops).toEqual(["Tomato"]);
     expect(body.farmer.cropPlantingDates).toEqual(farmerRow.crop_planting_dates);
+    // r181 shadow-B: pin the TRUE 7-day window — deleting the gte filter or
+    // reverting to a 30-day window must fail this assertion.
+    const weekGte = (chains.filter((c) => c.table === "orders")[0].filters
+      .find((f) => f[0] === "gte") as [string, [string, string]])[1][1];
+    const weekAgeDays = (Date.now() - Date.parse(weekGte)) / (24 * 3600 * 1000);
+    expect(weekAgeDays).toBeGreaterThan(6.9);
+    expect(weekAgeDays).toBeLessThan(7.1);
     // Revenue filter: realized money only
     const itemsChain = chains.find((c) => c.table === "order_items")!;
     expect(itemsChain.filters).toContainEqual(["in", ["orders.payment_status", ["PAID", "COD_PAID"]]]);
@@ -146,10 +158,16 @@ describe("GET /api/farmer/context — r181 mapping + metrics", () => {
     expect(body.success).toBe(false);
   });
 
-  it("T3: schema error on the farmer lookup returns 404 with a deliberate message", async () => {
+  it("T3: schema error on the farmer lookup returns 500 (r181 shadow-B NB-2 — only PGRST116 is a 404)", async () => {
     scripted = [contract(null, { code: "42703", message: "column farmers.farm_name does not exist" })];
     const res = await GET(getReq() as any);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(500);
+  });
+
+  it("T3b: transient DB error on the farmer lookup returns 500", async () => {
+    scripted = [contract(null, { code: "XX000", message: "connection refused" })];
+    const res = await GET(getReq() as any);
+    expect(res.status).toBe(500);
   });
 
   it("T4: metric query error returns 500 instead of collapsing to silent zeros", async () => {
