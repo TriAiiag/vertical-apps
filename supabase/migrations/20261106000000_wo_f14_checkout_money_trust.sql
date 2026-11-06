@@ -60,14 +60,34 @@
 --     purchase") — only the non-production mock path ever sent them.
 --   * An empty items array is rejected (EMPTY_CART); the gateway never
 --     sends one.
---   * process_guest_checkout keeps its legacy money-trust body by design:
---     it is executable only by service_role (the trusted gateway), tested by
---     T09; re-deriving its amounts is out of scope for WO-F14. It is extended
---     in exactly one respect: a limited-use coupon now requires a
---     server-created reservation, which the RPC validates and links to the
---     order atomically (T15) — coupon capacity is DB-authoritative on both
---     rails. The previous non-atomic post-checkout linkage (gateway UPDATE +
---     AFTER UPDATE trigger) is removed; both RPCs are now the only linkers.
+--   * process_guest_checkout remains service_role-only (the trusted
+--     gateway; tested by T09) and keeps the legacy mock-item path for
+--     non-production carts — but its trust boundary is now ALIGNED with the
+--     authenticated rail (adversarial review F-5): the payment rail and
+--     initial state are derived (never caller-asserted), a COD order cannot
+--     bind a gateway id, and for catalogue-backed carts — every production
+--     cart, since PriceResolver rejects mock items in production before the
+--     gateway calls this RPC — the stored total is cross-checked against the
+--     catalogue-authoritative recomputation (PRICE_MISMATCH fail-closed).
+--     Only dev-only mock carts still persist gateway-computed money, by
+--     design and documented here. The previous non-atomic post-checkout
+--     linkage (gateway UPDATE + AFTER UPDATE trigger) is removed; both RPCs
+--     are now the only linkers.
+--
+-- ADVERSARIAL REVIEW HARDENING (pre-PR, chair-directed independent review):
+--   * F-1 lock discipline: the whole money-write family now shares ONE lock
+--     order — [orders] -> products (sorted by product_id) -> coupons ->
+--     coupon_reservations. cancel_order_and_restore_stock previously took
+--     the coupon row BEFORE restoring stock, deadlocking a concurrent
+--     checkout sharing a product and a coupon (deterministic reproduction:
+--     T17). It now restores stock first, in stable product_id order.
+--   * F-2 atomic COD collection: new service_role-only collect_cod_order
+--     performs the guarded COD_PENDING->COD_PAID flip + coupon commit
+--     (current_uses+1) + ESCROW_HOLD upsert in ONE transaction; the admin
+--     route previously logged-and-continued on coupon/escrow failure while
+--     reporting success (over-redemption risk; missing holds after
+--     re-collection). A RELEASED escrow hold hard-fails re-collection.
+--   * F-5 guest trust boundary: see the process_guest_checkout note above.
 -- ============================================================================
 
 -- The previous 10-argument identity must be removed; otherwise PostgREST
@@ -609,8 +629,16 @@ TO service_role;
 
 -- Coupon-safe cancellation: release a pending reservation, or reverse the
 -- committed use exactly once when the order had already been paid/collected.
--- Lock order is orders -> coupons -> coupon_reservations, matching payment
--- commit and avoiding reservation/coupon lock inversion.
+-- LOCK DISCIPLINE (adversarial review F-1): orders -> products (sorted by
+-- product_id) -> coupons -> coupon_reservations — the SAME order
+-- process_checkout / process_guest_checkout use (they lock products first,
+-- then coupon, then reservation). The previous body restored stock AFTER
+-- taking the coupon row, inverting the order against a concurrent checkout
+-- sharing a product and a coupon: each transaction then holds exactly what
+-- the other needs next and PostgreSQL aborts one with SQLSTATE 40P01
+-- (reproduced deterministically — see T17). Restoring stock first, in
+-- stable product_id order, removes the cycle; everything below runs in the
+-- same single transaction, so the atomicity of the cancel is unchanged.
 CREATE OR REPLACE FUNCTION public.cancel_order_and_restore_stock(p_order_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -625,6 +653,7 @@ DECLARE
     v_coupon UUID;
     v_reservation_status TEXT;
     v_owner BOOLEAN;
+    v_item RECORD;
 BEGIN
     SELECT o.status,
            o.payment_status,
@@ -647,6 +676,20 @@ BEGIN
     IF v_status NOT IN ('PENDING_HARVEST', 'IN_VERIFICATION') THEN
         RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_cancellable');
     END IF;
+
+    -- Restore reserved stock FIRST, in stable product_id order (the same
+    -- order checkout's first pass locks catalogue rows).
+    FOR v_item IN
+        SELECT oi.product_id, oi.quantity
+          FROM public.order_items oi
+         WHERE oi.order_id = p_order_id
+           AND oi.product_id IS NOT NULL
+         ORDER BY oi.product_id
+    LOOP
+        UPDATE public.products
+           SET available_quantity = available_quantity + v_item.quantity
+         WHERE id = v_item.product_id;
+    END LOOP;
 
     IF v_reservation IS NOT NULL THEN
         SELECT cr.coupon_id, cr.status
@@ -688,15 +731,161 @@ BEGIN
            END
      WHERE id = p_order_id;
 
-    UPDATE public.products p
-       SET available_quantity = p.available_quantity + oi.quantity
-      FROM public.order_items oi
-     WHERE oi.order_id = p_order_id
-       AND oi.product_id = p.id;
-
     RETURN jsonb_build_object('success', TRUE);
 END;
 $$;
+
+
+-- ============================================================================
+-- Atomic COD cash collection (adversarial review F-2)
+-- ============================================================================
+-- The admin route previously performed three SEPARATE operations: the guarded
+-- COD_PENDING -> COD_PAID flip, then commit_coupon_for_order, then the
+-- ESCROW_HOLD insert. A coupon or escrow failure was only logged while the
+-- route still reported success:
+--   * a failed coupon commit left a COLLECTED order whose real coupon use is
+--     never counted in coupons.current_uses -> the limited-use coupon can be
+--     redeemed again beyond max_uses (over-redemption);
+--   * a failed (or duplicate, post-undo) ESCROW_HOLD insert left a collected
+--     order with no active hold row: uq_escrow_hold_per_order is a partial
+--     unique index on (order_id) WHERE type='ESCROW_HOLD', so re-collection
+--     after undo hit a unique violation that the route swallowed.
+-- collect_cod_order performs the complete collection in ONE transaction:
+-- guarded payment flip + coupon commit (uses+1) + escrow hold upsert
+-- (insert, or reopen a REVERSED hold; a RELEASED hold hard-fails — the
+-- farmer was already paid). Lock order: order -> coupon -> reservation
+-- (no product rows are touched). service_role only.
+CREATE OR REPLACE FUNCTION public.collect_cod_order(
+    p_order_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_reservation UUID;
+    v_coupon UUID;
+    v_updated_coupon UUID;
+    v_res_status TEXT;
+    v_payment_method TEXT;
+    v_payment_status TEXT;
+    v_order_status TEXT;
+    v_total INTEGER;
+    v_hold_status TEXT;
+BEGIN
+    -- Serialize collection against undo, cancellation and coupon commit.
+    SELECT o.coupon_reservation_id, o.payment_method, o.payment_status,
+           o.status, o.total_amount
+      INTO v_reservation, v_payment_method, v_payment_status,
+           v_order_status, v_total
+      FROM public.orders o
+     WHERE o.id = p_order_id
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_found');
+    END IF;
+    IF v_order_status = 'CANCELLED' THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_cancelled');
+    END IF;
+    IF v_payment_method <> 'COD' THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'not_a_cod_order');
+    END IF;
+    IF v_payment_status = 'COD_PAID' THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_collected');
+    END IF;
+    IF v_payment_status <> 'COD_PENDING' THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'invalid_cod_payment_state');
+    END IF;
+
+    -- The guarded transition (the route's optimistic lock, inside the tx).
+    UPDATE public.orders
+       SET payment_status = 'COD_PAID',
+           updated_at = NOW()
+     WHERE id = p_order_id
+       AND payment_status = 'COD_PENDING';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'COD_COLLECT_RACE: payment state changed before collection completed';
+    END IF;
+
+    -- Coupon commit: order -> coupon -> reservation, identical discipline to
+    -- commit_coupon_for_order. A reservation that is neither 'reserved' nor
+    -- 'used' is an inconsistency that must BLOCK collection (the whole
+    -- transaction rolls back — no partial state, unlike the old route).
+    IF v_reservation IS NOT NULL THEN
+        SELECT cr.coupon_id, cr.status
+          INTO v_coupon, v_res_status
+          FROM public.coupon_reservations cr
+         WHERE cr.id = v_reservation;
+
+        IF NOT FOUND OR v_coupon IS NULL THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_MISSING: order % references missing reservation %', p_order_id, v_reservation;
+        END IF;
+
+        IF v_res_status <> 'used' THEN
+            PERFORM 1
+              FROM public.coupons c
+             WHERE c.id = v_coupon
+               FOR UPDATE;
+
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'COUPON_NOT_FOUND_FOR_RESERVATION: %', v_coupon;
+            END IF;
+
+            UPDATE public.coupon_reservations
+               SET status = 'used'
+             WHERE id = v_reservation
+               AND status = 'reserved'
+            RETURNING coupon_id INTO v_updated_coupon;
+
+            IF v_updated_coupon IS NULL THEN
+                RAISE EXCEPTION 'COUPON_RESERVATION_NOT_COLLECTABLE: reservation state=%', v_res_status;
+            END IF;
+
+            UPDATE public.coupons
+               SET current_uses = COALESCE(current_uses, 0) + 1
+             WHERE id = v_updated_coupon;
+        END IF;
+    END IF;
+
+    -- Capture-time escrow hold: insert, or reopen the REVERSED hold written
+    -- by a previous collect->undo cycle. A RELEASED hold (farmer already
+    -- paid) must block re-collection instead of double-holding.
+    INSERT INTO public.escrow_ledger (order_id, type, amount, status, metadata)
+    VALUES (p_order_id, 'ESCROW_HOLD', v_total, 'PENDING',
+            jsonb_build_object('rail', 'COD', 'written_by', 'collect_cod_order'))
+    ON CONFLICT (order_id) WHERE type = 'ESCROW_HOLD'
+    DO UPDATE SET status = 'PENDING',
+                  amount = EXCLUDED.amount,
+                  processed_at = NULL,
+                  updated_at = NOW()
+     WHERE public.escrow_ledger.status = 'REVERSED';
+
+    SELECT status INTO v_hold_status
+      FROM public.escrow_ledger
+     WHERE order_id = p_order_id
+       AND type = 'ESCROW_HOLD';
+    IF v_hold_status IS DISTINCT FROM 'PENDING' THEN
+        RAISE EXCEPTION 'COD_ESCROW_CONFLICT: escrow hold is % (released holds cannot be re-collected)', v_hold_status;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'outcome', 'collected',
+        'payment_status', 'COD_PAID',
+        'order_id', p_order_id
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.collect_cod_order(UUID)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.collect_cod_order(UUID)
+TO service_role;
+
+COMMENT ON FUNCTION public.collect_cod_order(UUID) IS
+'Atomic COD cash collection: guarded COD_PENDING->COD_PAID + coupon reservation commit (current_uses+1) + ESCROW_HOLD upsert (reopens a REVERSED hold; a RELEASED hold fails) in one transaction. service_role only.';
 
 
 -- Reopen a committed COD coupon claim when an administrator undoes cash
@@ -853,7 +1042,15 @@ DECLARE
     v_discount_amount INTEGER := 0;
     v_clean_phone     TEXT;
     v_product_unit    TEXT;
+    v_server_price    INTEGER;
     v_cart_subtotal   NUMERIC := 0;
+    v_catalog_subtotal NUMERIC := 0;
+    v_all_catalogued  BOOLEAN := TRUE;
+    v_effective_subtotal NUMERIC := 0;
+    v_method          TEXT;
+    v_initial_status  TEXT;
+    v_coupon_discount NUMERIC := 0;
+    v_expected_total  INTEGER;
     v_coupon_id       UUID;
     v_coupon_type     TEXT;
     v_coupon_value    NUMERIC;
@@ -905,8 +1102,31 @@ BEGIN
         RAISE EXCEPTION 'TOO_MANY_ITEMS: checkout supports at most 50 cart lines';
     END IF;
 
+    -- GUEST TRUST BOUNDARY (adversarial review F-5): the rail and the initial
+    -- payment state are DERIVED, never caller-asserted, and a COD guest order
+    -- can never bind a Razorpay gateway id — the same invariants the
+    -- authenticated process_checkout enforces. The persister always sends the
+    -- matching initial status, so legitimate traffic is unchanged.
+    v_method := COALESCE(p_payment_method, 'COD');
+    IF v_method NOT IN ('COD', 'RAZORPAY') THEN
+        RAISE EXCEPTION 'INVALID_PAYMENT_METHOD: %', v_method;
+    END IF;
+    v_initial_status := CASE WHEN v_method = 'COD' THEN 'COD_PENDING' ELSE 'PENDING' END;
+    IF p_payment_status IS NOT NULL AND p_payment_status <> v_initial_status THEN
+        RAISE EXCEPTION 'PAYMENT_STATUS_NOT_CALLER_AUTHORIZED: guest checkout must begin in % (got %)', v_initial_status, p_payment_status;
+    END IF;
+    IF v_method = 'COD' AND p_razorpay_order_id IS NOT NULL THEN
+        RAISE EXCEPTION 'COD_ORDER_CANNOT_BIND_GATEWAY_ID: a COD order never carries a Razorpay gateway order id (r128 C1)';
+    END IF;
+
     -- Lock real catalogue rows in deterministic order and mirror PriceResolver
     -- quantity rules (kg quarter-step; other units whole; max 1000 per line).
+    -- GUEST TRUST BOUNDARY (F-5): for catalogue-backed lines the price is read
+    -- from the locked products row, so the server-side subtotal below is
+    -- catalogue-authoritative — not the caller's price_locked. Lines without
+    -- a product_id (the non-production mock path — PriceResolver rejects
+    -- them in production before the gateway ever calls this RPC) keep the
+    -- legacy caller price and disable the total cross-check.
     FOR v_item IN
         SELECT je.value
           FROM jsonb_array_elements(p_items) AS je
@@ -918,16 +1138,21 @@ BEGIN
             RAISE EXCEPTION 'INVALID_QUANTITY: quantity must be > 0 and <= 1000 (got %)', v_qty;
         END IF;
         IF v_product_id IS NOT NULL THEN
-            SELECT p.unit
-              INTO v_product_unit
+            SELECT p.unit, p.price_per_unit
+              INTO v_product_unit, v_server_price
               FROM public.products p
              WHERE p.id = v_product_id
                FOR UPDATE;
             IF NOT FOUND THEN
                 RAISE EXCEPTION 'PRODUCT_NOT_FOUND: %', v_product_id;
             END IF;
+            IF v_server_price IS NULL OR v_server_price <= 0 THEN
+                RAISE EXCEPTION 'PRODUCT_NOT_PRICED: %', v_product_id;
+            END IF;
+            v_catalog_subtotal := v_catalog_subtotal + ROUND(v_qty * v_server_price);
         ELSE
             v_product_unit := 'kg'; -- non-production mock-only path
+            v_all_catalogued := FALSE;
         END IF;
 
         IF LOWER(COALESCE(v_product_unit, 'kg')) IN ('kg', 'kilogram') THEN
@@ -939,6 +1164,8 @@ BEGIN
         END IF;
         v_cart_subtotal := v_cart_subtotal + ROUND(v_qty * COALESCE((v_item->>'price_locked')::INTEGER, 0));
     END LOOP;
+
+    v_effective_subtotal := CASE WHEN v_all_catalogued THEN v_catalog_subtotal ELSE v_cart_subtotal END;
 
     -- Coupon reservation verification for the legacy guest COD RPC. Limited-
     -- use capacity is allocated by the server-side gateway reservation insert;
@@ -954,7 +1181,7 @@ BEGIN
            FOR UPDATE;
 
         IF FOUND AND v_coupon_active AND (v_coupon_expires IS NULL OR v_coupon_expires > NOW())
-           AND v_cart_subtotal >= COALESCE(v_coupon_min, 0) THEN
+           AND v_effective_subtotal >= COALESCE(v_coupon_min, 0) THEN
             IF v_coupon_max_uses IS NOT NULL THEN
                 IF p_coupon_reservation_id IS NULL THEN
                     RAISE EXCEPTION 'COUPON_RESERVATION_REQUIRED: limited-use coupon requires a server-created reservation';
@@ -983,11 +1210,38 @@ BEGIN
             ELSIF p_coupon_reservation_id IS NOT NULL THEN
                 RAISE EXCEPTION 'UNEXPECTED_COUPON_RESERVATION: unlimited-use coupon must not consume a reservation';
             END IF;
+
+            -- GUEST TRUST BOUNDARY (F-5): re-derive the discount from the
+            -- coupon row with the exact semantics of checkout-service.ts and
+            -- process_checkout (percentage -> ROUND(subtotal*value/100),
+            -- fixed -> value, clamped to the subtotal).
+            v_coupon_discount := CASE WHEN v_coupon_type = 'percentage'
+                THEN ROUND(v_effective_subtotal * COALESCE(v_coupon_value, 0) / 100)
+                ELSE COALESCE(v_coupon_value, 0)
+            END;
+            v_coupon_discount := LEAST(v_coupon_discount, v_effective_subtotal);
+            IF v_coupon_discount <> FLOOR(v_coupon_discount) THEN
+                RAISE EXCEPTION 'COUPON_NOT_INTEGER_PAISE: coupon % resolves to a fractional paise amount', p_discount_code;
+            END IF;
         ELSIF p_coupon_reservation_id IS NOT NULL THEN
             RAISE EXCEPTION 'COUPON_RESERVATION_NOT_APPLICABLE: coupon is inactive, expired, unknown or below minimum';
         END IF;
     ELSIF p_coupon_reservation_id IS NOT NULL THEN
         RAISE EXCEPTION 'COUPON_RESERVATION_NOT_APPLICABLE: reservation supplied without coupon code';
+    END IF;
+
+    -- GUEST TRUST BOUNDARY (F-5): for a catalogue-backed cart (every line
+    -- references a real products row — always the case in production, where
+    -- PriceResolver rejects mock items before the gateway calls this RPC)
+    -- the stored total must equal the server-recomputed total. A service-role
+    -- caller can no longer persist an arbitrary amount for real goods.
+    -- Carts containing non-production mock lines keep the legacy
+    -- gateway-trusted total (dev-only path, documented above).
+    IF v_all_catalogued THEN
+        v_expected_total := (v_catalog_subtotal - v_coupon_discount + COALESCE(p_farmer_tip, 0))::INTEGER;
+        IF p_total_amount IS NULL OR p_total_amount <> v_expected_total THEN
+            RAISE EXCEPTION 'PRICE_MISMATCH: guest caller total % does not match the server-computed total % (subtotal %, coupon discount %, tip %)', p_total_amount, v_expected_total, v_catalog_subtotal, v_coupon_discount, COALESCE(p_farmer_tip, 0);
+        END IF;
     END IF;
 
     IF p_discount_code IS NOT NULL AND TRIM(p_discount_code) <> '' THEN
@@ -1021,7 +1275,7 @@ BEGIN
     ) VALUES (
         v_customer_id, p_customer_name, p_customer_phone, p_customer_address,
         p_total_amount, p_farmer_tip, p_razorpay_order_id, p_request_ip,
-        p_cluster_id, p_payment_method, p_payment_status, p_idempotency_key,
+        p_cluster_id, v_method, v_initial_status, p_idempotency_key,
         NULLIF(TRIM(COALESCE(p_discount_code, '')), ''), p_coupon_reservation_id
     )
     RETURNING id INTO v_order_id;

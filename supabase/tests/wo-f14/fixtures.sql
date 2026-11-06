@@ -53,6 +53,28 @@ VALUES ('33333333-3333-3333-3333-333333333335',
         2000.00, true, true, 'test')
 ON CONFLICT (id) DO NOTHING;
 
+-- P6..P9: one product per remaining ListingPortal unit (litre, dozen, piece,
+-- 100g) for the unit-contract regressions (T11c..T11f). Non-kg units must
+-- accept whole quantities and reject fractional ones.
+INSERT INTO products (id, farmer_id, name, price_per_unit, unit,
+                      available_quantity, stock_available, is_active, category)
+VALUES ('33333333-3333-3333-3333-333333333336',
+        '22222222-2222-2222-2222-222222222222', 'Deadlock Test Tomatoes', 5000, 'kg',
+        100.00, true, true, 'test'),
+       ('33333333-3333-3333-3333-333333333337',
+        '22222222-2222-2222-2222-222222222222', 'Cow Milk', 4000, 'litre',
+        50.00, true, true, 'dairy'),
+       ('33333333-3333-3333-3333-333333333338',
+        '22222222-2222-2222-2222-222222222222', 'Nendran Banana', 5500, 'dozen',
+        50.00, true, true, 'fruits'),
+       ('33333333-3333-3333-3333-333333333339',
+        '22222222-2222-2222-2222-222222222222', 'Coconut', 3000, 'piece',
+        50.00, true, true, 'fruits'),
+       ('33333333-3333-3333-3333-33333333333a',
+        '22222222-2222-2222-2222-222222222222', 'Chilli Powder 100g', 1500, '100g',
+        50.00, true, true, 'spices')
+ON CONFLICT (id) DO NOTHING;
+
 -- Coupons (fixed amounts and minimums are integer paise after 20261001000000).
 INSERT INTO coupons (code, discount_type, discount_value, min_order_value,
                      max_uses, current_uses, is_active)
@@ -64,17 +86,20 @@ VALUES ('WOF14PCT10',   'percentage', 10.00, 1000,    NULL, 0, true),
        ('WOF14CANCELA',    'fixed', 250, 0, 1, 0, true),
        ('WOF14CANCELB',    'fixed', 250, 0, 1, 0, true),
        ('WOF14GUEST',      'fixed', 250, 0, 1, 0, true),
-       ('WOF14UNDO',       'fixed', 250, 0, 1, 0, true)
+       ('WOF14UNDO',       'fixed', 250, 0, 1, 0, true),
+       ('WOF14DEADLK',     'fixed', 100, 0, 50, 0, true),
+       ('WOF14COLLECT',    'fixed', 250, 0, 1, 0, true),
+       ('WOF14PCT35',      'percentage', 35.00, 0, NULL, 0, true)
 ON CONFLICT (code) DO NOTHING;
 
 -- Make the limited-use test fixtures deterministic on every rerun.
 DELETE FROM coupon_reservations cr
 USING coupons c
 WHERE cr.coupon_id = c.id
-  AND c.code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO');
+  AND c.code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO', 'WOF14DEADLK', 'WOF14COLLECT', 'WOF14PCT35');
 UPDATE coupons
 SET current_uses = 0, is_active = true, expires_at = NULL
-WHERE code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO');
+WHERE code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO', 'WOF14DEADLK', 'WOF14COLLECT', 'WOF14PCT35');
 
 -- Victim order for the gateway-order-binding tests (T4b/T4c): a legitimate
 -- RAZORPAY order that already owns razorpay_order_id 'order_WOF14VICTIM01'.
@@ -133,3 +158,10 @@ UPDATE products SET available_quantity = 10.00, stock_available = true
  WHERE id = '33333333-3333-3333-3333-333333333334';
 UPDATE products SET available_quantity = 2000.00, stock_available = true
  WHERE id = '33333333-3333-3333-3333-333333333335';
+UPDATE products SET available_quantity = 100.00, stock_available = true
+ WHERE id = '33333333-3333-3333-3333-333333333336';
+UPDATE products SET available_quantity = 50.00, stock_available = true
+ WHERE id IN ('33333333-3333-3333-3333-333333333337',
+              '33333333-3333-3333-3333-333333333338',
+              '33333333-3333-3333-3333-333333333339',
+              '33333333-3333-3333-3333-33333333333a');

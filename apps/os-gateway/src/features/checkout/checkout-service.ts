@@ -108,14 +108,27 @@ export class CheckoutService {
         if (coupon && serverTotal >= (coupon.min_order_value || 0)) {
             // Phase 0b: discount arithmetic through the Money primitive.
             // Percentage discounts round to nearest paise AT THE DISCOUNT
-            // (Money.multiply) instead of carrying a float intermediate and
-            // rounding the grand total at the end — max delta 1p in
-            // half-paise edge cases, disclosed in the PR. A negative or
-            // non-finite discount_value now fails loud (Money.multiply guard)
+            // instead of carrying a float intermediate and rounding the
+            // grand total at the end — max delta 1p in half-paise edge
+            // cases, disclosed in the PR. A negative or non-finite
+            // discount_value now fails loud (Money.multiply guard)
             // instead of clamping garbage; a fixed coupon with a corrupt
             // (non-paise) value fails loud at paiseFromDbSchema.
+            //
+            // F-3 (adversarial review): the percentage branch must multiply
+            // INTEGER paise by the INTEGER percentage FIRST, then divide by
+            // 100 — exactly the SQL re-derivation ROUND(subtotal * value /
+            // 100) in NUMERIC. The previous form, Money.multiply(serverTotal,
+            // value/100), multiplied by an inexact float64 percentage
+            // (0.35 is stored as 0.34999999999999997779...) and rounded DOWN
+            // at exact half-paise edges — e.g. 35% of 350p computed as 122p
+            // while the database derives 123p — so a legitimate checkout
+            // failed the PRICE_MISMATCH cross-check. Integer-first keeps
+            // every intermediate exact (the product is an integer; exact
+            // .5 quotients are dyadic in float64 and Math.round halves-up
+            // like NUMERIC ROUND for positive values).
             let discountAmount: Paise = coupon.discount_type === 'percentage'
-                ? Money.multiply(serverTotal, (coupon.discount_value || 0) / 100)
+                ? Math.round((serverTotal * (coupon.discount_value || 0)) / 100) as Paise
                 : paiseFromDbSchema.parse(coupon.discount_value);
             // Clamp BEFORE subtract — Money.subtract throws on negative
             // results, preserving the historical Math.max(0, ...) clamp for

@@ -169,6 +169,7 @@ RESET ROLE;
 
 DO $$
 DECLARE a record; b record; c record; d record; e record; v_order UUID; v_res UUID; v_order_res UUID; v_res_order UUID;
+    v_order_pay TEXT; v_res_state TEXT; v_uses_now INTEGER;
 BEGIN
     SELECT * INTO a FROM wof14_calls WHERE key='wof14-t12a';
     IF a.status='RAISED' AND a.detail LIKE '%COUPON_RESERVATION_REQUIRED%' THEN
@@ -194,7 +195,22 @@ BEGIN
 
     SELECT * INTO c FROM wof14_calls WHERE key='wof14-t12c';
     IF c.status='RAISED' AND c.detail LIKE '%COUPON_USAGE_LIMIT_REACHED%' THEN
-        RAISE NOTICE 'VERDICT|T12c|PASS|committed coupon use blocks another reservation';
+        -- F-4 hardening: the T12c capacity verdict is only meaningful if the
+        -- collection step ACTUALLY committed the use first. Assert the real
+        -- state transitions (payment, reservation, counter) — a silently
+        -- failed commit_coupon_for_order must fail this verdict too, not
+        -- pass because an uncommitted 'reserved' row also consumes capacity.
+        SELECT o.payment_status INTO v_order_pay
+          FROM public.orders o WHERE o.id = b.detail::uuid;
+        SELECT cr.status INTO v_res_state
+          FROM public.coupon_reservations cr
+         WHERE cr.id = (SELECT detail::uuid FROM wof14_calls WHERE key='wof14-t12-res' AND status='SUCCEEDED');
+        SELECT current_uses INTO v_uses_now FROM public.coupons WHERE code='WOF14LIMIT';
+        IF v_order_pay='COD_PAID' AND v_res_state='used' AND v_uses_now=1 THEN
+            RAISE NOTICE 'VERDICT|T12c|PASS|committed coupon use blocks another reservation';
+        ELSE
+            RAISE NOTICE 'VERDICT|T12c|FAIL|commit state wrong: payment=% reservation=% uses=%',v_order_pay,v_res_state,v_uses_now;
+        END IF;
     ELSE
         RAISE NOTICE 'VERDICT|T12c|FAIL|second reservation was not blocked: status=% detail=%',c.status,c.detail;
     END IF;

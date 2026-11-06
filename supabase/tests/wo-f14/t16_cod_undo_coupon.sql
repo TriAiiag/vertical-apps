@@ -1,5 +1,10 @@
 -- WO-F14 T16: undoing COD collection reopens, rather than consumes, its coupon reservation.
--- The undo RPC also reverses the escrow hold in the same transaction.
+-- F-4 hardening: the collection step goes through the ATOMIC collect_cod_order RPC
+-- (the real admin-route path since F-2) and the COMMITTED intermediate state is
+-- asserted BEFORE the undo runs — a silently failed collection must fail this test.
+-- The re-collection after undo must also REOPEN the reversed escrow hold
+-- (uq_escrow_hold_per_order permits one hold row per order — the old route's
+-- plain INSERT hit a unique violation and reported success anyway).
 
 -- Create the one-use coupon reservation through the trusted service role.
 SET ROLE service_role;
@@ -39,22 +44,35 @@ BEGIN
 END $$;
 RESET ROLE;
 
--- Cash collection -> coupon commit -> escrow hold, matching the admin route.
+-- Atomic cash collection: COD_PAID + coupon commit + escrow hold, one tx.
 SET ROLE service_role;
 DO $$
 DECLARE v_order UUID; v_result JSONB;
+    v_pay TEXT; v_res_status TEXT; v_uses INTEGER; v_hold TEXT;
 BEGIN
     SELECT detail::uuid INTO v_order FROM wof14_calls
     WHERE key='wof14-t16-order' AND status='SUCCEEDED';
     IF v_order IS NOT NULL THEN
-        UPDATE public.orders
-           SET payment_status='COD_PAID', updated_at=NOW()
-         WHERE id=v_order AND payment_status='COD_PENDING';
-        v_result := public.commit_coupon_for_order(v_order);
-        INSERT INTO public.escrow_ledger(order_id,type,amount,status,metadata)
-        VALUES (v_order,'ESCROW_HOLD',4750,'PENDING','{"rail":"COD","test":"T16"}');
-        INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-commit','SUCCEEDED',v_result::text)
-        ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        BEGIN
+            v_result := public.collect_cod_order(v_order);
+        EXCEPTION WHEN OTHERS THEN
+            v_result := jsonb_build_object('success',FALSE,'reason',SQLERRM);
+        END;
+        SELECT payment_status INTO v_pay FROM public.orders WHERE id=v_order;
+        SELECT status INTO v_res_status FROM public.coupon_reservations
+         WHERE id=(SELECT detail::uuid FROM wof14_calls WHERE key='wof14-t16-res');
+        SELECT current_uses INTO v_uses FROM public.coupons WHERE code='WOF14UNDO';
+        SELECT status INTO v_hold FROM public.escrow_ledger
+         WHERE order_id=v_order AND type='ESCROW_HOLD';
+        IF (v_result->>'success')::boolean AND v_pay='COD_PAID' AND v_res_status='used'
+           AND v_uses=1 AND v_hold='PENDING' THEN
+            INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-commit','SUCCEEDED',v_result::text)
+            ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        ELSE
+            INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-commit','RAISED',
+                format('collect state: result=%s payment=%s reservation=%s uses=%s hold=%s',v_result,v_pay,v_res_status,v_uses,v_hold))
+            ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        END IF;
     ELSE
         INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-commit','SKIPPED','checkout did not create order')
         ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
@@ -62,7 +80,7 @@ BEGIN
 END $$;
 
 -- Undo must atomically set COD_PENDING, used -> reserved, decrement current_uses,
--- and reverse the escrow hold. Then a later cash collection can commit once again.
+-- and reverse the escrow hold.
 SET ROLE service_role;
 DO $$
 DECLARE v_order UUID; v_result JSONB;
@@ -70,9 +88,14 @@ BEGIN
     SELECT detail::uuid INTO v_order FROM wof14_calls
     WHERE key='wof14-t16-order' AND status='SUCCEEDED';
     IF v_order IS NOT NULL THEN
-        v_result := public.undo_cod_collected_order(v_order);
-        INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-undo','SUCCEEDED',v_result::text)
-        ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        BEGIN
+            v_result := public.undo_cod_collected_order(v_order);
+            INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-undo','SUCCEEDED',v_result::text)
+            ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        EXCEPTION WHEN OTHERS THEN
+            INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-undo','RAISED',SQLERRM||' ['||SQLSTATE||']')
+            ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        END;
     ELSE
         INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t16-undo','SKIPPED','checkout did not create order')
         ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
@@ -82,28 +105,36 @@ RESET ROLE;
 
 SET ROLE service_role;
 DO $$
-DECLARE v_order UUID; v_res UUID; v_status TEXT; v_payment TEXT; v_uses INTEGER; v_hold TEXT;
+DECLARE v_order UUID; v_res UUID; v_result JSONB;
+    v_status TEXT; v_payment TEXT; v_uses INTEGER; v_hold TEXT; v_commit record; v_undo record;
 BEGIN
     SELECT detail::uuid INTO v_order FROM wof14_calls WHERE key='wof14-t16-order' AND status='SUCCEEDED';
     SELECT detail::uuid INTO v_res FROM wof14_calls WHERE key='wof14-t16-res';
-    IF v_order IS NULL OR EXISTS (SELECT 1 FROM wof14_calls WHERE key='wof14-t16-undo' AND status<>'SUCCEEDED') THEN
-        RAISE NOTICE 'VERDICT|T16|FAIL|checkout or COD undo failed';
+    SELECT * INTO v_commit FROM wof14_calls WHERE key='wof14-t16-commit';
+    SELECT * INTO v_undo FROM wof14_calls WHERE key='wof14-t16-undo';
+    IF v_order IS NULL OR v_commit.status IS DISTINCT FROM 'SUCCEEDED'
+       OR v_undo.status IS DISTINCT FROM 'SUCCEEDED' THEN
+        RAISE NOTICE 'VERDICT|T16|FAIL|checkout/collection/undo failed: commit=% undo=%',v_commit.status,v_undo.status;
     ELSE
         SELECT status INTO v_status FROM public.coupon_reservations WHERE id=v_res;
         SELECT payment_status INTO v_payment FROM public.orders WHERE id=v_order;
         SELECT current_uses INTO v_uses FROM public.coupons WHERE code='WOF14UNDO';
         SELECT status INTO v_hold FROM public.escrow_ledger WHERE order_id=v_order AND type='ESCROW_HOLD';
         IF v_status='reserved' AND v_payment='COD_PENDING' AND v_uses=0 AND v_hold='REVERSED' THEN
-            -- Re-collect and verify the reservation can be committed exactly once again.
-            UPDATE public.orders SET payment_status='COD_PAID', updated_at=NOW()
-             WHERE id=v_order AND payment_status='COD_PENDING';
-            PERFORM public.commit_coupon_for_order(v_order);
+            -- Re-collect through the atomic RPC: the reversed hold must REOPEN
+            -- (PENDING) and the reservation must commit exactly once again.
+            BEGIN
+                v_result := public.collect_cod_order(v_order);
+            EXCEPTION WHEN OTHERS THEN
+                v_result := jsonb_build_object('success',FALSE,'reason',SQLERRM);
+            END;
             SELECT status INTO v_status FROM public.coupon_reservations WHERE id=v_res;
             SELECT current_uses INTO v_uses FROM public.coupons WHERE code='WOF14UNDO';
-            IF v_status='used' AND v_uses=1 THEN
-                RAISE NOTICE 'VERDICT|T16|PASS|COD undo atomically reopens coupon reservation and escrow; re-collection recommits exactly once';
+            SELECT status INTO v_hold FROM public.escrow_ledger WHERE order_id=v_order AND type='ESCROW_HOLD';
+            IF (v_result->>'success')::boolean AND v_status='used' AND v_uses=1 AND v_hold='PENDING' THEN
+                RAISE NOTICE 'VERDICT|T16|PASS|COD undo atomically reopens coupon reservation and escrow; atomic re-collection recommits exactly once and reopens the hold';
             ELSE
-                RAISE NOTICE 'VERDICT|T16|FAIL|re-collection did not recommit: reservation=% current_uses=%',v_status,v_uses;
+                RAISE NOTICE 'VERDICT|T16|FAIL|re-collection wrong: result=% reservation=% current_uses=% hold=%',v_result,v_status,v_uses,v_hold;
             END IF;
         ELSE
             RAISE NOTICE 'VERDICT|T16|FAIL|undo result reservation=% payment=% current_uses=% hold=%',v_status,v_payment,v_uses,v_hold;

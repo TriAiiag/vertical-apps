@@ -129,4 +129,45 @@ describe("Phase 0b — coupon money contract", () => {
         }});
         await expect(runCheckout("CORRUPT")).rejects.toThrow();
     });
+
+    // F-3 (adversarial review): percentage discounts must round in exact
+    // decimal parity with the SQL re-derivation ROUND(subtotal * value / 100)
+    // in NUMERIC. The old form — Math.round(subtotal * (value/100)) —
+    // multiplied by an inexact float64 percentage and rounded DOWN at exact
+    // half-paise edges (35% of 350p computed 122p while the database derives
+    // 123p), so a legitimate checkout failed the DB PRICE_MISMATCH
+    // cross-check (fail-closed availability defect).
+    it("F-3: 35% of a 350p subtotal rounds to 123p (old float math said 122p)", async () => {
+        mockIn.mockResolvedValue({
+            data: [{ id: "prod-1", price_per_unit: 350, available_quantity: 50, unit: "kg" }],
+            error: null,
+        });
+        mockSingle.mockResolvedValue({ data: {
+            id: "c5", discount_type: "percentage", discount_value: 35,
+            min_order_value: 0, max_uses: null,
+        }});
+        const { response } = await runCheckout("EDGE35");
+        // 350p - 123p discount + 1000p tip
+        expect(response.verifiedTotal).toBe(350 - 123);
+        expect(mockCreateOrder).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: 350 - 123 + PAISE_TIP_10 })
+        );
+    });
+
+    it("F-3: every integer-percentage half-paise edge matches exact decimal rounding", () => {
+        // Integer-first arithmetic (the fixed gateway form) equals half-up
+        // decimal rounding on EVERY half-paise edge for all integer pcts.
+        for (let pct = 1; pct <= 90; pct++) {
+            for (let sub = 50; sub <= 20000; sub += 50) {
+                if ((sub * pct) % 100 !== 50) continue;
+                expect(Math.round((sub * pct) / 100)).toBe((sub * pct + 50) / 100);
+            }
+        }
+        // And the OLD form — Math.round(subtotal * (pct/100)) — genuinely
+        // diverged on the 35% family (0.35 is stored below its decimal
+        // value in float64): it produced exactly one paise less.
+        for (const [pct, sub] of [[35, 350], [35, 650], [35, 1350], [35, 2750]] as Array<[number, number]>) {
+            expect(Math.round(sub * (pct / 100))).toBe(Math.round((sub * pct) / 100) - 1);
+        }
+    });
 });

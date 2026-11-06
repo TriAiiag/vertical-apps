@@ -13,13 +13,18 @@
 #
 # Each test emits one or more "VERDICT|<id>|PASS|<detail>" NOTICE lines.
 # On the vulnerable baseline (main @ 902d900, before migration
-# 20261106000000_wo_f14_checkout_money_trust.sql) twenty verdicts FAIL:
+# 20261106000000_wo_f14_checkout_money_trust.sql) these verdicts FAIL:
 # the six F-14 money-trust vectors T01, T02a, T02b, T03, T04a, T04c, plus
-# the checkout-boundary gaps T10a/b/c, T11a, T12a/b/c/d, T13, T14a/b,
-# T15a/b, T16 (tip ceiling, quantity/cart bounds, unit-aware quantities,
-# coupon reservation capacity, lifecycle, guest-path and COD-undo coupon
-# safety). With the fix all 35 verdicts PASS. Behaviour tests T04b, T05*,
-# T06, T07, T08*, T09*, T10d/e, T11b, T12e PASS on BOTH.
+# the checkout-boundary gaps T10a/b/c, T11a/c/d/e/f, T12a/b/c/d, T13,
+# T14a/b, T15a/b, T16, T19a/b/c, T20a/b/c (tip ceiling, quantity/cart
+# bounds, unit-aware quantities across every supported unit, coupon
+# reservation capacity and lifecycle, guest-path and COD-undo coupon safety,
+# atomic COD collection, guest money-trust boundary). With the fix all 48
+# verdicts PASS. Behaviour tests T04b, T05*, T06, T07, T08*, T09*, T10d/e,
+# T11b, T12e, T17a/b, T20d PASS on BOTH trees (T17b also passes on baseline:
+# the old baseline cancel takes no coupon locks; the inversion was introduced
+# and fixed within this branch — deterministic pre-fix reproduction in the PR
+# evidence).
 #
 # The suite is RERUN-SAFE: fixtures mint a per-run idempotency-key nonce and
 # reset fixture stock, so repeated invocations against the same test database
@@ -40,11 +45,16 @@ for t in t01_one_paise_total.sql t02_tampered_prices.sql t03_forced_paid.sql \
          t08_unauthorized.sql t09_guest_paths.sql t10_database_bounds.sql \
          t11_unit_quantities.sql t12_coupon_reservations.sql \
          t14_coupon_cancel_lifecycle.sql t15_guest_coupon_reservation.sql \
-         t16_cod_undo_coupon.sql; do
+         t16_cod_undo_coupon.sql t19_collect_cod_atomicity.sql \
+         t20_guest_trust_boundary.sql; do
     psql -X -q -v ON_ERROR_STOP=1 -f "$t" >> "$LOG" 2>&1 || true
 done
 bash t07_concurrency.sh >> "$LOG" 2>&1
 bash t13_coupon_reservation_concurrency.sh >> "$LOG" 2>&1
+# T17 (deterministic checkout-vs-cancel lock-order proof) needs its fixture
+# order minted first; the setup file is rerun-safe (per-run nonce key).
+psql -X -q -v ON_ERROR_STOP=1 -f t17_setup.sql >> "$LOG" 2>&1 || true
+bash t17_checkout_cancel_lockorder.sh >> "$LOG" 2>&1
 
 echo ""
 echo "===== WO-F14 regression suite — db=${PGDATABASE} ====="
@@ -54,7 +64,7 @@ echo "===================================================="
 PASS_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG" || true)
 FAIL_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG" || true)
 TOTAL_COUNT=$((PASS_COUNT + FAIL_COUNT))
-EXPECTED_COUNT=35
+EXPECTED_COUNT=48
 echo "summary: $PASS_COUNT PASS / $FAIL_COUNT FAIL (log: $LOG)"
 if [ "$TOTAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
     echo "FAIL: expected $EXPECTED_COUNT verdicts, observed $TOTAL_COUNT — one or more test files may not have emitted a verdict."

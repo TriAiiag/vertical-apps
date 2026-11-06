@@ -36,6 +36,7 @@ Rs 1.
 | T10b/c | — | quantity maximum 1000 and cart maximum 50 lines | **FAIL** — both persisted | PASS — `INVALID_QUANTITY` / `TOO_MANY_ITEMS` |
 | T10d | — | quarter-kilogram quantity remains accepted | PASS | PASS |
 | T11a/b | — | 0.25 bunch rejected; one whole bunch accepted | **FAIL** — fractional bunch persisted | PASS — `INVALID_QUANTITY_FOR_UNIT` |
+| T11c–T11f | — | litre/dozen/piece/100g: whole accepted, fractional rejected (every ListingPortal unit) | **FAIL** — fractional non-kg quantities persisted | PASS — `INVALID_QUANTITY` |
 | T12a | — | finite-use coupon cannot be redeemed without a reservation | **FAIL** — redeemed with no reservation | PASS — `COUPON_RESERVATION_REQUIRED` |
 | T12b | — | valid server-created reservation is linked to the order transactionally | **FAIL** — baseline RPC has no reservation parameter `[42883]` | PASS — linked atomically |
 | T12c | — | committed use prevents another reservation beyond `max_uses` | **FAIL** — over-capacity reservation persisted | PASS — `COUPON_USAGE_LIMIT_REACHED` |
@@ -45,13 +46,23 @@ Rs 1.
 | T14b | — | collect COD then cancel: reverse exactly one committed coupon use | **FAIL** | PASS — exactly one use reversed |
 | T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | **FAIL** — guest limited-coupon bypass / no reservation parameter `[42883]` | PASS |
 | T16 | — | COD collection undo reopens the coupon reservation and reverses escrow; recollection commits once | **FAIL** — no coupon-aware COD undo on baseline | PASS — reopened and recommitted exactly once |
+| T17a | — | raw-lock mechanism: coupon→products inversion deadlocks, shared products→coupon order does not | PASS (mechanism proof, tree-independent) | PASS |
+| T17b | — | real `cancel_order_and_restore_stock` under the checkout lock sequence (product row held first) | PASS — baseline cancel takes no coupon locks (the inversion was introduced and fixed inside this branch; deterministic pre-fix reproduction in the PR evidence) | PASS — no deadlock, cancel completes |
+| T19a | — | atomic collection: COD_PAID + reservation `used` + `current_uses`=1 + ESCROW_HOLD PENDING in one transaction | **FAIL** — no atomic collection RPC on baseline | PASS |
+| T19b | — | idempotent re-collection: `already_collected`, no double count, single hold | **FAIL** | PASS |
+| T19c | — | inconsistent reservation aborts the WHOLE collection (order stays COD_PENDING, no hold) | **FAIL** | PASS |
+| T20a | — | guest tampered total rejected against catalogue-authoritative recomputation | **FAIL** — arbitrary guest totals persisted | PASS — `PRICE_MISMATCH` |
+| T20b/c | — | guest caller-asserted `PAID` / COD+gateway-id binding rejected | **FAIL** — both persisted | PASS — derived initial state / rail purity |
+| T20d | — | non-production mock cart keeps the documented legacy gateway-trusted path | PASS | PASS |
 
-T10–T16 were added after the original 17-verdict evidence was generated.
-The evidence in `evidence/` has since been **regenerated from scratch for the
-corrected branch head**: 35 verdicts per run, baseline **15 PASS / 20 FAIL**
-(six F-14 money-trust vectors plus the checkout-boundary gaps live),
-fix **35 PASS / 0 FAIL** — from the root migration tree and from the
-`apps/os-gateway` tree copy, each run twice on the same disposable database.
+T10–T20 were added progressively (T10–T16 after the original 17-verdict
+evidence; T17/T19/T20 by the pre-PR adversarial review). The evidence in
+`evidence/` has been **regenerated from scratch for the corrected branch
+head**: 48 verdicts per run, baseline **18 PASS / 30 FAIL** (six F-14
+money-trust vectors plus the checkout-boundary, coupon-lifecycle,
+collection-atomicity and guest-trust gaps live), fix **48 PASS / 0 FAIL** —
+from the root migration tree and from the `apps/os-gateway` tree copy, each
+run twice on the same disposable database.
 
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
@@ -107,7 +118,7 @@ such second invocations.
 ## Evidence status
 
 The committed `evidence/` logs are **current for this branch head** and cover
-the complete T01–T16 suite (35 verdicts per run; the runner hard-fails on any
+the complete T01–T20 suite (48 verdicts per run; the runner hard-fails on any
 missing or failing verdict). They were produced on **PostgreSQL 17.11**
 (portable Debian 17.11-0+deb13u1 debs) with the `local_harness/supabase_shim.sql`
 platform shim — **not** a live Supabase/PostgREST integration run. The
@@ -120,14 +131,15 @@ nonces and fixture stock reset:
 
 | Database | Migration chain | Run 1 | Run 2 (same DB) |
 |---|---|---|---|
-| `wof14_base` | 87 pristine baseline migrations (base `902d900`, no fix) | **15 PASS / 20 FAIL** | **15 PASS / 20 FAIL** |
-| `wof14_fix` | 88 migrations — root `supabase/migrations/` tree | **35 PASS / 0 FAIL** | **35 PASS / 0 FAIL** |
-| `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **35 PASS / 0 FAIL** | **35 PASS / 0 FAIL** |
+| `wof14_base` | 87 pristine baseline migrations (base `902d900`, no fix) | **18 PASS / 30 FAIL** | **18 PASS / 30 FAIL** |
+| `wof14_fix` | 88 migrations — root `supabase/migrations/` tree | **48 PASS / 0 FAIL** | **48 PASS / 0 FAIL** |
+| `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **48 PASS / 0 FAIL** | **48 PASS / 0 FAIL** |
 
-On the baseline the 20 FAILs are the point: the six F-14 money-trust vectors
+On the baseline the 30 FAILs are the point: the six F-14 money-trust vectors
 (T01, T02a/b, T03, T04a, T04c) plus the checkout-boundary gaps (T10a/b/c,
-T11a, T12a/b/c/d, T13, T14a/b, T15a/b, T16) are all live there. The runner's
-hard-fail exit on the baseline is expected and correct.
+T11a/c/d/e/f, T12a/b/c/d, T13, T14a/b, T15a/b, T16), the missing atomic
+collection (T19a/b/c) and the guest money-trust gaps (T20a/b/c) are all live
+there. The runner's hard-fail exit on the baseline is expected and correct.
 
 Both migration trees are byte-identical (verified by `diff -rq` before the
 runs; `build_fix.txt` and `build_fixapp.txt` each replay the full 88-file
@@ -137,16 +149,16 @@ must be kept in sync manually.
 SHA-256 of the evidence files:
 
 ```
-73d38363e42fe1543d260df4e432e50fb917694b82055b926f35addc2daa4ed1  build_baseline.txt
-59cbed2166309724f331980015696c15de4ca9d3a444c51fd3f70f4a6dd873df  build_fix.txt
-9f084d0304678e506cf2626c370c698fa4dc3f02d04f4ce7db2e52c3f5cfeec6  build_fixapp.txt
-c43a91975e2f1c34a2ba4bd50611959407408e5c220e4cc843669e3ef20bb48b  tests_baseline.txt
-231013405d2b5e6a071ebf4965fd9d6c92974c82a032bcccc4f7b85871de143e  tests_fix.txt
-01bf595d55b949b1a96cea5b05bb705c60de788bd0d52916b460912be283423f  tests_fixapp.txt
-8477e3694b719dc8d11025af110c287eec136e54228aba72341f285103a3424f  summary_baseline.txt
-7ba2cb34a1ddfa14b29b23165709569b7db3aba41b88dfe1062bf0cc4a61b818  summary_baseline_rerun.txt
-ab8fb8685ca562b281d7930958193d9dcdd9dfeee56db0267b856515f23e20af  summary_fix.txt
-8d5c5a5befdf01a630a96c609887e11c4113c03adb907ef89a6123046236a397  summary_fix_rerun.txt
-618c698e58b1d4280e45fc93bba1e2e287e44d07994d0a09b8a846405379d031  summary_fixapp.txt
-ce17772b53b37c5dba2ff03cfbcdc8f1febba726604a754c423b3da17f407c5d  summary_fixapp_rerun.txt
+0c43b17aff0777de9306d67acb157aa93ddfd375322157ae410182cb8335b539  build_baseline.txt
+fa109c8db9c3bebcac7c373114d1cd427d7c4746ac84558f6d5e1ac0e8094c0a  build_fix.txt
+7a105db3057f047b3429d4e1a276f158d46cc240b8e301c470d96520ae8693e6  build_fixapp.txt
+3a993b5aea3c547c7440f199a42fe6d5917e7b372970b889192d65736f8a19da  tests_baseline.txt
+a7ab92650a377d482a542a8f6a58fc00b06a9ddcf06d3ab42bcba798cc3d613d  tests_fix.txt
+2406aaa9cadc6f412bcae909959d070bb03e7088742f66fbfe9957d1869f7d92  tests_fixapp.txt
+03238dfe7cb4722b17505e7eb9da81d5dbca3c588e18cb4ee265ae9e314685c1  summary_baseline.txt
+39c1f4da502053231241966045c9d13ea37ed1bf9a81bfdd131f8f098d30dee8  summary_baseline_rerun.txt
+6da5f338cc341a7bf2ce0571de7e65e33c004793f99dc177290d16129122e797  summary_fix.txt
+5ef98a9448bbaf4da992d41ffbf07002d49a8991c373dddce452a2e070705703  summary_fix_rerun.txt
+098b20369460ec574762c59a22003591569f780a9c4674098a31a61fcd5ff6ae  summary_fixapp.txt
+fc8523a9895d65439f60d1a54bc808f971a87641a70a8358f56d4f0ad57f5bdb  summary_fixapp_rerun.txt
 ```

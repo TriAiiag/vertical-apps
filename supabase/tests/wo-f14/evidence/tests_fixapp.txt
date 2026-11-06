@@ -55,7 +55,7 @@ psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04c|PASS|rejected: COD_ORDER_CAN
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05|PASS|order 5a11cbab-1a99-4e44-9a75-82e8d6ffb4ec persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 100.00s->98.00s
+psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05|PASS|order a460df93-95e3-47c0-9103-49b32c5aa3ee persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 100.00s->98.00s
 psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05b|PASS|coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
 psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05c|PASS|min-not-met: no discount, 6666+500=7166p
 psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05d|PASS|fixed coupon parity: 6666 - 250 + 500 = 6916p
@@ -69,7 +69,7 @@ psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05d|PASS|fixed coupon parity:
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t06_idempotency.sql:53: NOTICE:  VERDICT|T06|PASS|replay returned same order f22a4575-a7f3-4f61-9f4b-6343e0a7c3d1 ; rows for key = 1
+psql:t06_idempotency.sql:53: NOTICE:  VERDICT|T06|PASS|replay returned same order f6ed0e24-0591-4d1c-8afa-68c3873c8701 ; rows for key = 1
 psql:t08_unauthorized.sql:23: NOTICE:  VERDICT|T08a|PASS|denied to anon: permission denied for function process_checkout [42501]
 psql:t08_unauthorized.sql:44: NOTICE:  VERDICT|T08b|PASS|rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
                                           set_config                                           
@@ -83,7 +83,7 @@ psql:t08_unauthorized.sql:44: NOTICE:  VERDICT|T08b|PASS|rejected: UNAUTHENTICAT
 (1 row)
 
 psql:t09_guest_paths.sql:25: NOTICE:  VERDICT|T09a|PASS|denied to authenticated: permission denied for function process_guest_checkout [42501]
-psql:t09_guest_paths.sql:64: NOTICE:  VERDICT|T09b|PASS|guest COD order 2448273f-4d7b-433a-a5d1-a9bc324e674d created via service_role (COD_PENDING, 6666p)
+psql:t09_guest_paths.sql:64: NOTICE:  VERDICT|T09b|PASS|guest COD order 87ee06f7-1693-4682-bd82-803e4d48e425 created via service_role (COD_PENDING, 6666p)
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -121,6 +121,10 @@ psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11b|PASS|whole bunch quantity
  11111111-1111-1111-1111-111111111111
 (1 row)
 
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11c|PASS|litre unit: whole 2 accepted, fractional rejected
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11d|PASS|dozen unit: whole 2 accepted, fractional rejected
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11e|PASS|piece unit: whole 3 accepted, fractional rejected
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11f|PASS|100g unit: whole 2 accepted, fractional rejected
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -141,11 +145,21 @@ psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11b|PASS|whole bunch quantity
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12a|PASS|limited-use coupon cannot be used without a reservation
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12b|PASS|valid reservation linked to order in checkout transaction
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12c|PASS|committed coupon use blocks another reservation
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12d|PASS|expired reservation cannot be redeemed
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12e|PASS|reservation capacity is released after expiry
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12a|PASS|limited-use coupon cannot be used without a reservation
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12b|PASS|valid reservation linked to order in checkout transaction
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12c|PASS|committed coupon use blocks another reservation
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12d|PASS|expired reservation cannot be redeemed
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12e|PASS|reservation capacity is released after expiry
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -166,8 +180,8 @@ psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12e|PASS|reservation cap
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t14_coupon_cancel_lifecycle.sql:175: NOTICE:  VERDICT|T14a|PASS|cancelled unpaid COD order releases reserved capacity without decrementing used count
-psql:t14_coupon_cancel_lifecycle.sql:175: NOTICE:  VERDICT|T14b|PASS|cancelled collected COD order reverses exactly one committed coupon use
+psql:t14_coupon_cancel_lifecycle.sql:199: NOTICE:  VERDICT|T14a|PASS|cancelled unpaid COD order releases reserved capacity without decrementing used count
+psql:t14_coupon_cancel_lifecycle.sql:199: NOTICE:  VERDICT|T14b|PASS|cancelled collected COD order reverses exactly one committed coupon use
 psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15a|PASS|guest RPC cannot use a limited coupon without reservation
 psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15b|PASS|guest order and reservation are atomically linked
                                           set_config                                           
@@ -180,10 +194,40 @@ psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15b|PASS|guest order
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t16_cod_undo_coupon.sql:112: NOTICE:  VERDICT|T16|PASS|COD undo atomically reopens coupon reservation and escrow; re-collection recommits exactly once
+psql:t16_cod_undo_coupon.sql:143: NOTICE:  VERDICT|T16|PASS|COD undo atomically reopens coupon reservation and escrow; atomic re-collection recommits exactly once and reopens the hold
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:t19_collect_cod_atomicity.sql:85: NOTICE:  VERDICT|T19a|PASS|collection flips COD_PAID, commits coupon use and writes the escrow hold atomically
+psql:t19_collect_cod_atomicity.sql:85: NOTICE:  VERDICT|T19b|PASS|second collection is a no-op: no double count, single hold row
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:t19_collect_cod_atomicity.sql:159: NOTICE:  VERDICT|T19c|PASS|inconsistent reservation aborts the WHOLE collection: order stays COD_PENDING, no hold, no use counted
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20a|PASS|guest tampered total rejected: PRICE_MISMATCH: guest caller total 6667 does not match the server-computed total 6666 (subtotal 6666, coupon discount 0, tip 0) [P0001]
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20b|PASS|guest caller-asserted PAID rejected before any order row
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20c|PASS|guest COD order cannot bind a gateway order id
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20d|PASS|non-production mock cart keeps the legacy gateway-trusted path (total 1234p)
 NOTICE: round 1: a won, b OUT_OF_STOCK, stock=0.00, orders=1
 NOTICE: round 2: a won, b OUT_OF_STOCK, stock=0.00, orders=1
 VERDICT|T07|PASS|no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
 NOTICE: coupon race round 1: one reservation committed, one rejected, active=1
 NOTICE: coupon race round 2: one reservation committed, one rejected, active=1
 VERDICT|T13|PASS|concurrent final-use reservations are serialized; no over-reservation
+VERDICT|T17a|PASS|coupon->products inversion deadlocks; shared products->coupon order does not (old_dl=1 fixed_dl=0)
+NOTICE: T17b interleave: deadlocks=0 cancelled=1 stock=101.00 cancel_ok=1
+VERDICT|T17b|PASS|real cancel completes under the checkout lock sequence without deadlock (stock=101.00)

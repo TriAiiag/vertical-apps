@@ -8,7 +8,7 @@
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t01_one_paise_total.sql:40: NOTICE:  VERDICT|T01|FAIL|one-paise (Rs 0.01) order persisted: 3605abd5-a260-4cc7-bce9-aed791ad796d — true value 10000p (Rs 100.00)
+psql:t01_one_paise_total.sql:40: NOTICE:  VERDICT|T01|FAIL|one-paise (Rs 0.01) order persisted: 02c7b517-9ab4-425d-8fb1-b0835dd4b59d — true value 10000p (Rs 100.00)
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -19,8 +19,8 @@ psql:t01_one_paise_total.sql:40: NOTICE:  VERDICT|T01|FAIL|one-paise (Rs 0.01) o
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t02_tampered_prices.sql:63: NOTICE:  VERDICT|T02a|FAIL|tampered price persisted: order ef77fc89-b198-4e84-a530-9e12a9dece89 price_locked=1 (catalogue 5000), total=2
-psql:t02_tampered_prices.sql:63: NOTICE:  VERDICT|T02b|FAIL|zero price persisted: order 1476c135-3c1b-4e26-9c46-3205884e61ae price_locked=0 total=0
+psql:t02_tampered_prices.sql:63: NOTICE:  VERDICT|T02a|FAIL|tampered price persisted: order 52326043-6c4a-41e5-9d45-9a97715acc99 price_locked=1 (catalogue 5000), total=2
+psql:t02_tampered_prices.sql:63: NOTICE:  VERDICT|T02b|FAIL|zero price persisted: order db227936-3da3-48f7-8320-558fbc8af26a price_locked=0 total=0
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -31,7 +31,7 @@ psql:t02_tampered_prices.sql:63: NOTICE:  VERDICT|T02b|FAIL|zero price persisted
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t03_forced_paid.sql:40: NOTICE:  VERDICT|T03|FAIL|order 695b10b2-b528-43a5-92be-152ecb3e2223 created directly in payment_status=PAID
+psql:t03_forced_paid.sql:40: NOTICE:  VERDICT|T03|FAIL|order e1504631-cea4-4637-94e2-89f85b0eac8e created directly in payment_status=PAID
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -42,9 +42,9 @@ psql:t03_forced_paid.sql:40: NOTICE:  VERDICT|T03|FAIL|order 695b10b2-b528-43a5-
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04a|FAIL|negative tip persisted: order d55697e7-642f-427b-bbf8-be1269fdf7e9 farmer_tip=-5000 total=5000
+psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04a|FAIL|negative tip persisted: order 2f639445-5222-4afb-838d-108bd325283b farmer_tip=-5000 total=5000
 psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04b|PASS|rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
-psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04c|FAIL|COD order 2317276c-ed04-42f7-b861-b7869a6e9061 bound to gateway order id (rail crossing accepted)
+psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04c|FAIL|COD order 917306b4-4aa3-48fe-ae4d-b3760ecde98f bound to gateway order id (rail crossing accepted)
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -55,7 +55,7 @@ psql:t04_money_inputs.sql:90: NOTICE:  VERDICT|T04c|FAIL|COD order 2317276c-ed04
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05|PASS|order 8b1bd976-949b-47ff-b475-11c9d470026a persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
+psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05|PASS|order a3c97085-507f-4a50-aec2-335ae13b4428 persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
 psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05b|PASS|coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
 psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05c|PASS|min-not-met: no discount, 6666+500=7166p
 psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05d|PASS|fixed coupon parity: 6666 - 250 + 500 = 6916p
@@ -69,7 +69,7 @@ psql:t05_legit_checkout.sql:144: NOTICE:  VERDICT|T05d|PASS|fixed coupon parity:
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t06_idempotency.sql:53: NOTICE:  VERDICT|T06|PASS|replay returned same order 204908ef-1b74-41e3-b219-48800538395c ; rows for key = 1
+psql:t06_idempotency.sql:53: NOTICE:  VERDICT|T06|PASS|replay returned same order 8f639ea6-cd07-47c1-bbf0-3bde175d7133 ; rows for key = 1
 psql:t08_unauthorized.sql:23: NOTICE:  VERDICT|T08a|PASS|denied to anon: permission denied for function process_checkout [42501]
 psql:t08_unauthorized.sql:44: NOTICE:  VERDICT|T08b|PASS|rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
                                           set_config                                           
@@ -83,7 +83,7 @@ psql:t08_unauthorized.sql:44: NOTICE:  VERDICT|T08b|PASS|rejected: UNAUTHENTICAT
 (1 row)
 
 psql:t09_guest_paths.sql:25: NOTICE:  VERDICT|T09a|PASS|denied to authenticated: permission denied for function process_guest_checkout [42501]
-psql:t09_guest_paths.sql:64: NOTICE:  VERDICT|T09b|PASS|guest COD order fe3b5eb2-67a8-4000-bc69-a0c51b1b0366 created via service_role (COD_PENDING, 6666p)
+psql:t09_guest_paths.sql:64: NOTICE:  VERDICT|T09b|PASS|guest COD order 149be1f3-beb5-442d-9d0c-c74b7e141c65 created via service_role (COD_PENDING, 6666p)
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -94,9 +94,9 @@ psql:t09_guest_paths.sql:64: NOTICE:  VERDICT|T09b|PASS|guest COD order fe3b5eb2
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10a|FAIL|tip limit not enforced: status=SUCCEEDED detail=15993101-b91c-4b6a-b41c-df307a5592e1
-psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10b|FAIL|quantity maximum not enforced: status=SUCCEEDED detail=2e9504ba-777b-4857-8f40-b0b073425b97
-psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10c|FAIL|cart line maximum not enforced: status=SUCCEEDED detail=1e963bf0-7673-464d-8510-8461022ee2d3
+psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10a|FAIL|tip limit not enforced: status=SUCCEEDED detail=cb72e6e4-eb4f-4b08-a264-577174c136e0
+psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10b|FAIL|quantity maximum not enforced: status=SUCCEEDED detail=e174c333-0dbe-4a25-a7c2-4590c94bbf06
+psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10c|FAIL|cart line maximum not enforced: status=SUCCEEDED detail=d8c378e0-151e-4422-a7ba-e27bfcab8cf6
 psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10d|PASS|quarter-kilogram quantity remains valid
 psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10e|PASS|maximum supported 5000-paise tip accepted
                                           set_config                                           
@@ -109,7 +109,7 @@ psql:t10_database_bounds.sql:133: NOTICE:  VERDICT|T10e|PASS|maximum supported 5
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11a|FAIL|fractional non-kg quantity was not rejected: status=SUCCEEDED detail=71441763-7e61-43cd-bd88-4192336945ca
+psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11a|FAIL|fractional non-kg quantity was not rejected: status=SUCCEEDED detail=97ca2d4e-c04e-4772-a7e4-5ab7ab15b418
 psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11b|PASS|whole bunch quantity accepted
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
@@ -121,6 +121,10 @@ psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11b|PASS|whole bunch quantity
  11111111-1111-1111-1111-111111111111
 (1 row)
 
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11c|FAIL|litre unit: whole_ok=t qty=2.00 frac_rejected=f
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11d|FAIL|dozen unit: whole_ok=t qty=2.00 frac_rejected=f
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11e|FAIL|piece unit: whole_ok=t qty=3.00 frac_rejected=f
+psql:t11_unit_quantities.sql:122: NOTICE:  VERDICT|t11f|FAIL|100g unit: whole_ok=t qty=2.00 frac_rejected=f
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -141,11 +145,21 @@ psql:t11_unit_quantities.sql:61: NOTICE:  VERDICT|T11b|PASS|whole bunch quantity
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12a|FAIL|direct limited-use coupon bypass: status=SUCCEEDED detail=223d3579-a4cb-4429-bf69-f2ef19b15d9a
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12b|FAIL|valid reserved coupon checkout failed: function public.process_checkout(p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12c|FAIL|second reservation was not blocked: status=SUCCEEDED detail=a3eb3a04-02ac-471e-afe1-5ee4bfc836ce
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12d|FAIL|expired reservation was accepted: status=RAISED detail=function public.process_checkout(p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
-psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12e|PASS|reservation capacity is released after expiry
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12a|FAIL|direct limited-use coupon bypass: status=SUCCEEDED detail=7c9d4441-1f7b-4bab-9842-baf72b60d11e
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12b|FAIL|valid reserved coupon checkout failed: function public.process_checkout(p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12c|FAIL|second reservation was not blocked: status=SUCCEEDED detail=a35df164-9de3-4526-a395-d77ca03af919
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12d|FAIL|expired reservation was accepted: status=RAISED detail=function public.process_checkout(p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
+psql:t12_coupon_reservations.sql:231: NOTICE:  VERDICT|T12e|PASS|reservation capacity is released after expiry
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
  {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
@@ -166,9 +180,9 @@ psql:t12_coupon_reservations.sql:215: NOTICE:  VERDICT|T12e|PASS|reservation cap
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t14_coupon_cancel_lifecycle.sql:175: NOTICE:  VERDICT|T14a|FAIL|checkout/cancel/reuse statuses=RAISED/SKIPPED/<NULL>
-psql:t14_coupon_cancel_lifecycle.sql:175: NOTICE:  VERDICT|T14b|FAIL|checkout/cancel/reuse statuses=RAISED/SKIPPED/<NULL>
-psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15a|FAIL|guest limited-coupon bypass: status=SUCCEEDED detail=3ddf0e9a-732a-4855-9a4f-8f49cac48d20
+psql:t14_coupon_cancel_lifecycle.sql:199: NOTICE:  VERDICT|T14a|FAIL|checkout/cancel/reuse statuses=RAISED/SKIPPED/<NULL>
+psql:t14_coupon_cancel_lifecycle.sql:199: NOTICE:  VERDICT|T14b|FAIL|checkout/cancel/reuse statuses=RAISED/SKIPPED/<NULL>
+psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15a|FAIL|guest limited-coupon bypass: status=SUCCEEDED detail=20350869-466f-44b9-a10e-779289c0709e
 psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15b|FAIL|guest checkout with valid reservation failed: function public.process_guest_checkout(p_customer_name => unknown, p_customer_phone => unknown, p_customer_address => unknown, p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
                                           set_config                                           
 -----------------------------------------------------------------------------------------------
@@ -180,14 +194,44 @@ psql:t15_guest_coupon_reservation.sql:91: NOTICE:  VERDICT|T15b|FAIL|guest check
  11111111-1111-1111-1111-111111111111
 (1 row)
 
-psql:t16_cod_undo_coupon.sql:112: NOTICE:  VERDICT|T16|FAIL|checkout or COD undo failed
+psql:t16_cod_undo_coupon.sql:143: NOTICE:  VERDICT|T16|FAIL|checkout/collection/undo failed: commit=SKIPPED undo=SKIPPED
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:t19_collect_cod_atomicity.sql:85: NOTICE:  VERDICT|T19a|FAIL|setup checkout failed
+psql:t19_collect_cod_atomicity.sql:85: NOTICE:  VERDICT|T19b|FAIL|setup checkout failed
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:t19_collect_cod_atomicity.sql:159: NOTICE:  VERDICT|T19c|FAIL|setup checkout failed
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20a|FAIL|guest tampered total persisted: status=SUCCEEDED detail=d97cc402-c93a-407f-aaf4-9f50032b9dd6
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20b|FAIL|guest forced PAID persisted: status=RAISED detail=OUT_OF_STOCK: Insufficient stock for product 33333333-3333-3333-3333-333333333332 [P0001]
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20c|FAIL|guest COD+gateway binding persisted: status=RAISED detail=OUT_OF_STOCK: Insufficient stock for product 33333333-3333-3333-3333-333333333332 [P0001]
+psql:t20_guest_trust_boundary.sql:127: NOTICE:  VERDICT|T20d|PASS|non-production mock cart keeps the legacy gateway-trusted path (total 1234p)
 NOTICE: round 1: a won, b OUT_OF_STOCK, stock=0.00, orders=1
 NOTICE: round 2: a won, b OUT_OF_STOCK, stock=0.00, orders=1
 VERDICT|T07|PASS|no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
 NOTICE: coupon race round 1: unexpected created=2 rejected=0 active=2
-psql:/tmp/tmp.PjLfSb8ocO/a.sql:15: NOTICE:  COUPON_RESERVATION|a|CREATED|841c20f0-b00e-42d3-82c7-1c23643cf3f4
-psql:/tmp/tmp.PjLfSb8ocO/b.sql:15: NOTICE:  COUPON_RESERVATION|b|CREATED|17753a95-c4f6-4d04-9cd7-78cbf7cf22ef
+psql:/tmp/tmp.n5oJxqvaVp/a.sql:15: NOTICE:  COUPON_RESERVATION|a|CREATED|02a680d6-1eed-475f-9aa9-347bc113a512
+psql:/tmp/tmp.n5oJxqvaVp/b.sql:15: NOTICE:  COUPON_RESERVATION|b|CREATED|90d238ba-54d8-41e0-b607-d614fcbd75b4
 NOTICE: coupon race round 2: unexpected created=2 rejected=0 active=2
-psql:/tmp/tmp.PjLfSb8ocO/a.sql:15: NOTICE:  COUPON_RESERVATION|a|CREATED|293e2e41-663a-479c-b43c-873599caa80f
-psql:/tmp/tmp.PjLfSb8ocO/b.sql:15: NOTICE:  COUPON_RESERVATION|b|CREATED|9fe25691-8dc1-484f-8833-2ceeafcdfa9d
+psql:/tmp/tmp.n5oJxqvaVp/a.sql:15: NOTICE:  COUPON_RESERVATION|a|CREATED|d5eaa33a-9ac8-4bce-b708-e171cdd011ba
+psql:/tmp/tmp.n5oJxqvaVp/b.sql:15: NOTICE:  COUPON_RESERVATION|b|CREATED|8d7e412c-4baf-4fce-be77-aee797d06a7f
 VERDICT|T13|FAIL|concurrent coupon reservations exceeded the permitted capacity
+VERDICT|T17a|PASS|coupon->products inversion deadlocks; shared products->coupon order does not (old_dl=1 fixed_dl=0)
+NOTICE: T17b interleave: deadlocks=0 cancelled=1 stock=101.00 cancel_ok=1
+VERDICT|T17b|PASS|real cancel completes under the checkout lock sequence without deadlock (stock=101.00)

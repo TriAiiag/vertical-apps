@@ -107,13 +107,34 @@ RESET ROLE;
 SET ROLE service_role;
 DO $$
 DECLARE v_order UUID; v_result JSONB;
+    v_pay TEXT; v_res_status TEXT; v_uses INTEGER; v_hold TEXT;
 BEGIN
     SELECT detail::uuid INTO v_order FROM wof14_calls
     WHERE key='wof14-t14b-order' AND status='SUCCEEDED';
     IF v_order IS NOT NULL THEN
-        UPDATE public.orders SET payment_status='COD_PAID'
-         WHERE id=v_order AND payment_status='COD_PENDING';
-        v_result := public.commit_coupon_for_order(v_order);
+        -- F-4/F-2 hardening: collect through the ATOMIC collection RPC (the
+        -- real admin-route path), and ASSERT the intermediate committed state
+        -- before cancelling — a silently failed commit must fail the verdict.
+        BEGIN
+            v_result := public.collect_cod_order(v_order);
+        EXCEPTION WHEN OTHERS THEN
+            v_result := jsonb_build_object('success',FALSE,'reason',SQLERRM);
+        END;
+        SELECT payment_status INTO v_pay FROM public.orders WHERE id=v_order;
+        SELECT status INTO v_res_status FROM public.coupon_reservations
+         WHERE id=(SELECT detail::uuid FROM wof14_calls WHERE key='wof14-t14b-res');
+        SELECT current_uses INTO v_uses FROM public.coupons WHERE code='WOF14CANCELB';
+        SELECT status INTO v_hold FROM public.escrow_ledger
+         WHERE order_id=v_order AND type='ESCROW_HOLD';
+        IF (v_result->>'success')::boolean AND v_pay='COD_PAID' AND v_res_status='used'
+           AND v_uses=1 AND v_hold='PENDING' THEN
+            INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t14b-commit','SUCCEEDED',v_result::text)
+            ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        ELSE
+            INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t14b-commit','RAISED',
+                format('collect state: result=%s payment=%s reservation=%s uses=%s hold=%s',v_result,v_pay,v_res_status,v_uses,v_hold))
+            ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+        END IF;
         v_result := public.cancel_order_and_restore_stock(v_order);
         INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t14b-cancel','SUCCEEDED',v_result::text)
         ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
@@ -136,7 +157,7 @@ RESET ROLE;
 
 DO $$
 DECLARE
-    ar record; ac record; au record; br record; bc record; bu record;
+    ar record; ac record; au record; br record; bc record; bu record; bcommit record;
     v_status TEXT; v_uses INTEGER; v_order_status TEXT;
 BEGIN
     SELECT * INTO ar FROM wof14_calls WHERE key='wof14-t14a-order';
@@ -159,7 +180,8 @@ BEGIN
     SELECT * INTO br FROM wof14_calls WHERE key='wof14-t14b-order';
     SELECT * INTO bc FROM wof14_calls WHERE key='wof14-t14b-cancel';
     SELECT * INTO bu FROM wof14_calls WHERE key='wof14-t14b-reuse';
-    IF br.status='SUCCEEDED' AND bc.status='SUCCEEDED' AND bu.status='SUCCEEDED' THEN
+    SELECT * INTO bcommit FROM wof14_calls WHERE key='wof14-t14b-commit';
+    IF br.status='SUCCEEDED' AND bc.status='SUCCEEDED' AND bu.status='SUCCEEDED' AND bcommit.status='SUCCEEDED' THEN
         SELECT status INTO v_status FROM public.coupon_reservations
         WHERE id=(SELECT detail::uuid FROM wof14_calls WHERE key='wof14-t14b-res');
         SELECT current_uses INTO v_uses FROM public.coupons WHERE code='WOF14CANCELB';
@@ -169,6 +191,8 @@ BEGIN
         ELSE
             RAISE NOTICE 'VERDICT|T14b|FAIL|reservation=% current_uses=% order_status=%',v_status,v_uses,v_order_status;
         END IF;
+    ELSIF br.status='SUCCEEDED' AND bcommit.status IS DISTINCT FROM 'SUCCEEDED' THEN
+        RAISE NOTICE 'VERDICT|T14b|FAIL|atomic collection did not reach the committed state: %',bcommit.detail;
     ELSE
         RAISE NOTICE 'VERDICT|T14b|FAIL|checkout/cancel/reuse statuses=%/%/%',br.status,bc.status,bu.status;
     END IF;
