@@ -36,7 +36,8 @@ for t in t01_one_paise_total.sql t02_tampered_prices.sql t03_forced_paid.sql \
          t04_money_inputs.sql t05_legit_checkout.sql t06_idempotency.sql \
          t08_unauthorized.sql t09_guest_paths.sql t10_database_bounds.sql \
          t11_unit_quantities.sql t12_coupon_reservations.sql \
-         t14_coupon_cancel_lifecycle.sql t15_guest_coupon_reservation.sql; do
+         t14_coupon_cancel_lifecycle.sql t15_guest_coupon_reservation.sql \
+         t16_cod_undo_coupon.sql; do
     psql -X -q -v ON_ERROR_STOP=1 -f "$t" >> "$LOG" 2>&1 || true
 done
 bash t07_concurrency.sh >> "$LOG" 2>&1
@@ -50,7 +51,7 @@ echo "===================================================="
 PASS_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG" || true)
 FAIL_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG" || true)
 TOTAL_COUNT=$((PASS_COUNT + FAIL_COUNT))
-EXPECTED_COUNT=34
+EXPECTED_COUNT=35
 echo "summary: $PASS_COUNT PASS / $FAIL_COUNT FAIL (log: $LOG)"
 if [ "$TOTAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
     echo "FAIL: expected $EXPECTED_COUNT verdicts, observed $TOTAL_COUNT — one or more test files may not have emitted a verdict."
