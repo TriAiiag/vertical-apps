@@ -698,81 +698,283 @@ FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_order_and_restore_stock(UUID)
 TO service_role;
 
--- Guest checkout remains service-role-only. Its legacy RPC creates the order
--- before CheckoutService attaches the reservation id. This AFTER UPDATE
--- trigger makes that existing two-step integration atomic at the linkage
--- boundary and puts reservation.order_id in the same canonical lifecycle as
--- authenticated process_checkout.
-CREATE OR REPLACE FUNCTION public.link_order_coupon_reservation()
-RETURNS TRIGGER
+
+DROP FUNCTION IF EXISTS public.process_guest_checkout(
+    TEXT, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB
+);
+
+CREATE OR REPLACE FUNCTION public.process_guest_checkout(
+    p_customer_name     TEXT,
+    p_customer_phone    TEXT,
+    p_customer_address  TEXT,
+    p_total_amount      INTEGER,
+    p_farmer_tip        INTEGER DEFAULT 0,
+    p_razorpay_order_id TEXT DEFAULT NULL,
+    p_request_ip        TEXT DEFAULT NULL,
+    p_cluster_id        UUID DEFAULT NULL,
+    p_payment_method    TEXT DEFAULT 'COD',
+    p_payment_status    TEXT DEFAULT 'COD_PENDING',
+    p_idempotency_key   TEXT DEFAULT NULL,
+    p_discount_code     TEXT DEFAULT NULL,
+    p_items             JSONB DEFAULT '[]'::JSONB,
+    p_coupon_reservation_id UUID DEFAULT NULL
+)
+RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = ''
+SET search_path = public, pg_temp
 AS $$
 DECLARE
-    v_coupon_id UUID;
-    v_res_coupon_id UUID;
-    v_status TEXT;
-    v_expires TIMESTAMPTZ;
-    v_res_order_id UUID;
-    v_rows_updated INTEGER;
+    v_customer_id     UUID;
+    v_order_id        UUID;
+    v_existing_order  UUID;
+    v_item            JSONB;
+    v_product_id      UUID;
+    v_qty             NUMERIC;
+    v_rows_updated    INTEGER := 0;
+    v_discount_result JSONB;
+    v_discount_amount INTEGER := 0;
+    v_clean_phone     TEXT;
+    v_product_unit    TEXT;
+    v_cart_subtotal   NUMERIC := 0;
+    v_coupon_id       UUID;
+    v_coupon_type     TEXT;
+    v_coupon_value    NUMERIC;
+    v_coupon_min      NUMERIC;
+    v_coupon_max_uses INTEGER;
+    v_coupon_uses     INTEGER;
+    v_coupon_active   BOOLEAN;
+    v_coupon_expires  TIMESTAMPTZ;
+    v_active_reserves INTEGER := 0;
+    v_res_coupon_id   UUID;
+    v_res_status      TEXT;
+    v_res_expires     TIMESTAMPTZ;
+    v_res_order_id    UUID;
 BEGIN
-    IF NEW.coupon_reservation_id IS NULL
-       OR NEW.coupon_reservation_id IS NOT DISTINCT FROM OLD.coupon_reservation_id THEN
-        RETURN NEW;
+    v_clean_phone := NULLIF(REGEXP_REPLACE(COALESCE(p_customer_phone, ''), '\D', '', 'g'), '');
+    IF v_clean_phone IS NULL OR LENGTH(v_clean_phone) < 10 THEN
+        RAISE EXCEPTION 'INVALID_PHONE: Guest checkout requires a valid phone number of at least 10 digits';
     END IF;
 
-    SELECT c.id
-      INTO v_coupon_id
-      FROM public.coupons c
-     WHERE c.code = UPPER(TRIM(COALESCE(NEW.coupon_code, '')))
-       FOR UPDATE;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'COUPON_RESERVATION_ORDER_MISMATCH: order coupon code does not resolve';
+    IF p_idempotency_key IS NOT NULL THEN
+        SELECT id INTO v_existing_order
+        FROM public.orders
+        WHERE idempotency_key = p_idempotency_key
+          AND customer_phone  = p_customer_phone
+        LIMIT 1;
+        IF FOUND THEN
+            IF p_coupon_reservation_id IS NOT NULL THEN
+                UPDATE public.coupon_reservations
+                   SET status = 'expired'
+                 WHERE id = p_coupon_reservation_id
+                   AND status = 'reserved'
+                   AND order_id IS NULL;
+            END IF;
+            RETURN v_existing_order;
+        END IF;
     END IF;
 
-    SELECT cr.coupon_id, cr.status, cr.expires_at, cr.order_id
-      INTO v_res_coupon_id, v_status, v_expires, v_res_order_id
-      FROM public.coupon_reservations cr
-     WHERE cr.id = NEW.coupon_reservation_id
-       FOR UPDATE;
 
-    IF NOT FOUND
-       OR v_res_coupon_id IS DISTINCT FROM v_coupon_id
-       OR v_status IS DISTINCT FROM 'reserved'
-       OR v_res_order_id IS NOT NULL
-       OR v_expires <= NOW() THEN
-        RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: cannot attach inactive, expired, used or mismatched reservation';
+
+    -- The guest RPC is service_role-only, but still enforces the same checkout
+    -- limits as the public gateway contract. No browser can invoke this path.
+    IF COALESCE(p_farmer_tip, 0) < 0 OR COALESCE(p_farmer_tip, 0) > 5000 THEN
+        RAISE EXCEPTION 'INVALID_TIP: farmer tip must be between 0 and 5000 paise';
+    END IF;
+    IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
+        RAISE EXCEPTION 'EMPTY_CART: p_items must be a non-empty JSON array';
+    END IF;
+    IF jsonb_array_length(p_items) > 50 THEN
+        RAISE EXCEPTION 'TOO_MANY_ITEMS: checkout supports at most 50 cart lines';
     END IF;
 
-    UPDATE public.coupon_reservations
-       SET order_id = NEW.id
-     WHERE id = NEW.coupon_reservation_id
-       AND coupon_id = v_coupon_id
-       AND status = 'reserved'
-       AND order_id IS NULL
-       AND expires_at > NOW();
+    -- Lock real catalogue rows in deterministic order and mirror PriceResolver
+    -- quantity rules (kg quarter-step; other units whole; max 1000 per line).
+    FOR v_item IN
+        SELECT je.value
+          FROM jsonb_array_elements(p_items) AS je
+         ORDER BY (je.value->>'product_id')
+    LOOP
+        v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
+        v_qty := (v_item->>'quantity')::NUMERIC;
+        IF v_qty IS NULL OR v_qty <= 0 OR v_qty > 1000 THEN
+            RAISE EXCEPTION 'INVALID_QUANTITY: quantity must be > 0 and <= 1000 (got %)', v_qty;
+        END IF;
+        IF v_product_id IS NOT NULL THEN
+            SELECT p.unit
+              INTO v_product_unit
+              FROM public.products p
+             WHERE p.id = v_product_id
+               FOR UPDATE;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'PRODUCT_NOT_FOUND: %', v_product_id;
+            END IF;
+        ELSE
+            v_product_unit := 'kg'; -- non-production mock-only path
+        END IF;
 
-    GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
-    IF v_rows_updated = 0 THEN
-        RAISE EXCEPTION 'COUPON_RESERVATION_LINK_RACE: reservation could not be linked to order';
+        IF LOWER(COALESCE(v_product_unit, 'kg')) IN ('kg', 'kilogram') THEN
+            IF (v_qty * 4) <> FLOOR(v_qty * 4) THEN
+                RAISE EXCEPTION 'INVALID_QUANTITY: kilogram quantity must be a multiple of 0.25';
+            END IF;
+        ELSIF v_qty <> FLOOR(v_qty) THEN
+            RAISE EXCEPTION 'INVALID_QUANTITY_FOR_UNIT: % products require whole-unit quantities', v_product_unit;
+        END IF;
+        v_cart_subtotal := v_cart_subtotal + ROUND(v_qty * COALESCE((v_item->>'price_locked')::INTEGER, 0));
+    END LOOP;
+
+    -- Coupon reservation verification for the legacy guest COD RPC. Limited-
+    -- use capacity is allocated by the server-side gateway reservation insert;
+    -- this function confirms the ID matches the coupon and attaches it inside
+    -- the same transaction as the order.
+    IF p_discount_code IS NOT NULL AND TRIM(p_discount_code) <> '' THEN
+        SELECT c.id, c.discount_type, c.discount_value, c.min_order_value,
+               c.max_uses, COALESCE(c.current_uses, 0), c.is_active, c.expires_at
+          INTO v_coupon_id, v_coupon_type, v_coupon_value, v_coupon_min,
+               v_coupon_max_uses, v_coupon_uses, v_coupon_active, v_coupon_expires
+          FROM public.coupons c
+         WHERE c.code = UPPER(TRIM(p_discount_code))
+           FOR UPDATE;
+
+        IF FOUND AND v_coupon_active AND (v_coupon_expires IS NULL OR v_coupon_expires > NOW())
+           AND v_cart_subtotal >= COALESCE(v_coupon_min, 0) THEN
+            IF v_coupon_max_uses IS NOT NULL THEN
+                IF p_coupon_reservation_id IS NULL THEN
+                    RAISE EXCEPTION 'COUPON_RESERVATION_REQUIRED: limited-use coupon requires a server-created reservation';
+                END IF;
+                SELECT cr.coupon_id, cr.status, cr.expires_at, cr.order_id
+                  INTO v_res_coupon_id, v_res_status, v_res_expires, v_res_order_id
+                  FROM public.coupon_reservations cr
+                 WHERE cr.id = p_coupon_reservation_id
+                   FOR UPDATE;
+                IF NOT FOUND
+                   OR v_res_coupon_id IS DISTINCT FROM v_coupon_id
+                   OR v_res_status IS DISTINCT FROM 'reserved'
+                   OR v_res_expires <= NOW()
+                   OR v_res_order_id IS NOT NULL THEN
+                    RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: reservation is expired, consumed, linked or mismatched';
+                END IF;
+                SELECT COUNT(*)::INTEGER
+                  INTO v_active_reserves
+                  FROM public.coupon_reservations cr
+                 WHERE cr.coupon_id = v_coupon_id
+                   AND cr.status = 'reserved'
+                   AND (cr.expires_at > NOW() OR cr.order_id IS NOT NULL);
+                IF v_coupon_uses + v_active_reserves > v_coupon_max_uses THEN
+                    RAISE EXCEPTION 'COUPON_USAGE_LIMIT_REACHED: coupon has no remaining capacity';
+                END IF;
+            ELSIF p_coupon_reservation_id IS NOT NULL THEN
+                RAISE EXCEPTION 'UNEXPECTED_COUPON_RESERVATION: unlimited-use coupon must not consume a reservation';
+            END IF;
+        ELSIF p_coupon_reservation_id IS NOT NULL THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_NOT_APPLICABLE: coupon is inactive, expired, unknown or below minimum';
+        END IF;
+    ELSIF p_coupon_reservation_id IS NOT NULL THEN
+        RAISE EXCEPTION 'COUPON_RESERVATION_NOT_APPLICABLE: reservation supplied without coupon code';
     END IF;
 
-    RETURN NEW;
+    IF p_discount_code IS NOT NULL AND TRIM(p_discount_code) <> '' THEN
+        v_discount_result := public.validate_discount(p_discount_code, p_total_amount::NUMERIC);
+        IF (v_discount_result->>'valid')::boolean THEN
+            v_discount_amount := (v_discount_result->>'discount_amount')::INTEGER;
+        END IF;
+    END IF;
+
+    INSERT INTO public.customers (full_name, phone_number, address, status, user_id)
+    VALUES (
+        COALESCE(NULLIF(TRIM(p_customer_name), ''), 'Guest Customer'),
+        p_customer_phone,
+        COALESCE(p_customer_address, ''),
+        'active',
+        NULL
+    )
+    ON CONFLICT (phone_number) DO UPDATE
+        SET full_name    = COALESCE(NULLIF(TRIM(EXCLUDED.full_name), ''), customers.full_name),
+            address      = COALESCE(NULLIF(TRIM(EXCLUDED.address), ''), customers.address),
+            total_orders = customers.total_orders + 1,
+            total_spent  = customers.total_spent + p_total_amount,
+            updated_at   = NOW()
+    RETURNING id INTO v_customer_id;
+
+    INSERT INTO public.orders (
+        customer_id, customer_name, customer_phone, customer_address,
+        total_amount, farmer_tip, razorpay_order_id, request_ip,
+        cluster_id, payment_method, payment_status, idempotency_key,
+        coupon_code, coupon_reservation_id
+    ) VALUES (
+        v_customer_id, p_customer_name, p_customer_phone, p_customer_address,
+        p_total_amount, p_farmer_tip, p_razorpay_order_id, p_request_ip,
+        p_cluster_id, p_payment_method, p_payment_status, p_idempotency_key,
+        NULLIF(TRIM(COALESCE(p_discount_code, '')), ''), p_coupon_reservation_id
+    )
+    RETURNING id INTO v_order_id;
+
+    IF p_coupon_reservation_id IS NOT NULL THEN
+        UPDATE public.coupon_reservations
+           SET order_id = v_order_id
+         WHERE id = p_coupon_reservation_id
+           AND coupon_id = v_coupon_id
+           AND status = 'reserved'
+           AND expires_at > NOW()
+           AND order_id IS NULL;
+        GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+        IF v_rows_updated = 0 THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_RACE: reservation could not be attached to guest order';
+        END IF;
+    END IF;
+
+
+
+    FOR v_item IN
+        SELECT je.value FROM jsonb_array_elements(p_items) AS je
+        ORDER BY (je.value->>'product_id')
+    LOOP
+        v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
+        v_qty := (v_item->>'quantity')::NUMERIC;
+
+        -- GUARD (P0-1): Positive dyadic quarter multiples allowed (0.25, 0.50, 0.75, 1.00...).
+        IF v_qty IS NULL OR v_qty <= 0 OR (v_qty * 4) != FLOOR(v_qty * 4) THEN
+            RAISE EXCEPTION 'INVALID_QUANTITY: Quantity must be a positive multiple of 0.25 (got %)', v_qty;
+        END IF;
+
+        INSERT INTO public.order_items (order_id, product_id, product_name, quantity, price_locked)
+        VALUES (v_order_id, v_product_id, v_item->>'name', v_qty, (v_item->>'price_locked')::INTEGER);
+
+        IF v_product_id IS NOT NULL THEN
+            UPDATE public.products
+            SET available_quantity = available_quantity - v_qty,
+                stock_available    = (available_quantity - v_qty) > 0,
+                updated_at         = NOW()
+            WHERE id = v_product_id
+              AND available_quantity >= v_qty;
+
+            GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+            IF v_rows_updated = 0 THEN
+                RAISE EXCEPTION 'OUT_OF_STOCK: Insufficient stock for product %', v_product_id;
+            END IF;
+        END IF;
+    END LOOP;
+
+    IF p_discount_code IS NOT NULL AND v_discount_amount > 0 THEN
+        UPDATE public.discount_codes
+        SET current_uses = current_uses + 1
+        WHERE code = p_discount_code;
+
+        INSERT INTO public.discount_code_uses (code, order_id, customer_phone)
+        VALUES (p_discount_code, v_order_id, p_customer_phone);
+    END IF;
+
+    RETURN v_order_id;
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_order_coupon_reservation_link ON public.orders;
-CREATE TRIGGER trg_order_coupon_reservation_link
-AFTER UPDATE OF coupon_reservation_id ON public.orders
-FOR EACH ROW
-WHEN (NEW.coupon_reservation_id IS NOT NULL
-      AND NEW.coupon_reservation_id IS DISTINCT FROM OLD.coupon_reservation_id)
-EXECUTE FUNCTION public.link_order_coupon_reservation();
 
-REVOKE ALL ON FUNCTION public.link_order_coupon_reservation() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.link_order_coupon_reservation() TO service_role;
+REVOKE EXECUTE ON FUNCTION public.process_guest_checkout(
+    TEXT, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.process_guest_checkout(
+    TEXT, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
+) TO service_role;
 
 REVOKE EXECUTE ON FUNCTION public.process_checkout(
     INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
