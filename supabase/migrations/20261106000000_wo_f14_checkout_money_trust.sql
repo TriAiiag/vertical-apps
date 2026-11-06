@@ -698,6 +698,82 @@ FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_order_and_restore_stock(UUID)
 TO service_role;
 
+-- Guest checkout remains service-role-only. Its legacy RPC creates the order
+-- before CheckoutService attaches the reservation id. This AFTER UPDATE
+-- trigger makes that existing two-step integration atomic at the linkage
+-- boundary and puts reservation.order_id in the same canonical lifecycle as
+-- authenticated process_checkout.
+CREATE OR REPLACE FUNCTION public.link_order_coupon_reservation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_coupon_id UUID;
+    v_res_coupon_id UUID;
+    v_status TEXT;
+    v_expires TIMESTAMPTZ;
+    v_res_order_id UUID;
+    v_rows_updated INTEGER;
+BEGIN
+    IF NEW.coupon_reservation_id IS NULL
+       OR NEW.coupon_reservation_id IS NOT DISTINCT FROM OLD.coupon_reservation_id THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT c.id
+      INTO v_coupon_id
+      FROM public.coupons c
+     WHERE c.code = UPPER(TRIM(COALESCE(NEW.coupon_code, '')))
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'COUPON_RESERVATION_ORDER_MISMATCH: order coupon code does not resolve';
+    END IF;
+
+    SELECT cr.coupon_id, cr.status, cr.expires_at, cr.order_id
+      INTO v_res_coupon_id, v_status, v_expires, v_res_order_id
+      FROM public.coupon_reservations cr
+     WHERE cr.id = NEW.coupon_reservation_id
+       FOR UPDATE;
+
+    IF NOT FOUND
+       OR v_res_coupon_id IS DISTINCT FROM v_coupon_id
+       OR v_status IS DISTINCT FROM 'reserved'
+       OR v_res_order_id IS NOT NULL
+       OR v_expires <= NOW() THEN
+        RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: cannot attach inactive, expired, used or mismatched reservation';
+    END IF;
+
+    UPDATE public.coupon_reservations
+       SET order_id = NEW.id
+     WHERE id = NEW.coupon_reservation_id
+       AND coupon_id = v_coupon_id
+       AND status = 'reserved'
+       AND order_id IS NULL
+       AND expires_at > NOW();
+
+    GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+    IF v_rows_updated = 0 THEN
+        RAISE EXCEPTION 'COUPON_RESERVATION_LINK_RACE: reservation could not be linked to order';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_order_coupon_reservation_link ON public.orders;
+CREATE TRIGGER trg_order_coupon_reservation_link
+AFTER UPDATE OF coupon_reservation_id ON public.orders
+FOR EACH ROW
+WHEN (NEW.coupon_reservation_id IS NOT NULL
+      AND NEW.coupon_reservation_id IS DISTINCT FROM OLD.coupon_reservation_id)
+EXECUTE FUNCTION public.link_order_coupon_reservation();
+
+REVOKE ALL ON FUNCTION public.link_order_coupon_reservation() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.link_order_coupon_reservation() TO service_role;
+
 REVOKE EXECUTE ON FUNCTION public.process_checkout(
     INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
 ) FROM PUBLIC, anon;
