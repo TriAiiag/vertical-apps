@@ -3,6 +3,7 @@
 -- T10b: per-line quantity must be <=1000 (checkoutItemSchema max = 1000).
 -- T10c: cart must contain <=50 lines (checkoutPayloadSchema max = 50).
 -- T10d: a valid 0.25 kg line remains accepted.
+-- T10e: the UI maximum tip of 5000 paise remains accepted.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}', false);
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
@@ -70,11 +71,25 @@ BEGIN
         INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t10d','RAISED',SQLERRM||' ['||SQLSTATE||']')
         ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
     END;
+
+    v_key := 'wof14-t10e-' || (SELECT nonce FROM wof14_run);
+    BEGIN
+        v_order := public.process_checkout(
+            p_total_amount := 10000, p_farmer_tip := 5000,
+            p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
+            p_idempotency_key := v_key,
+            p_items := '[{"product_id":"33333333-3333-3333-3333-333333333331","quantity":1,"price_locked":5000,"name":"Tomatoes"}]');
+        INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t10e','SUCCEEDED',v_order::text)
+        ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+    EXCEPTION WHEN OTHERS THEN
+        INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t10e','RAISED',SQLERRM||' ['||SQLSTATE||']')
+        ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
+    END;
 END $$;
 RESET ROLE;
 
 DO $$
-DECLARE a record; b record; c record; d record; v_qty NUMERIC;
+DECLARE a record; b record; c record; d record; e record; v_qty NUMERIC;
 BEGIN
     SELECT * INTO a FROM wof14_calls WHERE key='wof14-t10a';
     IF a.status='RAISED' AND a.detail LIKE '%INVALID_TIP%' THEN
@@ -107,5 +122,12 @@ BEGIN
         END IF;
     ELSE
         RAISE NOTICE 'VERDICT|T10d|FAIL|valid 0.25 kg checkout rejected: %',d.detail;
+    END IF;
+
+    SELECT * INTO e FROM wof14_calls WHERE key='wof14-t10e';
+    IF e.status='SUCCEEDED' THEN
+        RAISE NOTICE 'VERDICT|T10e|PASS|maximum supported 5000-paise tip accepted';
+    ELSE
+        RAISE NOTICE 'VERDICT|T10e|FAIL|maximum supported tip rejected: %',e.detail;
     END IF;
 END $$;
