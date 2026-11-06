@@ -693,6 +693,96 @@ BEGIN
 END;
 $$;
 
+
+-- Reopen a committed COD coupon claim when an administrator undoes cash
+-- collection. The current COD_PENDING order remains linked to its reservation;
+-- the use counter is decremented and the same reservation returns to reserved.
+-- Lock order: order -> coupon -> reservation (same as commit/cancel).
+CREATE OR REPLACE FUNCTION public.undo_coupon_commit_for_cod_order(
+    p_order_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_reservation UUID;
+    v_coupon UUID;
+    v_status TEXT;
+    v_payment_method TEXT;
+    v_payment_status TEXT;
+    v_updated UUID;
+BEGIN
+    SELECT o.coupon_reservation_id, o.payment_method, o.payment_status
+      INTO v_reservation, v_payment_method, v_payment_status
+      FROM public.orders o
+     WHERE o.id = p_order_id
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_found');
+    END IF;
+    IF v_payment_method <> 'COD' OR v_payment_status <> 'COD_PENDING' THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_in_undone_cod_state');
+    END IF;
+    IF v_reservation IS NULL THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'no_coupon');
+    END IF;
+
+    SELECT cr.coupon_id, cr.status
+      INTO v_coupon, v_status
+      FROM public.coupon_reservations cr
+     WHERE cr.id = v_reservation;
+
+    IF NOT FOUND OR v_coupon IS NULL THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'reservation_missing');
+    END IF;
+
+    PERFORM 1
+      FROM public.coupons c
+     WHERE c.id = v_coupon
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'COUPON_NOT_FOUND_FOR_RESERVATION: %', v_coupon;
+    END IF;
+
+    IF v_status = 'reserved' THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_reserved');
+    END IF;
+    IF v_status <> 'used' THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'coupon_reservation_not_reopenable');
+    END IF;
+
+    -- Release the committed-use counter before flipping used -> reserved.
+    -- Both writes are in this transaction; the capacity trigger then checks
+    -- the post-decrement capacity while the coupon row remains locked.
+    UPDATE public.coupons
+       SET current_uses = GREATEST(COALESCE(current_uses, 0) - 1, 0)
+     WHERE id = v_coupon;
+
+    UPDATE public.coupon_reservations
+       SET status = 'reserved',
+           expires_at = GREATEST(expires_at, NOW() + INTERVAL '30 minutes')
+     WHERE id = v_reservation
+       AND status = 'used'
+       AND order_id = p_order_id
+    RETURNING coupon_id INTO v_updated;
+
+    IF v_updated IS NULL THEN
+        RAISE EXCEPTION 'COUPON_UNDO_RACE: committed reservation could not be reopened';
+    END IF;
+
+    RETURN jsonb_build_object('success', TRUE, 'outcome', 'reopened', 'coupon_id', v_coupon);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.undo_coupon_commit_for_cod_order(UUID)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.undo_coupon_commit_for_cod_order(UUID)
+TO service_role;
+
 REVOKE ALL ON FUNCTION public.cancel_order_and_restore_stock(UUID)
 FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_order_and_restore_stock(UUID)
