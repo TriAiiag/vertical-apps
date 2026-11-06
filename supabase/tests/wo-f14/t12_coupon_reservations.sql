@@ -108,11 +108,12 @@ DO $$
 DECLARE v_coupon UUID; v_reservation UUID;
 BEGIN
     SELECT id INTO v_coupon FROM public.coupons WHERE code='WOF14RACE';
-    INSERT INTO public.coupon_reservations(coupon_id,status)
-    VALUES (v_coupon,'reserved') RETURNING id INTO v_reservation;
-    UPDATE public.coupon_reservations
-       SET expires_at = NOW() - INTERVAL '1 minute'
-     WHERE id = v_reservation;
+    -- Model the terminal expired state. The capacity trigger rejects
+    -- changing a still-reserved row's expiry into the past; lifecycle code
+    -- expires reservations by setting status='expired'.
+    INSERT INTO public.coupon_reservations(coupon_id,status,expires_at)
+    VALUES (v_coupon,'expired',NOW() - INTERVAL '1 minute')
+    RETURNING id INTO v_reservation;
     INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t12-expired-res','SUCCEEDED',v_reservation::text)
     ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
 END $$;
