@@ -41,12 +41,21 @@ Rs 1.
 | T12c | — | committed use prevents another reservation beyond `max_uses` | pending new run | pending new run |
 | T12d/e | — | expired reservation cannot be redeemed and frees capacity | pending new run | pending new run |
 | T13 | — | two sessions race for final coupon reservation; only one wins | pending new run | pending new run |
+| T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | pending new run | pending new run |
+| T14b | — | collect COD then cancel: reverse exactly one committed coupon use | pending new run | pending new run |
 
-T10–T13 were added after the original 17-verdict evidence was generated.
+T10–T14 were added after the original 17-verdict evidence was generated.
 Their presence in the repository is **not yet proof that they pass**. Do not
 use the historical 17 PASS / 0 FAIL result as a result for the current branch
 head. Regenerate the full baseline/fix evidence after running the updated
 suite against both migration chains.
+
+Coupon capacity semantics in the current candidate: an unlinked pre-checkout
+reservation expires after its 30-minute TTL; once attached to an order, it
+continues to hold capacity even after that timestamp until the order is paid,
+cancelled or failed. Razorpay capture and COD cash collection both commit a
+reservation to `used`; cancellation releases a still-reserved claim or reverses
+one previously committed use. The T14 tests exercise the cancellation legs.
 
 The authenticated execution context is real: every attack test runs
 `SET ROLE authenticated` with `request.jwt.claims` / `request.jwt.claim.sub`
@@ -98,7 +107,7 @@ and the additional checkout hardening were added later, those historical
 logs do **not** validate the current branch head.
 
 A fresh run of the complete current suite is required. On the fixed branch,
-all 30 expected verdicts (including T13) should pass. On the baseline, the
+all 32 expected verdicts (including T14) should pass. On the baseline, the
 newly added regressions are expected to expose the missing protections. Do
 not update the evidence hashes or claim current completion until the exact
 current root and app migration copies have both been replayed and the full
