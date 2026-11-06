@@ -6,6 +6,8 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 2. [`.agents/AGENTS.md`](.agents/AGENTS.md) — Production Verification Protocol + Database Engineering & Supabase Migration Protocol.
 3. This file — the governance layer (board structure, system of record, non-negotiables).
 
+The [Team Working Agreement](docs/engineering/TEAM_WORKING_AGREEMENT.md) describes the current human/AI team responsibilities and collaboration expectations. It is a companion guide, not a fourth authority layer, and does not override the three governing documents above or a direct decision by the human owner.
+
 ## 1. System of Record
 
 - GitHub Issue **#103** is the immutable dispatch/receipt log. Every work order (dispatch) and every delivery (receipt) is a comment there. Chat transcripts and local sandboxes die; #103 survives.
@@ -40,6 +42,7 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 |---|---|
 | Dispatch/receipt archive | GitHub Issue #103 |
 | Multi-AI debate protocol | `docs/ai-debate/PROTOCOL.md` |
+| Team roles and working agreement | `docs/engineering/TEAM_WORKING_AGREEMENT.md` |
 | Verification + DB protocol | `.agents/AGENTS.md` |
 | Known issues not yet in evals | `.agents/NEW_FINDINGS.md` |
 | Eval suite | `.agents/evals/jayeon_evals.py` |
@@ -48,7 +51,7 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 
 ## 6. Session Bootstrap (every seat, every session — this section replaces re-instruction)
 
-1. Read this file, then the tail of Issue **#103** — the latest adjudication defines the current board state. Chat memory and local sandboxes die; this file and #103 survive.
+1. Read this file, `docs/ai-debate/PROTOCOL.md`, `.agents/AGENTS.md`, and `docs/engineering/TEAM_WORKING_AGREEMENT.md`; then read the tail of Issue **#103**. The team agreement clarifies seat responsibilities but does not override the governing protocols. Chat memory and local sandboxes die; the repository and #103 survive.
 2. **State-refresh from the API, never from memory**: main HEAD SHA, lane results, open PRs, WO issue states.
 3. **Credentials protocol** (chair): PAT lives sandbox-side at `~/.ghtoken-pat`, mode 600. Never echo it, never pass it to subagents, never commit it. On rotation: fine-grained, minimal scopes, MUST include `Checks: read` (a PAT without it 403s the check-runs API — regression on record 2026-11-03).
 4. If a queued task's target has already moved (merged / closed / superseded), adjudicate the delta before doing work — don't verify ghosts (PR #131 lesson: check WO state + open PRs before pushing a delivery).
