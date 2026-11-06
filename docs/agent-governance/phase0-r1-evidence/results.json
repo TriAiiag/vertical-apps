@@ -1,0 +1,54 @@
+{
+  "S1": {
+    "settle_returns": {
+      "replayed": false,
+      "payout_id": "44444444-4444-4444-4444-444444444444",
+      "net_amount": 99000,
+      "tcs_deducted": 1000
+    },
+    "err": null,
+    "payout_status": "PROCESSED",
+    "farmer_kyc": "SUSPENDED",
+    "tcs_rows": 1,
+    "verdict": "RACE-CONFIRMED"
+  },
+  "S2": {
+    "kyc_read_by_A": "VERIFIED",
+    "payout_status": "PROCESSED",
+    "farmer_kyc": "SUSPENDED",
+    "verdict": "RACE-CONFIRMED"
+  },
+  "S3": {
+    "settle_returns": {
+      "settled": false,
+      "kyc_hold": true,
+      "payout_id": "44444444-4444-4444-4444-444444444444"
+    },
+    "err": null,
+    "payout_status": "HELD_FOR_REVIEW",
+    "farmer_kyc": "SUSPENDED",
+    "tcs_rows": 0,
+    "verdict": "FIX-EFFECTIVE"
+  },
+  "F14": {
+    "rpc_executed_under": "authenticated",
+    "order_id": "79a8b404-d23f-4abb-862d-f3be018c662d",
+    "order_total": 1,
+    "order_payment_status": "PAID",
+    "order_payment_method": "RAZORPAY",
+    "items": [
+      {
+        "name": "Turmeric 500g",
+        "qty": 2.0,
+        "price_locked": 0
+      }
+    ],
+    "canonical_price_paise": 50000,
+    "stock_before": "10",
+    "stock_after": "8",
+    "customer_total_orders": 1,
+    "customer_total_spent": 1,
+    "verdict": "TRUST-GAP-CONFIRMED"
+  },
+  "F14_anon": "denied (permission denied for function process_checkout)"
+}

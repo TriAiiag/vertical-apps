@@ -50,3 +50,31 @@ Honest record of what actually ran, per the work order's anti-theatre rules (§4
 ## 5. Verdict
 
 The methodology ran as designed: real seats, real shadows, real falsifications (one finding died, two were downgraded, four modified — the adversarial layer did work, not theatre). The finding register and roadmap are evidence-bound to exact SHAs and probe timestamps. Remaining unverifiable items are named with the exact evidence that would settle each.
+
+---
+
+## Appendix r1 — Correction round (2026-11-06): evidence-integrity disclosures and this round's executions
+
+Triggered by the independent GPT review of this bundle. Full record: `docs/reviews/WO-BF-001-phase0-correction-log-r1.md`.
+
+### A. Disclosures that modify §1–§2 above
+
+1. **The ledger's referenced artifacts are LOST.** `agents/SEAT-*.md`, `agents/SHADOW-*.md`, `r181-work/cache/SEAT-BRIEFING.md`, `r181-work/cache/MANIFEST.sha256` do not exist in the current sandbox and were never committed — the sandbox was recycled between the delivery push (2026-11-05 ~15:27 UTC) and the correction round. The SHA-256 prefixes in §2 remain write-time records only; they are not re-verifiable.
+2. **A second, contradictory ledger exists locally.** The pre-push draft (`download/r182-wobf001/07-…receipt.md` in the audit sandbox) records a 6-run board (Seats A–D + Shadows α/β — different runtime IDs; Shadow-β's CUSTODY-1 refutation was adopted there). The delivered §2 above records the 9-run board. Neither is externally verifiable now. The 9-run ledger above remains the delivered claim-of-record; the 6-run draft is its superseded predecessor. All load-bearing Phase-0 conclusions have been re-anchored in r1 to committed primary evidence (chair probes/git/API caches + r1's own runs below).
+3. **Same-model labeling (strengthened):** all nine §2 runs were `glm-5.3`, and r1's two challenger runs — launched with a cross-family model request — were **also runtime-reported `glm-5.3`**. No cross-model independence exists anywhere in this work order's record. Independence is of process, evidence and prompt only. Runtime IDs and token counts everywhere in this receipt are runtime-reported, not independently audited.
+4. **Probe-citation survival:** outputs surviving in the committed evidence cache: farmers-scoped policy/grant/trigger/column probes, `all_public_tables`, RLS status, migration history. Lost (recorded numbers only): p29 full policy dump (**re-derived live in r1 — 157 policies, count unchanged — committed as `phase0-r1-evidence/policy_grant_census.json`**), p7/p27 bucket censuses, p28, p22, p23b, p34, p6.
+5. **CI wording:** green workflow runs are advisory evidence only — `main` is unprotected with required checks off; no server-enforced merge barrier exists.
+
+### B. r1 executions (all real, all reports committed on this branch)
+
+| Agent | Runtime ID | Model (runtime-reported) | Tokens (rep.) | Committed report |
+|---|---|---|---|---|
+| Chair (this session, GLM) | — (session) | glm-5.3 | n/a | correction log + all edits |
+| SHADOW-M1 (money/DB challenger) | `agent-2e9e0813-fb53-40af-ae79-a98463cff79c` | glm-5.3 (cross-family requested, not honored — disclosed) | 128,929 / 442 | `phase0-r1-evidence/SHADOW-M1-report.md` |
+| SHADOW-P1 (process/evidence challenger) | `agent-6f4271c8-9593-4883-888d-0edca0df5353` | glm-5.3 (cross-family requested, not honored — disclosed) | 205,560 / 1,629 | `phase0-r1-evidence/SHADOW-P1-report.md` |
+
+r1 verification work: 6-ref SHA re-verification (unchanged), source-level verification of all four contested conclusions, 5 clone tests (disposable local PostgreSQL 16.2 — PAY-N19 S1/S2/S3 + F-14 + anon boundary), 3 live read-only catalog/aggregate probes (farmers PII census ×2 + full policy/grant census), 2 chair spot-checks of shadow claims (one confirmed, one refuted via octal dump — recorded). Adversarial outcome: 11 shadow challenges adopted, 1 refuted, dissents preserved in the reports. Evidence bundle with SHA-256 manifest: `phase0-r1-evidence/r183-evidence-index.md`.
+
+### C. Actions not taken (r1)
+
+No merges · no PRs opened · no fast-forward of the named branch (offered for owner decision) · no CI triggers · no production mutations · no Supabase writes · no cron invocations · no secrets printed · no credential rotation · read-only discipline held (catalog/aggregate probes only, pre-disclosed channel).

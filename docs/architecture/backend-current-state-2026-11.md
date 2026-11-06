@@ -38,7 +38,7 @@ auth.users (0 rows today)
 
 ## 4. Money & KYC architecture (as designed by PR #142, unmerged)
 
-- Payout state machine: PENDING→PROCESSING→(PAID|FAILED|HELD_FOR_REVIEW); claim via `claim_payout_for_processing()` (SKIP LOCKED, 5-min lease, retry<3); settle via `settle_payout_tcs(p_payout_id, p_gross_amount, p_tcs_amount)` (9-arg, signature probe-verified p21) with KYC recheck under payout-row FOR UPDATE (gate 3b) + structured `kyc_hold` → HELD_FOR_REVIEW.
+- Payout state machine: PENDING→PROCESSING→(PAID|FAILED|HELD_FOR_REVIEW); claim via `claim_payout_for_processing()` (SKIP LOCKED, 5-min lease, retry<3); settle via `settle_payout_tcs(p_payout_id, p_gross_amount, p_tcs_amount)` (9-arg, signature probe-verified p21) with KYC recheck under payout-row FOR UPDATE (gate 3b) + structured `kyc_hold` → HELD_FOR_REVIEW. **【r1 2026-11-06: the payout-row lock does NOT cover the farmers-row KYC read — race reproduced on a disposable clone (payout PROCESSED with farmer SUSPENDED); `FOR SHARE` fix verified. See correction log §C-C. Additionally `process_checkout` (checkout RPC) trusts caller-supplied money values — F-14, clone-reproduced, P0.】**
 - KYC: `farmers.payout_kyc_status` (live column) + NEW `payout_kyc_verifications` audit table + `verify_farmer_payout_kyc` service-role-only RPC (all in unapplied `20261104*`). **Gate-truth column is client-writable (F-01).**
 - COD: mark/undo single-transaction RPCs with replay refusal; escrow hold/release with release-once unique index (live p28); NULL-unsafe guards (PAY-N18).
 - Escrow ledger: single-entry, order-scoped; Razorpay rail hold = Σ(items) (documented); COD rail hold = total_amount (asymmetric, PAY-N15); no partial-unique PENDING-hold index.

@@ -1,5 +1,7 @@
 # WO-BF-001 — Phase-0 first response from Z (2026-11-05)
 
+> **【r1 update 2026-11-06】** A correction round has amended this bundle — four conclusions corrected, two findings added (F-14/F-15), PAY-N19 reopened and clone-reproduced, CUSTODY-1 resolved. Authoritative delta: [`docs/reviews/WO-BF-001-phase0-correction-log-r1.md`](../reviews/WO-BF-001-phase0-correction-log-r1.md). This first-response text is preserved as historical record.
+
 **Mode:** read-only audit completed. No production changes, no merges, no migrations applied, no secrets rotated. All evidence bound to exact SHAs and probe timestamps (2026-11-05T14:03–15:45Z).
 
 ## 1. Refreshed SHA inventory (all stable vs work order)
