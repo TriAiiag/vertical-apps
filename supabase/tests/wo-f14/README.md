@@ -43,8 +43,9 @@ Rs 1.
 | T13 | — | two sessions race for final coupon reservation; only one wins | pending new run | pending new run |
 | T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | pending new run | pending new run |
 | T14b | — | collect COD then cancel: reverse exactly one committed coupon use | pending new run | pending new run |
+| T15a/b | — | guest service-role path enforces finite-use coupon reservation and links order atomically | pending new run | pending new run |
 
-T10–T14 were added after the original 17-verdict evidence was generated.
+T10–T15 were added after the original 17-verdict evidence was generated.
 Their presence in the repository is **not yet proof that they pass**. Do not
 use the historical 17 PASS / 0 FAIL result as a result for the current branch
 head. Regenerate the full baseline/fix evidence after running the updated
@@ -102,12 +103,12 @@ such second invocations.
 The committed `evidence/` logs are historical evidence for the original
 T01–T09 suite only: PostgreSQL 17.11 with a platform shim, not a live
 Supabase/PostgREST integration run. They recorded baseline 11 PASS / 6 FAIL
-and the then-current fix 17 PASS / 0 FAIL, with rerun checks. Since T10–T13
+and the then-current fix 17 PASS / 0 FAIL, with rerun checks. Since T10–T15
 and the additional checkout hardening were added later, those historical
 logs do **not** validate the current branch head.
 
 A fresh run of the complete current suite is required. On the fixed branch,
-all 32 expected verdicts (including T14) should pass. On the baseline, the
+all 34 expected verdicts (including T15) should pass. On the baseline, the
 newly added regressions are expected to expose the missing protections. Do
 not update the evidence hashes or claim current completion until the exact
 current root and app migration copies have both been replayed and the full
