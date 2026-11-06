@@ -208,18 +208,6 @@ export class CheckoutService {
             couponReservationId: reservationId
         });
 
-        if (reservationId) {
-            // Authenticated process_checkout links the reservation inside its
-            // transaction. The NULL guard preserves that authoritative link
-            // on idempotency races and keeps the legacy service-role guest path
-            // working without overwriting an already-linked reservation.
-            await getSupabaseServerAdmin()
-                .from('orders')
-                .update({ coupon_reservation_id: reservationId })
-                .eq('id', orderId)
-                .is('coupon_reservation_id', null);
-        }
-
         const receiptToken = generateReceiptToken(orderId);
 
         const finalResponse = {
