@@ -99,7 +99,8 @@ export class OrderPersister {
                     quantity: i.quantity,
                     price_locked: i.price_locked,
                     name: i.name
-                }))
+                })),
+                p_coupon_reservation_id: params.couponReservationId ?? null
             });
             orderId = result.data;
             rpcError = result.error;
