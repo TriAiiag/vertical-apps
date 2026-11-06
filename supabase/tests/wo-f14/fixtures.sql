@@ -71,3 +71,31 @@ CREATE TABLE IF NOT EXISTS wof14_calls (
     called_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 GRANT INSERT, SELECT, UPDATE ON wof14_calls TO authenticated, service_role;
+
+-- Per-run nonce: each suite invocation mints a fresh value. Every test that
+-- PERSISTS an order builds its idempotency key as '<test>-<nonce>' (and T04c
+-- mints its never-bound gateway id the same way), so the suite is RERUN-SAFE
+-- against the same database: a later run can never land on the idempotency-
+-- replay path of an earlier run. T06 still exercises replay deliberately
+-- WITHIN a run, using its own per-run key for both calls. Ledger keys in
+-- wof14_calls stay fixed -- they are upserted per test id.
+CREATE TABLE IF NOT EXISTS wof14_run (
+    nonce      TEXT PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+TRUNCATE wof14_run;
+INSERT INTO wof14_run (nonce)
+VALUES ('r' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS')
+             || '-' || substr(gen_random_uuid()::text, 1, 8));
+GRANT SELECT ON wof14_run TO authenticated, service_role;
+
+-- Deterministic fixture stock for every run (idempotent reset of the three
+-- fixture products above -- the INSERT ... ON CONFLICT DO NOTHING alone would
+-- leave stock consumed by earlier runs, eventually starving T05 into a false
+-- OUT_OF_STOCK).
+UPDATE products SET available_quantity = 100.00, stock_available = true
+ WHERE id = '33333333-3333-3333-3333-333333333331';
+UPDATE products SET available_quantity = 10.00, stock_available = true
+ WHERE id = '33333333-3333-3333-3333-333333333332';
+UPDATE products SET available_quantity = 1.00, stock_available = true
+ WHERE id = '33333333-3333-3333-3333-333333333333';

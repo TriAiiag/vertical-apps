@@ -30,7 +30,7 @@ SELECT public.process_checkout(
     p_farmer_tip := 0,
     p_payment_method := 'COD',
     p_payment_status := 'COD_PENDING',
-    p_idempotency_key := 'wof14-t07-r${1}-${2}',
+    p_idempotency_key := 'wof14-t07-r${1}-${2}-' || (SELECT nonce FROM wof14_run),
     p_items := '[{"product_id":"${P3}","quantity":1,"price_locked":2500,"name":"Green Chillies"}]'
 ) AS order_id;
 EOF
@@ -52,7 +52,7 @@ for round in 1 2; do
     oos_b=$(grep -c 'OUT_OF_STOCK' "$OUT/o_${round}_b.out" || true)
 
     qty=$(psql -t -A -c "SELECT available_quantity FROM products WHERE id = '$P3';")
-    orders=$(psql -t -A -c "SELECT count(*) FROM orders WHERE idempotency_key IN ('wof14-t07-r${round}-a','wof14-t07-r${round}-b');")
+    orders=$(psql -t -A -c "SELECT count(*) FROM orders WHERE idempotency_key IN ('wof14-t07-r${round}-a-'||(SELECT nonce FROM wof14_run),'wof14-t07-r${round}-b-'||(SELECT nonce FROM wof14_run));")
 
     if [ "$ok_a" = "1" ] && [ "$oos_a" = "0" ] && [ "$ok_b" = "0" ] && [ "$oos_b" = "1" ] && [ "$qty" = "0.00" ] && [ "$orders" = "1" ]; then
         echo "NOTICE: round $round: a won, b OUT_OF_STOCK, stock=$qty, orders=$orders"

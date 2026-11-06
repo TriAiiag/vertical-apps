@@ -1,5 +1,5 @@
 
-===== WO-F14 regression suite — fix (db=wof14_fix) =====
+===== WO-F14 regression suite — fix (db=wof14_fix2) =====
 T01    PASS  rejected: PRICE_MISMATCH: caller total 1 does not match the server-computed total 10000 (subtotal 10000, coupon discount 0, tip 0) [P0001]
 T02a   PASS  rejected: PRICE_MISMATCH: caller total 2 does not match the server-computed total 10000 (subtotal 10000, coupon discount 0, tip 0) [P0001]
 T02b   PASS  rejected: PRICE_MISMATCH: caller total 0 does not match the server-computed total 10000 (subtotal 10000, coupon discount 0, tip 0) [P0001]
@@ -7,15 +7,15 @@ T03    PASS  rejected: PAYMENT_STATUS_NOT_CALLER_AUTHORIZED: checkout must begin
 T04a   PASS  rejected: INVALID_TIP: farmer tip must be >= 0 paise (got -5000) [P0001]
 T04b   PASS  rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
 T04c   PASS  rejected: COD_ORDER_CANNOT_BIND_GATEWAY_ID: a COD order never carries a Razorpay gateway order id (r128 C1) [P0001]
-T05    PASS  order 0847c99b-f806-424f-b55d-4e74013ea86f persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 100.00s->98.00s
+T05    PASS  order 00485c07-80c0-4a0b-b020-5385a2ad130d persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 100.00s->98.00s
 T05b   PASS  coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
 T05c   PASS  min-not-met: no discount, 6666+500=7166p
 T05d   PASS  fixed coupon parity: 6666 - 250 + 500 = 6916p
-T06    PASS  replay returned same order fe31bf54-5578-41bc-afd6-b4d33b9bfc3a ; rows for key = 1
+T06    PASS  replay returned same order 5be271aa-29f3-499a-a3f0-2f5ff4118782 ; rows for key = 1
 T08a   PASS  denied to anon: permission denied for function process_checkout [42501]
 T08b   PASS  rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
 T09a   PASS  denied to authenticated: permission denied for function process_guest_checkout [42501]
-T09b   PASS  guest COD order 79e47373-dd22-4f61-bf7d-f8a75bc50d84 created via service_role (COD_PENDING, 6666p)
+T09b   PASS  guest COD order 88c3a7ea-eb00-4003-8101-e12ce5f5c52e created via service_role (COD_PENDING, 6666p)
 T07    PASS  no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
 ====================================================
 summary: 17 PASS / 0 FAIL (log: logs/tests_fix.log)

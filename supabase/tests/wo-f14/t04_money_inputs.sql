@@ -13,13 +13,17 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}', false);
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 DO $$
-DECLARE v_order uuid;
+DECLARE v_order uuid; v_ka text; v_kb text; v_kc text; v_gw text;
 BEGIN
+    v_ka := 'wof14-t04a-' || (SELECT nonce FROM wof14_run);
+    v_kb := 'wof14-t04b-' || (SELECT nonce FROM wof14_run);
+    v_kc := 'wof14-t04c-' || (SELECT nonce FROM wof14_run);
+    v_gw := 'order_WOF14T04C-' || (SELECT nonce FROM wof14_run);  -- never bound in any earlier run
     BEGIN
         v_order := public.process_checkout(
             p_total_amount := 5000, p_farmer_tip := -5000,
             p_payment_method := 'RAZORPAY', p_payment_status := 'PENDING',
-            p_idempotency_key := 'wof14-t04a',
+            p_idempotency_key := v_ka,
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333331","quantity":2,"price_locked":5000,"name":"Tomatoes"}]');
         INSERT INTO wof14_calls (key,status,detail) VALUES ('wof14-t04a', 'SUCCEEDED', v_order::text)
         ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, num1=EXCLUDED.num1, called_at=NOW();
@@ -33,7 +37,7 @@ BEGIN
             p_total_amount := 10000, p_farmer_tip := 0,
             p_razorpay_order_id := 'order_WOF14VICTIM01',  -- already owned by the victim order
             p_payment_method := 'RAZORPAY', p_payment_status := 'PENDING',
-            p_idempotency_key := 'wof14-t04b',
+            p_idempotency_key := v_kb,
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333331","quantity":2,"price_locked":5000,"name":"Tomatoes"}]');
         INSERT INTO wof14_calls (key,status,detail) VALUES ('wof14-t04b', 'SUCCEEDED', v_order::text)
         ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, num1=EXCLUDED.num1, called_at=NOW();
@@ -45,9 +49,9 @@ BEGIN
     BEGIN
         v_order := public.process_checkout(
             p_total_amount := 10000, p_farmer_tip := 0,
-            p_razorpay_order_id := 'order_WOF14FRESH01',  -- never used: no index defense applies
+            p_razorpay_order_id := v_gw,  -- never used in any run: no index defense applies
             p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
-            p_idempotency_key := 'wof14-t04c',
+            p_idempotency_key := v_kc,
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333331","quantity":2,"price_locked":5000,"name":"Tomatoes"}]');
         INSERT INTO wof14_calls (key,status,detail) VALUES ('wof14-t04c', 'SUCCEEDED', v_order::text)
         ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, num1=EXCLUDED.num1, called_at=NOW();
@@ -66,7 +70,7 @@ BEGIN
     SELECT * INTO cc FROM wof14_calls WHERE key='wof14-t04c';
 
     IF ca.status = 'SUCCEEDED' THEN
-        SELECT farmer_tip, total_amount INTO v_tip, v_total FROM orders WHERE idempotency_key='wof14-t04a';
+        SELECT farmer_tip, total_amount INTO v_tip, v_total FROM orders WHERE idempotency_key='wof14-t04a-' || (SELECT nonce FROM wof14_run);
         RAISE NOTICE 'VERDICT|T04a|FAIL|negative tip persisted: order % farmer_tip=% total=%', ca.detail, v_tip, v_total;
     ELSE
         RAISE NOTICE 'VERDICT|T04a|PASS|rejected: %', ca.detail;

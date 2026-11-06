@@ -27,14 +27,15 @@ RESET ROLE;
 
 SET ROLE service_role;
 DO $$
-DECLARE v_order uuid;
+DECLARE v_order uuid; v_key text;
 BEGIN
+    v_key := 'wof14-t09b-' || (SELECT nonce FROM wof14_run);
     BEGIN
         v_order := public.process_guest_checkout(
             p_customer_name := 'Guest Shopper', p_customer_phone := '+919000000555',
             p_customer_address := 'Village 5', p_total_amount := 6666, p_farmer_tip := 0,
             p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
-            p_idempotency_key := 'wof14-t09b',
+            p_idempotency_key := v_key,
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333332","quantity":2,"price_locked":3333,"name":"Turmeric"}]');
         INSERT INTO wof14_calls (key,status,detail) VALUES ('wof14-t09b', 'SUCCEEDED', v_order::text)
         ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, num1=EXCLUDED.num1, called_at=NOW();

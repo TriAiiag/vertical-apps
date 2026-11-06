@@ -14,13 +14,18 @@ SELECT set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-1111111
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 DO $$
 DECLARE v_order uuid; v_before numeric; v_after numeric;
+        v_ka text; v_kb text; v_kc text; v_kd text;
 BEGIN
+    v_ka := 'wof14-t05-'  || (SELECT nonce FROM wof14_run);
+    v_kb := 'wof14-t05b-' || (SELECT nonce FROM wof14_run);
+    v_kc := 'wof14-t05c-' || (SELECT nonce FROM wof14_run);
+    v_kd := 'wof14-t05d-' || (SELECT nonce FROM wof14_run);
     SELECT available_quantity INTO v_before FROM products WHERE id='33333333-3333-3333-3333-333333333331';
     BEGIN
         v_order := public.process_checkout(
             p_total_amount := 10500, p_farmer_tip := 500,
             p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
-            p_idempotency_key := 'wof14-t05',
+            p_idempotency_key := v_ka,
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333331","quantity":2,"price_locked":5000,"name":"Tomatoes"}]');
         SELECT available_quantity INTO v_after FROM products WHERE id='33333333-3333-3333-3333-333333333331';
         INSERT INTO wof14_calls (key,status,detail,num1,num2) VALUES ('wof14-t05', 'SUCCEEDED', v_order::text, v_before, v_after)
@@ -34,7 +39,7 @@ BEGIN
         v_order := public.process_checkout(
             p_total_amount := 6499, p_farmer_tip := 500,
             p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
-            p_idempotency_key := 'wof14-t05b', p_discount_code := 'wof14pct10',
+            p_idempotency_key := v_kb, p_discount_code := 'wof14pct10',
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333332","quantity":2,"price_locked":3333,"name":"Turmeric"}]');
         SELECT available_quantity INTO v_after FROM products WHERE id='33333333-3333-3333-3333-333333333332';
         INSERT INTO wof14_calls (key,status,detail,num1,num2) VALUES ('wof14-t05b', 'SUCCEEDED', v_order::text, v_before, v_after)
@@ -47,7 +52,7 @@ BEGIN
         v_order := public.process_checkout(
             p_total_amount := 7166, p_farmer_tip := 500,
             p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
-            p_idempotency_key := 'wof14-t05c', p_discount_code := 'wof14bigmin',
+            p_idempotency_key := v_kc, p_discount_code := 'wof14bigmin',
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333332","quantity":2,"price_locked":3333,"name":"Turmeric"}]');
         INSERT INTO wof14_calls (key,status,detail) VALUES ('wof14-t05c', 'SUCCEEDED', v_order::text)
         ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, num1=EXCLUDED.num1, called_at=NOW();
@@ -59,7 +64,7 @@ BEGIN
         v_order := public.process_checkout(
             p_total_amount := 6916, p_farmer_tip := 500,
             p_payment_method := 'COD', p_payment_status := 'COD_PENDING',
-            p_idempotency_key := 'wof14-t05d', p_discount_code := 'WOF14FIXED',
+            p_idempotency_key := v_kd, p_discount_code := 'WOF14FIXED',
             p_items := '[{"product_id":"33333333-3333-3333-3333-333333333332","quantity":2,"price_locked":3333,"name":"Turmeric"}]');
         INSERT INTO wof14_calls (key,status,detail) VALUES ('wof14-t05d', 'SUCCEEDED', v_order::text)
         ON CONFLICT (key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, num1=EXCLUDED.num1, called_at=NOW();
@@ -82,7 +87,7 @@ BEGIN
         RAISE NOTICE 'VERDICT|T05|FAIL|legitimate checkout rejected: %', c.detail;
     ELSE
         SELECT total_amount, farmer_tip, payment_status, status, id INTO v_total, v_tip, v_pay, v_st, v_order
-          FROM orders WHERE idempotency_key='wof14-t05';
+          FROM orders WHERE idempotency_key='wof14-t05-' || (SELECT nonce FROM wof14_run);
         SELECT price_locked, product_name, quantity INTO v_price, v_pname, v_qty
           FROM order_items WHERE order_id = v_order;
         v_before := c.num1; v_after := c.num2;
@@ -104,7 +109,7 @@ BEGIN
     IF c.status <> 'SUCCEEDED' THEN
         RAISE NOTICE 'VERDICT|T05b|FAIL|legitimate coupon checkout rejected: %', c.detail;
     ELSE
-        SELECT total_amount, coupon_code INTO v_total, v_coupon FROM orders WHERE idempotency_key='wof14-t05b';
+        SELECT total_amount, coupon_code INTO v_total, v_coupon FROM orders WHERE idempotency_key='wof14-t05b-' || (SELECT nonce FROM wof14_run);
         v_before := c.num1; v_after := c.num2;
         IF v_total = 6499 AND v_after = v_before - 2 THEN
             RAISE NOTICE 'VERDICT|T05b|PASS|coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = %p (coupon_code=%)', v_total, v_coupon;
@@ -117,7 +122,7 @@ BEGIN
     IF c.status <> 'SUCCEEDED' THEN
         RAISE NOTICE 'VERDICT|T05c|FAIL|min-not-met coupon checkout rejected: %', c.detail;
     ELSE
-        SELECT total_amount INTO v_total FROM orders WHERE idempotency_key='wof14-t05c';
+        SELECT total_amount INTO v_total FROM orders WHERE idempotency_key='wof14-t05c-' || (SELECT nonce FROM wof14_run);
         IF v_total = 7166 THEN
             RAISE NOTICE 'VERDICT|T05c|PASS|min-not-met: no discount, 6666+500=%p', v_total;
         ELSE
@@ -129,7 +134,7 @@ BEGIN
     IF c.status <> 'SUCCEEDED' THEN
         RAISE NOTICE 'VERDICT|T05d|FAIL|fixed-coupon checkout rejected: %', c.detail;
     ELSE
-        SELECT total_amount INTO v_total FROM orders WHERE idempotency_key='wof14-t05d';
+        SELECT total_amount INTO v_total FROM orders WHERE idempotency_key='wof14-t05d-' || (SELECT nonce FROM wof14_run);
         IF v_total = 6916 THEN
             RAISE NOTICE 'VERDICT|T05d|PASS|fixed coupon parity: 6666 - 250 + 500 = %p', v_total;
         ELSE

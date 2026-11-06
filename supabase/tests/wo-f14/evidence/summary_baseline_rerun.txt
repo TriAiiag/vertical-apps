@@ -1,0 +1,21 @@
+
+===== WO-F14 regression suite — baseline_rerun (db=wof14_base2) =====
+T01    FAIL  one-paise (Rs 0.01) order persisted: f8a23b7b-bb60-41d7-8bbc-885c28ec1680 — true value 10000p (Rs 100.00)
+T02a   FAIL  tampered price persisted: order b62ae28f-f57e-40f7-b650-47cc11230eca price_locked=1 (catalogue 5000), total=2
+T02b   FAIL  zero price persisted: order d171a3f4-11ca-422b-b3e6-a6d1e1bd4e74 price_locked=0 total=0
+T03    FAIL  order bdfc8c0e-8ea9-4faf-8e79-85eae809fe23 created directly in payment_status=PAID
+T04a   FAIL  negative tip persisted: order aa258c40-6f56-4f9f-a22a-02da405822a1 farmer_tip=-5000 total=5000
+T04b   PASS  rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
+T04c   FAIL  COD order 98a274b4-19e7-4db7-b682-43ea51fabeeb bound to gateway order id (rail crossing accepted)
+T05    PASS  order de63a15f-ae76-44b8-bfde-73f2997930a8 persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
+T05b   PASS  coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
+T05c   PASS  min-not-met: no discount, 6666+500=7166p
+T05d   PASS  fixed coupon parity: 6666 - 250 + 500 = 6916p
+T06    PASS  replay returned same order 932f518b-fac7-4635-b530-6b191c5c6824 ; rows for key = 1
+T08a   PASS  denied to anon: permission denied for function process_checkout [42501]
+T08b   PASS  rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
+T09a   PASS  denied to authenticated: permission denied for function process_guest_checkout [42501]
+T09b   PASS  guest COD order 54b0114b-5ad2-45b7-8a01-eec8dc42c4f4 created via service_role (COD_PENDING, 6666p)
+T07    PASS  no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
+====================================================
+summary: 11 PASS / 6 FAIL (log: logs/tests_baseline_rerun.log)

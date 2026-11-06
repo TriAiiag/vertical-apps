@@ -1,0 +1,21 @@
+
+===== WO-F14 regression suite — fix_rerun (db=wof14_fix2) =====
+T01    PASS  rejected: PRICE_MISMATCH: caller total 1 does not match the server-computed total 10000 (subtotal 10000, coupon discount 0, tip 0) [P0001]
+T02a   PASS  rejected: PRICE_MISMATCH: caller total 2 does not match the server-computed total 10000 (subtotal 10000, coupon discount 0, tip 0) [P0001]
+T02b   PASS  rejected: PRICE_MISMATCH: caller total 0 does not match the server-computed total 10000 (subtotal 10000, coupon discount 0, tip 0) [P0001]
+T03    PASS  rejected: PAYMENT_STATUS_NOT_CALLER_AUTHORIZED: checkout must begin in PENDING (got PAID); the provider-confirmation path owns every later transition [P0001]
+T04a   PASS  rejected: INVALID_TIP: farmer tip must be >= 0 paise (got -5000) [P0001]
+T04b   PASS  rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
+T04c   PASS  rejected: COD_ORDER_CANNOT_BIND_GATEWAY_ID: a COD order never carries a Razorpay gateway order id (r128 C1) [P0001]
+T05    PASS  order 6b13eb39-d8ea-4c34-ba07-070b1bc8bb6f persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 100.00s->98.00s
+T05b   PASS  coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
+T05c   PASS  min-not-met: no discount, 6666+500=7166p
+T05d   PASS  fixed coupon parity: 6666 - 250 + 500 = 6916p
+T06    PASS  replay returned same order 07ea8198-3276-4f5e-8085-6dcfa2b7cd8e ; rows for key = 1
+T08a   PASS  denied to anon: permission denied for function process_checkout [42501]
+T08b   PASS  rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
+T09a   PASS  denied to authenticated: permission denied for function process_guest_checkout [42501]
+T09b   PASS  guest COD order e0e108ff-509c-4ead-b133-0a8afbb4e0ff created via service_role (COD_PENDING, 6666p)
+T07    PASS  no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
+====================================================
+summary: 17 PASS / 0 FAIL (log: logs/tests_fix_rerun.log)

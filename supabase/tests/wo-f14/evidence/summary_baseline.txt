@@ -1,21 +1,21 @@
 
-===== WO-F14 regression suite — baseline (db=wof14_base) =====
-T01    FAIL  one-paise (Rs 0.01) order persisted: 385bbc0c-a400-4d7c-a112-09bf778c2778 — true value 10000p (Rs 100.00)
-T02a   FAIL  tampered price persisted: order 66d4e308-3d50-47ab-8475-c9c9e524c401 price_locked=1 (catalogue 5000), total=2
-T02b   FAIL  zero price persisted: order 1988a504-07bc-4fb1-a4aa-e96565a0029b price_locked=0 total=0
-T03    FAIL  order c1601de3-4875-4dae-8ea8-131337f1b5d1 created directly in payment_status=PAID
-T04a   FAIL  negative tip persisted: order c7960757-e1fa-4e51-b43e-449d5a669430 farmer_tip=-5000 total=5000
+===== WO-F14 regression suite — baseline (db=wof14_base2) =====
+T01    FAIL  one-paise (Rs 0.01) order persisted: 5f74e54d-145b-4aee-87d6-c99284437304 — true value 10000p (Rs 100.00)
+T02a   FAIL  tampered price persisted: order 6456b65b-b38d-4a90-8335-a268cbbb57f1 price_locked=1 (catalogue 5000), total=2
+T02b   FAIL  zero price persisted: order b9fd9ef4-88d3-4dcd-a2e0-bef8d6bce729 price_locked=0 total=0
+T03    FAIL  order 87f09fcb-0621-4ab6-a4a9-e77164ea175c created directly in payment_status=PAID
+T04a   FAIL  negative tip persisted: order b3bb4b6c-1fd1-487f-8439-0adb9ff3ddfe farmer_tip=-5000 total=5000
 T04b   PASS  rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
-T04c   FAIL  COD order 6dc31a8e-a857-4257-a6e4-dc1b7faff5af bound to gateway order id (rail crossing accepted)
-T05    PASS  order d96b25bb-eda4-4971-9c12-55f4cc6298b2 persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
+T04c   FAIL  COD order fe0a3fe9-e11a-410f-adf3-760f668e1587 bound to gateway order id (rail crossing accepted)
+T05    PASS  order acc57f9f-796a-4ab2-97c5-79106180c907 persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
 T05b   PASS  coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
 T05c   PASS  min-not-met: no discount, 6666+500=7166p
 T05d   PASS  fixed coupon parity: 6666 - 250 + 500 = 6916p
-T06    PASS  replay returned same order 9546d6f5-ce07-4256-bde7-2f423f7133ab ; rows for key = 1
+T06    PASS  replay returned same order e536dff1-8c82-4683-9935-44dfd4d56d77 ; rows for key = 1
 T08a   PASS  denied to anon: permission denied for function process_checkout [42501]
 T08b   PASS  rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
 T09a   PASS  denied to authenticated: permission denied for function process_guest_checkout [42501]
-T09b   PASS  guest COD order 18580121-9dc8-476b-b1cd-9dd86f4d4815 created via service_role (COD_PENDING, 6666p)
+T09b   PASS  guest COD order 436d310a-8667-4c38-833e-5656c4237451 created via service_role (COD_PENDING, 6666p)
 T07    PASS  no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
 ====================================================
 summary: 11 PASS / 6 FAIL (log: logs/tests_baseline.log)

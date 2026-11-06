@@ -17,6 +17,10 @@
 # T01, T02a, T02b, T03, T04a, T04c FAIL (the tampered order persists).
 # With the fix they all PASS. Behaviour tests T04b, T05*, T06, T07, T08*,
 # T09* must PASS on BOTH.
+#
+# The suite is RERUN-SAFE: fixtures mint a per-run idempotency-key nonce and
+# reset fixture stock, so repeated invocations against the same test database
+# produce identical verdicts. Requires psql on PATH.
 set -uo pipefail
 cd "$(dirname "$0")"
 

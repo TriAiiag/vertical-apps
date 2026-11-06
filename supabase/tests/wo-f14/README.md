@@ -53,10 +53,25 @@ PGHOST=<session-pooler> PGPORT=5432 PGUSER=postgres PGDATABASE=<staging-db> \
 (platform roles, `auth.uid()`/`auth.jwt()` from the `request.jwt.*` GUCs,
 `storage.objects`/`foldername`, Supabase default privileges) and SQL-only
 `pg_cron`/`pg_net` stubs, then replays the chain. This is how the evidence
-in `evidence/` was produced (PostgreSQL 17.11, portable Debian debs).
+in `evidence/` was produced (PostgreSQL 17.11, portable Debian debs). The
+script needs `psql` on `PATH` plus `PGBASE` (server tree) and `PGDATA`
+(cluster dir); `run_all.sh` likewise uses the ambient `psql` and `PG*`
+environment.
 
 **Never run against production** — the suite writes orders, customers,
 coupons and stock movements.
+
+## Rerun safety
+
+The suite is **rerun-safe**: `fixtures.sql` mints a per-run nonce
+(`wof14_run.nonce`) so every order-creating test builds its idempotency key
+as `<test>-<nonce>` (T04c mints its never-bound gateway id the same way),
+and it resets the three fixture products' stock. A second invocation
+against the same — now dirty — test database produces identical verdicts
+because no run can land on the idempotency-replay path of an earlier run;
+T06 still exercises replay deliberately within a run, calling twice with
+its own per-run key. The `*_rerun.txt` files in `evidence/` are exactly
+such second invocations.
 
 ## Evidence
 
@@ -66,13 +81,18 @@ coupons and stock movements.
 6 FAIL**, the six security tests failing exactly as F-14 predicts) and
 `build_fix.txt` / `tests_fix.txt` (88 migrations including the fix —
 **17 PASS / 0 FAIL**). The same suite, byte-identical, was used for both
-runs.
+runs; `summary_baseline_rerun.txt` / `summary_fix_rerun.txt` are second
+invocations against the same databases with identical verdicts.
 
 SHA-256 of the evidence files:
 
 ```
-db393d7d80a3d484bb830b74d5a3f31956f9378f237f6683bca243a6ab308812  build_baseline.txt
-aecc54c2689ac0337c56f5d5c8b5fa3e350addc98e059311b76974ef253745b0  build_fix.txt
-f5463693d766c831040f4cd5fb50b8fe1149d47b1fe714a37d39eef96e653521  tests_baseline.txt
-da936513297dfa5d8c49b3311a1dcbac850b2b1972dc6cc6fd0d239db035ba8c  tests_fix.txt
+283bb7b36bc76f8b488cd9594879141e6b4bc75db46fd56e75f3597a4f7c7f32  build_baseline.txt
+b48f922a35dbd5b90592230cad676606c2bdee701c911c0273f7dddc1e603ab6  build_fix.txt
+5a844f690a6ca2dda256443e688250687608d2b4da8b5489d4906e0d3952f24f  tests_baseline.txt
+650da063d016115926d419472818eb5f9ded26319a6121acf5bbab29f036288a  tests_fix.txt
+fafe80c23c2cdd8ac86ee7daaa818a3b80b1ea48b4494be0ba9fd90536951892  summary_baseline.txt
+2b596380e2dfc3cc7dd7f7ce3941a45e2b38c3f3771c65c4de42939b7245e270  summary_fix.txt
+e09ec4c0abbcc79a11cfdee6817aa7a87aa0f10d0756bc8e1541be15b053a1dd  summary_baseline_rerun.txt
+100fd97216b0c71c87bde4381ae77413e1d8de45ee3af969f6163969ab88c57d  summary_fix_rerun.txt
 ```
