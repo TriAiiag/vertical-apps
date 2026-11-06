@@ -488,6 +488,7 @@ BEGIN
      WHERE cr.coupon_id = NEW.coupon_id
        AND cr.status = 'reserved'
        AND cr.expires_at <= NOW()
+       AND cr.order_id IS NULL
        AND cr.id IS DISTINCT FROM v_exclude_reservation_id;
 
     IF v_max_uses IS NOT NULL THEN
@@ -496,7 +497,7 @@ BEGIN
         FROM public.coupon_reservations cr
         WHERE cr.coupon_id = NEW.coupon_id
           AND cr.status = 'reserved'
-          AND cr.expires_at > NOW();
+          AND (cr.expires_at > NOW() OR cr.order_id IS NOT NULL);
 
         IF v_current_uses + v_reserved - v_self_reserved >= v_max_uses THEN
             RAISE EXCEPTION 'COUPON_USAGE_LIMIT_REACHED: coupon has no remaining reservation capacity';
@@ -528,20 +529,32 @@ SET search_path = ''
 AS $$
 DECLARE
     v_reservation UUID;
-    v_coupon      UUID;
+    v_coupon UUID;
     v_updated_coupon UUID;
+    v_order_status TEXT;
+    v_payment_status TEXT;
 BEGIN
-    SELECT o.coupon_reservation_id
-      INTO v_reservation
+    -- Serialize payment collection against order cancellation/expiry first.
+    SELECT o.coupon_reservation_id, o.status, o.payment_status
+      INTO v_reservation, v_order_status, v_payment_status
       FROM public.orders o
-     WHERE o.id = p_order_id;
+     WHERE o.id = p_order_id
+       FOR UPDATE;
 
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', FALSE, 'outcome', 'order_not_found');
+    END IF;
+    IF v_order_status = 'CANCELLED' THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'order_cancelled');
+    END IF;
+    IF v_payment_status NOT IN ('PAID', 'COD_PAID') THEN
+        RETURN jsonb_build_object('success', FALSE, 'outcome', 'payment_not_collected');
+    END IF;
     IF v_reservation IS NULL THEN
         RETURN jsonb_build_object('success', TRUE, 'outcome', 'no_coupon');
     END IF;
 
-    -- Read the coupon id without taking the reservation lock; all writers
-    -- that need both rows acquire the coupon lock before the reservation lock.
+    -- All writers needing both rows use order -> coupon -> reservation order.
     SELECT cr.coupon_id
       INTO v_coupon
       FROM public.coupon_reservations cr
@@ -587,6 +600,103 @@ FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_coupon_for_order(UUID)
 TO service_role;
 
+
+
+-- Coupon-safe cancellation: release a pending reservation, or reverse the
+-- committed use exactly once when the order had already been paid/collected.
+-- Lock order is orders -> coupons -> coupon_reservations, matching payment
+-- commit and avoiding reservation/coupon lock inversion.
+CREATE OR REPLACE FUNCTION public.cancel_order_and_restore_stock(p_order_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth_uid UUID := auth.uid();
+    v_status TEXT;
+    v_payment_status TEXT;
+    v_reservation UUID;
+    v_coupon UUID;
+    v_reservation_status TEXT;
+    v_owner BOOLEAN;
+BEGIN
+    SELECT o.status,
+           o.payment_status,
+           o.coupon_reservation_id,
+           (v_auth_uid IS NULL OR EXISTS (
+               SELECT 1
+                 FROM public.customers c
+                WHERE c.id = o.customer_id
+                  AND c.user_id = v_auth_uid
+           ))
+      INTO v_status, v_payment_status, v_reservation, v_owner
+      FROM public.orders o
+     WHERE o.id = p_order_id
+       FOR UPDATE;
+
+    IF NOT FOUND OR NOT v_owner THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_found');
+    END IF;
+
+    IF v_status NOT IN ('PENDING_HARVEST', 'IN_VERIFICATION') THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_cancellable');
+    END IF;
+
+    IF v_reservation IS NOT NULL THEN
+        SELECT cr.coupon_id, cr.status
+          INTO v_coupon, v_reservation_status
+          FROM public.coupon_reservations cr
+         WHERE cr.id = v_reservation;
+
+        IF FOUND AND v_coupon IS NOT NULL THEN
+            PERFORM 1
+              FROM public.coupons c
+             WHERE c.id = v_coupon
+               FOR UPDATE;
+
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'COUPON_NOT_FOUND_FOR_RESERVATION: %', v_coupon;
+            END IF;
+
+            UPDATE public.coupon_reservations
+               SET status = 'expired'
+             WHERE id = v_reservation
+               AND status IN ('reserved', 'used');
+
+            -- Only a previously committed coupon use is decremented.
+            -- Pending reservations consume capacity but not current_uses.
+            IF v_reservation_status = 'used' THEN
+                UPDATE public.coupons
+                   SET current_uses = GREATEST(COALESCE(current_uses, 0) - 1, 0)
+                 WHERE id = v_coupon;
+            END IF;
+        END IF;
+    END IF;
+
+    UPDATE public.orders
+       SET status = 'CANCELLED',
+           cancelled_at = COALESCE(cancelled_at, NOW()),
+           payment_status = CASE
+               WHEN payment_status = 'PENDING' THEN 'FAILED'
+               ELSE payment_status
+           END
+     WHERE id = p_order_id;
+
+    UPDATE public.products p
+       SET available_quantity = p.available_quantity + oi.quantity
+      FROM public.order_items oi
+     WHERE oi.order_id = p_order_id
+       AND oi.product_id = p.id;
+
+    RETURN jsonb_build_object('success', TRUE);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cancel_order_and_restore_stock(UUID)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_order_and_restore_stock(UUID)
+TO service_role;
 
 REVOKE EXECUTE ON FUNCTION public.process_checkout(
     INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
