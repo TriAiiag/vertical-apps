@@ -722,7 +722,7 @@ CREATE OR REPLACE FUNCTION public.process_guest_checkout(
 RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_customer_id     UUID;
@@ -880,7 +880,7 @@ BEGIN
         END IF;
     END IF;
 
-    INSERT INTO public.customers (full_name, phone_number, address, status, user_id)
+    INSERT INTO public.customers AS customers (full_name, phone_number, address, status, user_id)
     VALUES (
         COALESCE(NULLIF(TRIM(p_customer_name), ''), 'Guest Customer'),
         p_customer_phone,
