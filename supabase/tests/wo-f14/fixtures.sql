@@ -59,18 +59,20 @@ INSERT INTO coupons (code, discount_type, discount_value, min_order_value,
 VALUES ('WOF14PCT10',   'percentage', 10.00, 1000,    NULL, 0, true),
        ('WOF14FIXED',   'fixed',      250,   0,       NULL, 0, true),
        ('WOF14BIGMIN',  'percentage', 10.00, 100000, NULL, 0, true),
-       ('WOF14LIMIT',   'fixed',      250,   0,       1,    0, true),
-       ('WOF14RACE',    'fixed',      100,   0,       1,    0, true)
+       ('WOF14LIMIT',      'fixed', 250, 0, 1, 0, true),
+       ('WOF14RACE',       'fixed', 100, 0, 1, 0, true),
+       ('WOF14CANCELA',    'fixed', 250, 0, 1, 0, true),
+       ('WOF14CANCELB',    'fixed', 250, 0, 1, 0, true)
 ON CONFLICT (code) DO NOTHING;
 
 -- Make the limited-use test fixtures deterministic on every rerun.
 DELETE FROM coupon_reservations cr
 USING coupons c
 WHERE cr.coupon_id = c.id
-  AND c.code IN ('WOF14LIMIT', 'WOF14RACE');
+  AND c.code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB');
 UPDATE coupons
 SET current_uses = 0, is_active = true, expires_at = NULL
-WHERE code IN ('WOF14LIMIT', 'WOF14RACE');
+WHERE code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB');
 
 -- Victim order for the gateway-order-binding tests (T4b/T4c): a legitimate
 -- RAZORPAY order that already owns razorpay_order_id 'order_WOF14VICTIM01'.
