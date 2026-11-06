@@ -43,6 +43,7 @@ Rs 1.
 | T13 | — | two sessions race for final coupon reservation; only one wins | pending new run | pending new run |
 | T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | pending new run | pending new run |
 | T14b | — | collect COD then cancel: reverse exactly one committed coupon use | pending new run | pending new run |
+| T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | pending new run | pending new run |
 | T15a/b | — | guest service-role path enforces finite-use coupon reservation and links order atomically | pending new run | pending new run |
 
 T10–T15 were added after the original 17-verdict evidence was generated.
@@ -54,14 +55,17 @@ suite against both migration chains.
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
 continues to hold capacity even after that timestamp until the order is paid,
-cancelled or failed. Razorpay capture and COD cash collection both commit a
-reservation to `used`; cancellation releases a still-reserved claim or reverses
-one previously committed use. The T14 tests exercise the cancellation legs.
+cancelled or failed. Both authenticated and service-role guest checkout RPCs
+attach the reservation inside the order transaction. Razorpay capture and COD
+cash collection both commit a reservation to `used`; cancellation releases a
+still-reserved claim or reverses one previously committed use. T14 exercises
+the cancellation legs; T15 exercises the guest checkout linkage.
 
-The authenticated execution context is real: every attack test runs
+The authenticated execution context is real: every authenticated attack test runs
 `SET ROLE authenticated` with `request.jwt.claims` / `request.jwt.claim.sub`
 set exactly the way PostgREST sets them after JWT verification, and calls
-the RPC directly — the F-14 attack path.
+the RPC directly — the F-14 attack path. T15 also calls the legacy guest RPC
+as `service_role`, matching its intended gateway-only permission boundary.
 
 ## Running
 
