@@ -501,6 +501,79 @@ FOR EACH ROW EXECUTE FUNCTION public.enforce_coupon_reservation_capacity();
 REVOKE ALL ON FUNCTION public.enforce_coupon_reservation_capacity() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.enforce_coupon_reservation_capacity() TO service_role;
 
+-- Preserve the existing coupon saga API but align its row-lock ordering with
+-- checkout/reservation creation: coupon row first, reservation row second.
+-- This avoids the reservation->coupon inversion in the earlier implementation.
+CREATE OR REPLACE FUNCTION public.commit_coupon_for_order(
+  p_order_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_reservation UUID;
+    v_coupon      UUID;
+    v_updated_coupon UUID;
+BEGIN
+    SELECT o.coupon_reservation_id
+      INTO v_reservation
+      FROM public.orders o
+     WHERE o.id = p_order_id;
+
+    IF v_reservation IS NULL THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'no_coupon');
+    END IF;
+
+    -- Read the coupon id without taking the reservation lock; all writers
+    -- that need both rows acquire the coupon lock before the reservation lock.
+    SELECT cr.coupon_id
+      INTO v_coupon
+      FROM public.coupon_reservations cr
+     WHERE cr.id = v_reservation;
+
+    IF v_coupon IS NULL THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_committed');
+    END IF;
+
+    PERFORM 1
+      FROM public.coupons c
+     WHERE c.id = v_coupon
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'COUPON_NOT_FOUND_FOR_RESERVATION: %', v_coupon;
+    END IF;
+
+    UPDATE public.coupon_reservations
+       SET status = 'used'
+     WHERE id = v_reservation
+       AND status = 'reserved'
+    RETURNING coupon_id INTO v_updated_coupon;
+
+    IF v_updated_coupon IS NULL THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_committed');
+    END IF;
+
+    UPDATE public.coupons
+       SET current_uses = COALESCE(current_uses, 0) + 1
+     WHERE id = v_updated_coupon;
+
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'outcome', 'committed',
+        'coupon_id', v_updated_coupon
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.commit_coupon_for_order(UUID)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.commit_coupon_for_order(UUID)
+TO service_role;
+
+
 REVOKE EXECUTE ON FUNCTION public.process_checkout(
     INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
 ) FROM PUBLIC, anon;
