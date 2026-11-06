@@ -453,6 +453,7 @@ DECLARE
     v_current_uses INTEGER;
     v_reserved INTEGER;
     v_self_reserved INTEGER := 0;
+    v_exclude_reservation_id UUID;
 BEGIN
     IF NEW.status IS DISTINCT FROM 'reserved' THEN
         RETURN NEW;
@@ -463,11 +464,13 @@ BEGIN
 
     -- An UPDATE of an already-active reservation does not consume another
     -- unit of capacity. Exclude that same row from the existing-row count.
-    IF TG_OP = 'UPDATE'
-       AND OLD.status = 'reserved'
-       AND OLD.coupon_id = NEW.coupon_id
-       AND OLD.expires_at > NOW() THEN
-        v_self_reserved := 1;
+    IF TG_OP = 'UPDATE' THEN
+        v_exclude_reservation_id := OLD.id;
+        IF OLD.status = 'reserved'
+           AND OLD.coupon_id = NEW.coupon_id
+           AND OLD.expires_at > NOW() THEN
+            v_self_reserved := 1;
+        END IF;
     END IF;
 
     SELECT c.is_active, c.expires_at, c.max_uses, COALESCE(c.current_uses, 0)
@@ -485,7 +488,7 @@ BEGIN
      WHERE cr.coupon_id = NEW.coupon_id
        AND cr.status = 'reserved'
        AND cr.expires_at <= NOW()
-       AND (TG_OP <> 'UPDATE' OR cr.id IS DISTINCT FROM OLD.id);
+       AND cr.id IS DISTINCT FROM v_exclude_reservation_id;
 
     IF v_max_uses IS NOT NULL THEN
         SELECT COUNT(*)::INTEGER
