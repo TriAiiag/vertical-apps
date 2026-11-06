@@ -32,25 +32,26 @@ Rs 1.
 | T08b | 8 | authenticated role without JWT context | PASS — `UNAUTHENTICATED` guard | PASS |
 | T09a | 9 | `authenticated` executes `process_guest_checkout` | PASS — denied | PASS |
 | T09b | 9 | `service_role` guest COD checkout | PASS | PASS |
-| T10a/e | — | tip bounds: 5001 paise rejected; 5000 accepted | pending new run | pending new run |
-| T10b/c | — | quantity maximum 1000 and cart maximum 50 lines | pending new run | pending new run |
-| T10d | — | quarter-kilogram quantity remains accepted | pending new run | pending new run |
-| T11a/b | — | 0.25 bunch rejected; one whole bunch accepted | pending new run | pending new run |
-| T12a | — | finite-use coupon cannot be redeemed without a reservation | pending new run | pending new run |
-| T12b | — | valid server-created reservation is linked to the order transactionally | pending new run | pending new run |
-| T12c | — | committed use prevents another reservation beyond `max_uses` | pending new run | pending new run |
-| T12d/e | — | expired reservation cannot be redeemed and frees capacity | pending new run | pending new run |
-| T13 | — | two sessions race for final coupon reservation; only one wins | pending new run | pending new run |
-| T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | pending new run | pending new run |
-| T14b | — | collect COD then cancel: reverse exactly one committed coupon use | pending new run | pending new run |
-| T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | pending new run | pending new run |
-| T16 | — | COD collection undo reopens the coupon reservation and reverses escrow; recollection commits once | pending new run | pending new run |
+| T10a/e | — | tip bounds: 5001 paise rejected; 5000 accepted | **FAIL** — 5001-paise tip persisted | PASS — `INVALID_TIP` / accepted |
+| T10b/c | — | quantity maximum 1000 and cart maximum 50 lines | **FAIL** — both persisted | PASS — `INVALID_QUANTITY` / `TOO_MANY_ITEMS` |
+| T10d | — | quarter-kilogram quantity remains accepted | PASS | PASS |
+| T11a/b | — | 0.25 bunch rejected; one whole bunch accepted | **FAIL** — fractional bunch persisted | PASS — `INVALID_QUANTITY_FOR_UNIT` |
+| T12a | — | finite-use coupon cannot be redeemed without a reservation | **FAIL** — redeemed with no reservation | PASS — `COUPON_RESERVATION_REQUIRED` |
+| T12b | — | valid server-created reservation is linked to the order transactionally | **FAIL** — baseline RPC has no reservation parameter `[42883]` | PASS — linked atomically |
+| T12c | — | committed use prevents another reservation beyond `max_uses` | **FAIL** — over-capacity reservation persisted | PASS — `COUPON_USAGE_LIMIT_REACHED` |
+| T12d/e | — | expired reservation cannot be redeemed and frees capacity | **FAIL** (d) / PASS (e) | PASS |
+| T13 | — | two sessions race for final coupon reservation; only one wins | **FAIL** — capacity exceeded | PASS — serialized, no over-reservation |
+| T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | **FAIL** — no coupon-aware cancel on baseline | PASS |
+| T14b | — | collect COD then cancel: reverse exactly one committed coupon use | **FAIL** | PASS — exactly one use reversed |
+| T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | **FAIL** — guest limited-coupon bypass / no reservation parameter `[42883]` | PASS |
+| T16 | — | COD collection undo reopens the coupon reservation and reverses escrow; recollection commits once | **FAIL** — no coupon-aware COD undo on baseline | PASS — reopened and recommitted exactly once |
 
 T10–T16 were added after the original 17-verdict evidence was generated.
-Their presence in the repository is **not yet proof that they pass**. Do not
-use the historical 17 PASS / 0 FAIL result as a result for the current branch
-head. Regenerate the full baseline/fix evidence after running the updated
-suite against both migration chains.
+The evidence in `evidence/` has since been **regenerated from scratch for the
+corrected branch head**: 35 verdicts per run, baseline **15 PASS / 20 FAIL**
+(six F-14 money-trust vectors plus the checkout-boundary gaps live),
+fix **35 PASS / 0 FAIL** — from the root migration tree and from the
+`apps/os-gateway` tree copy, each run twice on the same disposable database.
 
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
@@ -105,29 +106,47 @@ such second invocations.
 
 ## Evidence status
 
-The committed `evidence/` logs are historical evidence for the original
-T01–T09 suite only: PostgreSQL 17.11 with a platform shim, not a live
-Supabase/PostgREST integration run. They recorded baseline 11 PASS / 6 FAIL
-and the then-current fix 17 PASS / 0 FAIL, with rerun checks. Since T10–T15
-and the additional checkout hardening were added later, those historical
-logs do **not** validate the current branch head.
+The committed `evidence/` logs are **current for this branch head** and cover
+the complete T01–T16 suite (35 verdicts per run; the runner hard-fails on any
+missing or failing verdict). They were produced on **PostgreSQL 17.11**
+(portable Debian 17.11-0+deb13u1 debs) with the `local_harness/supabase_shim.sql`
+platform shim — **not** a live Supabase/PostgREST integration run. The
+authenticated execution context is real (`SET ROLE authenticated` +
+`request.jwt.*` GUCs), but the platform itself is simulated by the shim.
 
-A fresh run of the complete current suite is required. On the fixed branch,
-all 35 expected verdicts (including T16) should pass. On the baseline, the
-newly added regressions are expected to expose the missing protections. Do
-not update the evidence hashes or claim current completion until the exact
-current root and app migration copies have both been replayed and the full
-suite has been run twice on the same disposable databases.
+Six runs on three disposable databases, all via the committed scripts
+(`local_harness/build_test_db.sh`, `run_all.sh`) with per-run idempotency-key
+nonces and fixture stock reset:
+
+| Database | Migration chain | Run 1 | Run 2 (same DB) |
+|---|---|---|---|
+| `wof14_base` | 87 pristine baseline migrations (base `902d900`, no fix) | **15 PASS / 20 FAIL** | **15 PASS / 20 FAIL** |
+| `wof14_fix` | 88 migrations — root `supabase/migrations/` tree | **35 PASS / 0 FAIL** | **35 PASS / 0 FAIL** |
+| `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **35 PASS / 0 FAIL** | **35 PASS / 0 FAIL** |
+
+On the baseline the 20 FAILs are the point: the six F-14 money-trust vectors
+(T01, T02a/b, T03, T04a, T04c) plus the checkout-boundary gaps (T10a/b/c,
+T11a, T12a/b/c/d, T13, T14a/b, T15a/b, T16) are all live there. The runner's
+hard-fail exit on the baseline is expected and correct.
+
+Both migration trees are byte-identical (verified by `diff -rq` before the
+runs; `build_fix.txt` and `build_fixapp.txt` each replay the full 88-file
+chain to zero failures). The two trees are tracked separately upstream and
+must be kept in sync manually.
 
 SHA-256 of the evidence files:
 
 ```
-283bb7b36bc76f8b488cd9594879141e6b4bc75db46fd56e75f3597a4f7c7f32  build_baseline.txt
-b48f922a35dbd5b90592230cad676606c2bdee701c911c0273f7dddc1e603ab6  build_fix.txt
-5a844f690a6ca2dda256443e688250687608d2b4da8b5489d4906e0d3952f24f  tests_baseline.txt
-650da063d016115926d419472818eb5f9ded26319a6121acf5bbab29f036288a  tests_fix.txt
-fafe80c23c2cdd8ac86ee7daaa818a3b80b1ea48b4494be0ba9fd90536951892  summary_baseline.txt
-2b596380e2dfc3cc7dd7f7ce3941a45e2b38c3f3771c65c4de42939b7245e270  summary_fix.txt
-e09ec4c0abbcc79a11cfdee6817aa7a87aa0f10d0756bc8e1541be15b053a1dd  summary_baseline_rerun.txt
-100fd97216b0c71c87bde4381ae77413e1d8de45ee3af969f6163969ab88c57d  summary_fix_rerun.txt
+73d38363e42fe1543d260df4e432e50fb917694b82055b926f35addc2daa4ed1  build_baseline.txt
+59cbed2166309724f331980015696c15de4ca9d3a444c51fd3f70f4a6dd873df  build_fix.txt
+9f084d0304678e506cf2626c370c698fa4dc3f02d04f4ce7db2e52c3f5cfeec6  build_fixapp.txt
+c43a91975e2f1c34a2ba4bd50611959407408e5c220e4cc843669e3ef20bb48b  tests_baseline.txt
+231013405d2b5e6a071ebf4965fd9d6c92974c82a032bcccc4f7b85871de143e  tests_fix.txt
+01bf595d55b949b1a96cea5b05bb705c60de788bd0d52916b460912be283423f  tests_fixapp.txt
+8477e3694b719dc8d11025af110c287eec136e54228aba72341f285103a3424f  summary_baseline.txt
+7ba2cb34a1ddfa14b29b23165709569b7db3aba41b88dfe1062bf0cc4a61b818  summary_baseline_rerun.txt
+ab8fb8685ca562b281d7930958193d9dcdd9dfeee56db0267b856515f23e20af  summary_fix.txt
+8d5c5a5befdf01a630a96c609887e11c4113c03adb907ef89a6123046236a397  summary_fix_rerun.txt
+618c698e58b1d4280e45fc93bba1e2e287e44d07994d0a09b8a846405379d031  summary_fixapp.txt
+ce17772b53b37c5dba2ff03cfbcdc8f1febba726604a754c423b3da17f407c5d  summary_fixapp_rerun.txt
 ```

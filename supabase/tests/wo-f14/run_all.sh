@@ -13,10 +13,13 @@
 #
 # Each test emits one or more "VERDICT|<id>|PASS|<detail>" NOTICE lines.
 # On the vulnerable baseline (main @ 902d900, before migration
-# 20261106000000_wo_f14_checkout_money_trust.sql) the six security tests
-# T01, T02a, T02b, T03, T04a, T04c FAIL (the tampered order persists).
-# With the fix they all PASS. Behaviour tests T04b, T05*, T06, T07, T08*,
-# T09* must PASS on BOTH.
+# 20261106000000_wo_f14_checkout_money_trust.sql) twenty verdicts FAIL:
+# the six F-14 money-trust vectors T01, T02a, T02b, T03, T04a, T04c, plus
+# the checkout-boundary gaps T10a/b/c, T11a, T12a/b/c/d, T13, T14a/b,
+# T15a/b, T16 (tip ceiling, quantity/cart bounds, unit-aware quantities,
+# coupon reservation capacity, lifecycle, guest-path and COD-undo coupon
+# safety). With the fix all 35 verdicts PASS. Behaviour tests T04b, T05*,
+# T06, T07, T08*, T09*, T10d/e, T11b, T12e PASS on BOTH.
 #
 # The suite is RERUN-SAFE: fixtures mint a per-run idempotency-key nonce and
 # reset fixture stock, so repeated invocations against the same test database

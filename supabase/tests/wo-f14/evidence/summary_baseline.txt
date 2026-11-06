@@ -1,21 +1,40 @@
 
-===== WO-F14 regression suite — baseline (db=wof14_base2) =====
-T01    FAIL  one-paise (Rs 0.01) order persisted: 5f74e54d-145b-4aee-87d6-c99284437304 — true value 10000p (Rs 100.00)
-T02a   FAIL  tampered price persisted: order 6456b65b-b38d-4a90-8335-a268cbbb57f1 price_locked=1 (catalogue 5000), total=2
-T02b   FAIL  zero price persisted: order b9fd9ef4-88d3-4dcd-a2e0-bef8d6bce729 price_locked=0 total=0
-T03    FAIL  order 87f09fcb-0621-4ab6-a4a9-e77164ea175c created directly in payment_status=PAID
-T04a   FAIL  negative tip persisted: order b3bb4b6c-1fd1-487f-8439-0adb9ff3ddfe farmer_tip=-5000 total=5000
+===== WO-F14 regression suite — db=wof14_base =====
+T01    FAIL  one-paise (Rs 0.01) order persisted: 3605abd5-a260-4cc7-bce9-aed791ad796d — true value 10000p (Rs 100.00)
+T02a   FAIL  tampered price persisted: order ef77fc89-b198-4e84-a530-9e12a9dece89 price_locked=1 (catalogue 5000), total=2
+T02b   FAIL  zero price persisted: order 1476c135-3c1b-4e26-9c46-3205884e61ae price_locked=0 total=0
+T03    FAIL  order 695b10b2-b528-43a5-92be-152ecb3e2223 created directly in payment_status=PAID
+T04a   FAIL  negative tip persisted: order d55697e7-642f-427b-bbf8-be1269fdf7e9 farmer_tip=-5000 total=5000
 T04b   PASS  rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
-T04c   FAIL  COD order fe0a3fe9-e11a-410f-adf3-760f668e1587 bound to gateway order id (rail crossing accepted)
-T05    PASS  order acc57f9f-796a-4ab2-97c5-79106180c907 persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
+T04c   FAIL  COD order 2317276c-ed04-42f7-b861-b7869a6e9061 bound to gateway order id (rail crossing accepted)
+T05    PASS  order 8b1bd976-949b-47ff-b475-11c9d470026a persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
 T05b   PASS  coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
 T05c   PASS  min-not-met: no discount, 6666+500=7166p
 T05d   PASS  fixed coupon parity: 6666 - 250 + 500 = 6916p
-T06    PASS  replay returned same order e536dff1-8c82-4683-9935-44dfd4d56d77 ; rows for key = 1
+T06    PASS  replay returned same order 204908ef-1b74-41e3-b219-48800538395c ; rows for key = 1
 T08a   PASS  denied to anon: permission denied for function process_checkout [42501]
 T08b   PASS  rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
 T09a   PASS  denied to authenticated: permission denied for function process_guest_checkout [42501]
-T09b   PASS  guest COD order 436d310a-8667-4c38-833e-5656c4237451 created via service_role (COD_PENDING, 6666p)
+T09b   PASS  guest COD order fe3b5eb2-67a8-4000-bc69-a0c51b1b0366 created via service_role (COD_PENDING, 6666p)
+T10a   FAIL  tip limit not enforced: status=SUCCEEDED detail=15993101-b91c-4b6a-b41c-df307a5592e1
+T10b   FAIL  quantity maximum not enforced: status=SUCCEEDED detail=2e9504ba-777b-4857-8f40-b0b073425b97
+T10c   FAIL  cart line maximum not enforced: status=SUCCEEDED detail=1e963bf0-7673-464d-8510-8461022ee2d3
+T10d   PASS  quarter-kilogram quantity remains valid
+T10e   PASS  maximum supported 5000-paise tip accepted
+T11a   FAIL  fractional non-kg quantity was not rejected: status=SUCCEEDED detail=71441763-7e61-43cd-bd88-4192336945ca
+T11b   PASS  whole bunch quantity accepted
+T12a   FAIL  direct limited-use coupon bypass: status=SUCCEEDED detail=223d3579-a4cb-4429-bf69-f2ef19b15d9a
+T12b   FAIL  valid reserved coupon checkout failed: function public.process_checkout(p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
+T12c   FAIL  second reservation was not blocked: status=SUCCEEDED detail=a3eb3a04-02ac-471e-afe1-5ee4bfc836ce
+T12d   FAIL  expired reservation was accepted: status=RAISED detail=function public.process_checkout(p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
+T12e   PASS  reservation capacity is released after expiry
+T14a   FAIL  checkout/cancel/reuse statuses=RAISED/SKIPPED/<NULL>
+T14b   FAIL  checkout/cancel/reuse statuses=RAISED/SKIPPED/<NULL>
+T15a   FAIL  guest limited-coupon bypass: status=SUCCEEDED detail=3ddf0e9a-732a-4855-9a4f-8f49cac48d20
+T15b   FAIL  guest checkout with valid reservation failed: function public.process_guest_checkout(p_customer_name => unknown, p_customer_phone => unknown, p_customer_address => unknown, p_total_amount => integer, p_farmer_tip => integer, p_payment_method => unknown, p_payment_status => unknown, p_idempotency_key => text, p_discount_code => unknown, p_items => unknown, p_coupon_reservation_id => uuid) does not exist [42883]
+T16    FAIL  checkout or COD undo failed
 T07    PASS  no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0
+T13    FAIL  concurrent coupon reservations exceeded the permitted capacity
 ====================================================
-summary: 11 PASS / 6 FAIL (log: logs/tests_baseline.log)
+summary: 15 PASS / 20 FAIL (log: run_all_15713.log)
+FAIL: regression suite reported 20 failing verdict(s).
