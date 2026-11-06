@@ -174,7 +174,7 @@ BEGIN
     IF b.status='SUCCEEDED' THEN
         v_order := b.detail::uuid;
         SELECT coupon_reservation_id INTO v_order_res FROM orders WHERE id=v_order;
-        SELECT id INTO v_res FROM wof14_calls WHERE key='wof14-t12-res' AND status='SUCCEEDED';
+        SELECT detail::uuid INTO v_res FROM wof14_calls WHERE key='wof14-t12-res' AND status='SUCCEEDED';
         SELECT order_id INTO v_res_order FROM coupon_reservations WHERE id=v_res;
         IF v_order_res=v_res AND v_res_order=v_order THEN
             RAISE NOTICE 'VERDICT|T12b|PASS|valid reservation linked to order in checkout transaction';
