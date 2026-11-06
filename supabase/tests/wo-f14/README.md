@@ -44,7 +44,6 @@ Rs 1.
 | T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | pending new run | pending new run |
 | T14b | — | collect COD then cancel: reverse exactly one committed coupon use | pending new run | pending new run |
 | T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | pending new run | pending new run |
-| T15a/b | — | guest service-role path enforces finite-use coupon reservation and links order atomically | pending new run | pending new run |
 
 T10–T15 were added after the original 17-verdict evidence was generated.
 Their presence in the repository is **not yet proof that they pass**. Do not
