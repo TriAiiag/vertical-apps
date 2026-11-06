@@ -44,8 +44,9 @@ Rs 1.
 | T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | pending new run | pending new run |
 | T14b | — | collect COD then cancel: reverse exactly one committed coupon use | pending new run | pending new run |
 | T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | pending new run | pending new run |
+| T16 | — | COD collection undo reopens the coupon reservation and reverses escrow; recollection commits once | pending new run | pending new run |
 
-T10–T15 were added after the original 17-verdict evidence was generated.
+T10–T16 were added after the original 17-verdict evidence was generated.
 Their presence in the repository is **not yet proof that they pass**. Do not
 use the historical 17 PASS / 0 FAIL result as a result for the current branch
 head. Regenerate the full baseline/fix evidence after running the updated
@@ -58,7 +59,8 @@ cancelled or failed. Both authenticated and service-role guest checkout RPCs
 attach the reservation inside the order transaction. Razorpay capture and COD
 cash collection both commit a reservation to `used`; cancellation releases a
 still-reserved claim or reverses one previously committed use. T14 exercises
-the cancellation legs; T15 exercises the guest checkout linkage.
+the cancellation legs; T15 exercises the guest checkout linkage; T16 verifies
+that the existing COD undo route reopens rather than consumes coupon capacity.
 
 The authenticated execution context is real: every authenticated attack test runs
 `SET ROLE authenticated` with `request.jwt.claims` / `request.jwt.claim.sub`
@@ -111,7 +113,7 @@ and the additional checkout hardening were added later, those historical
 logs do **not** validate the current branch head.
 
 A fresh run of the complete current suite is required. On the fixed branch,
-all 34 expected verdicts (including T15) should pass. On the baseline, the
+all 35 expected verdicts (including T16) should pass. On the baseline, the
 newly added regressions are expected to expose the missing protections. Do
 not update the evidence hashes or claim current completion until the exact
 current root and app migration copies have both been replayed and the full
