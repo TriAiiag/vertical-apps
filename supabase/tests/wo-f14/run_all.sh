@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# WO-F14 regression suite — runner.
+#
+# Usage (any PostgreSQL database that carries the migration chain, with the
+# Supabase roles present — e.g. a Supabase STAGING project, or the local
+# vanilla-PG harness below):
+#
+#   PGHOST=... PGPORT=5432 PGUSER=postgres PGDATABASE=wof14 bash run_all.sh
+#
+# Against Supabase staging, use the session pooler URI and the postgres role.
+# DO NOT RUN AGAINST PRODUCTION: the suite writes orders, customers, coupons
+# and stock movements.
+#
+# Each test emits one or more "VERDICT|<id>|PASS|<detail>" NOTICE lines.
+# On the vulnerable baseline (main @ 902d900, before migration
+# 20261106000000_wo_f14_checkout_money_trust.sql) the six security tests
+# T01, T02a, T02b, T03, T04a, T04c FAIL (the tampered order persists).
+# With the fix they all PASS. Behaviour tests T04b, T05*, T06, T07, T08*,
+# T09* must PASS on BOTH.
+set -uo pipefail
+cd "$(dirname "$0")"
+
+: "${PGDATABASE:?set PGDATABASE (and PGHOST/PGPORT/PGUSER/PGPASSWORD as needed)}"
+
+LOG="run_all_$$.log"
+: > "$LOG"
+
+psql -X -q -v ON_ERROR_STOP=1 -f fixtures.sql >> "$LOG" 2>&1 \
+    || { echo "fixtures FAILED — see $LOG"; exit 1; }
+
+for t in t01_one_paise_total.sql t02_tampered_prices.sql t03_forced_paid.sql \
+         t04_money_inputs.sql t05_legit_checkout.sql t06_idempotency.sql \
+         t08_unauthorized.sql t09_guest_paths.sql; do
+    psql -X -q -v ON_ERROR_STOP=1 -f "$t" >> "$LOG" 2>&1 || true
+done
+bash t07_concurrency.sh >> "$LOG" 2>&1
+
+echo ""
+echo "===== WO-F14 regression suite — db=${PGDATABASE} ====="
+grep -oE 'VERDICT\|[A-Za-z0-9]+\|(PASS|FAIL)\|.*' "$LOG" | sed 's/VERDICT|//' \
+    | awk -F'|' '{printf "%-6s %-5s %s\n", $1, $2, substr($0, index($0,$3))}'
+echo "===================================================="
+echo "summary: $(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG") PASS / $(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG") FAIL (log: $LOG)"

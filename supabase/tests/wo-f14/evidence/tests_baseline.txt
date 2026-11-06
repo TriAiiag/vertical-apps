@@ -1,0 +1,89 @@
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t01_one_paise_total.sql:39: NOTICE:  VERDICT|T01|FAIL|one-paise (Rs 0.01) order persisted: bea10f20-216f-4498-8c14-c1f2378caa44 — true value 10000p (Rs 100.00)
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t02_tampered_prices.sql:61: NOTICE:  VERDICT|T02a|FAIL|tampered price persisted: order 5c6c5041-a44f-4221-b12e-f17c4c103e72 price_locked=1 (catalogue 5000), total=2
+psql:tests/t02_tampered_prices.sql:61: NOTICE:  VERDICT|T02b|FAIL|zero price persisted: order d16c653a-9c2f-476f-9d2f-012153da1d80 price_locked=0 total=0
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t03_forced_paid.sql:39: NOTICE:  VERDICT|T03|FAIL|order 7916a010-3d84-41b1-8d5e-5c66e37c7aec created directly in payment_status=PAID
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t04_money_inputs.sql:86: NOTICE:  VERDICT|T04a|FAIL|negative tip persisted: order 9cc8d14c-7caa-453d-88bc-9770081b04b5 farmer_tip=-5000 total=5000
+psql:tests/t04_money_inputs.sql:86: NOTICE:  VERDICT|T04b|PASS|rejected (existing uq_orders_razorpay_order_id): duplicate key value violates unique constraint "uq_orders_razorpay_order_id" [23505]
+psql:tests/t04_money_inputs.sql:86: NOTICE:  VERDICT|T04c|FAIL|COD order 4fe38ba8-a0a2-4359-97fc-054fdc90ea31 bound to gateway order id (rail crossing accepted)
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t05_legit_checkout.sql:139: NOTICE:  VERDICT|T05|PASS|order 5e30a887-9e31-401d-8463-54b136166d9a persisted: total=10500p tip=500p COD_PENDING item(price=5000 qty=2) stock 88.00s->86.00s
+psql:tests/t05_legit_checkout.sql:139: NOTICE:  VERDICT|T05b|PASS|coupon parity: 6666p - round(6666*10/100)=667p + 500p tip = 6499p (coupon_code=wof14pct10)
+psql:tests/t05_legit_checkout.sql:139: NOTICE:  VERDICT|T05c|PASS|min-not-met: no discount, 6666+500=7166p
+psql:tests/t05_legit_checkout.sql:139: NOTICE:  VERDICT|T05d|PASS|fixed coupon parity: 6666 - 250 + 500 = 6916p
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t06_idempotency.sql:52: NOTICE:  VERDICT|T06|PASS|replay returned same order 27c7de7c-d14f-40ec-8ecb-14f0e6d6d043 ; rows for key = 1
+psql:tests/t08_unauthorized.sql:23: NOTICE:  VERDICT|T08a|PASS|denied to anon: permission denied for function process_checkout [42501]
+psql:tests/t08_unauthorized.sql:44: NOTICE:  VERDICT|T08b|PASS|rejected: UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL) [P0001]
+                                          set_config                                           
+-----------------------------------------------------------------------------------------------
+ {"sub":"11111111-1111-1111-1111-111111111111","phone":"+919000000001","role":"authenticated"}
+(1 row)
+
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+psql:tests/t09_guest_paths.sql:25: NOTICE:  VERDICT|T09a|PASS|denied to authenticated: permission denied for function process_guest_checkout [42501]
+psql:tests/t09_guest_paths.sql:63: NOTICE:  VERDICT|T09b|PASS|guest COD order 4dd3db45-c7cc-4f15-942c-1c096630d286 created via service_role (COD_PENDING, 6666p)
+NOTICE: round 1: a won, b OUT_OF_STOCK, stock=0.00, orders=1
+NOTICE: round 2: a won, b OUT_OF_STOCK, stock=0.00, orders=1
+VERDICT|T07|PASS|no oversell under concurrency: each round exactly one winner, one OUT_OF_STOCK, final stock 0

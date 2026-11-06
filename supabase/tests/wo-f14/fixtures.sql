@@ -1,0 +1,73 @@
+-- ============================================================================
+-- WO-F14 regression suite — fixtures (applied as postgres, before tests)
+-- Monetary unit: INTEGER PAISE throughout (orders.total_amount, products.
+-- price_per_unit, order_items.price_locked). 1 unit = 1 paise = Rs 0.01.
+-- Rs 1.00 = 100 paise. Do NOT confuse a "one-paise total" (= 1) with Rs 1.
+-- ============================================================================
+INSERT INTO auth.users (id, phone, raw_user_meta_data)
+VALUES ('11111111-1111-1111-1111-111111111111', '+919000000001',
+        '{"full_name": "Buyer One"}')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO farmers (id, name, phone, is_verified)
+VALUES ('22222222-2222-2222-2222-222222222222', 'Ravi', '+919000000901', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- P1: Tomatoes, Rs 50.00/unit (5000 paise), stock 100
+INSERT INTO products (id, farmer_id, name, price_per_unit, unit,
+                      available_quantity, stock_available, is_active, category)
+VALUES ('33333333-3333-3333-3333-333333333331',
+        '22222222-2222-2222-2222-222222222222', 'Tomatoes', 5000, 'kg',
+        100.00, true, true, 'vegetables')
+ON CONFLICT (id) DO NOTHING;
+
+-- P2: Turmeric, Rs 33.33/unit (3333 paise), stock 10 (exercises rounding)
+INSERT INTO products (id, farmer_id, name, price_per_unit, unit,
+                      available_quantity, stock_available, is_active, category)
+VALUES ('33333333-3333-3333-3333-333333333332',
+        '22222222-2222-2222-2222-222222222222', 'Turmeric', 3333, 'kg',
+        10.00, true, true, 'spices')
+ON CONFLICT (id) DO NOTHING;
+
+-- P3: Green Chillies, Rs 25.00/unit (2500 paise), stock 1 (concurrency rounds)
+INSERT INTO products (id, farmer_id, name, price_per_unit, unit,
+                      available_quantity, stock_available, is_active, category)
+VALUES ('33333333-3333-3333-3333-333333333333',
+        '22222222-2222-2222-2222-222222222222', 'Green Chillies', 2500, 'kg',
+        1.00, true, true, 'vegetables')
+ON CONFLICT (id) DO NOTHING;
+
+-- Coupons (the 'coupons' table is what checkout-service.ts reads; paise post
+-- 20261001000000_paise_unification for fixed values and min_order_value)
+INSERT INTO coupons (code, discount_type, discount_value, min_order_value,
+                     max_uses, is_active)
+VALUES ('WOF14PCT10',  'percentage', 10.00, 1000,    NULL, true),
+       ('WOF14FIXED',  'fixed',      250,   0,       NULL, true),
+       ('WOF14BIGMIN', 'percentage', 10.00, 100000,  NULL, true)
+ON CONFLICT (code) DO NOTHING;
+
+-- Victim order for the gateway-order-binding tests (T4b/T4c): a legitimate
+-- RAZORPAY order that already owns razorpay_order_id 'order_WOF14VICTIM01'.
+-- (The partial unique index uq_orders_razorpay_order_id from migration
+-- 20261009000000_webhook_hardening.sql already blocks DUPLICATE bindings on
+-- the baseline — T4b is a regression guard for that existing defense.)
+INSERT INTO orders (customer_name, customer_phone, customer_address,
+                    total_amount, payment_method, payment_status,
+                    razorpay_order_id, idempotency_key)
+VALUES ('Victim', '+919000000999', 'Village 9', 50000, 'RAZORPAY', 'PENDING',
+        'order_WOF14VICTIM01', 'wof14-victim')
+ON CONFLICT (idempotency_key) DO NOTHING;
+
+-- Call-outcome ledger: Phase A (authenticated/service_role/anon DO blocks)
+-- records each RPC outcome here; Phase B (postgres) reads it back together
+-- with the persisted rows to emit the verdict. num1/num2 carry auxiliary
+-- numbers (e.g. stock-before snapshots).
+CREATE TABLE IF NOT EXISTS wof14_calls (
+    key       TEXT PRIMARY KEY,
+    status    TEXT NOT NULL,          -- SUCCEEDED | RAISED
+    detail    TEXT,
+    num1      NUMERIC,
+    num2      NUMERIC,
+    called_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+GRANT INSERT, SELECT, UPDATE ON wof14_calls TO authenticated, service_role;
