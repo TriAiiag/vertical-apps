@@ -129,7 +129,9 @@ export class CheckoutService {
                     .select('*', { count: 'exact', head: true })
                     .eq('coupon_id', coupon.id)
                     .eq('status', 'reserved')
-                    .gt('expires_at', new Date().toISOString());
+                    // A linked order retains its capacity claim until payment,
+                    // cancellation or expiry transitions the reservation state.
+                    .or(`order_id.not.is.null,expires_at.gt.${new Date().toISOString()}`);
 
                 const committedUses = Number(coupon.current_uses ?? 0);
                 if (count !== null && committedUses + count >= coupon.max_uses) {
