@@ -78,6 +78,12 @@ BEGIN
     SELECT detail::uuid INTO v_order FROM wof14_calls
     WHERE key='wof14-t12b' AND status='SUCCEEDED';
     IF v_order IS NOT NULL THEN
+        -- Mirror the COD collection route: the reservation is committed only
+        -- after COD_PENDING -> COD_PAID succeeds.
+        UPDATE public.orders
+           SET payment_status = 'COD_PAID'
+         WHERE id = v_order
+           AND payment_status = 'COD_PENDING';
         v_result := public.commit_coupon_for_order(v_order);
         INSERT INTO wof14_calls(key,status,detail) VALUES ('wof14-t12-commit','SUCCEEDED',v_result::text)
         ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
