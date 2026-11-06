@@ -128,7 +128,8 @@ export class CheckoutService {
                     .from('coupon_reservations')
                     .select('*', { count: 'exact', head: true })
                     .eq('coupon_id', coupon.id)
-                    .neq('status', 'expired');
+                    .eq('status', 'reserved')
+                    .gt('expires_at', new Date().toISOString());
 
                 if (count !== null && count >= coupon.max_uses) {
                      throw new Error("Coupon limit reached (including pending reservations)");
@@ -193,7 +194,8 @@ export class CheckoutService {
             // orders.idempotency_key UNIQUE + the RPC's replay branch were dead
             // because the key never reached the persister (P1 double-charge window).
             idempotencyKey: idempotencyKey ?? null,
-            couponCode: params.couponCode ?? null
+            couponCode: params.couponCode ?? null,
+            couponReservationId: reservationId
         });
 
         if (reservationId) {
