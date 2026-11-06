@@ -39,6 +39,17 @@ export async function POST(
 
     if (updateError || !updated) return apiError("Concurrent update conflict. Refresh and retry.", 409);
 
+    // COD cash collection is the payment-success event for this rail. Commit
+    // any coupon reservation only after the guarded COD_PENDING -> COD_PAID
+    // transition has won; the RPC is idempotent and shares the online path.
+    const { data: couponCommit, error: couponCommitError } = await supabaseAdmin.rpc(
+        'commit_coupon_for_order',
+        { p_order_id: orderId }
+    );
+    if (couponCommitError || couponCommit?.success === false) {
+        console.error('[MarkCODCollected] Coupon reservation commit failed:', couponCommitError?.message || couponCommit?.reason);
+    }
+
     // WO-D P0-3 (r228, issue #103): cash collected = the platform now HOLDS
     // the farmer's money — write the capture-time ESCROW_HOLD audit row so
     // the COD rail joins the same escrow chain the Razorpay webhook writes.
