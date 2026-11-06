@@ -35,27 +35,23 @@ export async function POST(
         return apiError("Undo window expired (24h). Use the dispute flow.", 403);
     }
 
-    const { data: updated, error: updateError } = await supabaseAdmin
-        .from('orders').update({ payment_status: 'COD_PENDING' })
-        .eq('id', orderId).eq('payment_status', 'COD_PAID')
-        .select('id, payment_status').single();
+    // One database transaction reverses the payment state, reopens a
+    // previously committed coupon reservation (and decrements current_uses),
+    // and reverses the COD escrow hold. The RPC rechecks the 24h window and
+    // COD_PAID state under the order row lock.
+    const { data: undoResult, error: undoError } = await supabaseAdmin.rpc(
+        'undo_cod_collected_order',
+        { p_order_id: orderId }
+    );
 
-    if (updateError || !updated) return apiError("Concurrent update conflict. Refresh and retry.", 409);
-
-    // WO-D P0-3 (r228): the 24h undo reverses the cash-collection claim, so
-    // the ESCROW_HOLD written at collection must not keep reading PENDING —
-    // the platform no longer holds that money. Flip to REVERSED (ledger rows
-    // are never deleted; reversal is an append-of-state, same discipline as
-    // mark_holds_of_refunded_orders).
-    const { error: holdFlipError } = await supabaseAdmin
-        .from('escrow_ledger')
-        .update({ status: 'REVERSED', processed_at: new Date().toISOString() })
-        .eq('order_id', orderId)
-        .eq('type', 'ESCROW_HOLD')
-        .eq('status', 'PENDING');
-    if (holdFlipError) {
-        console.error('[UndoCODCollected] ESCROW_HOLD reversal failed:', holdFlipError.message);
+    if (undoError || undoResult?.success === false) {
+        const reason = undoResult?.reason || undoError?.message || 'COD undo failed';
+        const statusCode = reason === 'undo_window_expired' ? 403 : 409;
+        return apiError(reason, statusCode);
     }
 
-    return apiSuccess({ order: updated, message: "Undone. Order is back to COD_PENDING." });
+    return apiSuccess({
+        order: { id: orderId, payment_status: 'COD_PENDING' },
+        message: "Undone. Order is back to COD_PENDING."
+    });
 }
