@@ -32,6 +32,21 @@ Rs 1.
 | T08b | 8 | authenticated role without JWT context | PASS — `UNAUTHENTICATED` guard | PASS |
 | T09a | 9 | `authenticated` executes `process_guest_checkout` | PASS — denied | PASS |
 | T09b | 9 | `service_role` guest COD checkout | PASS | PASS |
+| T10a/e | — | tip bounds: 5001 paise rejected; 5000 accepted | pending new run | pending new run |
+| T10b/c | — | quantity maximum 1000 and cart maximum 50 lines | pending new run | pending new run |
+| T10d | — | quarter-kilogram quantity remains accepted | pending new run | pending new run |
+| T11a/b | — | 0.25 bunch rejected; one whole bunch accepted | pending new run | pending new run |
+| T12a | — | finite-use coupon cannot be redeemed without a reservation | pending new run | pending new run |
+| T12b | — | valid server-created reservation is linked to the order transactionally | pending new run | pending new run |
+| T12c | — | committed use prevents another reservation beyond `max_uses` | pending new run | pending new run |
+| T12d/e | — | expired reservation cannot be redeemed and frees capacity | pending new run | pending new run |
+| T13 | — | two sessions race for final coupon reservation; only one wins | pending new run | pending new run |
+
+T10–T13 were added after the original 17-verdict evidence was generated.
+Their presence in the repository is **not yet proof that they pass**. Do not
+use the historical 17 PASS / 0 FAIL result as a result for the current branch
+head. Regenerate the full baseline/fix evidence after running the updated
+suite against both migration chains.
 
 The authenticated execution context is real: every attack test runs
 `SET ROLE authenticated` with `request.jwt.claims` / `request.jwt.claim.sub`
@@ -73,16 +88,21 @@ T06 still exercises replay deliberately within a run, calling twice with
 its own per-run key. The `*_rerun.txt` files in `evidence/` are exactly
 such second invocations.
 
-## Evidence
+## Evidence status
 
-`evidence/` contains the verbatim logs of the qualifying runs (tracked as
-`.txt` because the repo ignores `*.log`): `build_baseline.txt` /
-`tests_baseline.txt` (87 pristine migrations at main `902d900` — **11 PASS /
-6 FAIL**, the six security tests failing exactly as F-14 predicts) and
-`build_fix.txt` / `tests_fix.txt` (88 migrations including the fix —
-**17 PASS / 0 FAIL**). The same suite, byte-identical, was used for both
-runs; `summary_baseline_rerun.txt` / `summary_fix_rerun.txt` are second
-invocations against the same databases with identical verdicts.
+The committed `evidence/` logs are historical evidence for the original
+T01–T09 suite only: PostgreSQL 17.11 with a platform shim, not a live
+Supabase/PostgREST integration run. They recorded baseline 11 PASS / 6 FAIL
+and the then-current fix 17 PASS / 0 FAIL, with rerun checks. Since T10–T13
+and the additional checkout hardening were added later, those historical
+logs do **not** validate the current branch head.
+
+A fresh run of the complete current suite is required. On the fixed branch,
+all 30 expected verdicts (including T13) should pass. On the baseline, the
+newly added regressions are expected to expose the missing protections. Do
+not update the evidence hashes or claim current completion until the exact
+current root and app migration copies have both been replayed and the full
+suite has been run twice on the same disposable databases.
 
 SHA-256 of the evidence files:
 
