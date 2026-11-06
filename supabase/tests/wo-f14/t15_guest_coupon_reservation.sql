@@ -77,7 +77,7 @@ BEGIN
     SELECT * INTO b FROM wof14_calls WHERE key='wof14-t15b';
     IF b.status='SUCCEEDED' THEN
         v_order := b.detail::uuid;
-        SELECT id INTO v_res FROM wof14_calls WHERE key='wof14-t15-res';
+        SELECT detail::uuid INTO v_res FROM wof14_calls WHERE key='wof14-t15-res';
         SELECT coupon_reservation_id INTO v_order_res FROM public.orders WHERE id=v_order;
         SELECT order_id INTO v_res_order FROM public.coupon_reservations WHERE id=v_res;
         IF v_order_res=v_res AND v_res_order=v_order THEN
