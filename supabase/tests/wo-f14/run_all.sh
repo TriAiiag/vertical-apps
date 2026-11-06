@@ -34,10 +34,12 @@ psql -X -q -v ON_ERROR_STOP=1 -f fixtures.sql >> "$LOG" 2>&1 \
 
 for t in t01_one_paise_total.sql t02_tampered_prices.sql t03_forced_paid.sql \
          t04_money_inputs.sql t05_legit_checkout.sql t06_idempotency.sql \
-         t08_unauthorized.sql t09_guest_paths.sql; do
+         t08_unauthorized.sql t09_guest_paths.sql t10_database_bounds.sql \
+         t11_unit_quantities.sql t12_coupon_reservations.sql; do
     psql -X -q -v ON_ERROR_STOP=1 -f "$t" >> "$LOG" 2>&1 || true
 done
 bash t07_concurrency.sh >> "$LOG" 2>&1
+bash t13_coupon_reservation_concurrency.sh >> "$LOG" 2>&1
 
 echo ""
 echo "===== WO-F14 regression suite — db=${PGDATABASE} ====="
