@@ -44,6 +44,7 @@ export class OrderPersister {
         paymentMethod?: 'RAZORPAY' | 'COD';
         idempotencyKey?: string | null;
         couponCode?: string | null;
+        couponReservationId?: string | null;
     }): Promise<string> {
         const paymentMethod = params.paymentMethod || 'RAZORPAY';
         const paymentStatus = paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING';
@@ -72,7 +73,8 @@ export class OrderPersister {
                     quantity: i.quantity,
                     price_locked: i.price_locked,
                     name: i.name
-                }))
+                })),
+                p_coupon_reservation_id: params.couponReservationId ?? null
             });
             orderId = result.data;
             rpcError = result.error;
