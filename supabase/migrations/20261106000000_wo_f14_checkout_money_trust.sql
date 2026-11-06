@@ -716,8 +716,8 @@ DECLARE
     v_updated_coupon UUID;
 BEGIN
     -- Serialize undo against collection, cancellation and coupon commit.
-    SELECT o.coupon_reservation_id, o.payment_method, o.payment_status, o.updated_at, o.status
-      INTO v_reservation, v_payment_method, v_payment_status, v_updated_at, v_order_status
+    SELECT o.coupon_reservation_id, o.payment_method, o.payment_status, o.updated_at
+      INTO v_reservation, v_payment_method, v_payment_status, v_updated_at
       FROM public.orders o
      WHERE o.id = p_order_id
        FOR UPDATE;
