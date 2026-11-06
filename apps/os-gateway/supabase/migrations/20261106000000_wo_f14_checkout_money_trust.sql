@@ -87,7 +87,7 @@ CREATE OR REPLACE FUNCTION public.process_checkout(
 RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_customer_id      UUID;
@@ -444,7 +444,7 @@ CREATE OR REPLACE FUNCTION public.enforce_coupon_reservation_capacity()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_active BOOLEAN;
@@ -510,7 +510,7 @@ CREATE OR REPLACE FUNCTION public.commit_coupon_for_order(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
     v_reservation UUID;
