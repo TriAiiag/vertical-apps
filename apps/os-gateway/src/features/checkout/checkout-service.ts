@@ -131,8 +131,9 @@ export class CheckoutService {
                     .eq('status', 'reserved')
                     .gt('expires_at', new Date().toISOString());
 
-                if (count !== null && count >= coupon.max_uses) {
-                     throw new Error("Coupon limit reached (including pending reservations)");
+                const committedUses = Number(coupon.current_uses ?? 0);
+                if (count !== null && committedUses + count >= coupon.max_uses) {
+                     throw new Error("Coupon limit reached (including committed uses and pending reservations)");
                 }
 
                 const { data: resData, error: resError } = await supabaseAdmin
@@ -142,6 +143,13 @@ export class CheckoutService {
                     .single();
 
                 if (resError || !resData) {
+                    if (resError?.message?.includes('COUPON_USAGE_LIMIT_REACHED')) {
+                        throw new Error("Coupon limit reached (another checkout reserved the final use)");
+                    }
+                    if (resError?.message?.includes('COUPON_NOT_AVAILABLE')) {
+                        throw new Error("Coupon is no longer available");
+                    }
+                    console.error('[CheckoutService] Coupon reservation failed:', resError);
                     throw new Error("Failed to reserve coupon");
                 }
                 reservationId = resData.id;
