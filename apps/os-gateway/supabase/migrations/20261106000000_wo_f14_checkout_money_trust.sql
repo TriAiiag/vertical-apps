@@ -445,7 +445,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 DECLARE
     v_active BOOLEAN;
     v_expires TIMESTAMPTZ;
@@ -491,7 +491,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_coupon_reservation_capacity ON public.coupon_reservations;
 CREATE TRIGGER trg_coupon_reservation_capacity
