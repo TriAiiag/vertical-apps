@@ -22,7 +22,8 @@
 -- CONTRACT AFTER THIS MIGRATION (WO-F14 §2):
 --   Caller may express purchase intent only: product ids, quantities,
 --   delivery details, coupon code, idempotency key, and a farmer tip
---   (non-negative integer paise).
+--   (integer paise, 0..5000). Limited-use coupons also require a
+--   server-created reservation, checked and linked atomically by SQL.
 --   The DATABASE is authoritative for:
 --     - item prices: order_items.price_locked := products.price_per_unit
 --       (catalogue row locked FOR UPDATE in the existing first pass);
@@ -44,14 +45,12 @@
 --       unique index uq_orders_razorpay_order_id (20261009000000) and are
 --       NOT re-implemented here.
 --
--- PRESERVED (verified by the T05–T09 regression suite on both baseline and
--- fix): the gateway's calling convention (it already sends server-computed
--- totals, canonical prices, and the rail-consistent initial status, so no
--- application change is required); atomic inventory validation and decrement;
--- idempotency-key replay; the customers upsert/counter flow; the
--- validate_discount / discount_codes usage recording; guest checkout
--- (process_guest_checkout is untouched — service-role only, separately
--- authorized); EXECUTE grants (re-asserted below).
+-- PRESERVED: atomic inventory validation and decrement; idempotency-key
+-- replay; the customers upsert/counter flow; validate_discount /
+-- discount_codes usage recording; the service-role-only guest checkout path.
+-- The authenticated gateway call is extended only to pass its server-created
+-- limited-use coupon reservation UUID; all monetary and eligibility decisions
+-- are re-validated by this SQL function.
 --
 -- SCOPE NOTES / EXCLUSIONS:
 --   * No new backend, no payout/ledger/KYC/COD-flow changes (WO-F14 §3).
@@ -66,17 +65,24 @@
 --     hardening its internals is explicitly out of scope for WO-F14.
 -- ============================================================================
 
+-- The previous 10-argument identity must be removed; otherwise PostgREST
+-- may see overlapping overloads when the new optional parameter is omitted.
+DROP FUNCTION IF EXISTS public.process_checkout(
+    INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB
+);
+
 CREATE OR REPLACE FUNCTION public.process_checkout(
-    p_total_amount       INTEGER,
-    p_farmer_tip         INTEGER DEFAULT 0,
-    p_razorpay_order_id  TEXT DEFAULT NULL,
-    p_request_ip         TEXT DEFAULT NULL,
-    p_cluster_id         UUID DEFAULT NULL,
-    p_payment_method     TEXT DEFAULT 'COD',
-    p_payment_status     TEXT DEFAULT 'COD_PENDING',
-    p_idempotency_key    TEXT DEFAULT NULL,
-    p_discount_code      TEXT DEFAULT NULL,
-    p_items              JSONB DEFAULT '[]'::JSONB
+    p_total_amount          INTEGER,
+    p_farmer_tip            INTEGER DEFAULT 0,
+    p_razorpay_order_id     TEXT DEFAULT NULL,
+    p_request_ip            TEXT DEFAULT NULL,
+    p_cluster_id            UUID DEFAULT NULL,
+    p_payment_method        TEXT DEFAULT 'COD',
+    p_payment_status        TEXT DEFAULT 'COD_PENDING',
+    p_idempotency_key       TEXT DEFAULT NULL,
+    p_discount_code         TEXT DEFAULT NULL,
+    p_items                 JSONB DEFAULT '[]'::JSONB,
+    p_coupon_reservation_id UUID DEFAULT NULL
 )
 RETURNS UUID
 LANGUAGE plpgsql
@@ -100,10 +106,21 @@ DECLARE
     -- WO-F14: server-side money recomputation
     v_server_price     INTEGER;
     v_server_name      TEXT;
+    v_product_unit     TEXT;
     v_subtotal         NUMERIC := 0;
+    v_coupon_id        UUID;
     v_coupon_type      TEXT;
     v_coupon_value     NUMERIC;
     v_coupon_min       NUMERIC;
+    v_coupon_max_uses  INTEGER;
+    v_coupon_uses      INTEGER;
+    v_coupon_active    BOOLEAN;
+    v_coupon_expires   TIMESTAMPTZ;
+    v_active_reserves  INTEGER := 0;
+    v_res_coupon_id    UUID;
+    v_res_status       TEXT;
+    v_res_expires      TIMESTAMPTZ;
+    v_res_order_id     UUID;
     v_coupon_discount  NUMERIC := 0;
     v_expected_total   INTEGER;
     v_method           TEXT;
@@ -155,6 +172,17 @@ BEGIN
           AND customer_id     = v_customer_id
         LIMIT 1;
         IF FOUND THEN
+            -- A retry can create a fresh reservation before reaching this DB
+            -- idempotency guard (for example, when the response-cache write
+            -- failed). Expire the unused reservation instead of stranding
+            -- capacity or attaching it to an earlier order.
+            IF p_coupon_reservation_id IS NOT NULL THEN
+                UPDATE public.coupon_reservations
+                   SET status = 'expired'
+                 WHERE id = p_coupon_reservation_id
+                   AND status = 'reserved'
+                   AND order_id IS NULL;
+            END IF;
             RETURN v_existing_order;
         END IF;
     END IF;
@@ -176,15 +204,19 @@ BEGIN
         RAISE EXCEPTION 'COD_ORDER_CANNOT_BIND_GATEWAY_ID: a COD order never carries a Razorpay gateway order id (r128 C1)';
     END IF;
 
-    -- (2) The tip is customer intent, but must be a non-negative integer.
+    -- (2) The tip is customer intent, bounded by the existing UI contract:
+    -- integer paise in [0, 5000] (maximum ₹50).
     v_tip := COALESCE(p_farmer_tip, 0);
-    IF v_tip < 0 THEN
-        RAISE EXCEPTION 'INVALID_TIP: farmer tip must be >= 0 paise (got %)', v_tip;
+    IF v_tip < 0 OR v_tip > 5000 THEN
+        RAISE EXCEPTION 'INVALID_TIP: farmer tip must be between 0 and 5000 paise (got %)', v_tip;
     END IF;
 
-    -- (3) Items must be priceable from the catalogue.
+    -- (3) Enforce the same cart limits as checkoutPayloadSchema in the DB.
     IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
         RAISE EXCEPTION 'EMPTY_CART: p_items must be a non-empty JSON array';
+    END IF;
+    IF jsonb_array_length(p_items) > 50 THEN
+        RAISE EXCEPTION 'TOO_MANY_ITEMS: checkout supports at most 50 cart lines';
     END IF;
 
     -- Pass 1 (existing lock discipline, extended to fetch the canonical
@@ -200,8 +232,8 @@ BEGIN
         IF v_product_id IS NULL THEN
             RAISE EXCEPTION 'ITEM_NOT_IN_CATALOGUE: every checkout item requires a product_id (server pricing is impossible otherwise)';
         END IF;
-        SELECT p.price_per_unit, p.name
-          INTO v_server_price, v_server_name
+        SELECT p.price_per_unit, p.name, p.unit
+          INTO v_server_price, v_server_name, v_product_unit
         FROM public.products p
         WHERE p.id = v_product_id
         FOR UPDATE;
@@ -214,38 +246,84 @@ BEGIN
 
         v_qty := (v_item->>'quantity')::NUMERIC;
 
-        -- GUARD (P0-1): positive dyadic quarter multiples allowed.
-        IF v_qty IS NULL OR v_qty <= 0 OR (v_qty * 4) != FLOOR(v_qty * 4) THEN
-            RAISE EXCEPTION 'INVALID_QUANTITY: Quantity must be a positive multiple of 0.25 (got %)', v_qty;
+        -- Mirror PriceResolver/schema rules at the database boundary:
+        -- positive, <=1000, quarter-step for kg, whole units otherwise.
+        IF v_qty IS NULL OR v_qty <= 0 OR v_qty > 1000 THEN
+            RAISE EXCEPTION 'INVALID_QUANTITY: quantity must be > 0 and <= 1000 (got %)', v_qty;
+        END IF;
+        IF LOWER(COALESCE(v_product_unit, 'kg')) IN ('kg', 'kilogram') THEN
+            IF (v_qty * 4) != FLOOR(v_qty * 4) THEN
+                RAISE EXCEPTION 'INVALID_QUANTITY: kilogram quantity must be a positive multiple of 0.25 (got %)', v_qty;
+            END IF;
+        ELSIF v_qty <> FLOOR(v_qty) THEN
+            RAISE EXCEPTION 'INVALID_QUANTITY_FOR_UNIT: % products require whole-unit quantities (got %)', v_product_unit, v_qty;
         END IF;
 
         v_subtotal := v_subtotal + ROUND(v_qty * v_server_price);
     END LOOP;
 
-    -- (4) Coupon discount, re-derived from the `coupons` table with the
-    -- exact semantics of checkout-service.ts (the gateway's own authority):
-    --   lookup UPPER(TRIM(code)), is_active, not expired;
-    --   percentage -> round-to-nearest-paise at the discount;
-    --   fixed      -> integer paise value; clamped to the subtotal;
-    --   applied only when subtotal >= COALESCE(min_order_value, 0).
+    -- (4) Coupon discount and limited-use capacity are DB-authoritative.
+    -- Lock the coupon first (also used by the reservation INSERT trigger),
+    -- then lock the server-created reservation before applying the discount.
     IF p_discount_code IS NOT NULL AND TRIM(p_discount_code) <> '' THEN
-        SELECT c.discount_type, c.discount_value, c.min_order_value
-          INTO v_coupon_type, v_coupon_value, v_coupon_min
+        SELECT c.id, c.discount_type, c.discount_value, c.min_order_value,
+               c.max_uses, COALESCE(c.current_uses, 0), c.is_active, c.expires_at
+          INTO v_coupon_id, v_coupon_type, v_coupon_value, v_coupon_min,
+               v_coupon_max_uses, v_coupon_uses, v_coupon_active, v_coupon_expires
         FROM public.coupons c
         WHERE c.code = UPPER(TRIM(p_discount_code))
-          AND c.is_active = TRUE
-          AND (c.expires_at IS NULL OR c.expires_at > NOW())
-        LIMIT 1;
-        IF FOUND AND v_subtotal >= COALESCE(v_coupon_min, 0) THEN
-            v_coupon_discount := CASE WHEN v_coupon_type = 'percentage'
-                THEN ROUND(v_subtotal * COALESCE(v_coupon_value, 0) / 100)
-                ELSE COALESCE(v_coupon_value, 0)
-            END;
-            v_coupon_discount := LEAST(v_coupon_discount, v_subtotal);
-            IF v_coupon_discount <> FLOOR(v_coupon_discount) THEN
-                RAISE EXCEPTION 'COUPON_NOT_INTEGER_PAISE: coupon % resolves to a fractional paise amount', p_discount_code;
+        FOR UPDATE;
+
+        IF FOUND AND v_coupon_active AND (v_coupon_expires IS NULL OR v_coupon_expires > NOW()) THEN
+            IF v_subtotal >= COALESCE(v_coupon_min, 0) THEN
+                IF v_coupon_max_uses IS NOT NULL THEN
+                    IF p_coupon_reservation_id IS NULL THEN
+                        RAISE EXCEPTION 'COUPON_RESERVATION_REQUIRED: limited-use coupon % requires a server-created reservation', p_discount_code;
+                    END IF;
+
+                    SELECT cr.coupon_id, cr.status, cr.expires_at, cr.order_id
+                      INTO v_res_coupon_id, v_res_status, v_res_expires, v_res_order_id
+                    FROM public.coupon_reservations cr
+                    WHERE cr.id = p_coupon_reservation_id
+                    FOR UPDATE;
+
+                    IF NOT FOUND
+                       OR v_res_coupon_id IS DISTINCT FROM v_coupon_id
+                       OR v_res_status IS DISTINCT FROM 'reserved'
+                       OR v_res_expires <= NOW()
+                       OR v_res_order_id IS NOT NULL THEN
+                        RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: reservation must be active, unexpired, unused and for coupon %', p_discount_code;
+                    END IF;
+
+                    SELECT COUNT(*)::INTEGER
+                      INTO v_active_reserves
+                    FROM public.coupon_reservations cr
+                    WHERE cr.coupon_id = v_coupon_id
+                      AND cr.status = 'reserved'
+                      AND cr.expires_at > NOW();
+                    IF v_coupon_uses + v_active_reserves > v_coupon_max_uses THEN
+                        RAISE EXCEPTION 'COUPON_USAGE_LIMIT_REACHED: coupon % has no remaining capacity', p_discount_code;
+                    END IF;
+                ELSIF p_coupon_reservation_id IS NOT NULL THEN
+                    RAISE EXCEPTION 'UNEXPECTED_COUPON_RESERVATION: unlimited-use coupon % must not consume a reservation', p_discount_code;
+                END IF;
+
+                v_coupon_discount := CASE WHEN v_coupon_type = 'percentage'
+                    THEN ROUND(v_subtotal * COALESCE(v_coupon_value, 0) / 100)
+                    ELSE COALESCE(v_coupon_value, 0)
+                END;
+                v_coupon_discount := LEAST(v_coupon_discount, v_subtotal);
+                IF v_coupon_discount <> FLOOR(v_coupon_discount) THEN
+                    RAISE EXCEPTION 'COUPON_NOT_INTEGER_PAISE: coupon % resolves to a fractional paise amount', p_discount_code;
+                END IF;
+            ELSIF p_coupon_reservation_id IS NOT NULL THEN
+                RAISE EXCEPTION 'COUPON_RESERVATION_NOT_APPLICABLE: cart does not meet coupon minimum for %', p_discount_code;
             END IF;
+        ELSIF p_coupon_reservation_id IS NOT NULL THEN
+            RAISE EXCEPTION 'COUPON_NOT_AVAILABLE: coupon % is inactive, expired or unknown', p_discount_code;
         END IF;
+    ELSIF p_coupon_reservation_id IS NOT NULL THEN
+        RAISE EXCEPTION 'COUPON_RESERVATION_NOT_APPLICABLE: reservation supplied without a coupon code';
     END IF;
 
     -- (5) The order total is the server-computed value; a differing caller
@@ -274,14 +352,30 @@ BEGIN
         customer_id, customer_name, customer_phone, customer_address,
         total_amount, farmer_tip, razorpay_order_id, request_ip,
         cluster_id, payment_method, payment_status, idempotency_key,
-        coupon_code
+        coupon_code, coupon_reservation_id
     ) VALUES (
         v_customer_id, v_customer_name, v_customer_phone, v_customer_address,
         v_expected_total, v_tip, p_razorpay_order_id, p_request_ip,
         p_cluster_id, v_method, v_initial_status, p_idempotency_key,
-        NULLIF(TRIM(COALESCE(p_discount_code, '')), '')
+        NULLIF(TRIM(COALESCE(p_discount_code, '')), ''), p_coupon_reservation_id
     )
     RETURNING id INTO v_order_id;
+
+    -- Bind the reservation atomically to this order. A failure aborts the
+    -- entire checkout transaction, including the order and stock changes.
+    IF p_coupon_reservation_id IS NOT NULL THEN
+        UPDATE public.coupon_reservations
+           SET order_id = v_order_id
+         WHERE id = p_coupon_reservation_id
+           AND coupon_id = v_coupon_id
+           AND status = 'reserved'
+           AND expires_at > NOW()
+           AND order_id IS NULL;
+        GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+        IF v_rows_updated = 0 THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_RACE: reservation could not be attached to this order';
+        END IF;
+    END IF;
 
     UPDATE public.customers
     SET total_orders = total_orders + 1,
@@ -338,5 +432,78 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.process_checkout FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.process_checkout TO authenticated, service_role;
+
+-- ============================================================================
+-- Coupon reservation capacity guard
+-- ============================================================================
+-- The gateway's previous read-then-insert check was racy: concurrent requests
+-- could both observe the final remaining use and both reserve it. Serialize
+-- all reservations for a coupon on its row. current_uses counts committed
+-- uses; active 'reserved' rows count pending uses.
+CREATE OR REPLACE FUNCTION public.enforce_coupon_reservation_capacity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+DECLARE
+    v_active BOOLEAN;
+    v_expires TIMESTAMPTZ;
+    v_max_uses INTEGER;
+    v_current_uses INTEGER;
+    v_reserved INTEGER;
+BEGIN
+    IF NEW.status IS DISTINCT FROM 'reserved' THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.order_id IS NOT NULL OR NEW.expires_at <= NOW() THEN
+        RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: new reservations must be unlinked and unexpired';
+    END IF;
+
+    SELECT c.is_active, c.expires_at, c.max_uses, COALESCE(c.current_uses, 0)
+      INTO v_active, v_expires, v_max_uses, v_current_uses
+    FROM public.coupons c
+    WHERE c.id = NEW.coupon_id
+    FOR UPDATE;
+
+    IF NOT FOUND OR NOT v_active OR (v_expires IS NOT NULL AND v_expires <= NOW()) THEN
+        RAISE EXCEPTION 'COUPON_NOT_AVAILABLE: cannot reserve an inactive, expired or unknown coupon';
+    END IF;
+
+    UPDATE public.coupon_reservations cr
+       SET status = 'expired'
+     WHERE cr.coupon_id = NEW.coupon_id
+       AND cr.status = 'reserved'
+       AND cr.expires_at <= NOW();
+
+    IF v_max_uses IS NOT NULL THEN
+        SELECT COUNT(*)::INTEGER
+          INTO v_reserved
+        FROM public.coupon_reservations cr
+        WHERE cr.coupon_id = NEW.coupon_id
+          AND cr.status = 'reserved'
+          AND cr.expires_at > NOW();
+
+        IF v_current_uses + v_reserved >= v_max_uses THEN
+            RAISE EXCEPTION 'COUPON_USAGE_LIMIT_REACHED: coupon has no remaining reservation capacity';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_coupon_reservation_capacity ON public.coupon_reservations;
+CREATE TRIGGER trg_coupon_reservation_capacity
+BEFORE INSERT ON public.coupon_reservations
+FOR EACH ROW EXECUTE FUNCTION public.enforce_coupon_reservation_capacity();
+
+REVOKE ALL ON FUNCTION public.enforce_coupon_reservation_capacity() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_coupon_reservation_capacity() TO service_role;
+
+REVOKE EXECUTE ON FUNCTION public.process_checkout(
+    INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
+) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.process_checkout(
+    INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
+) TO authenticated, service_role;
