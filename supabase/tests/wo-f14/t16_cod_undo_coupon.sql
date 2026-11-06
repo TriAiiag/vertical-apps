@@ -63,6 +63,7 @@ END $$;
 
 -- Undo must atomically set COD_PENDING, used -> reserved, decrement current_uses,
 -- and reverse the escrow hold. Then a later cash collection can commit once again.
+SET ROLE service_role;
 DO $$
 DECLARE v_order UUID; v_result JSONB;
 BEGIN
@@ -77,7 +78,9 @@ BEGIN
         ON CONFLICT(key) DO UPDATE SET status=EXCLUDED.status, detail=EXCLUDED.detail, called_at=NOW();
     END IF;
 END $$;
+RESET ROLE;
 
+SET ROLE service_role;
 DO $$
 DECLARE v_order UUID; v_res UUID; v_status TEXT; v_payment TEXT; v_uses INTEGER; v_hold TEXT;
 BEGIN
@@ -107,3 +110,4 @@ BEGIN
         END IF;
     END IF;
 END $$;
+RESET ROLE;
