@@ -47,4 +47,17 @@ echo "===== WO-F14 regression suite — db=${PGDATABASE} ====="
 grep -oE 'VERDICT\|[A-Za-z0-9]+\|(PASS|FAIL)\|.*' "$LOG" | sed 's/VERDICT|//' \
     | awk -F'|' '{printf "%-6s %-5s %s\n", $1, $2, substr($0, index($0,$3))}'
 echo "===================================================="
-echo "summary: $(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG") PASS / $(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG") FAIL (log: $LOG)"
+PASS_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG" || true)
+FAIL_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG" || true)
+TOTAL_COUNT=$((PASS_COUNT + FAIL_COUNT))
+EXPECTED_COUNT=34
+echo "summary: $PASS_COUNT PASS / $FAIL_COUNT FAIL (log: $LOG)"
+if [ "$TOTAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
+    echo "FAIL: expected $EXPECTED_COUNT verdicts, observed $TOTAL_COUNT — one or more test files may not have emitted a verdict."
+    exit 1
+fi
+if [ "$FAIL_COUNT" -ne 0 ]; then
+    echo "FAIL: regression suite reported $FAIL_COUNT failing verdict(s)."
+    exit 1
+fi
+echo "PASS: all $EXPECTED_COUNT expected regression verdicts emitted and passed."
