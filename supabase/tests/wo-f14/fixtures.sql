@@ -37,14 +37,40 @@ VALUES ('33333333-3333-3333-3333-333333333333',
         1.00, true, true, 'vegetables')
 ON CONFLICT (id) DO NOTHING;
 
--- Coupons (the 'coupons' table is what checkout-service.ts reads; paise post
--- 20261001000000_paise_unification for fixed values and min_order_value)
+-- P4: Bunch product (non-kg units must be whole numbers).
+INSERT INTO products (id, farmer_id, name, price_per_unit, unit,
+                      available_quantity, stock_available, is_active, category)
+VALUES ('33333333-3333-3333-3333-333333333334',
+        '22222222-2222-2222-2222-222222222222', 'Spinach Bunch', 1000, 'bunch',
+        10.00, true, true, 'leafy_greens')
+ON CONFLICT (id) DO NOTHING;
+
+-- P5: High-stock kg product for max-quantity and max-cart-line boundary tests.
+INSERT INTO products (id, farmer_id, name, price_per_unit, unit,
+                      available_quantity, stock_available, is_active, category)
+VALUES ('33333333-3333-3333-3333-333333333335',
+        '22222222-2222-2222-2222-222222222222', 'Boundary Test KG', 100, 'kg',
+        2000.00, true, true, 'test')
+ON CONFLICT (id) DO NOTHING;
+
+-- Coupons (fixed amounts and minimums are integer paise after 20261001000000).
 INSERT INTO coupons (code, discount_type, discount_value, min_order_value,
-                     max_uses, is_active)
-VALUES ('WOF14PCT10',  'percentage', 10.00, 1000,    NULL, true),
-       ('WOF14FIXED',  'fixed',      250,   0,       NULL, true),
-       ('WOF14BIGMIN', 'percentage', 10.00, 100000,  NULL, true)
+                     max_uses, current_uses, is_active)
+VALUES ('WOF14PCT10',   'percentage', 10.00, 1000,    NULL, 0, true),
+       ('WOF14FIXED',   'fixed',      250,   0,       NULL, 0, true),
+       ('WOF14BIGMIN',  'percentage', 10.00, 100000, NULL, 0, true),
+       ('WOF14LIMIT',   'fixed',      250,   0,       1,    0, true),
+       ('WOF14RACE',    'fixed',      100,   0,       1,    0, true)
 ON CONFLICT (code) DO NOTHING;
+
+-- Make the limited-use test fixtures deterministic on every rerun.
+DELETE FROM coupon_reservations cr
+USING coupons c
+WHERE cr.coupon_id = c.id
+  AND c.code IN ('WOF14LIMIT', 'WOF14RACE');
+UPDATE coupons
+SET current_uses = 0, is_active = true, expires_at = NULL
+WHERE code IN ('WOF14LIMIT', 'WOF14RACE');
 
 -- Victim order for the gateway-order-binding tests (T4b/T4c): a legitimate
 -- RAZORPAY order that already owns razorpay_order_id 'order_WOF14VICTIM01'.
@@ -99,3 +125,7 @@ UPDATE products SET available_quantity = 10.00, stock_available = true
  WHERE id = '33333333-3333-3333-3333-333333333332';
 UPDATE products SET available_quantity = 1.00, stock_available = true
  WHERE id = '33333333-3333-3333-3333-333333333333';
+UPDATE products SET available_quantity = 10.00, stock_available = true
+ WHERE id = '33333333-3333-3333-3333-333333333334';
+UPDATE products SET available_quantity = 2000.00, stock_available = true
+ WHERE id = '33333333-3333-3333-3333-333333333335';
