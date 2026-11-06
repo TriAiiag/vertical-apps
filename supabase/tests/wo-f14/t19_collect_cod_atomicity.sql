@@ -1,12 +1,17 @@
 -- WO-F14 T19: collect_cod_order is atomic and idempotent.
 -- T19a: happy path — guarded COD_PAID flip + reservation 'used' + current_uses=1
---       + ESCROW_HOLD PENDING, all in one transaction.
+--       + ESCROW_HOLD PENDING, all in one transaction (F-8: the order is
+--       advanced to OUT_FOR_DELIVERY first, as the admin status flow does).
 -- T19b: idempotent second call — outcome 'already_collected', no double count,
 --       hold still a single PENDING row.
 -- T19c: atomic abort — a reservation in an inconsistent state (modelled by
 --       expiring it mid-flight) blocks the ENTIRE collection: the order stays
 --       COD_PENDING, no hold row is written, stock is untouched.
--- Baseline: the RPC does not exist -> all three FAIL (no atomic collection).
+-- T19d (chair review round 3): collection is REFUSED before a delivery/
+--       collection stage (PENDING_HARVEST) with no state change at all —
+--       the F-8 guard that makes the inconsistent terminal state
+--       'CANCELLED + COD_PAID + PENDING hold' unreachable via early collection.
+-- Baseline: the RPC does not exist -> all four FAIL (no atomic collection).
 SET ROLE service_role;
 DO $$
 DECLARE v_coupon UUID; v_reservation UUID; v_order UUID; v_key TEXT; v_result JSONB;
@@ -53,7 +58,28 @@ BEGIN
     IF v_order IS NULL THEN
         RAISE NOTICE 'VERDICT|T19a|FAIL|setup checkout failed';
         RAISE NOTICE 'VERDICT|T19b|FAIL|setup checkout failed';
+        RAISE NOTICE 'VERDICT|T19d|FAIL|setup checkout failed';
     ELSE
+        -- T19d (run FIRST, while the order is still at PENDING_HARVEST):
+        -- collection before a delivery stage is refused, changing nothing.
+        BEGIN
+            v_result := public.collect_cod_order(v_order);
+        EXCEPTION WHEN OTHERS THEN
+            v_result := jsonb_build_object('success',FALSE,'reason',SQLERRM);
+        END;
+        SELECT payment_status INTO v_pay FROM public.orders WHERE id=v_order;
+        SELECT current_uses INTO v_uses FROM public.coupons WHERE code='WOF14COLLECT';
+        SELECT count(*) INTO v_hold_count FROM public.escrow_ledger WHERE order_id=v_order AND type='ESCROW_HOLD';
+        IF (v_result->>'success')::boolean IS NOT TRUE
+           AND v_result->>'reason' = 'order_not_in_collection_stage'
+           AND v_pay='COD_PENDING' AND v_uses=0 AND v_hold_count=0 THEN
+            RAISE NOTICE 'VERDICT|T19d|PASS|pre-delivery collection refused with no state change (payment=% hold_rows=%)',v_pay,v_hold_count;
+        ELSE
+            RAISE NOTICE 'VERDICT|T19d|FAIL|early collection not refused cleanly: result=% payment=% uses=% holds=%',v_result,v_pay,v_uses,v_hold_count;
+        END IF;
+
+        -- F-8: the realistic flow — advance to a collection stage, then collect.
+        UPDATE public.orders SET status='OUT_FOR_DELIVERY' WHERE id=v_order;
         BEGIN
             v_result := public.collect_cod_order(v_order);
             SELECT payment_status INTO v_pay FROM public.orders WHERE id=v_order;
@@ -107,7 +133,7 @@ SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111
 DO $$
 DECLARE v_order UUID; v_key TEXT; v_res UUID;
 BEGIN
-    SELECT detail::uuid INTO v_res FROM wof14_calls WHERE key='wof14-t19c-res';
+    SELECT detail::uuid INTO v_res FROM wof14_calls WHERE key='wof14-t19c-res'; -- gitleaks:allow
     v_key := 'wof14-t19c-' || (SELECT nonce FROM wof14_run);
     BEGIN
         v_order := public.process_checkout(
@@ -134,10 +160,13 @@ BEGIN
     IF v_order IS NULL THEN
         RAISE NOTICE 'VERDICT|T19c|FAIL|setup checkout failed';
     ELSE
+        -- F-8: advance to a collection stage so the abort under test is the
+        -- reservation anomaly, not the stage guard.
+        UPDATE public.orders SET status='OUT_FOR_DELIVERY' WHERE id=v_order;
         -- Model a mid-flight anomaly: the reservation is flipped to a state
         -- that is neither reserved nor used BEFORE collection is attempted.
         UPDATE public.coupon_reservations SET status='expired'
-         WHERE id=(SELECT detail::uuid FROM wof14_calls WHERE key='wof14-t19c-res');
+         WHERE id=(SELECT detail::uuid FROM wof14_calls WHERE key='wof14-t19c-res'); -- gitleaks:allow
         SELECT available_quantity INTO v_stock FROM public.products
          WHERE id='33333333-3333-3333-3333-333333333331';
 

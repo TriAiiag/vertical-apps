@@ -53,6 +53,8 @@ BEGIN
     SELECT detail::uuid INTO v_order FROM wof14_calls
     WHERE key='wof14-t16-order' AND status='SUCCEEDED';
     IF v_order IS NOT NULL THEN
+        -- F-8: cash is collected at a delivery/collection stage.
+        UPDATE public.orders SET status='OUT_FOR_DELIVERY' WHERE id=v_order;
         BEGIN
             v_result := public.collect_cod_order(v_order);
         EXCEPTION WHEN OTHERS THEN

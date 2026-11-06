@@ -34,23 +34,23 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 -- explicit REVOKEs are the actual access control. Replicated so the harness
 -- matches the environment the migrations were authored for.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT ALL ON TABLES TO service_role;
+GRANT ALL ON TABLES TO service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
 
 -- ---- auth schema ------------------------------------------------------------
 CREATE SCHEMA IF NOT EXISTS auth;
 GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
 
 CREATE TABLE IF NOT EXISTS auth.users (
-    id                  UUID PRIMARY KEY,
-    email               TEXT,
-    phone               TEXT,
-    raw_app_meta_data   JSONB NOT NULL DEFAULT '{}',
-    raw_user_meta_data  JSONB NOT NULL DEFAULT '{}',
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id UUID PRIMARY KEY,
+  email TEXT,
+  phone TEXT,
+  raw_app_meta_data JSONB NOT NULL DEFAULT '{}',
+  raw_user_meta_data JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 GRANT SELECT ON auth.users TO anon, authenticated, service_role;
 
@@ -74,16 +74,16 @@ CREATE SCHEMA IF NOT EXISTS storage;
 GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
 
 CREATE TABLE IF NOT EXISTS storage.objects (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    bucket_id   TEXT,
-    name        TEXT,
-    owner       UUID,
-    created_at  TIMESTAMPTZ DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  bucket_id TEXT,
+  name TEXT,
+  owner UUID,
+  created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Supabase semantics: foldername('a/b/c.txt') -> ARRAY['a','b']
 CREATE OR REPLACE FUNCTION storage.foldername(p_path TEXT)
-RETURNS TEXT[]
+RETURNS TEXT []
 LANGUAGE sql STABLE AS $$
     SELECT (string_to_array(p_path, '/'))[1:GREATEST(array_length(string_to_array(p_path, '/'), 1) - 1, 0)]
 $$;

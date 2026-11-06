@@ -9,23 +9,23 @@
 CREATE SCHEMA cron;
 
 CREATE TABLE cron.job (
-    jobid     BIGINT PRIMARY KEY,
-    schedule  TEXT,
-    command   TEXT,
-    nodename  TEXT DEFAULT 'localhost',
-    nodeport  INTEGER DEFAULT 5432,
-    database  TEXT,
-    username  TEXT,
-    active    BOOLEAN DEFAULT TRUE
+  jobid BIGINT PRIMARY KEY,
+  schedule TEXT,
+  command TEXT,
+  nodename TEXT DEFAULT 'localhost',
+  nodeport INTEGER DEFAULT 5432,
+  database TEXT,
+  username TEXT,
+  active BOOLEAN DEFAULT TRUE
 );
 
 CREATE TABLE cron.job_run_details (
-    jobid          BIGINT,
-    runid          BIGINT,
-    status         TEXT,
-    return_message TEXT,
-    start_time     TIMESTAMPTZ,
-    end_time       TIMESTAMPTZ
+  jobid BIGINT,
+  runid BIGINT,
+  status TEXT,
+  return_message TEXT,
+  start_time TIMESTAMPTZ,
+  end_time TIMESTAMPTZ
 );
 
 CREATE OR REPLACE FUNCTION cron.schedule(p_name TEXT, p_schedule TEXT, p_command TEXT)

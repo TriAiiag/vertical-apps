@@ -88,6 +88,48 @@
 --     reporting success (over-redemption risk; missing holds after
 --     re-collection). A RELEASED escrow hold hard-fails re-collection.
 --   * F-5 guest trust boundary: see the process_guest_checkout note above.
+--   * F-6 Razorpay capture atomicity (chair review round 3): the payment-verify
+--     and webhook routes previously flipped PENDING -> PAID in one write and
+--     committed the coupon reservation in a SECOND call, logging failures
+--     while still reporting success (fail-open). A linked reservation does
+--     NOT free capacity at expiry (the capacity trigger counts order-linked
+--     rows regardless of expires_at), so a failed commit left a paid order
+--     with a stranded 'reserved' row and coupons.current_uses undercounted.
+--     New service_role-only capture_razorpay_payment performs the guarded
+--     payment flip AND the coupon commit in ONE transaction, serves as the
+--     idempotent replay/reconciliation entry for already-PAID orders (the
+--     duplicate paths now retry the coupon leg instead of skipping it), and
+--     commit_coupon_for_order itself now reports reservation states
+--     explicitly: 'used' -> verified already_committed; anything other than
+--     a linked 'reserved' row is a hard, named exception — never a silent
+--     'already_committed'.
+--   * F-7 COD-paid cancellation (chair review round 3): cancelling a
+--     COD_PAID order used to leave payment_status='COD_PAID' with a PENDING
+--     escrow hold on a CANCELLED row — an unresolved money state. The cancel
+--     RPC now REFUSES to cancel collected-cash orders unless the caller
+--     explicitly opts into the refund lane (p_refund_collected_cash). With
+--     the flag, one transaction cancels the order, moves payment_status to
+--     REFUND_INITIATED (the admin refund lane's lock state, legal under
+--     orders_payment_status_allowed), REVERSES the capture-time escrow hold
+--     (the same terminal closure undo_cod_collected_order writes; a RELEASED
+--     hold — farmer already paid — refuses the cancellation), and reverses
+--     the committed coupon use. Stock/coupon reversal and the existing
+--     PENDING -> FAILED hygiene are unchanged.
+--   * F-8 COD collection stage (chair review round 3): collect_cod_order
+--     only accepts cash collection once the order reached a delivery/
+--     collection stage (OUT_FOR_DELIVERY or COMPLETED). Collecting while the
+--     order is still pre-verification made the inconsistent terminal state
+--     'CANCELLED + COD_PAID + PENDING hold' reachable via early collection
+--     followed by cancellation; the stage guard closes that path at the
+--     source (the refund-flagged cancel above closes the residual window).
+--   * F-9 guest canonical line persistence (chair review round 3): the guest
+--     RPC recomputed a catalogue-authoritative subtotal but still persisted
+--     order_items.price_locked / product_name from the caller's JSON for
+--     catalogue-backed lines (a service-role caller could submit a correct
+--     grand total with tampered line prices that stuck). The pass-2 insert
+--     now persists products.price_per_unit / products.name for every
+--     catalogue line; only the documented non-production mock path keeps
+--     caller-supplied line values.
 -- ============================================================================
 
 -- The previous 10-argument identity must be removed; otherwise PostgREST
@@ -558,6 +600,8 @@ DECLARE
     v_updated_coupon UUID;
     v_order_status TEXT;
     v_payment_status TEXT;
+    v_res_status TEXT;
+    v_res_order_id UUID;
 BEGIN
     -- Serialize payment collection against order cancellation/expiry first.
     SELECT o.coupon_reservation_id, o.status, o.payment_status
@@ -585,8 +629,13 @@ BEGIN
       FROM public.coupon_reservations cr
      WHERE cr.id = v_reservation;
 
-    IF v_coupon IS NULL THEN
-        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_committed');
+    -- F-6 (chair review round 3): a missing reservation row is a data
+    -- integrity anomaly for an order that references one, NOT evidence of
+    -- a completed commit. The previous body returned 'already_committed'
+    -- here, which could misreport an expired/invalid reservation as a
+    -- successful commit. Fail explicit and named instead.
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'COUPON_RESERVATION_MISSING: order % references reservation % which does not exist', p_order_id, v_reservation;
     END IF;
 
     PERFORM 1
@@ -598,25 +647,59 @@ BEGIN
         RAISE EXCEPTION 'COUPON_NOT_FOUND_FOR_RESERVATION: %', v_coupon;
     END IF;
 
-    UPDATE public.coupon_reservations
-       SET status = 'used'
-     WHERE id = v_reservation
-       AND status = 'reserved'
-    RETURNING coupon_id INTO v_updated_coupon;
+    -- Re-read the reservation state under its row lock (family lock order:
+    -- orders -> coupons -> coupon_reservations) and branch EXPLICITLY.
+    SELECT cr.status, cr.order_id
+      INTO v_res_status, v_res_order_id
+      FROM public.coupon_reservations cr
+     WHERE cr.id = v_reservation
+       FOR UPDATE;
 
-    IF v_updated_coupon IS NULL THEN
-        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_committed');
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'COUPON_RESERVATION_MISSING: order % references reservation % which does not exist', p_order_id, v_reservation;
     END IF;
 
-    UPDATE public.coupons
-       SET current_uses = COALESCE(current_uses, 0) + 1
-     WHERE id = v_updated_coupon;
+    IF v_res_status = 'used' THEN
+        -- Truthful already_committed: the reservation IS in the used state.
+        -- A 'used' row linked to a DIFFERENT order is an anomaly, not a no-op.
+        IF v_res_order_id IS DISTINCT FROM p_order_id THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_NOT_LINKED: reservation % is committed to order % (called for order %)', v_reservation, v_res_order_id, p_order_id;
+        END IF;
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_committed');
+    ELSIF v_res_status = 'reserved' THEN
+        IF v_res_order_id IS DISTINCT FROM p_order_id THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_NOT_LINKED: reservation % is linked to order % (called for order %)', v_reservation, v_res_order_id, p_order_id;
+        END IF;
+        -- Linked reservations consume coupon capacity even after expires_at
+        -- (the capacity trigger counts order-linked rows regardless of
+        -- expiry), so committing the linked reservation of a PAID order —
+        -- even a time-expired one — is the reconciliation that keeps
+        -- coupons.current_uses truthful. It never grants extra capacity.
+        UPDATE public.coupon_reservations
+           SET status = 'used'
+         WHERE id = v_reservation
+           AND status = 'reserved'
+        RETURNING coupon_id INTO v_updated_coupon;
 
-    RETURN jsonb_build_object(
-        'success', TRUE,
-        'outcome', 'committed',
-        'coupon_id', v_updated_coupon
-    );
+        IF v_updated_coupon IS NULL THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_COMMIT_RACE: reservation state changed before the commit completed';
+        END IF;
+
+        UPDATE public.coupons
+           SET current_uses = COALESCE(current_uses, 0) + 1
+         WHERE id = v_updated_coupon;
+
+        RETURN jsonb_build_object(
+            'success', TRUE,
+            'outcome', 'committed',
+            'coupon_id', v_updated_coupon
+        );
+    ELSE
+        -- 'expired' / any other state: an invalid reservation must FAIL
+        -- explicitly (F-6). Reporting success here would let a paid order
+        -- keep an uncounted coupon use.
+        RAISE EXCEPTION 'COUPON_RESERVATION_NOT_COMMITTABLE: reservation % of order % is in state % — only a linked reserved/used reservation can be committed', v_reservation, p_order_id, v_res_status;
+    END IF;
 END;
 $$;
 
@@ -624,6 +707,190 @@ REVOKE ALL ON FUNCTION public.commit_coupon_for_order(UUID)
 FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_coupon_for_order(UUID)
 TO service_role;
+
+
+-- ============================================================================
+-- Atomic Razorpay payment capture (adversarial review F-6, chair round 3)
+-- ============================================================================
+-- payment-verify and the payment.captured webhook previously performed the
+-- guarded PENDING -> PAID flip in one write and the coupon commit in a second
+-- call, treating a commit failure as non-fatal. That was wrong twice over:
+--   * the order stayed PAID with its coupon use never counted — and a
+--     linked reservation does NOT free capacity at expiry (the capacity
+--     trigger counts order-linked rows regardless of expires_at), so the
+--     "it expires after 30 min and frees capacity" reasoning was false;
+--   * the already-PAID replay paths returned success without ever retrying
+--     the coupon leg, so a transient failure was never repaired.
+-- capture_razorpay_payment makes the payment transition and the coupon
+-- commit ONE transaction, and doubles as the idempotent reconciliation
+-- entry: replaying it against an already-PAID order retries (or verifies)
+-- the coupon commit. Domain refusals return jsonb outcomes; data-integrity
+-- anomalies raise named exceptions that abort the WHOLE transaction — a
+-- PENDING order can never end up PAID with an uncommitable coupon.
+-- Lock order: orders -> coupons -> coupon_reservations (family discipline).
+-- service_role only (both callers are trusted gateway routes).
+CREATE OR REPLACE FUNCTION public.capture_razorpay_payment(
+    p_order_id            UUID,
+    p_razorpay_payment_id TEXT,
+    p_captured_amount     INTEGER DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_reservation       UUID;
+    v_coupon            UUID;
+    v_updated_coupon    UUID;
+    v_res_status        TEXT;
+    v_res_order_id      UUID;
+    v_payment_method    TEXT;
+    v_payment_status    TEXT;
+    v_order_status      TEXT;
+    v_total             INTEGER;
+    v_existing_payment  TEXT;
+    v_outcome           TEXT;
+    v_coupon_outcome    TEXT := 'no_coupon';
+    v_overpaid          BOOLEAN := FALSE;
+BEGIN
+    SELECT o.coupon_reservation_id, o.payment_method, o.payment_status,
+           o.status, o.total_amount, o.razorpay_payment_id
+      INTO v_reservation, v_payment_method, v_payment_status,
+           v_order_status, v_total, v_existing_payment
+      FROM public.orders o
+     WHERE o.id = p_order_id
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_found');
+    END IF;
+    IF v_payment_method <> 'RAZORPAY' THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'not_a_razorpay_order');
+    END IF;
+    IF v_order_status = 'CANCELLED' THEN
+        -- Captured money on a dead order: the caller must alert ops and run
+        -- the refund flow; this RPC must never resurrect the order.
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_cancelled');
+    END IF;
+
+    -- Amount reconciliation when the caller passes the captured amount
+    -- (the webhook does; payment-verify has no amount in its payload).
+    -- Underpayment never marks PAID; overpayment is flagged for the caller
+    -- to alert on (same semantics as the previous webhook checks).
+    IF p_captured_amount IS NOT NULL THEN
+        IF p_captured_amount < v_total THEN
+            RETURN jsonb_build_object(
+                'success', FALSE, 'reason', 'underpayment',
+                'captured_amount', p_captured_amount, 'order_total', v_total
+            );
+        END IF;
+        v_overpaid := p_captured_amount > v_total;
+    END IF;
+
+    IF v_payment_status = 'PENDING' THEN
+        UPDATE public.orders
+           SET payment_status = 'PAID',
+               razorpay_payment_id = COALESCE(razorpay_payment_id, p_razorpay_payment_id),
+               updated_at = NOW()
+         WHERE id = p_order_id
+           AND payment_status = 'PENDING';
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'CAPTURE_RACE: payment state changed before the capture completed';
+        END IF;
+        v_outcome := 'captured';
+    ELSIF v_payment_status = 'PAID' THEN
+        -- Idempotent replay / durable reconciliation: repair a missing
+        -- payment id, then (below) retry or verify the coupon commit.
+        IF p_razorpay_payment_id IS NOT NULL AND v_existing_payment IS NULL THEN
+            UPDATE public.orders
+               SET razorpay_payment_id = p_razorpay_payment_id,
+                   updated_at = NOW()
+             WHERE id = p_order_id
+               AND payment_status = 'PAID';
+        END IF;
+        v_outcome := 'already_paid';
+    ELSE
+        RETURN jsonb_build_object(
+            'success', FALSE, 'reason', 'invalid_payment_state',
+            'payment_status', v_payment_status
+        );
+    END IF;
+
+    -- Coupon commit inside the SAME transaction, with the explicit state
+    -- machine of commit_coupon_for_order (F-6): truthfully idempotent for
+    -- a linked 'used' row; committed for a linked 'reserved' row (even a
+    -- time-expired one — it consumed capacity the whole time); named
+    -- exceptions for anything else. An exception aborts the payment flip.
+    IF v_reservation IS NOT NULL THEN
+        SELECT cr.coupon_id
+          INTO v_coupon
+          FROM public.coupon_reservations cr
+         WHERE cr.id = v_reservation;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_MISSING: order % references reservation % which does not exist', p_order_id, v_reservation;
+        END IF;
+
+        PERFORM 1
+          FROM public.coupons c
+         WHERE c.id = v_coupon
+           FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'COUPON_NOT_FOUND_FOR_RESERVATION: %', v_coupon;
+        END IF;
+
+        SELECT cr.status, cr.order_id
+          INTO v_res_status, v_res_order_id
+          FROM public.coupon_reservations cr
+         WHERE cr.id = v_reservation
+           FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'COUPON_RESERVATION_MISSING: order % references reservation % which does not exist', p_order_id, v_reservation;
+        END IF;
+
+        IF v_res_status = 'used' THEN
+            IF v_res_order_id IS DISTINCT FROM p_order_id THEN
+                RAISE EXCEPTION 'COUPON_RESERVATION_NOT_LINKED: reservation % is committed to order % (called for order %)', v_reservation, v_res_order_id, p_order_id;
+            END IF;
+            v_coupon_outcome := 'already_committed';
+        ELSIF v_res_status = 'reserved' THEN
+            IF v_res_order_id IS DISTINCT FROM p_order_id THEN
+                RAISE EXCEPTION 'COUPON_RESERVATION_NOT_LINKED: reservation % is linked to order % (called for order %)', v_reservation, v_res_order_id, p_order_id;
+            END IF;
+            UPDATE public.coupon_reservations
+               SET status = 'used'
+             WHERE id = v_reservation
+               AND status = 'reserved'
+            RETURNING coupon_id INTO v_updated_coupon;
+            IF v_updated_coupon IS NULL THEN
+                RAISE EXCEPTION 'COUPON_RESERVATION_COMMIT_RACE: reservation state changed before the commit completed';
+            END IF;
+            UPDATE public.coupons
+               SET current_uses = COALESCE(current_uses, 0) + 1
+             WHERE id = v_updated_coupon;
+            v_coupon_outcome := 'committed';
+        ELSE
+            RAISE EXCEPTION 'COUPON_RESERVATION_NOT_COMMITTABLE: reservation % of order % is in state % — only a linked reserved/used reservation can be committed', v_reservation, p_order_id, v_res_status;
+        END IF;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'outcome', v_outcome,
+        'coupon', v_coupon_outcome,
+        'overpaid', v_overpaid,
+        'order_id', p_order_id
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.capture_razorpay_payment(UUID, TEXT, INTEGER)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.capture_razorpay_payment(UUID, TEXT, INTEGER)
+TO service_role;
+
+COMMENT ON FUNCTION public.capture_razorpay_payment(UUID, TEXT, INTEGER) IS
+'Atomic Razorpay capture: guarded PENDING->PAID flip + coupon-reservation commit (current_uses+1) in one transaction; idempotent replay retries/verifies the coupon leg for already-PAID orders; underpayment and every invalid reservation state fail explicit. service_role only.';
 
 
 
@@ -639,7 +906,24 @@ TO service_role;
 -- (reproduced deterministically — see T17). Restoring stock first, in
 -- stable product_id order, removes the cycle; everything below runs in the
 -- same single transaction, so the atomicity of the cancel is unchanged.
-CREATE OR REPLACE FUNCTION public.cancel_order_and_restore_stock(p_order_id UUID)
+--
+-- F-7 (chair review round 3): a COD_PAID order can no longer be cancelled
+-- into an unresolved money state. Without the explicit refund flag the RPC
+-- refuses (cod_cash_already_collected). With p_refund_collected_cash the
+-- SAME transaction moves the collected cash into the refund lane
+-- (payment_status COD_PAID -> REFUND_INITIATED — the admin refund lane's
+-- lock state, legal under orders_payment_status_allowed), REVERSES the
+-- capture-time ESCROW_HOLD (the terminal closure undo_cod_collected_order
+-- writes; a RELEASED hold — the farmer was already paid — refuses the
+-- cancellation outright), restores stock and reverses the committed coupon
+-- use. The pre-existing PENDING -> FAILED hygiene for the online rail is
+-- unchanged.
+DROP FUNCTION IF EXISTS public.cancel_order_and_restore_stock(UUID);
+
+CREATE OR REPLACE FUNCTION public.cancel_order_and_restore_stock(
+    p_order_id UUID,
+    p_refund_collected_cash BOOLEAN DEFAULT FALSE
+)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -675,6 +959,29 @@ BEGIN
 
     IF v_status NOT IN ('PENDING_HARVEST', 'IN_VERIFICATION') THEN
         RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_cancellable');
+    END IF;
+
+    -- F-7: collected cash owns the money state from here on. Cancelling a
+    -- COD_PAID order without explicitly entering the refund lane must not
+    -- leave CANCELLED + COD_PAID + a PENDING escrow hold behind.
+    IF v_payment_status = 'COD_PAID' THEN
+        IF EXISTS (
+            SELECT 1
+              FROM public.escrow_ledger
+             WHERE order_id = p_order_id
+               AND type = 'ESCROW_HOLD'
+               AND status = 'RELEASED'
+        ) THEN
+            RETURN jsonb_build_object('success', FALSE, 'reason', 'farmer_already_paid');
+        END IF;
+
+        IF NOT COALESCE(p_refund_collected_cash, FALSE) THEN
+            RETURN jsonb_build_object(
+                'success', FALSE,
+                'reason', 'cod_cash_already_collected',
+                'hint', 'pass p_refund_collected_cash := TRUE to cancel and move the collected cash into the refund lane'
+            );
+        END IF;
     END IF;
 
     -- Restore reserved stock FIRST, in stable product_id order (the same
@@ -722,16 +1029,36 @@ BEGIN
         END IF;
     END IF;
 
+    -- F-7: reverse the capture-time escrow hold of a collected COD order.
+    -- The release lane only pays COMPLETED orders, so a PENDING hold on a
+    -- cancelled row would simply rot; REVERSED is the same terminal closure
+    -- undo_cod_collected_order writes for an undone collection.
+    IF v_payment_status = 'COD_PAID' THEN
+        UPDATE public.escrow_ledger
+           SET status = 'REVERSED',
+               processed_at = NOW(),
+               updated_at = NOW()
+         WHERE order_id = p_order_id
+           AND type = 'ESCROW_HOLD'
+           AND status = 'PENDING';
+    END IF;
+
     UPDATE public.orders
        SET status = 'CANCELLED',
            cancelled_at = COALESCE(cancelled_at, NOW()),
            payment_status = CASE
                WHEN payment_status = 'PENDING' THEN 'FAILED'
+               -- F-7: collected cash enters the refund lane; the admin
+               -- refund tooling / ops owns the physical cash return.
+               WHEN payment_status = 'COD_PAID' THEN 'REFUND_INITIATED'
                ELSE payment_status
            END
      WHERE id = p_order_id;
 
-    RETURN jsonb_build_object('success', TRUE);
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'refund_initiated', (v_payment_status = 'COD_PAID')
+    );
 END;
 $$;
 
@@ -755,6 +1082,11 @@ $$;
 -- (insert, or reopen a REVERSED hold; a RELEASED hold hard-fails — the
 -- farmer was already paid). Lock order: order -> coupon -> reservation
 -- (no product rows are touched). service_role only.
+-- F-8 (chair review round 3): cash is only accepted once the order reached
+-- a delivery/collection stage (OUT_FOR_DELIVERY or COMPLETED). Early
+-- collection on a still-verified order made the inconsistent terminal
+-- state 'CANCELLED + COD_PAID + PENDING hold' reachable; the stage guard
+-- closes that path at the source.
 CREATE OR REPLACE FUNCTION public.collect_cod_order(
     p_order_id UUID
 )
@@ -797,6 +1129,17 @@ BEGIN
     END IF;
     IF v_payment_status <> 'COD_PENDING' THEN
         RETURN jsonb_build_object('success', FALSE, 'reason', 'invalid_cod_payment_state');
+    END IF;
+
+    -- F-8: cash changes hands with the goods. Collecting while the order is
+    -- still pre-verification is refused; the caller advances the order to a
+    -- delivery/collection stage first (the admin status flow does).
+    IF v_order_status NOT IN ('OUT_FOR_DELIVERY', 'COMPLETED') THEN
+        RETURN jsonb_build_object(
+            'success', FALSE,
+            'reason', 'order_not_in_collection_stage',
+            'order_status', v_order_status
+        );
     END IF;
 
     -- The guarded transition (the route's optimistic lock, inside the tx).
@@ -885,7 +1228,7 @@ GRANT EXECUTE ON FUNCTION public.collect_cod_order(UUID)
 TO service_role;
 
 COMMENT ON FUNCTION public.collect_cod_order(UUID) IS
-'Atomic COD cash collection: guarded COD_PENDING->COD_PAID + coupon reservation commit (current_uses+1) + ESCROW_HOLD upsert (reopens a REVERSED hold; a RELEASED hold fails) in one transaction. service_role only.';
+'Atomic COD cash collection: guarded COD_PENDING->COD_PAID + coupon reservation commit (current_uses+1) + ESCROW_HOLD upsert (reopens a REVERSED hold; a RELEASED hold fails) in one transaction; only accepted at a delivery/collection stage (OUT_FOR_DELIVERY/COMPLETED). service_role only.';
 
 
 -- Reopen a committed COD coupon claim when an administrator undoes cash
@@ -997,9 +1340,9 @@ FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.undo_cod_collected_order(UUID)
 TO service_role;
 
-REVOKE ALL ON FUNCTION public.cancel_order_and_restore_stock(UUID)
+REVOKE ALL ON FUNCTION public.cancel_order_and_restore_stock(UUID, BOOLEAN)
 FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.cancel_order_and_restore_stock(UUID)
+GRANT EXECUTE ON FUNCTION public.cancel_order_and_restore_stock(UUID, BOOLEAN)
 TO service_role;
 
 
@@ -1043,6 +1386,7 @@ DECLARE
     v_clean_phone     TEXT;
     v_product_unit    TEXT;
     v_server_price    INTEGER;
+    v_server_name     TEXT;
     v_cart_subtotal   NUMERIC := 0;
     v_catalog_subtotal NUMERIC := 0;
     v_all_catalogued  BOOLEAN := TRUE;
@@ -1308,8 +1652,25 @@ BEGIN
             RAISE EXCEPTION 'INVALID_QUANTITY: Quantity must be a positive multiple of 0.25 (got %)', v_qty;
         END IF;
 
-        INSERT INTO public.order_items (order_id, product_id, product_name, quantity, price_locked)
-        VALUES (v_order_id, v_product_id, v_item->>'name', v_qty, (v_item->>'price_locked')::INTEGER);
+        -- GUEST TRUST BOUNDARY (F-9, chair review round 3): catalogue-backed
+        -- lines persist the CANONICAL products.price_per_unit and name — the
+        -- caller's price_locked/name are purchase intent, never truth. A
+        -- service-role caller submitting a correct grand total with a
+        -- tampered line price (or name) must not be able to make the tampered
+        -- value stick. Only the documented non-production mock path (no
+        -- product_id) keeps the caller-supplied line values.
+        IF v_product_id IS NOT NULL THEN
+            SELECT p.price_per_unit, p.name
+              INTO v_server_price, v_server_name
+              FROM public.products p
+             WHERE p.id = v_product_id;
+
+            INSERT INTO public.order_items (order_id, product_id, product_name, quantity, price_locked)
+            VALUES (v_order_id, v_product_id, v_server_name, v_qty, v_server_price);
+        ELSE
+            INSERT INTO public.order_items (order_id, product_id, product_name, quantity, price_locked)
+            VALUES (v_order_id, NULL, v_item->>'name', v_qty, (v_item->>'price_locked')::INTEGER);
+        END IF;
 
         IF v_product_id IS NOT NULL THEN
             UPDATE public.products

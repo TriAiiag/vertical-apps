@@ -50,6 +50,9 @@ export async function POST(
         const reason = collectResult?.reason || collectError?.message || 'COD collection failed';
         const statusCode = reason === 'order_not_found' ? 404
             : reason === 'invalid_cod_payment_state' ? 409
+            // WO-F14 F-8 (chair review round 3): cash is only collected at a
+            // delivery/collection stage — advance the order first.
+            : reason === 'order_not_in_collection_stage' ? 409
             : reason === 'not_a_cod_order' || reason === 'order_cancelled' ? 400
             : 409;
         console.error('[MarkCODCollected] atomic collection failed:', reason);

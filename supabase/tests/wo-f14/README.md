@@ -43,7 +43,7 @@ Rs 1.
 | T12d/e | — | expired reservation cannot be redeemed and frees capacity | **FAIL** (d) / PASS (e) | PASS |
 | T13 | — | two sessions race for final coupon reservation; only one wins | **FAIL** — capacity exceeded | PASS — serialized, no over-reservation |
 | T14a | — | cancel COD_PENDING order: release reservation without decrementing unrelated committed uses | **FAIL** — no coupon-aware cancel on baseline | PASS |
-| T14b | — | collect COD then cancel: reverse exactly one committed coupon use | **FAIL** | PASS — exactly one use reversed |
+| T14b | — | collect COD at a delivery stage, then ordinary cancel refused with payment/escrow/coupon state intact | **FAIL** — no atomic collection RPC on baseline | PASS — refused, every artefact intact |
 | T15a/b | — | guest service-role path requires a finite-use reservation and links it transactionally | **FAIL** — guest limited-coupon bypass / no reservation parameter `[42883]` | PASS |
 | T16 | — | COD collection undo reopens the coupon reservation and reverses escrow; recollection commits once | **FAIL** — no coupon-aware COD undo on baseline | PASS — reopened and recommitted exactly once |
 | T17a | — | raw-lock mechanism: coupon→products inversion deadlocks, shared products→coupon order does not | PASS (mechanism proof, tree-independent) | PASS |
@@ -54,15 +54,26 @@ Rs 1.
 | T20a | — | guest tampered total rejected against catalogue-authoritative recomputation | **FAIL** — arbitrary guest totals persisted | PASS — `PRICE_MISMATCH` |
 | T20b/c | — | guest caller-asserted `PAID` / COD+gateway-id binding rejected | **FAIL** — both persisted | PASS — derived initial state / rail purity |
 | T20d | — | non-production mock cart keeps the documented legacy gateway-trusted path | PASS | PASS |
+| T20e | — | guest catalogue cart with CORRECT total + TAMPERED line price/name: canonical values persisted | **FAIL** — tampered line values persisted verbatim | PASS — `products.price_per_unit`/`name` persisted |
+| T21a | — | atomic Razorpay capture: PAID + payment id + coupon commit in one transaction (no escrow row from the RPC) | **FAIL** — no capture RPC on baseline | PASS |
+| T21b | — | capture replay idempotent: `already_paid` + `already_committed`, no double count | **FAIL** | PASS |
+| T21c | — | already-PAID order with stranded `reserved` reservation reconciled: coupon committed exactly once | **FAIL** — the fail-open split's stranded state was unrepairable | PASS — repaired through the same RPC |
+| T21d | — | underpayment refused with NO state change | **FAIL** | PASS |
+| T21e | — | invalid reservation state aborts the WHOLE capture (order stays PENDING) | **FAIL** | PASS |
+| T21f1/f2 | — | COD order (`not_a_razorpay_order`) and CANCELLED razorpay order (`order_cancelled`) refused without writes | **FAIL** | PASS |
+| T14c | — | unflagged cancel of a COD_PAID order refused; refund-flagged cancel: REFUND_INITIATED + hold REVERSED + coupon use reversed + stock restored, atomically | **FAIL** — baseline cancel ignored the collected-cash state | PASS |
+| T19d | — | pre-delivery collection refused with no state change | **FAIL** — baseline collected at any stage | PASS — `order_not_in_collection_stage` |
 
-T10–T20 were added progressively (T10–T16 after the original 17-verdict
-evidence; T17/T19/T20 by the pre-PR adversarial review). The evidence in
-`evidence/` has been **regenerated from scratch for the corrected branch
-head**: 48 verdicts per run, baseline **18 PASS / 30 FAIL** (six F-14
+T10–T21 were added progressively (T10–T16 after the original 17-verdict
+evidence; T17/T19/T20 by the pre-PR adversarial review; T14c/T19d/T20e/T21
+and the deterministic T13 barrier by the chair-directed round-3 review). The
+evidence in `evidence/` has been **regenerated from scratch for the corrected
+branch head**: 58 verdicts per run, baseline **18 PASS / 40 FAIL** (six F-14
 money-trust vectors plus the checkout-boundary, coupon-lifecycle,
-collection-atomicity and guest-trust gaps live), fix **48 PASS / 0 FAIL** —
-from the root migration tree and from the `apps/os-gateway` tree copy, each
-run twice on the same disposable database.
+collection-atomicity, guest-trust, Razorpay-capture-atomicity, COD-refund and
+canonical-line-persistence gaps live), fix **58 PASS / 0 FAIL** — from the
+root migration tree and from the `apps/os-gateway` tree copy, each run twice
+on the same disposable database.
 
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
@@ -118,7 +129,7 @@ such second invocations.
 ## Evidence status
 
 The committed `evidence/` logs are **current for this branch head** and cover
-the complete T01–T20 suite (48 verdicts per run; the runner hard-fails on any
+the complete T01–T21 suite (58 verdicts per run; the runner hard-fails on any
 missing or failing verdict). They were produced on **PostgreSQL 17.11**
 (portable Debian 17.11-0+deb13u1 debs) with the `local_harness/supabase_shim.sql`
 platform shim — **not** a live Supabase/PostgREST integration run. The
@@ -131,14 +142,15 @@ nonces and fixture stock reset:
 
 | Database | Migration chain | Run 1 | Run 2 (same DB) |
 |---|---|---|---|
-| `wof14_base` | 87 pristine baseline migrations (base `902d900`, no fix) | **18 PASS / 30 FAIL** | **18 PASS / 30 FAIL** |
-| `wof14_fix` | 88 migrations — root `supabase/migrations/` tree | **48 PASS / 0 FAIL** | **48 PASS / 0 FAIL** |
-| `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **48 PASS / 0 FAIL** | **48 PASS / 0 FAIL** |
+| `wof14_base` | 87 pristine baseline migrations (origin/main `a4a0d08`, migration-equivalent to base `902d900`) | **18 PASS / 40 FAIL** | **18 PASS / 40 FAIL** |
+| `wof14_fix` | 88 migrations — root `supabase/migrations/` tree | **58 PASS / 0 FAIL** | **58 PASS / 0 FAIL** |
+| `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **58 PASS / 0 FAIL** | **58 PASS / 0 FAIL** |
 
-On the baseline the 30 FAILs are the point: the six F-14 money-trust vectors
+On the baseline the 40 FAILs are the point: the six F-14 money-trust vectors
 (T01, T02a/b, T03, T04a, T04c) plus the checkout-boundary gaps (T10a/b/c,
-T11a/c/d/e/f, T12a/b/c/d, T13, T14a/b, T15a/b, T16), the missing atomic
-collection (T19a/b/c) and the guest money-trust gaps (T20a/b/c) are all live
+T11a/c/d/e/f, T12a/b/c/d, T13, T14a/b/c, T15a/b, T16), the missing atomic
+collection and stage guard (T19a/b/c/d), the guest money-trust gaps
+(T20a/b/c/e) and the missing Razorpay capture RPC (T21a–f2) are all live
 there. The runner's hard-fail exit on the baseline is expected and correct.
 
 Both migration trees are byte-identical (verified by `diff -rq` before the
@@ -149,16 +161,16 @@ must be kept in sync manually.
 SHA-256 of the evidence files:
 
 ```
-0c43b17aff0777de9306d67acb157aa93ddfd375322157ae410182cb8335b539  build_baseline.txt
-fa109c8db9c3bebcac7c373114d1cd427d7c4746ac84558f6d5e1ac0e8094c0a  build_fix.txt
-7a105db3057f047b3429d4e1a276f158d46cc240b8e301c470d96520ae8693e6  build_fixapp.txt
-3a993b5aea3c547c7440f199a42fe6d5917e7b372970b889192d65736f8a19da  tests_baseline.txt
-a7ab92650a377d482a542a8f6a58fc00b06a9ddcf06d3ab42bcba798cc3d613d  tests_fix.txt
-2406aaa9cadc6f412bcae909959d070bb03e7088742f66fbfe9957d1869f7d92  tests_fixapp.txt
-03238dfe7cb4722b17505e7eb9da81d5dbca3c588e18cb4ee265ae9e314685c1  summary_baseline.txt
-39c1f4da502053231241966045c9d13ea37ed1bf9a81bfdd131f8f098d30dee8  summary_baseline_rerun.txt
-6da5f338cc341a7bf2ce0571de7e65e33c004793f99dc177290d16129122e797  summary_fix.txt
-5ef98a9448bbaf4da992d41ffbf07002d49a8991c373dddce452a2e070705703  summary_fix_rerun.txt
-098b20369460ec574762c59a22003591569f780a9c4674098a31a61fcd5ff6ae  summary_fixapp.txt
-fc8523a9895d65439f60d1a54bc808f971a87641a70a8358f56d4f0ad57f5bdb  summary_fixapp_rerun.txt
+c8668dfb85864bb810d8aaf4ec441a70b1ed9e1202ab830cefec8d464f6a3cc3  build_baseline.txt
+bb235ad7f5f5d1f8a2f1dccf37490a75bbd68336256ebe07e055b04dbf4399f3  build_fix.txt
+8301f4645f37bc33f6872f8348c9a03997a61690605b30cad473150c50775b4f  build_fixapp.txt
+83945b44c5a541004f0f3691d8ea0dd888a873e7202bd0627b2853436d0bf64d  tests_baseline.txt
+69a11cc5e1682ef966215f1a0f988ce412146e39da0924580b00aa9cf186ce25  tests_fix.txt
+b92841d36a8c333e541f15e84e5fd5c6223fca51d694a55378b768fe7c41b3a5  tests_fixapp.txt
+6dfe5fb82031c7b28f2e2e6fa96e3b1ec6b2b7ddfb43d06e52920c38e0d89a8a  summary_baseline.txt
+1e1c11d665a374a62eeb0ce859c48d2460019c898097e8b2c85d9ba632f05fa8  summary_baseline_rerun.txt
+da853667a2eb5e9c8cf23e1c766babe3a0c8afdf3be6db2b7c9d660c19fd59ca  summary_fix.txt
+e4b0e7a9d79d434adddad8cd67cc477c736363fadb48cb63440a51c3ae04f11a  summary_fix_rerun.txt
+0ec456ee6b93bf7da4a59e753a4082058e7e9dd71dd4c777c65927d690c82821  summary_fixapp.txt
+16dab625fd4918fdc81be622862151e3bdac5af33bb4017622868135a29e17e1  summary_fixapp_rerun.txt
 ```

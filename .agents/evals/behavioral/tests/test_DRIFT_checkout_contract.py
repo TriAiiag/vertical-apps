@@ -261,17 +261,23 @@ def test_process_checkout_callable_with_app_signature(
     calls them, against a migration-built database.
 
     Post-S-4 (migration 20260825000001) the contract is TWO RPCs:
-      * `process_checkout` — authenticated path, 10 params, derives
+      * `process_checkout` — authenticated path, derives
         customer identity from auth.uid() IN THE DATABASE (caller-supplied
-        customer fields would be an IDOR impersonation vector);
+        customer fields would be an IDOR impersonation vector). WO-F14 adds
+        the optional 11th param p_coupon_reservation_id (the server-created
+        limited-use reservation UUID) — the app's exact call shape;
       * `process_guest_checkout` — guest COD "Pay on Harvest" path, 13
         params including the verified customer fields, service-role client.
 
     This test previously pinned the pre-S-4 13-param process_checkout —
     stale since 20260825000001 overwrote it, but invisible because the DB
     path never executed (harness connect bug). Now: (1) the authenticated
-    RPC must exist with the app's exact 10-param signature; (2) the guest
-    RPC must return a UUID and decrement stock end-to-end."""
+    RPC must exist with the app's exact 11-param WO-F14 signature (the
+    optional p_coupon_reservation_id was pinned to the stale 10-arg
+    identity in the chair's round-3 review — order-persister.ts sends all
+    11 named params); (2) the guest RPC must return a UUID and decrement
+    stock end-to-end (with a catalogue-authoritative total: F-5 makes the
+    guest RPC reject a caller total that mismatches products.price_per_unit)."""
     import psycopg2
     import uuid as _uuid
 
@@ -288,16 +294,17 @@ def test_process_checkout_callable_with_app_signature(
         cur = conn.cursor()
 
         # (1) Authenticated-path signature pin (the app's exact call shape:
-        # order-persister.ts sends these 10 named params via supabaseUser).
+        # order-persister.ts sends these 11 named params via supabaseUser —
+        # WO-F14 added the optional p_coupon_reservation_id).
         cur.execute(
             "SELECT pg_get_function_identity_arguments("
             "  to_regprocedure('public.process_checkout("
             "    integer, integer, text, text, uuid, text, text, text, text,"
-            "    jsonb)'))")
+            "    jsonb, uuid)'))")
         row = cur.fetchone()
         assert row and row[0], (
             "DRIFT-1 P0 (live): process_checkout does not exist with the "
-            "app's 10-param S-4 signature (order-persister.ts authenticated "
+            "app's 11-param WO-F14 signature (order-persister.ts authenticated "
             "path) — checkout would 500 at runtime."
         )
 
@@ -317,7 +324,7 @@ def test_process_checkout_callable_with_app_signature(
                 p_customer_name    := %s,
                 p_customer_phone   := %s,
                 p_customer_address := '',
-                p_total_amount     := 10000,
+                p_total_amount     := 2000,
                 p_farmer_tip       := 0,
                 p_razorpay_order_id := NULL,
                 p_request_ip       := '127.0.0.1',
@@ -328,7 +335,7 @@ def test_process_checkout_callable_with_app_signature(
                 p_discount_code    := NULL,
                 p_items            := jsonb_build_array(jsonb_build_object(
                     'product_id', %s::uuid, 'quantity', 2,
-                    'price_locked', 5000, 'name', 'Eval Product'))
+                    'price_locked', 1000, 'name', 'Eval Product'))
             )
             """,
             ("Eval Customer", phone, f"eval-{_uuid.uuid4()}", product_id),

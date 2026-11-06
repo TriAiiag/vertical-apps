@@ -6,18 +6,18 @@
 CREATE SCHEMA net;
 
 CREATE TABLE net._http_response (
-    id          BIGINT,
-    status_code INTEGER,
-    content     TEXT,
-    error_msg   TEXT,
-    created     TIMESTAMPTZ DEFAULT NOW()
+  id BIGINT,
+  status_code INTEGER,
+  content TEXT,
+  error_msg TEXT,
+  created TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE OR REPLACE FUNCTION net.http_get(
-    url                   TEXT,
-    headers               JSONB DEFAULT NULL,
-    params                JSONB DEFAULT NULL,
-    timeout_milliseconds  INTEGER DEFAULT 5000
+  url TEXT,
+  headers JSONB DEFAULT NULL,
+  params JSONB DEFAULT NULL,
+  timeout_milliseconds INTEGER DEFAULT 5000
 )
 RETURNS BIGINT LANGUAGE plpgsql AS $$
 DECLARE v_id BIGINT;

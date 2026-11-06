@@ -35,10 +35,10 @@ describe('Payment Verification Hardened Tests', () => {
             update: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
             single: jest.fn(),
-            // #89 R2: the verify path now commits the coupon saga through
-            // the shared commit_coupon_for_order RPC.
+            // WO-F14 F-6 (chair review round 3): the payment flip AND the
+            // coupon commit are ONE atomic RPC call now.
             rpc: jest.fn().mockResolvedValue({
-                data: { success: true, outcome: 'no_coupon' },
+                data: { success: true, outcome: 'captured', coupon: 'no_coupon' },
                 error: null,
             }),
         };
@@ -49,7 +49,7 @@ describe('Payment Verification Hardened Tests', () => {
         });
     });
 
-    it('should successfully verify payment for a PENDING order', async () => {
+    it('should atomically capture payment + coupon for a PENDING order', async () => {
         (parseAndValidateJson as jest.Mock).mockResolvedValue({
             data: {
                 razorpay_order_id: ORDER_ID,
@@ -61,18 +61,6 @@ describe('Payment Verification Hardened Tests', () => {
         mockSupabase.single.mockResolvedValue({
             data: { id: 'order_uuid', payment_status: 'PENDING' },
             error: null,
-        });
-
-        // For the update()...select() call
-        // We need to handle that mockSupabase.select() is called again
-        mockSupabase.select.mockImplementation((query: string) => {
-            if (query === 'id') {
-                return Promise.resolve({
-                    data: [{ id: 'order_uuid' }],
-                    error: null,
-                });
-            }
-            return mockSupabase; // For the first select() in fetch
         });
 
         const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
@@ -84,17 +72,21 @@ describe('Payment Verification Hardened Tests', () => {
 
         expect(res.status).toBe(200);
         expect(data.success).toBe(true);
-        expect(mockSupabase.update).toHaveBeenCalled();
-        // R2 (#89): the winning transition must commit the coupon saga via
-        // the shared RPC (previously dead code — the select omitted the
-        // reservation id entirely).
+        // The guarded PAID flip and the coupon commit must go through the ONE
+        // atomic RPC — never a bare table UPDATE followed by a best-effort
+        // coupon call (the fail-open split WO-F14 F-6 removed).
+        expect(mockSupabase.update).not.toHaveBeenCalled();
         expect(mockSupabase.rpc).toHaveBeenCalledWith(
-            'commit_coupon_for_order',
-            { p_order_id: 'order_uuid' }
+            'capture_razorpay_payment',
+            {
+                p_order_id: 'order_uuid',
+                p_razorpay_payment_id: PAYMENT_ID,
+                p_captured_amount: null,
+            }
         );
     });
 
-    it('should log but not fail the verify when the coupon commit RPC errors', async () => {
+    it('should fail CLOSED when the atomic capture RPC errors', async () => {
         (parseAndValidateJson as jest.Mock).mockResolvedValue({
             data: {
                 razorpay_order_id: ORDER_ID,
@@ -108,18 +100,9 @@ describe('Payment Verification Hardened Tests', () => {
             error: null,
         });
 
-        mockSupabase.select.mockImplementation((query: string) => {
-            if (query === 'id') {
-                return Promise.resolve({
-                    data: [{ id: 'order_uuid' }],
-                    error: null,
-                });
-            }
-            return mockSupabase;
-        });
-
-        // Non-fatal by design: reservation stays 'reserved' → expires →
-        // capacity freed. The verify itself must still succeed.
+        // Fail-closed by design (WO-F14 F-6): the single transaction rolled
+        // back, the order is untouched, and NO paid-order-without-coupon
+        // state can exist. The webhook redelivery reconciles.
         mockSupabase.rpc.mockResolvedValueOnce({
             data: null,
             error: { message: 'simulated breaker-open' },
@@ -132,11 +115,11 @@ describe('Payment Verification Hardened Tests', () => {
         const res = await POST(req);
         const data = await res.json();
 
-        expect(res.status).toBe(200);
-        expect(data.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(data.success).toBe(false);
     });
 
-    it('should return success and already_verified: true if order is already PAID', async () => {
+    it('should reconcile the coupon leg for an already-PAID order (no skip)', async () => {
         (parseAndValidateJson as jest.Mock).mockResolvedValue({
             data: {
                 razorpay_order_id: ORDER_ID,
@@ -150,6 +133,13 @@ describe('Payment Verification Hardened Tests', () => {
             error: null,
         });
 
+        // The duplicate path must RETRY the coupon commit through the same
+        // RPC (outcome already_paid), not return success without it.
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { success: true, outcome: 'already_paid', coupon: 'already_committed' },
+            error: null,
+        });
+
         const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
             method: 'POST',
         });
@@ -160,12 +150,19 @@ describe('Payment Verification Hardened Tests', () => {
         expect(res.status).toBe(200);
         expect(data.already_verified).toBe(true);
         expect(mockSupabase.update).not.toHaveBeenCalled();
+        expect(mockSupabase.rpc).toHaveBeenCalledWith(
+            'capture_razorpay_payment',
+            {
+                p_order_id: 'order_uuid',
+                p_razorpay_payment_id: PAYMENT_ID,
+                p_captured_amount: null,
+            }
+        );
     });
 
-    // r89 pin — never resurrect a cancelled/expired order (the optimistic lock
-    // only guards payment_status; a CANCELLED order with payment_status PENDING
-    // would otherwise flip back to PENDING_HARVEST on a late verify)
-    it('should return 409 and NOT update a CANCELLED order even with a valid signature', async () => {
+    // r89 pin — never resurrect a cancelled/expired order (the capture RPC
+    // re-checks under the row lock; this fast-fail keeps the 409)
+    it('should return 409 and NOT capture a CANCELLED order even with a valid signature', async () => {
         (parseAndValidateJson as jest.Mock).mockResolvedValue({
             data: {
                 razorpay_order_id: ORDER_ID,
@@ -189,9 +186,10 @@ describe('Payment Verification Hardened Tests', () => {
         expect(res.status).toBe(409);
         expect(data.success).toBe(false);
         expect(mockSupabase.update).not.toHaveBeenCalled();
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
     });
 
-    it('should return 409 if order is NOT in PENDING state (optimistic lock fail)', async () => {
+    it('should return 409 when the RPC refuses the capture (state changed concurrently)', async () => {
         (parseAndValidateJson as jest.Mock).mockResolvedValue({
             data: {
                 razorpay_order_id: ORDER_ID,
@@ -205,15 +203,11 @@ describe('Payment Verification Hardened Tests', () => {
             error: null,
         });
 
-        // Mock update returning empty array (no rows affected)
-        mockSupabase.select.mockImplementation((query: string) => {
-            if (query === 'id') {
-                return Promise.resolve({
-                    data: [], 
-                    error: null,
-                });
-            }
-            return mockSupabase;
+        // The guarded transition lost the race inside the RPC (the optimistic
+        // lock now lives in capture_razorpay_payment).
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { success: false, reason: 'invalid_payment_state', payment_status: 'FAILED' },
+            error: null,
         });
 
         const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {

@@ -135,7 +135,17 @@ def seed_product(real_postgres: str) -> Dict[str, Any]:
 
 
 def _call_process_checkout(conn, product_id: str, qty: float, phone: str):
-    """Call process_checkout exactly as OrderPersister does (13 params)."""
+    """Call process_guest_checkout exactly as OrderPersister does.
+
+    WO-F14 (chair review round 3): the guest RPC is price-authoritative for
+    catalogue carts — the caller total must equal the CANONICAL catalogue
+    recomputation (qty x products.price_per_unit, seeded at 1000) or the
+    checkout is rejected with PRICE_MISMATCH. The old fixture sent
+    total=100 / price_locked=10 against a Rs 10.00 (1000 paise) product,
+    which the pre-F-14 RPC accepted verbatim; the hardened RPC correctly
+    rejects it. Keep the fixture consistent with the canonical price.
+    """
+    total = int(round(qty * 1000))
     cur = conn.cursor()
     cur.execute(
         """
@@ -143,7 +153,7 @@ def _call_process_checkout(conn, product_id: str, qty: float, phone: str):
             p_customer_name    := %s,
             p_customer_phone   := %s,
             p_customer_address := '',
-            p_total_amount     := 100,
+            p_total_amount     := %s,
             p_farmer_tip       := 0,
             p_razorpay_order_id := NULL,
             p_request_ip       := '127.0.0.1',
@@ -154,10 +164,10 @@ def _call_process_checkout(conn, product_id: str, qty: float, phone: str):
             p_discount_code    := NULL,
             p_items            := jsonb_build_array(jsonb_build_object(
                 'product_id', %s::uuid, 'quantity', %s::numeric,
-                'price_locked', 10, 'name', 'Eval Product'))
+                'price_locked', 1000, 'name', 'Eval Product'))
         )
         """,
-        ("Eval Customer", phone, f"eval-{uuid.uuid4()}", product_id, qty),
+        ("Eval Customer", phone, total, f"eval-{uuid.uuid4()}", product_id, qty),
     )
     return cur.fetchone()[0]
 

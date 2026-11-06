@@ -82,11 +82,10 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
         const supabase = getSupabaseServerAdmin();
         const { data: order, error: fetchError } = await supabase
             .from('orders')
-            // R2 (#89): coupon_reservation_id is now selected — migration
-            // 20261009000000 repairs the live drift (the r89 P2 omission was
-            // necessary while 20260807000000 was unapplied; both the column
-            // and coupon_reservations now exist on live).
-            .select('id, status, payment_status, coupon_reservation_id')
+            // WO-F14 F-6: the coupon reservation is committed inside
+            // capture_razorpay_payment now — the route no longer needs
+            // coupon_reservation_id for a second, best-effort call.
+            .select('id, status, payment_status')
             .eq('razorpay_order_id', razorpay_order_id)
             .single();
 
@@ -94,55 +93,50 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             return apiError('Order not found.', 404);
         }
 
-        // Guard: never resurrect a cancelled/expired order. The optimistic lock
-        // below only guards payment_status - a CANCELLED order with
-        // payment_status PENDING would otherwise flip back to PENDING_HARVEST.
+        // Guard: never resurrect a cancelled/expired order. The capture RPC
+        // below re-checks under the row lock — this fast-fail keeps the
+        // client-facing 409 without touching the database.
         if (order.status === 'CANCELLED') {
             return apiError('Order was cancelled or expired.', 409);
         }
 
-        // 5. Idempotency: if already paid, return success (handles duplicate callbacks)
-        if (order.payment_status === 'PAID') {
-            return apiSuccess({ orderId: order.id, already_verified: true });
-        }
-
-        // 6. Transition order: AWAITING_PAYMENT → PENDING_HARVEST
-        const { data: updated, error: updateError } = await supabase
-            .from('orders')
-            .update({
-                payment_status:      'PAID',
-                status:              'PENDING_HARVEST',
-                razorpay_payment_id: razorpay_payment_id,
-            })
-            .eq('id', order.id)
-            .eq('payment_status', 'PENDING') // Optimistic lock — prevents double-update
-            .select('id');
-
-        if (updateError || !updated || updated.length === 0) {
-            console.error('[PaymentVerify] Order update failed or order not PENDING:', updateError);
-            return apiError('Failed to confirm order. Order may have expired or already been processed.', 409);
-        }
-
-        // SAGA MOVE 2 (R2, #89): commit the coupon reservation atomically via
-        // the shared commit_coupon_for_order RPC — reserved→used +
-        // coupons.current_uses+1 in ONE transaction. The previous inline
-        // block was (a) dead code (the select omitted coupon_reservation_id)
-        // and (b) a lost-update race on current_uses (read-modify-write).
-        // The same RPC serves the webhook's captured branch, so both race
-        // outcomes commit exactly once.
-        const { error: couponCommitError } = await rpcWithPolicy(
-            'commit_coupon_for_order',
-            () => supabase.rpc('commit_coupon_for_order', {
+        // 5+6. ATOMIC capture (WO-F14 F-6, chair review round 3): the guarded
+        // PENDING -> PAID flip, the razorpay_payment_id write AND the coupon-
+        // reservation commit run in ONE database transaction
+        // (capture_razorpay_payment). The previous two-step sequence marked
+        // the order PAID first and treated a coupon-commit failure as
+        // non-fatal — but a linked reservation does NOT free capacity at
+        // expiry, so a failed commit stranded a paid order with an uncounted
+        // coupon use. Fail CLOSED now: any capture failure leaves the order
+        // PENDING (no partial state); Razorpay's webhook redelivery retries
+        // the whole capture, and an already-PAID order replays through the
+        // same RPC's reconciliation path (outcome 'already_paid' retries or
+        // verifies the coupon leg — the duplicate path no longer skips it).
+        const { data: captureResult, error: captureError } = await rpcWithPolicy<any>(
+            'capture_razorpay_payment',
+            () => supabase.rpc('capture_razorpay_payment', {
                 p_order_id: order.id,
+                p_razorpay_payment_id: razorpay_payment_id,
+                p_captured_amount: null,
             })
         );
-        if (couponCommitError) {
-            // Non-fatal: the reservation stays 'reserved' → expires after
-            // 30 min → capacity freed. The order transition already won.
-            console.error('[PaymentVerify] commit_coupon_for_order failed:', couponCommitError.message);
+
+        if (captureError || captureResult?.success === false) {
+            const reason = captureError?.message || captureResult?.reason || 'capture failed';
+            console.error('[PaymentVerify] atomic capture failed:', reason);
+            // Transport/RPC failure (order untouched) -> 500 so the client
+            // retries and the webhook redelivery reconciles. Domain refusal
+            // (state changed concurrently / not capturable) -> 409.
+            return apiError(
+                'Failed to confirm order. Order may have expired or already been processed.',
+                captureError ? 500 : 409
+            );
         }
 
-        return apiSuccess({ orderId: order.id });
+        return apiSuccess({
+            orderId: order.id,
+            already_verified: captureResult?.outcome === 'already_paid',
+        });
 
     } catch (err: any) {
         console.error('[PaymentVerify] Unexpected error:', err);
