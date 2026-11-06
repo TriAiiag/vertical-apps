@@ -452,12 +452,22 @@ DECLARE
     v_max_uses INTEGER;
     v_current_uses INTEGER;
     v_reserved INTEGER;
+    v_self_reserved INTEGER := 0;
 BEGIN
     IF NEW.status IS DISTINCT FROM 'reserved' THEN
         RETURN NEW;
     END IF;
-    IF NEW.order_id IS NOT NULL OR NEW.expires_at <= NOW() THEN
-        RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: new reservations must be unlinked and unexpired';
+    IF (TG_OP = 'INSERT' AND NEW.order_id IS NOT NULL) OR NEW.expires_at <= NOW() THEN
+        RAISE EXCEPTION 'INVALID_COUPON_RESERVATION: new reservations must be unexpired and unlinked';
+    END IF;
+
+    -- An UPDATE of an already-active reservation does not consume another
+    -- unit of capacity. Exclude that same row from the existing-row count.
+    IF TG_OP = 'UPDATE'
+       AND OLD.status = 'reserved'
+       AND OLD.coupon_id = NEW.coupon_id
+       AND OLD.expires_at > NOW() THEN
+        v_self_reserved := 1;
     END IF;
 
     SELECT c.is_active, c.expires_at, c.max_uses, COALESCE(c.current_uses, 0)
@@ -474,7 +484,8 @@ BEGIN
        SET status = 'expired'
      WHERE cr.coupon_id = NEW.coupon_id
        AND cr.status = 'reserved'
-       AND cr.expires_at <= NOW();
+       AND cr.expires_at <= NOW()
+       AND (TG_OP <> 'UPDATE' OR cr.id IS DISTINCT FROM OLD.id);
 
     IF v_max_uses IS NOT NULL THEN
         SELECT COUNT(*)::INTEGER
@@ -484,7 +495,7 @@ BEGIN
           AND cr.status = 'reserved'
           AND cr.expires_at > NOW();
 
-        IF v_current_uses + v_reserved >= v_max_uses THEN
+        IF v_current_uses + v_reserved - v_self_reserved >= v_max_uses THEN
             RAISE EXCEPTION 'COUPON_USAGE_LIMIT_REACHED: coupon has no remaining reservation capacity';
         END IF;
     END IF;
@@ -495,7 +506,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_coupon_reservation_capacity ON public.coupon_reservations;
 CREATE TRIGGER trg_coupon_reservation_capacity
-BEFORE INSERT ON public.coupon_reservations
+BEFORE INSERT OR UPDATE OF coupon_id, status, expires_at, order_id ON public.coupon_reservations
 FOR EACH ROW EXECUTE FUNCTION public.enforce_coupon_reservation_capacity();
 
 REVOKE ALL ON FUNCTION public.enforce_coupon_reservation_capacity() FROM PUBLIC, anon, authenticated;
