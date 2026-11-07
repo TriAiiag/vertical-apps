@@ -67,6 +67,9 @@ Rs 1.
 | T22b | — | real `process_guest_checkout` under the authenticated first-checkout customer-first lock sequence | PASS on pre-round-4 branch head only in the sense that the defect was introduced inside this branch — deterministic pre-fix reproduction in `evidence/tests_lockorder_red.txt` (deadlock 40P01, authenticated-side victim) | PASS — no deadlock, guest order persisted, stock decremented exactly once |
 | T23a | — | real `process_checkout` for an ALREADY-LINKED customer (the branch T22 did not cover) under the guest customer-first lock sequence | PASS on pre-round-5 branch head only in the sense that the defect was introduced inside this branch — deterministic pre-fix reproduction in `evidence/tests_lockorder2_red.txt` (deadlock 40P01 inside the real RPC at the orders INSERT; authenticated-side victim, order not persisted) | PASS — no deadlock, order persisted, stock decremented exactly once |
 | T23b | — | mechanism: text-keyed product ordering deadlocks under mixed-case payload hex; the shared uuid-keyed order does not | PASS (mechanism proof, tree-independent) | PASS |
+| T24a | — | review round 6 (NF-5): an HONEST mixed cart (catalogue + non-production mock line) persists — catalogue line CANONICAL, mock line caller price | FAIL on the pre-round-6 head in the sense that the per-line assertion did not exist; the mixed-cart hole itself is `evidence/`-reproduced via T24b | PASS — canonical 3333 persisted, mock 777, total 7443 |
+| T24b | — | review round 6 (NF-5): a mixed cart with a TAMPERED catalogue line price (total consistent with the tampered price — exactly the shape the old cart-wide mock bypass accepted) | FAIL on the pre-round-6 head — `evidence/tests_mixedcart_red.txt` (the tampered mixed cart PERSISTED) | PASS — PRICE_MISMATCH, no order row |
+| T24c | — | review round 6 (NF-5): a PURE-mock cart (dev-only lane) keeps the legacy gateway-trusted total — no global rejection of legitimate mock carts | PASS (T20d parity) | PASS — total 1234 persisted |
 
 T22 was added by the review round 4 (GPT cross-review P1/P2): the guest
 customer upsert now runs BEFORE the product locks (one shared
@@ -108,6 +111,21 @@ session is again the victim, this time on the existing-customer branch) and
 on the round-5 fix (**green**: 62 PASS / 0 FAIL, run twice) —
 `tests_lockorder2_*.txt` (full run logs archived as
 `run_all_r255_{red,green,green_rerun}.log`).
+
+Review round 6 (GPT independent cross-review of `a13f173`): the guest
+mixed-cart trust boundary is now PER-LINE (NF-5 closed) — any cart containing
+a catalogue line validates that line against canonical server prices, and
+only a pure-mock cart (zero catalogue lines — impossible in production, where
+PriceResolver rejects mock items) keeps the legacy gateway-trusted total;
+T24a/b/c pin the three behaviours. The suite's synchronization barriers
+(T13/T17/T22/T23 — 27 wait loops) are now **fail-closed**: a wait state that
+is never observed within its poll window raises instead of silently
+proceeding (GPT finding 3 — a green run now PROVES the interleave happened).
+The suite total is **65 verdicts** (`run_all.sh` `EXPECTED_COUNT`).
+The whole rig is reproducible off-repo via `harness/ci_run.sh` (throwaway
+vanilla PostgreSQL 17 cluster + Supabase shim + pg_net/pg_cron stubs + full
+chain replay) and runs as the required CI gate **J5 · wo-f14 deterministic
+suite** in `.github/workflows/w1-gate.yml` (GPT finding 4).
 
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
@@ -163,7 +181,7 @@ such second invocations.
 ## Evidence status
 
 The committed `evidence/` logs are **current for this branch head** and cover
-the complete T01–T23 suite (62 verdicts per run since review round 5; the
+the complete T01–T24 suite (65 verdicts per run since review round 6; the
 runner hard-fails on any
 missing or failing verdict). They were produced on **PostgreSQL 17.11**
 (portable Debian 17.11-0+deb13u1 debs) with the `local_harness/supabase_shim.sql`
@@ -184,6 +202,9 @@ nonces and fixture stock reset:
 | `wof14_green` | 88 migrations — review round 4 fix (customer-first guest upsert, pg_proc drops) | **60 PASS / 0 FAIL** | **60 PASS / 0 FAIL** |
 | `wof14_red` (round 5) | 88 migrations — round-4 head `16b9f87` pristine, suite extended with T23 | **61 PASS / 1 FAIL** (T23a) | — |
 | `wof14_green` (round 5) | 88 migrations — round-5 fix (existing-customer lock, uuid sort keys, capacity predicate, sorted restores) | **62 PASS / 0 FAIL** | **62 PASS / 0 FAIL** |
+| `wof14_red6` (round 6) | 88 migrations — round-5 head `a13f173` pristine, suite extended with T24 | **64 PASS / 1 FAIL** (T24b — the mixed-cart hole) | — |
+| `wof14_green6` (round 6) | 88 migrations — round-6 fix (per-line mixed-cart boundary) | **65 PASS / 0 FAIL** | **65 PASS / 0 FAIL** |
+| ci_run throwaway ×2 (round 6) | 88 migrations — `harness/ci_run.sh` from-scratch cluster (shim + stubs + chain), the exact J5 CI path | **65 PASS / 0 FAIL** | **65 PASS / 0 FAIL** |
 
 On the baseline the 40 FAILs are the point: the six F-14 money-trust vectors
 (T01, T02a/b, T03, T04a, T04c) plus the checkout-boundary gaps (T10a/b/c,
@@ -223,4 +244,8 @@ cb2270b8bf3411ca153c4e6cf2dd801f75a5ff24100381a2835f6e1943e21c6a  summary_lockor
 add8c5df3c0a1959c8087b808beb419ddefd3c9e3b1b5ec7c5977f56ad413345  run_all_r255_red.log
 501d5613a83e224cc3a92c53905dfaf41687d61b9688717b11335069a86f086a  run_all_r255_green.log
 af65c62a0b29c37290c71987ec69e65154cfde987e3b08a9413141d06c9cd651  run_all_r255_green_rerun.log
+7aa3c91cd423da5211d0e7a9753c1c1db12977737b7d6771bfc858a385284b54  run_all_r256_red.log
+f3680ac06beeff54daa939f7b48a74cc7dc8384dd4f99685f4eb1ff344b27e2e  run_all_r256_green.log
+70db5aa01071edac416d1658056770be080836966ad0530c48c80b12072128d6  run_all_r256_green_rerun.log
+4797b04f3feb68c94fd4696c3630a4c0636cb3144284e12af6c3c6b93385a9ce  tests_mixedcart_red.txt
 ```
