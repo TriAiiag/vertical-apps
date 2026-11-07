@@ -39,7 +39,11 @@
 # and the product sort key is uuid-typed so mixed-case payload hex cannot
 # invert lock order. The existing-customer inversion was introduced and
 # fixed within this branch — deterministic pre-fix reproduction in the PR
-# evidence).
+# evidence). Review round 7 additions: T16b (undo against an ALREADY-RELEASED
+# escrow hold fails closed with farmer_already_paid BEFORE mutating
+# payment/coupon/escrow state — GPT r256 residual 1; the pre-fix RPC
+# reported success=true while leaving a COD_PENDING order against the
+# RELEASED hold).
 #
 # The suite is RERUN-SAFE: fixtures mint a per-run idempotency-key nonce and
 # reset fixture stock, so repeated invocations against the same test database
@@ -60,7 +64,7 @@ for t in t01_one_paise_total.sql t02_tampered_prices.sql t03_forced_paid.sql \
          t08_unauthorized.sql t09_guest_paths.sql t10_database_bounds.sql \
          t11_unit_quantities.sql t12_coupon_reservations.sql \
          t14_coupon_cancel_lifecycle.sql t15_guest_coupon_reservation.sql \
-         t16_cod_undo_coupon.sql t19_collect_cod_atomicity.sql \
+         t16_cod_undo_coupon.sql t16b_cod_undo_released_hold.sql t19_collect_cod_atomicity.sql \
          t20_guest_trust_boundary.sql t21_razorpay_capture_atomicity.sql \
          t24_guest_mixed_cart.sql; do
     psql -X -q -v ON_ERROR_STOP=1 -f "$t" >> "$LOG" 2>&1 || true
@@ -89,7 +93,7 @@ echo "===================================================="
 PASS_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG" || true)
 FAIL_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG" || true)
 TOTAL_COUNT=$((PASS_COUNT + FAIL_COUNT))
-EXPECTED_COUNT=65
+EXPECTED_COUNT=66
 echo "summary: $PASS_COUNT PASS / $FAIL_COUNT FAIL (log: $LOG)"
 if [ "$TOTAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
     echo "FAIL: expected $EXPECTED_COUNT verdicts, observed $TOTAL_COUNT — one or more test files may not have emitted a verdict."

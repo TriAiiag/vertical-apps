@@ -4,6 +4,8 @@ import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIP } from '@/lib/security/ip-utils';
 import { requireCustomerSession } from '@/lib/security/route-guards';
 import { getSupabaseServerClient } from '@/lib/security/route-guards';
+import { Money } from "@/lib/finance/money";
+import type { Paise } from "@/lib/finance/types";
 
 export async function POST(req: NextRequest) {
     try {
@@ -71,12 +73,16 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: `Minimum order value of ₹${coupon.min_order_value} required` }, { status: 400 });
         }
 
-        // Calculate discount
-        let discountAmount = 0;
+        // Calculate discount (r257, GPT r256 residual 2): the preview must
+        // show the SAME integer paise the charge path will take. The old
+        // float form (cartTotal * value / 100) returned a non-integer paise
+        // drift for fractional rates (1.15% of 3000p previewed as
+        // 34.499999999999996p while checkout charges the NUMERIC-exact 35p).
+        let discountAmount: Paise;
         if (coupon.discount_type === 'percentage') {
-            discountAmount = cartTotal * (coupon.discount_value / 100);
+            discountAmount = Money.percentageDiscount(cartTotal as Paise, coupon.discount_value || 0);
         } else {
-            discountAmount = coupon.discount_value;
+            discountAmount = coupon.discount_value as Paise;
         }
 
         // Ensure discount doesn't exceed total

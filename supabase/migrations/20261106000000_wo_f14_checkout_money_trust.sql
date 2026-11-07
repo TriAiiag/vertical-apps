@@ -1298,6 +1298,8 @@ DECLARE
     v_updated_at TIMESTAMPTZ;
     v_order_status TEXT;
     v_updated_coupon UUID;
+    v_hold_status TEXT;
+    v_reversed_hold UUID;
 BEGIN
     -- Serialize undo against collection, cancellation and coupon commit.
     SELECT o.coupon_reservation_id, o.payment_method, o.payment_status, o.updated_at, o.status
@@ -1317,6 +1319,40 @@ BEGIN
     END IF;
     IF v_updated_at < NOW() - INTERVAL '24 hours' THEN
         RETURN jsonb_build_object('success', FALSE, 'reason', 'undo_window_expired');
+    END IF;
+
+    -- GPT r256 residual 1 (fail-closed escrow guard): lock and inspect the
+    -- capture-time escrow hold BEFORE any order/coupon mutation. A RELEASED
+    -- hold means the release lane already paid the farmer out of this
+    -- order's cash; flipping the order back to COD_PENDING anyway would
+    -- persist a COD_PENDING order against a RELEASED hold — a money-state
+    -- contradiction that re-collection then trips over (COD_ESCROW_CONFLICT).
+    -- Refuse up front instead of silently succeeding with an unreversed
+    -- hold. A PENDING hold is the normal reversible case; a REVERSED hold
+    -- is the collect->undo terminal state this RPC itself writes (reachable
+    -- with COD_PAID only as a legacy anomaly; nothing to reverse, and
+    -- re-collection reopens it); a missing row is a pre-escrow legacy order
+    -- (nothing to reverse; re-collection inserts a fresh hold).
+    -- Lock order stays order -> escrow, the same discipline as
+    -- collect/cancel/release, so no new lock cycle is introduced.
+    SELECT status INTO v_hold_status
+      FROM public.escrow_ledger
+     WHERE order_id = p_order_id
+       AND type = 'ESCROW_HOLD'
+       FOR UPDATE;
+
+    IF v_hold_status = 'RELEASED' THEN
+        RETURN jsonb_build_object(
+            'success', FALSE,
+            'reason', 'farmer_already_paid',
+            'hint', 'escrow hold already released to payout; use the refund lane');
+    END IF;
+    IF v_hold_status IS NOT NULL
+       AND v_hold_status NOT IN ('PENDING', 'REVERSED') THEN
+        RETURN jsonb_build_object(
+            'success', FALSE,
+            'reason', 'escrow_hold_not_reversible',
+            'hold_status', v_hold_status);
     END IF;
 
     IF v_reservation IS NOT NULL THEN
@@ -1369,13 +1405,23 @@ BEGIN
         RAISE EXCEPTION 'COD_UNDO_RACE: payment state changed before undo completed';
     END IF;
 
+    -- Reverse exactly the PENDING hold verified and locked above. Under the
+    -- escrow row lock the state cannot change between the guard and this
+    -- update, so a zero-row reversal of a lock-verified PENDING hold is a
+    -- bug, not a success — fail loud instead of reporting outcome='undone'
+    -- with a hold left PENDING (GPT r256 residual 1).
     UPDATE public.escrow_ledger
        SET status = 'REVERSED',
            processed_at = NOW(),
            updated_at = NOW()
      WHERE order_id = p_order_id
        AND type = 'ESCROW_HOLD'
-       AND status = 'PENDING';
+       AND status = 'PENDING'
+    RETURNING id INTO v_reversed_hold;
+
+    IF v_hold_status = 'PENDING' AND v_reversed_hold IS NULL THEN
+        RAISE EXCEPTION 'COD_ESCROW_UNDO_RACE: pending hold not reversed under lock';
+    END IF;
 
     RETURN jsonb_build_object('success', TRUE, 'outcome', 'undone');
 END;

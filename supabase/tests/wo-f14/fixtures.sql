@@ -126,7 +126,8 @@ VALUES ('WOF14PCT10', 'percentage', 10.00, 1000, null, 0, true),
 ('WOF14DEADLK', 'fixed', 100, 0, 50, 0, true),
 ('WOF14COLLECT', 'fixed', 250, 0, 1, 0, true),
 ('WOF14CAPTURE', 'fixed', 250, 0, 5, 0, true),
-('WOF14PCT35', 'percentage', 35.00, 0, null, 0, true)
+('WOF14PCT35', 'percentage', 35.00, 0, null, 0, true),
+('WOF14UNDOREL', 'fixed', 250, 0, 1, 0, true)
 ON CONFLICT (code) DO NOTHING;
 
 -- Make the limited-use test fixtures deterministic on every rerun.
@@ -134,10 +135,10 @@ DELETE FROM coupon_reservations cr
 USING coupons c
 WHERE
   cr.coupon_id = c.id
-  AND c.code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO', 'WOF14DEADLK', 'WOF14COLLECT', 'WOF14CAPTURE', 'WOF14PCT35');
+  AND c.code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO', 'WOF14DEADLK', 'WOF14COLLECT', 'WOF14CAPTURE', 'WOF14PCT35', 'WOF14UNDOREL');
 UPDATE coupons
 SET current_uses = 0, is_active = true, expires_at = null
-WHERE code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO', 'WOF14DEADLK', 'WOF14COLLECT', 'WOF14CAPTURE', 'WOF14PCT35');
+WHERE code IN ('WOF14LIMIT', 'WOF14RACE', 'WOF14CANCELA', 'WOF14CANCELB', 'WOF14GUEST', 'WOF14UNDO', 'WOF14DEADLK', 'WOF14COLLECT', 'WOF14CAPTURE', 'WOF14PCT35', 'WOF14UNDOREL');
 
 -- Victim order for the gateway-order-binding tests (T4b/T4c): a legitimate
 -- RAZORPAY order that already owns razorpay_order_id 'order_WOF14VICTIM01'.
