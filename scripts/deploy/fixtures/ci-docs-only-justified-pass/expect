@@ -1,0 +1,4 @@
+exit=0
+grep=CI-GATE: PASS
+grep=justified by its path filter
+neg=never registered

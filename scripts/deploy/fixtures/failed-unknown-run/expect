@@ -1,0 +1,4 @@
+exit=1
+grep=failed or cancelled push run
+grep=New Future Gate
+min_polls=1

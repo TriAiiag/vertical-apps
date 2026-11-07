@@ -1,0 +1,3 @@
+exit=1
+grep=cannot prove path-filtered absence
+neg=CI-GATE: PASS

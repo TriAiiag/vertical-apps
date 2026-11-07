@@ -1,0 +1,4 @@
+exit=1
+grep=never registered
+grep=Secrets Scan
+neg=CI-GATE: PASS

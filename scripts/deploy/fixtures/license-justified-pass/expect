@@ -1,0 +1,4 @@
+exit=0
+grep=CI-GATE: PASS
+grep=License Gate
+neg=never registered

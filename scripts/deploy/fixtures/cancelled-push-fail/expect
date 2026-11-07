@@ -1,0 +1,4 @@
+exit=1
+grep=failed or cancelled push run
+grep=CI=cancelled
+min_polls=1

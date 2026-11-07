@@ -19,25 +19,60 @@ name: Vercel Production Deploy
 #   P1  Production deploys only from refs/heads/main. The deploy job is
 #       skipped for any other manually dispatched ref (`if:` guard) AND it
 #       runs in the protected `production` GitHub environment, whose
-#       deployment branch policy admits only `main`. Moving VERCEL_TOKEN
-#       from repo secrets into the production environment (dashboard drag)
-#       adds defense-in-depth — flagged for the owner.
-#   P2  The deploy WAITS for every other workflow run on the same commit
-#       SHA to complete and requires success/skipped before building. A
-#       commit whose CI is still running (or has failed) is never deployed.
+#       deployment branch policy admits only `main`.
+#   P2  The deploy waits for same-commit CI before building.
+#
+# Hardening (r258 — GPT r257 review of 4abaaa7, finding 1 / P2):
+#   The r257 wait step only checked the runs *currently visible* for the
+#   deploy SHA, so a mandatory workflow whose run had not registered yet
+#   (or never: disabled/renamed workflow) was invisible, and conclusion
+#   `skipped` was accepted for every workflow. The wait is now a dedicated
+#   fail-closed gate, `scripts/deploy/ci-gate.sh`:
+#     * an explicit allowlist of 8 MANDATORY push-to-main workflows must be
+#       present for the exact SHA, each concluding `success`;
+#     * path-conditional workflows (CI, License Gate) may be absent only if
+#       the commit's changed files prove their path filter excludes them
+#       (commits-API file list; the 300-entry cap counts as unprovable);
+#     * missing required runs are tolerated only within a bounded
+#       registration grace (300 s), then the deploy is refused;
+#     * `skipped` is acceptable only for push runs of workflows outside the
+#       allowlists; a mandatory/conditional `skipped` is a hard failure;
+#     * green must be stable on 2 consecutive polls before PASS;
+#     * runs with event != push (cron, manual dispatch of other workflows)
+#       are out of scope — they are not caused by this commit.
+#   The gate ships with a 13-scenario simulation suite
+#   (scripts/deploy/test-ci-gate.sh) that runs in the CI workflow on every
+#   PR, including the two negative simulations GPT required: a required
+#   workflow that registers late, and one that never appears.
+#
+#   Rehearsal: workflow_dispatch accepts a `dry_run` input — the gate, env
+#   pull and build execute, the final deploy step is skipped. Use it to
+#   exercise this workflow on main without producing a deployment.
+#
+# Secret scoping (owner action, completed 2026-11-07T10:12:02Z, verified via
+# the REST API): VERCEL_TOKEN now lives ONLY in the protected `production`
+# environment (branch policy: main, policy id 65833920); the repository-level
+# copy was removed. A fail-fast preflight below refuses to run when the
+# secret is unavailable in this environment.
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Rehearsal mode: run the CI gate + Vercel pull/build, skip the final deploy'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
 
+# A rehearsal must never queue behind (or be queued behind) a real deploy.
 concurrency:
-  group: vercel-production-deploy
+  group: vercel-production-deploy${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '-rehearsal' || '' }}
   cancel-in-progress: false
 
 env:
@@ -53,7 +88,8 @@ jobs:
     timeout-minutes: 30
     # P1: a workflow_dispatch on any non-main ref must not deploy production.
     if: github.ref == 'refs/heads/main'
-    # P1: protected environment — deployment branch policy: main only.
+    # P1: protected environment — deployment branch policy: main only
+    # (server-side policy verified 2026-11-07 via the environments API).
     environment:
       name: production
     steps:
@@ -66,59 +102,56 @@ jobs:
           node-version: 20
           cache: npm
 
+      # Fail fast with a readable message if the production environment
+      # secret is missing (e.g. token rotated out of the environment).
+      - name: Preflight — VERCEL_TOKEN available in this environment
+        env:
+          VERCEL_TOKEN_CHECK: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN_CHECK" ]; then
+            echo "::error::VERCEL_TOKEN is not available in the 'production' environment — refusing to deploy. It must be an environment secret (owner action), not a repository secret."
+            exit 1
+          fi
+          echo "VERCEL_TOKEN present in the production environment."
+
       # P1: install the pinned CLI once; later steps use `npx --no-install`
       # so they can never silently resolve a different version.
       - name: Install pinned Vercel CLI
         run: npm install --no-save --no-audit --no-fund "vercel@${VERCEL_CLI_VERSION}"
 
-      # P2: same-commit CI gate. Workflows that run on push-to-main
-      # (CI, Secrets Scan, Semgrep, Evals, Behavioral Evals) are waited on;
-      # PR-only gates (W1, Merge Integrity, SQL Ratchet) verified the same
-      # tree at PR time and have no runs on the merge SHA. This workflow's
-      # own runs are excluded (they would never complete otherwise).
-      - name: Wait for same-commit CI to succeed
+      # P2 (r258): fail-closed same-commit CI gate. Requires every mandatory
+      # push-to-main workflow to be present with conclusion success for the
+      # exact deploy SHA; justifies path-conditional absences against the
+      # commit's changed files; bounds registration grace and total wait.
+      # See scripts/deploy/ci-gate.sh for the full contract.
+      - name: Wait for same-commit CI to succeed (fail-closed gate)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEPLOY_SHA: ${{ github.sha }}
         run: |
-          set -euo pipefail
-          deadline=$((SECONDS + 1500))  # 25 minutes
-          while :; do
-            runs=$(gh api --paginate \
-              "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${DEPLOY_SHA}&per_page=100" \
-              --jq '.workflow_runs[]
-                    | select(.name != "Vercel Production Deploy")
-                    | "\(.status) \(.conclusion // "-") \(.name)"')
-            pending=$(printf '%s\n' "$runs" | awk '$1 != "completed"' | wc -l)
-            failed=$(printf '%s\n' "$runs" \
-              | awk '$1 == "completed" && $2 != "success" && $2 != "skipped"' | wc -l)
-            if [ "$failed" -gt 0 ]; then
-              echo "::error::CI on ${DEPLOY_SHA} reported failure/cancellation — production deploy refused."
-              printf '%s\n' "$runs"
-              exit 1
-            fi
-            if [ "$pending" -eq 0 ]; then
-              echo "All CI workflows on ${DEPLOY_SHA} completed successfully:"
-              printf '%s\n' "$runs"
-              exit 0
-            fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error::Timed out waiting for CI on ${DEPLOY_SHA}:"
-              printf '%s\n' "$runs"
-              exit 1
-            fi
-            echo "Waiting for ${pending} workflow run(s) on ${DEPLOY_SHA} ..."
-            sleep 30
-          done
+          bash scripts/deploy/ci-gate.sh \
+            --repo "${GITHUB_REPOSITORY}" \
+            --sha "${{ github.sha }}"
 
       - name: Install Monorepo Dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Pull Vercel Environment Configuration
-        run: npx --no-install vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --no-install vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
       - name: Build Project Artifacts
-        run: npx --no-install vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --no-install vercel build --prod --token="$VERCEL_TOKEN"
 
       - name: Deploy Prebuilt Output to Vercel
-        run: npx --no-install vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --no-install vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Rehearsal summary (dry-run — no deployment was made)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          echo "::notice::Dry-run rehearsal completed: CI gate passed, production environment pulled, prod build succeeded. The deploy step was skipped by request; no deployment was created."
