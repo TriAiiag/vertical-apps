@@ -1,0 +1,58 @@
+name: Vercel Production Deploy
+
+# Automatically deploys to https://vertical-apps.vercel.app whenever code
+# merges into main, or when triggered manually via workflow_dispatch.
+#
+# Architectural Context:
+#   Vercel Hobby plan does not permit native GitHub automatic deployments for
+#   private repositories owned by an organization (TriAiiag/vertical-apps).
+#   This GitHub Action provides enterprise-grade CI/CD by pulling production
+#   environment variables from Vercel, prebuilding the application, and
+#   deploying atomically with zero monthly fees.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Vercel (Production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Monorepo Dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Pull Vercel Environment Configuration
+        run: npx vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
+          VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
+
+      - name: Build Project Artifacts
+        run: npx vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
+          VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
+
+      - name: Deploy Prebuilt Output to Vercel
+        run: npx vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
+          VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
