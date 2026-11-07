@@ -63,6 +63,14 @@ Rs 1.
 | T21f1/f2 | — | COD order (`not_a_razorpay_order`) and CANCELLED razorpay order (`order_cancelled`) refused without writes | **FAIL** | PASS |
 | T14c | — | unflagged cancel of a COD_PAID order refused; refund-flagged cancel: REFUND_INITIATED + hold REVERSED + coupon use reversed + stock restored, atomically | **FAIL** — baseline cancel ignored the collected-cash state | PASS |
 | T19d | — | pre-delivery collection refused with no state change | **FAIL** — baseline collected at any stage | PASS — `order_not_in_collection_stage` |
+| T22a | — | raw-lock mechanism: products→customer vs customer→products inversion deadlocks; shared customer-first order does not | PASS (mechanism proof, tree-independent) | PASS |
+| T22b | — | real `process_guest_checkout` under the authenticated first-checkout customer-first lock sequence | PASS on pre-round-4 branch head only in the sense that the defect was introduced inside this branch — deterministic pre-fix reproduction in `evidence/tests_lockorder_red.txt` (deadlock 40P01, authenticated-side victim) | PASS — no deadlock, guest order persisted, stock decremented exactly once |
+
+T22 was added by the review round 4 (GPT cross-review P1/P2): the guest
+customer upsert now runs BEFORE the product locks (one shared
+customer → products → coupons → reservations discipline), and all three
+function replacements drop deployed overloads through `pg_proc`
+(42725-safe, `.agents/AGENTS.md` §2) instead of hardcoded signatures.
 
 T10–T21 were added progressively (T10–T16 after the original 17-verdict
 evidence; T17/T19/T20 by the pre-PR adversarial review; T14c/T19d/T20e/T21
@@ -73,7 +81,10 @@ money-trust vectors plus the checkout-boundary, coupon-lifecycle,
 collection-atomicity, guest-trust, Razorpay-capture-atomicity, COD-refund and
 canonical-line-persistence gaps live), fix **58 PASS / 0 FAIL** — from the
 root migration tree and from the `apps/os-gateway` tree copy, each run twice
-on the same disposable database.
+on the same disposable database. Review round 4 re-ran the extended suite
+(60 verdicts) on the round-3 branch head (**red**: 59 PASS / 1 FAIL — T22b
+deadlocks, the authenticated-side session is the victim) and on the round-4
+fix (**green**: 60 PASS / 0 FAIL, run twice) — `tests_lockorder_*.txt`.
 
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
@@ -129,7 +140,8 @@ such second invocations.
 ## Evidence status
 
 The committed `evidence/` logs are **current for this branch head** and cover
-the complete T01–T21 suite (58 verdicts per run; the runner hard-fails on any
+the complete T01–T22 suite (60 verdicts per run since review round 4; the
+runner hard-fails on any
 missing or failing verdict). They were produced on **PostgreSQL 17.11**
 (portable Debian 17.11-0+deb13u1 debs) with the `local_harness/supabase_shim.sql`
 platform shim — **not** a live Supabase/PostgREST integration run. The
@@ -145,6 +157,8 @@ nonces and fixture stock reset:
 | `wof14_base` | 87 pristine baseline migrations (origin/main `a4a0d08`, migration-equivalent to base `902d900`) | **18 PASS / 40 FAIL** | **18 PASS / 40 FAIL** |
 | `wof14_fix` | 88 migrations — root `supabase/migrations/` tree | **58 PASS / 0 FAIL** | **58 PASS / 0 FAIL** |
 | `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **58 PASS / 0 FAIL** | **58 PASS / 0 FAIL** |
+| `wof14_red` | 88 migrations — branch head `0ef339b` code, suite extended with T22 | **59 PASS / 1 FAIL** (T22b) | — |
+| `wof14_green` | 88 migrations — review round 4 fix (customer-first guest upsert, pg_proc drops) | **60 PASS / 0 FAIL** | **60 PASS / 0 FAIL** |
 
 On the baseline the 40 FAILs are the point: the six F-14 money-trust vectors
 (T01, T02a/b, T03, T04a, T04c) plus the checkout-boundary gaps (T10a/b/c,
@@ -173,4 +187,8 @@ da853667a2eb5e9c8cf23e1c766babe3a0c8afdf3be6db2b7c9d660c19fd59ca  summary_fix.tx
 e4b0e7a9d79d434adddad8cd67cc477c736363fadb48cb63440a51c3ae04f11a  summary_fix_rerun.txt
 0ec456ee6b93bf7da4a59e753a4082058e7e9dd71dd4c777c65927d690c82821  summary_fixapp.txt
 16dab625fd4918fdc81be622862151e3bdac5af33bb4017622868135a29e17e1  summary_fixapp_rerun.txt
+547b0c7e8f632ccc2d64252e08f58b1793c4fef6b3130f7426a171ed26714bef  tests_lockorder_red.txt
+364b42e74a463233fc06d734f84e32ab051cb17152503cc52213afbd398cc9cd  tests_lockorder_green.txt
+3cd1f02839ed50fb342501e7958d30b6b279e0e95fddfdeccf68e21ed963f14b  tests_lockorder_green_rerun.txt
+6fc5ba2b6fa005cd6606aa7325c624445f7bd39d24f4b5cab1f7ecd5e95e95e5  summary_lockorder.txt
 ```

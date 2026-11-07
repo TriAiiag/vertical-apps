@@ -132,11 +132,29 @@
 --     caller-supplied line values.
 -- ============================================================================
 
--- The previous 10-argument identity must be removed; otherwise PostgREST
--- may see overlapping overloads when the new optional parameter is omitted.
-DROP FUNCTION IF EXISTS public.process_checkout(
-    INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB
-);
+-- The previous identities must be removed; otherwise PostgREST may see
+-- overlapping overloads when the new optional parameters are omitted.
+-- 42725-safe (.agents/AGENTS.md §2, dynamic catalog introspection): a
+-- hardcoded signature only drops the identity this branch knows about; a
+-- deployed database may carry an unexpected overload that would survive
+-- the drop and collide with the new definition. Discover every overload
+-- through pg_proc and drop it by its catalog identity.
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT p.oid AS fn_oid,
+               pg_get_function_identity_arguments(p.oid) AS ident_args
+          FROM pg_catalog.pg_proc p
+          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public'
+           AND p.proname = 'process_checkout'
+    LOOP
+        EXECUTE format('DROP FUNCTION public.process_checkout(%s)', r.ident_args);
+    END LOOP;
+END
+$$;
 
 CREATE OR REPLACE FUNCTION public.process_checkout(
     p_total_amount          INTEGER,
@@ -918,7 +936,24 @@ COMMENT ON FUNCTION public.capture_razorpay_payment(UUID, TEXT, INTEGER) IS
 -- cancellation outright), restores stock and reverses the committed coupon
 -- use. The pre-existing PENDING -> FAILED hygiene for the online rail is
 -- unchanged.
-DROP FUNCTION IF EXISTS public.cancel_order_and_restore_stock(UUID);
+-- 42725-safe catalog-driven replacement (.agents/AGENTS.md §2): drop every
+-- deployed overload of the cancel RPC by its pg_proc identity.
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT p.oid AS fn_oid,
+               pg_get_function_identity_arguments(p.oid) AS ident_args
+          FROM pg_catalog.pg_proc p
+          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public'
+           AND p.proname = 'cancel_order_and_restore_stock'
+    LOOP
+        EXECUTE format('DROP FUNCTION public.cancel_order_and_restore_stock(%s)', r.ident_args);
+    END LOOP;
+END
+$$;
 
 CREATE OR REPLACE FUNCTION public.cancel_order_and_restore_stock(
     p_order_id UUID,
@@ -1348,9 +1383,24 @@ TO service_role;
 
 
 
-DROP FUNCTION IF EXISTS public.process_guest_checkout(
-    TEXT, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB
-);
+-- 42725-safe catalog-driven replacement (.agents/AGENTS.md §2): drop every
+-- deployed overload of the guest RPC by its pg_proc identity.
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT p.oid AS fn_oid,
+               pg_get_function_identity_arguments(p.oid) AS ident_args
+          FROM pg_catalog.pg_proc p
+          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public'
+           AND p.proname = 'process_guest_checkout'
+    LOOP
+        EXECUTE format('DROP FUNCTION public.process_guest_checkout(%s)', r.ident_args);
+    END LOOP;
+END
+$$;
 
 CREATE OR REPLACE FUNCTION public.process_guest_checkout(
     p_customer_name     TEXT,
@@ -1462,6 +1512,32 @@ BEGIN
     IF v_method = 'COD' AND p_razorpay_order_id IS NOT NULL THEN
         RAISE EXCEPTION 'COD_ORDER_CANNOT_BIND_GATEWAY_ID: a COD order never carries a Razorpay gateway order id (r128 C1)';
     END IF;
+
+    -- LOCK ORDER CONTRACT (review round 4, P2): the authenticated
+    -- process_checkout upserts the customer row (ON CONFLICT (phone_number)
+    -- DO UPDATE takes the row lock) BEFORE locking product rows. The guest
+    -- path previously locked products first and upserted the customer last,
+    -- so a guest checkout racing an authenticated FIRST checkout on the same
+    -- phone and product deadlocked (guest holds product, wants customer;
+    -- auth holds customer, wants product; PostgreSQL aborts one with 40P01).
+    -- Upsert the customer FIRST so both paths share the customer -> products
+    -- -> coupons -> reservations discipline. The upsert is inside the same
+    -- transaction: any later failure rolls it back with everything else.
+    INSERT INTO public.customers AS customers (full_name, phone_number, address, status, user_id)
+    VALUES (
+        COALESCE(NULLIF(TRIM(p_customer_name), ''), 'Guest Customer'),
+        p_customer_phone,
+        COALESCE(NULLIF(TRIM(p_customer_address), ''), ''),
+        'active',
+        NULL
+    )
+    ON CONFLICT (phone_number) DO UPDATE
+        SET full_name    = COALESCE(NULLIF(TRIM(EXCLUDED.full_name), ''), customers.full_name),
+            address      = COALESCE(NULLIF(TRIM(EXCLUDED.address), ''), customers.address),
+            total_orders = customers.total_orders + 1,
+            total_spent  = customers.total_spent + p_total_amount,
+            updated_at   = NOW()
+    RETURNING id INTO v_customer_id;
 
     -- Lock real catalogue rows in deterministic order and mirror PriceResolver
     -- quantity rules (kg quarter-step; other units whole; max 1000 per line).
@@ -1594,22 +1670,6 @@ BEGIN
             v_discount_amount := (v_discount_result->>'discount_amount')::INTEGER;
         END IF;
     END IF;
-
-    INSERT INTO public.customers AS customers (full_name, phone_number, address, status, user_id)
-    VALUES (
-        COALESCE(NULLIF(TRIM(p_customer_name), ''), 'Guest Customer'),
-        p_customer_phone,
-        COALESCE(p_customer_address, ''),
-        'active',
-        NULL
-    )
-    ON CONFLICT (phone_number) DO UPDATE
-        SET full_name    = COALESCE(NULLIF(TRIM(EXCLUDED.full_name), ''), customers.full_name),
-            address      = COALESCE(NULLIF(TRIM(EXCLUDED.address), ''), customers.address),
-            total_orders = customers.total_orders + 1,
-            total_spent  = customers.total_spent + p_total_amount,
-            updated_at   = NOW()
-    RETURNING id INTO v_customer_id;
 
     INSERT INTO public.orders (
         customer_id, customer_name, customer_phone, customer_address,

@@ -19,7 +19,7 @@
 # T14a/b, T15a/b, T16, T19a/b/c, T20a/b/c (tip ceiling, quantity/cart
 # bounds, unit-aware quantities across every supported unit, coupon
 # reservation capacity and lifecycle, guest-path and COD-undo coupon safety,
-# atomic COD collection, guest money-trust boundary). With the fix all 58
+# atomic COD collection, guest money-trust boundary). With the fix all 60
 # verdicts PASS. Behaviour tests T04b, T05*, T06, T07, T08*, T09*, T10d/e,
 # T11b, T12e, T17a/b, T20d PASS on BOTH trees (T17b also passes on baseline:
 # the old baseline cancel takes no coupon locks; the inversion was introduced
@@ -29,7 +29,10 @@
 # T21a..T21f2 (atomic Razorpay capture, reconciliation replay, underpayment
 # and invalid-reservation refusals, rail/cancelled guards); T13 is now
 # barrier-coordinated (overlap-observing) and T14b asserts the refused-cancel
-# state with payment/escrow/coupon artefacts intact.
+# state with payment/escrow/coupon artefacts intact. Review round 4
+# additions: T22a/T22b (guest<->authenticated customer-before-product lock
+# order; the guest-side inversion was introduced and fixed within this
+# branch — deterministic pre-fix reproduction in the PR evidence).
 #
 # The suite is RERUN-SAFE: fixtures mint a per-run idempotency-key nonce and
 # reset fixture stock, so repeated invocations against the same test database
@@ -60,6 +63,10 @@ bash t13_coupon_reservation_concurrency.sh >> "$LOG" 2>&1
 # order minted first; the setup file is rerun-safe (per-run nonce key).
 psql -X -q -v ON_ERROR_STOP=1 -f t17_setup.sql >> "$LOG" 2>&1 || true
 bash t17_checkout_cancel_lockorder.sh >> "$LOG" 2>&1
+# T22 (deterministic guest<->authenticated customer/product lock-order proof)
+# is self-contained: it mints its own guest customer row and uses the suite
+# nonce for its idempotency key.
+bash t22_guest_auth_lockorder.sh >> "$LOG" 2>&1
 
 echo ""
 echo "===== WO-F14 regression suite — db=${PGDATABASE} ====="
@@ -69,7 +76,7 @@ echo "===================================================="
 PASS_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG" || true)
 FAIL_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG" || true)
 TOTAL_COUNT=$((PASS_COUNT + FAIL_COUNT))
-EXPECTED_COUNT=58
+EXPECTED_COUNT=60
 echo "summary: $PASS_COUNT PASS / $FAIL_COUNT FAIL (log: $LOG)"
 if [ "$TOTAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
     echo "FAIL: expected $EXPECTED_COUNT verdicts, observed $TOTAL_COUNT — one or more test files may not have emitted a verdict."

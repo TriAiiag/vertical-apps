@@ -1,0 +1,19 @@
+== review round 4 (P1 catalog-driven drops + P2 guest customer-first lock order) ==
+red  (pre-fix migration @ 0ef339b, suite adds T22):
+summary: 59 PASS / 1 FAIL — T22b FAIL: guest<->authenticated lock inversion
+       observed: deadlocks=1 order=<persisted> rpc_ok=1 stock_delta=1.00
+       (the deadlock victim was the session holding the authenticated
+       customer-first sequence; the guest order survived — in production
+       terms the authenticated checkout dies with a 40P01 error).
+green (fix applied: guest upsert moved before the product locks):
+summary: 60 PASS / 0 FAIL (log: run_all_3810.log)
+green rerun (rerun-safety, fresh nonce):
+summary: 60 PASS / 0 FAIL (log: run_all_4061.log)
+
+pg_proc identity counts on the fixed replay (expect exactly one each):
+  cancel_order_and_restore_stock|1 / process_checkout|1 / process_guest_checkout|1
+
+P1 probe (scratch copy of the fixed db): rogue overload process_checkout(TEXT)
+seeded -> before DO block: 2 identities; after DO block: 0 (the migration's
+CREATE then installs the single new identity) — an unexpected deployed
+overload can no longer survive the drop and collide via PostgREST 42725.
