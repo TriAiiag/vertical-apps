@@ -9,6 +9,22 @@ name: Vercel Production Deploy
 #   This GitHub Action provides enterprise-grade CI/CD by pulling production
 #   environment variables from Vercel, prebuilding the application, and
 #   deploying atomically with zero monthly fees.
+#
+# Hardening (r257 — GPT/Codex cross-review of 3fbe51f):
+#   P1  The Vercel CLI is PINNED to an exact version and installed once per
+#       run (`npm install --no-save vercel@${VERCEL_CLI_VERSION}`); every
+#       later step invokes it through `npx --no-install`, so nothing resolves
+#       a floating `latest` at deploy time. Bump VERCEL_CLI_VERSION
+#       deliberately, in its own reviewed PR.
+#   P1  Production deploys only from refs/heads/main. The deploy job is
+#       skipped for any other manually dispatched ref (`if:` guard) AND it
+#       runs in the protected `production` GitHub environment, whose
+#       deployment branch policy admits only `main`. Moving VERCEL_TOKEN
+#       from repo secrets into the production environment (dashboard drag)
+#       adds defense-in-depth — flagged for the owner.
+#   P2  The deploy WAITS for every other workflow run on the same commit
+#       SHA to complete and requires success/skipped before building. A
+#       commit whose CI is still running (or has failed) is never deployed.
 
 on:
   push:
@@ -16,16 +32,30 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: vercel-production-deploy
   cancel-in-progress: false
+
+env:
+  # Pinned toolchain — the deploy must not resolve a floating CLI version.
+  VERCEL_CLI_VERSION: '65.12.1'
+  VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
+  VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
 
 jobs:
   deploy:
     name: Deploy to Vercel (Production)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 30
+    # P1: a workflow_dispatch on any non-main ref must not deploy production.
+    if: github.ref == 'refs/heads/main'
+    # P1: protected environment — deployment branch policy: main only.
+    environment:
+      name: production
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -36,23 +66,59 @@ jobs:
           node-version: 20
           cache: npm
 
+      # P1: install the pinned CLI once; later steps use `npx --no-install`
+      # so they can never silently resolve a different version.
+      - name: Install pinned Vercel CLI
+        run: npm install --no-save --no-audit --no-fund "vercel@${VERCEL_CLI_VERSION}"
+
+      # P2: same-commit CI gate. Workflows that run on push-to-main
+      # (CI, Secrets Scan, Semgrep, Evals, Behavioral Evals) are waited on;
+      # PR-only gates (W1, Merge Integrity, SQL Ratchet) verified the same
+      # tree at PR time and have no runs on the merge SHA. This workflow's
+      # own runs are excluded (they would never complete otherwise).
+      - name: Wait for same-commit CI to succeed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 1500))  # 25 minutes
+          while :; do
+            runs=$(gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${DEPLOY_SHA}&per_page=100" \
+              --jq '.workflow_runs[]
+                    | select(.name != "Vercel Production Deploy")
+                    | "\(.status) \(.conclusion // "-") \(.name)"')
+            pending=$(printf '%s\n' "$runs" | awk '$1 != "completed"' | wc -l)
+            failed=$(printf '%s\n' "$runs" \
+              | awk '$1 == "completed" && $2 != "success" && $2 != "skipped"' | wc -l)
+            if [ "$failed" -gt 0 ]; then
+              echo "::error::CI on ${DEPLOY_SHA} reported failure/cancellation — production deploy refused."
+              printf '%s\n' "$runs"
+              exit 1
+            fi
+            if [ "$pending" -eq 0 ]; then
+              echo "All CI workflows on ${DEPLOY_SHA} completed successfully:"
+              printf '%s\n' "$runs"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for CI on ${DEPLOY_SHA}:"
+              printf '%s\n' "$runs"
+              exit 1
+            fi
+            echo "Waiting for ${pending} workflow run(s) on ${DEPLOY_SHA} ..."
+            sleep 30
+          done
+
       - name: Install Monorepo Dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Pull Vercel Environment Configuration
-        run: npx vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-        env:
-          VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
-          VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
+        run: npx --no-install vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build Project Artifacts
-        run: npx vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-        env:
-          VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
-          VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
+        run: npx --no-install vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy Prebuilt Output to Vercel
-        run: npx vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
-        env:
-          VERCEL_ORG_ID: team_FRqdjPXaM3AxuSp23SZbTFHW
-          VERCEL_PROJECT_ID: prj_BGXYAPUh8qNtc7FyxGraqixOi7IK
+        run: npx --no-install vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
