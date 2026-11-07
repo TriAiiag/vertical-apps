@@ -87,21 +87,29 @@ INSERT INTO wof14_barrier VALUES ('t23-b-pid', pg_backend_pid()::text)
 BEGIN;
 SELECT 1 FROM public.customers WHERE phone_number='$PHONE' FOR UPDATE;
 DO \$\$
-DECLARE v_apid BIGINT;
+DECLARE
+  v_ok BOOLEAN;  v_apid BIGINT;
 BEGIN
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23-a-pid');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23-a-pid') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   SELECT v::bigint INTO v_apid FROM wof14_barrier WHERE k='t23-a-pid';
   IF v_apid IS NULL THEN
     RAISE EXCEPTION 'T23a: session A never published its pid';
   END IF;
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM pg_stat_activity
-                       WHERE pid=v_apid AND wait_event_type='Lock');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid=v_apid AND wait_event_type='Lock') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
 END
 \$\$;
 SELECT 1 FROM public.products WHERE id='$PRODUCT' FOR UPDATE;
@@ -117,26 +125,29 @@ SELECT set_config('request.jwt.claim.sub', '$AUTH_USER', false);
 INSERT INTO wof14_barrier VALUES ('t23-a-pid', pg_backend_pid()::text)
   ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v;
 DO \$\$
-DECLARE v_bpid BIGINT;
+DECLARE
+  v_ok BOOLEAN;  v_bpid BIGINT;
 BEGIN
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23-b-pid');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23-b-pid') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   SELECT v::bigint INTO v_bpid FROM wof14_barrier WHERE k='t23-b-pid';
   IF v_bpid IS NULL THEN
     RAISE EXCEPTION 'T23a: session B never published its pid';
   END IF;
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (
-      SELECT 1 FROM pg_locks l
-        JOIN pg_class c ON c.oid = l.relation
-       WHERE l.pid = v_bpid
-         AND c.relname = 'customers'
-         AND l.mode = 'RowShareLock'
-         AND l.granted);
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS ( SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = v_bpid AND c.relname = 'customers' AND l.mode = 'RowShareLock' AND l.granted) THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
 END
 \$\$;
 SELECT public.process_checkout(
@@ -153,6 +164,9 @@ wait "$A1" || true
 wait "$B1" || true
 
 REAL_DL=$(grep -c 'SQLSTATE 40P01\|deadlock detected' "$OUT/real_a.out" "$OUT/real_b.out" | awk -F: '{s+=$2} END{print s+0}')
+# Review round 6 (finding 3): a session that died of a barrier timeout (or any
+# error) invalidates the proof - the interleave was NOT demonstrated.
+SESSION_ERR=$(grep -c 'BARRIER TIMEOUT' "$OUT/real_a.out" "$OUT/real_b.out" | awk -F: '{s+=$2} END{print s+0}')
 ORDER_ID=$(psql -X -q -A -t -c "SELECT id FROM public.orders WHERE idempotency_key='$IDEM'")
 STOCK_AFTER=$(psql -X -q -A -t -c "SELECT available_quantity FROM public.products WHERE id='$PRODUCT'")
 STOCK_DELTA=$(awk -v a="$STOCK_BEFORE" -v b="$STOCK_AFTER" 'BEGIN{printf "%.2f", a-b}')
@@ -160,10 +174,10 @@ RPC_OK=$(grep -cE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 echo "NOTICE: T23a interleave: deadlocks=$REAL_DL order=${ORDER_ID:-none} rpc_ok=$RPC_OK stock_delta=$STOCK_DELTA"
 
-if [ "$REAL_DL" -eq 0 ] && [ -n "$ORDER_ID" ] && [ "$RPC_OK" -ge 1 ] && [ "$STOCK_DELTA" = "1.00" ]; then
+if [ "$REAL_DL" -eq 0 ] && [ "$SESSION_ERR" -eq 0 ] && [ -n "$ORDER_ID" ] && [ "$RPC_OK" -ge 1 ] && [ "$STOCK_DELTA" = "1.00" ]; then
     echo "VERDICT|T23a|PASS|real authenticated existing-customer checkout completes under the guest customer-first lock sequence without deadlock (stock_delta=$STOCK_DELTA)"
 else
-    echo "VERDICT|T23a|FAIL|existing-customer<->guest lock inversion observed: deadlocks=$REAL_DL order=${ORDER_ID:-none} rpc_ok=$RPC_OK stock_delta=$STOCK_DELTA"
+    echo "VERDICT|T23a|FAIL|interleave not proven or inversion observed: deadlocks=$REAL_DL session_errors=$SESSION_ERR order=${ORDER_ID:-none} rpc_ok=$RPC_OK stock_delta=$STOCK_DELTA"
     cat "$OUT/real_a.out" "$OUT/real_b.out"
 fi
 
@@ -179,24 +193,29 @@ INSERT INTO wof14_barrier VALUES ('t23b-p-pid', pg_backend_pid()::text)
 BEGIN;
 SELECT 1 FROM public.products WHERE id='$XB_UC' FOR UPDATE;
 DO \$\$
-DECLARE v_qpid BIGINT;
+DECLARE
+  v_ok BOOLEAN;  v_qpid BIGINT;
 BEGIN
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-q-pid');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-q-pid') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   SELECT v::bigint INTO v_qpid FROM wof14_barrier WHERE k='t23b-q-pid';
   IF v_qpid IS NULL THEN
     RAISE EXCEPTION 'T23b: session Q never published its pid';
   END IF;
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (
-      SELECT 1 FROM pg_locks l
-        JOIN pg_class c ON c.oid = l.relation
-       WHERE l.pid = v_qpid AND c.relname = 'products'
-         AND l.mode = 'RowShareLock' AND l.granted);
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS ( SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = v_qpid AND c.relname = 'products' AND l.mode = 'RowShareLock' AND l.granted) THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
 END
 \$\$;
 SELECT 1 FROM public.products WHERE id='$YA' FOR UPDATE;
@@ -208,24 +227,29 @@ INSERT INTO wof14_barrier VALUES ('t23b-q-pid', pg_backend_pid()::text)
 BEGIN;
 SELECT 1 FROM public.products WHERE id='$YA' FOR UPDATE;
 DO \$\$
-DECLARE v_ppid BIGINT;
+DECLARE
+  v_ok BOOLEAN;  v_ppid BIGINT;
 BEGIN
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-p-pid');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-p-pid') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   SELECT v::bigint INTO v_ppid FROM wof14_barrier WHERE k='t23b-p-pid';
   IF v_ppid IS NULL THEN
     RAISE EXCEPTION 'T23b: session P never published its pid';
   END IF;
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (
-      SELECT 1 FROM pg_locks l
-        JOIN pg_class c ON c.oid = l.relation
-       WHERE l.pid = v_ppid AND c.relname = 'products'
-         AND l.mode = 'RowShareLock' AND l.granted);
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS ( SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = v_ppid AND c.relname = 'products' AND l.mode = 'RowShareLock' AND l.granted) THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
 END
 \$\$;
 SELECT 1 FROM public.products WHERE id='$XB' FOR UPDATE;
@@ -249,22 +273,27 @@ INSERT INTO wof14_barrier VALUES ('t23b-p2-pid', pg_backend_pid()::text)
 BEGIN;
 SELECT 1 FROM public.products WHERE id='$YA' FOR UPDATE;
 DO \$\$
-DECLARE v_qpid BIGINT;
+DECLARE
+  v_ok BOOLEAN;  v_qpid BIGINT;
 BEGIN
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-q2-pid');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-q2-pid') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   SELECT v::bigint INTO v_qpid FROM wof14_barrier WHERE k='t23b-q2-pid';
   IF v_qpid IS NOT NULL THEN
-    FOR i IN 1..400 LOOP
-      EXIT WHEN EXISTS (
-        SELECT 1 FROM pg_locks l
-          JOIN pg_class c ON c.oid = l.relation
-         WHERE l.pid = v_qpid AND c.relname = 'products'
-           AND l.mode = 'RowShareLock' AND l.granted);
-      PERFORM pg_sleep(0.05);
-    END LOOP;
+    v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS ( SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = v_qpid AND c.relname = 'products' AND l.mode = 'RowShareLock' AND l.granted) THEN v_ok := TRUE; EXIT; END IF;
+    PERFORM pg_sleep(0.05);
+  END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   END IF;
 END
 \$\$;
@@ -277,22 +306,27 @@ INSERT INTO wof14_barrier VALUES ('t23b-q2-pid', pg_backend_pid()::text)
 BEGIN;
 SELECT 1 FROM public.products WHERE id='$YA' FOR UPDATE;
 DO \$\$
-DECLARE v_ppid BIGINT;
+DECLARE
+  v_ok BOOLEAN;  v_ppid BIGINT;
 BEGIN
-  FOR i IN 1..400 LOOP
-    EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-p2-pid');
+  v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='t23b-p2-pid') THEN v_ok := TRUE; EXIT; END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   SELECT v::bigint INTO v_ppid FROM wof14_barrier WHERE k='t23b-p2-pid';
   IF v_ppid IS NOT NULL THEN
-    FOR i IN 1..400 LOOP
-      EXIT WHEN EXISTS (
-        SELECT 1 FROM pg_locks l
-          JOIN pg_class c ON c.oid = l.relation
-         WHERE l.pid = v_ppid AND c.relname = 'products'
-           AND l.mode = 'RowShareLock' AND l.granted);
-      PERFORM pg_sleep(0.05);
-    END LOOP;
+    v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS ( SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = v_ppid AND c.relname = 'products' AND l.mode = 'RowShareLock' AND l.granted) THEN v_ok := TRUE; EXIT; END IF;
+    PERFORM pg_sleep(0.05);
+  END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
   END IF;
 END
 \$\$;

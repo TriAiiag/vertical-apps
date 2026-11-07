@@ -35,7 +35,7 @@ mk_session() {
 INSERT INTO wof14_barrier VALUES ('$side-pid', pg_backend_pid()::text);
 SET ROLE service_role;
 DO \$wof14\$
-DECLARE v_coupon UUID; v_reservation UUID;
+DECLARE v_coupon UUID; v_reservation UUID; v_ok BOOLEAN;
 BEGIN
     SELECT id INTO v_coupon FROM public.coupons WHERE code = '$COUPON';
     BEGIN
@@ -44,11 +44,18 @@ BEGIN
         RAISE NOTICE 'COUPON_RESERVATION|$side|CREATED|%', v_reservation;
         -- Hold this transaction open (and with it the coupon row lock taken
         -- by the capacity trigger) until the harness signals 'release'.
-        FOR i IN 1..400 LOOP
-            EXIT WHEN EXISTS (SELECT 1 FROM wof14_barrier WHERE k='release');
-            PERFORM pg_sleep(0.05);
-        END LOOP;
+        v_ok := FALSE;
+  FOR i IN 1..1200 LOOP
+    IF EXISTS (SELECT 1 FROM wof14_barrier WHERE k='release') THEN v_ok := TRUE; EXIT; END IF;
+    PERFORM pg_sleep(0.05);
+  END LOOP;
+  IF NOT v_ok THEN
+    RAISE EXCEPTION 'BARRIER TIMEOUT: expected wait state was never observed within 1200 polls (60s) - the interleave was NOT proven; failing closed (WO-F14 review round 6, finding 3)';
+  END IF;
     EXCEPTION WHEN OTHERS THEN
+        -- Review round 6 (finding 3): a barrier timeout must NOT be
+        -- swallowed into a REJECTED notice - re-raise so the run fails.
+        IF SQLERRM LIKE 'BARRIER TIMEOUT%' THEN RAISE; END IF;
         RAISE NOTICE 'COUPON_RESERVATION|$side|REJECTED|% [%]', SQLERRM, SQLSTATE;
     END;
 END
