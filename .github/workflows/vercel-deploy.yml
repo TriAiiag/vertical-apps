@@ -49,6 +49,32 @@ name: Vercel Production Deploy
 #   pull and build execute, the final deploy step is skipped. Use it to
 #   exercise this workflow on main without producing a deployment.
 #
+# Hardening (r259 — GPT r258 review of ec500d3, residual P2 — "the job can
+#   time out after CI succeeds but before deployment finishes"):
+#   The job timeout (30 min) and the gate deadline (25 min) formed no
+#   compatible budget: a near-deadline gate pass left under five minutes
+#   for CLI install + deps + `vercel pull` + prod build + deploy, so all CI
+#   could pass yet the job die mid-build. Fixes:
+#     1. The pinned Vercel CLI is installed AFTER the gate (the gate uses
+#        no Vercel tooling; installing it first burned job budget the gate
+#        could consume).
+#     2. The job timeout is sized by an explicit budget —
+#        scripts/deploy/deploy-budget.env, sourced by the gate step so the
+#        gate deadline and the job timeout can never drift apart:
+#          180s setup + 1500s max gate wait + 1320s build/deploy reserve
+#          + 300s safety = 3300s = 55 min (timeout-minutes: 55).
+#        The 1320s reserve is ~2-4x the measured worst case of the
+#        post-gate phases (evidence recorded in the budget file: CI runs
+#        3.5–5.6 min incl. install+build+jest; historical CLI deploys
+#        2–3 min end-to-end).
+#     3. The contract is asserted, not just documented: the preflight runs
+#        `budget-check.sh --phase static`; immediately after the gate
+#        passes, `budget-check.sh --phase post-gate` refuses to start the
+#        build if less than the reserve remains; and the CI workflow's
+#        Deploy CI-Gate Simulation job (test-ci-gate.sh) re-asserts the
+#        arithmetic — including that this file's timeout-minutes equals
+#        JOB_TIMEOUT_SECONDS/60 — on every PR.
+#
 # Secret scoping (owner action, completed 2026-11-07T10:12:02Z, verified via
 # the REST API): VERCEL_TOKEN now lives ONLY in the protected `production`
 # environment (branch policy: main, policy id 65833920); the repository-level
@@ -85,7 +111,14 @@ jobs:
   deploy:
     name: Deploy to Vercel (Production)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # r259 (GPT r258 P2): sized by the explicit budget contract in
+    # scripts/deploy/deploy-budget.env —
+    #   180s setup + 1500s max CI-gate wait + 1320s build/deploy reserve
+    #   + 300s safety = 3300s = 55 min.
+    # budget-check.sh (static + post-gate phases) and test-ci-gate.sh's
+    # budget scenarios enforce that this value stays equal to
+    # JOB_TIMEOUT_SECONDS / 60.
+    timeout-minutes: 55
     # P1: a workflow_dispatch on any non-main ref must not deploy production.
     if: github.ref == 'refs/heads/main'
     # P1: protected environment — deployment branch policy: main only
@@ -104,7 +137,10 @@ jobs:
 
       # Fail fast with a readable message if the production environment
       # secret is missing (e.g. token rotated out of the environment).
-      - name: Preflight — VERCEL_TOKEN available in this environment
+      # r259 (GPT r258 P2 request 3): also record the job clock origin for
+      # the post-gate budget assertion and statically assert the time-budget
+      # contract before any job time is spent on the gate.
+      - name: Preflight — secrets, budget contract, clock origin
         env:
           VERCEL_TOKEN_CHECK: ${{ secrets.VERCEL_TOKEN }}
         run: |
@@ -113,24 +149,43 @@ jobs:
             exit 1
           fi
           echo "VERCEL_TOKEN present in the production environment."
-
-      # P1: install the pinned CLI once; later steps use `npx --no-install`
-      # so they can never silently resolve a different version.
-      - name: Install pinned Vercel CLI
-        run: npm install --no-save --no-audit --no-fund "vercel@${VERCEL_CLI_VERSION}"
+          date +%s > "$RUNNER_TEMP/deploy-t0"
+          bash scripts/deploy/budget-check.sh --phase static
 
       # P2 (r258): fail-closed same-commit CI gate. Requires every mandatory
       # push-to-main workflow to be present with conclusion success for the
       # exact deploy SHA; justifies path-conditional absences against the
       # commit's changed files; bounds registration grace and total wait.
       # See scripts/deploy/ci-gate.sh for the full contract.
+      # r259 (GPT r258 P2 request 3): the gate deadline is sourced from
+      # scripts/deploy/deploy-budget.env — the single source of truth that
+      # also sizes this job's timeout — so the two can never drift apart.
       - name: Wait for same-commit CI to succeed (fail-closed gate)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -a
+          . scripts/deploy/deploy-budget.env
+          set +a
           bash scripts/deploy/ci-gate.sh \
             --repo "${GITHUB_REPOSITORY}" \
             --sha "${{ github.sha }}"
+
+      # r259 (GPT r258 P2 request 2/3): the gate may legitimately have
+      # consumed up to GATE_DEADLINE_SECONDS (1500s). Prove the job still
+      # holds the full build/deploy reserve BEFORE spending any of it, so a
+      # budget breach surfaces here — named and early — instead of as a
+      # mid-build job timeout after CI already went green.
+      - name: Assert remaining job budget covers the build/deploy reserve
+        run: bash scripts/deploy/budget-check.sh --phase post-gate --t0-file "$RUNNER_TEMP/deploy-t0"
+
+      # P1: install the pinned CLI once; later steps use `npx --no-install`
+      # so they can never silently resolve a different version.
+      # r259 (GPT r258 P2 request 1): installed AFTER the CI gate — the gate
+      # uses no Vercel tooling, and installing the CLI before the gate burned
+      # job budget that the gate could consume.
+      - name: Install pinned Vercel CLI
+        run: npm install --no-save --no-audit --no-fund "vercel@${VERCEL_CLI_VERSION}"
 
       - name: Install Monorepo Dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
