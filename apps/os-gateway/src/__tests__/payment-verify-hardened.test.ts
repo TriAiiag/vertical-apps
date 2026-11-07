@@ -15,6 +15,16 @@ jest.mock('@/lib/security/validation', () => {
 });
 jest.mock('next/headers');
 
+// WO-F14 review round 6 (GPT finding 2): the route now fetches the payment
+// server-to-server before capturing — mock the Razorpay SDK surface.
+const mockPaymentsFetch = jest.fn();
+jest.mock('razorpay', () => ({
+    __esModule: true,
+    default: jest.fn().mockImplementation(() => ({
+        payments: { fetch: mockPaymentsFetch },
+    })),
+}));
+
 describe('Payment Verification Hardened Tests', () => {
     const SECRET = 'test_secret';
     const ORDER_ID = 'order_123';
@@ -27,7 +37,18 @@ describe('Payment Verification Hardened Tests', () => {
 
     beforeEach(() => {
         process.env.RAZORPAY_KEY_SECRET = SECRET;
+        process.env.RAZORPAY_KEY_ID = 'rzp_test_key';
         jest.clearAllMocks();
+
+        // Default S2S payment entity: fully captured, INR, belonging to this
+        // order, amount matching the order total the fixtures imply (10000p).
+        mockPaymentsFetch.mockResolvedValue({
+            id: PAYMENT_ID,
+            amount: 10000,
+            currency: 'INR',
+            order_id: ORDER_ID,
+            status: 'captured',
+        });
 
         mockSupabase = {
             from: jest.fn().mockReturnThis(),
@@ -81,7 +102,9 @@ describe('Payment Verification Hardened Tests', () => {
             {
                 p_order_id: 'order_uuid',
                 p_razorpay_payment_id: PAYMENT_ID,
-                p_captured_amount: null,
+                // Review round 6 (NF-4 closed): the gateway-authoritative
+                // captured amount — never null on this rail anymore.
+                p_captured_amount: 10000,
             }
         );
     });
@@ -155,7 +178,9 @@ describe('Payment Verification Hardened Tests', () => {
             {
                 p_order_id: 'order_uuid',
                 p_razorpay_payment_id: PAYMENT_ID,
-                p_captured_amount: null,
+                // Replay still carries the verified amount — the RPC's
+                // underpayment guard runs on every rail (review round 6).
+                p_captured_amount: 10000,
             }
         );
     });
@@ -240,5 +265,214 @@ describe('Payment Verification Hardened Tests', () => {
 
         expect(res.status).toBe(400);
         expect(data.error).toContain('signature invalid');
+    });
+
+    // ── Review round 6 (GPT finding 2 — NF-4): S2S amount verification ────
+
+    it('should pass the GATEWAY-verified amount to the RPC and surface underpayment as a refusal', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        // The gateway truth: only 9000p captured on a 10000p order. The RPC's
+        // underpayment guard (T21d) refuses; the route must relay the refusal.
+        mockPaymentsFetch.mockResolvedValueOnce({
+            id: PAYMENT_ID,
+            amount: 9000,
+            currency: 'INR',
+            order_id: ORDER_ID,
+            status: 'captured',
+        });
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { success: false, reason: 'underpayment', captured_amount: 9000, order_total: 10000 },
+            error: null,
+        });
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(409);
+        expect(data.success).toBe(false);
+        // The RPC must receive the gateway-authoritative amount, not null.
+        expect(mockSupabase.rpc).toHaveBeenCalledWith(
+            'capture_razorpay_payment',
+            {
+                p_order_id: 'order_uuid',
+                p_razorpay_payment_id: PAYMENT_ID,
+                p_captured_amount: 9000,
+            }
+        );
+    });
+
+    it('should refuse a payment that belongs to a DIFFERENT gateway order (cross-order replay)', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        mockPaymentsFetch.mockResolvedValueOnce({
+            id: PAYMENT_ID,
+            amount: 10000,
+            currency: 'INR',
+            order_id: 'order_SOMEONE_ELSE',
+            status: 'captured',
+        });
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(400);
+        expect(data.success).toBe(false);
+        expect(data.error).toContain('does not belong');
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an unexpected currency', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        mockPaymentsFetch.mockResolvedValueOnce({
+            id: PAYMENT_ID,
+            amount: 10000,
+            currency: 'USD',
+            order_id: ORDER_ID,
+            status: 'captured',
+        });
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(400);
+        expect(data.error).toContain('currency');
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a payment that is not yet captured (fail closed, webhook reconciles)', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        mockPaymentsFetch.mockResolvedValueOnce({
+            id: PAYMENT_ID,
+            amount: 10000,
+            currency: 'INR',
+            order_id: ORDER_ID,
+            status: 'authorized',
+        });
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(409);
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('should fail CLOSED (502) when the Razorpay S2S fetch itself fails', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        mockPaymentsFetch.mockRejectedValueOnce(new Error('simulated gateway outage'));
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(502);
+        expect(data.success).toBe(false);
+        // No capture without the gateway truth — the order stays PENDING and
+        // the signed webhook redelivery remains the reconciliation lane.
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it('should fail CLOSED (503) when the server-side Razorpay keys are not configured', async () => {
+        (parseAndValidateJson as jest.Mock).mockResolvedValue({
+            data: {
+                razorpay_order_id: ORDER_ID,
+                razorpay_payment_id: PAYMENT_ID,
+                razorpay_signature: VALID_SIGNATURE,
+            },
+        });
+
+        mockSupabase.single.mockResolvedValue({
+            data: { id: 'order_uuid', payment_status: 'PENDING' },
+            error: null,
+        });
+
+        delete process.env.RAZORPAY_KEY_ID;
+
+        const req = new NextRequest('http://localhost:3000/api/orders/payment-verify', {
+            method: 'POST',
+        });
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
     });
 });

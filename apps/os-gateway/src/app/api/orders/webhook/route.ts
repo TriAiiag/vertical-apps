@@ -272,9 +272,13 @@ export async function POST(req: NextRequest) {
             console.warn(`[Webhook] Payment Captured for Order: ${razorpayOrderId}`);
 
             // 🛡️ IDEMPOTENCY: Check if order is already paid or exists
+            // WO-F14 review round 6 (GPT P1): `id` MUST be in the projection —
+            // both capture branches below pass order.id to the RPC, and a real
+            // PostgREST row cannot return an unselected field (the Jest mocks
+            // used to paper over exactly this).
             const { data: order, error: fetchError } = await supabase
                 .from("orders")
-                .select("payment_status, status, razorpay_payment_id, total_amount")
+                .select("id, payment_status, status, razorpay_payment_id, total_amount")
                 .eq("razorpay_order_id", razorpayOrderId)
                 .single();
 

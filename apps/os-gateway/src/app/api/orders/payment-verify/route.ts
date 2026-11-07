@@ -5,6 +5,8 @@ import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { parseAndValidateJson, z } from '@/lib/security/validation';
 import { headers } from 'next/headers';
 import { rpcWithPolicy } from '@/lib/resilience/policies';
+import { fireWithPolicy, razorpayPolicy } from '@/lib/resilience/policies';
+import Razorpay from 'razorpay';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 
 const paymentVerifySchema = z.object({
@@ -100,6 +102,59 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             return apiError('Order was cancelled or expired.', 409);
         }
 
+        // 5. SERVER-TO-SERVER amount verification (WO-F14 review round 6, GPT
+        // P1/P2 — closes NF-4): the HMAC above proves the client handled this
+        // payment; it does NOT prove that the amount, currency or order
+        // association are what the gateway actually captured. Fetch the
+        // payment from Razorpay and hand the authoritative captured amount to
+        // the RPC, whose underpayment guard (T21d) then runs on this rail too.
+        // Every failure mode here fails CLOSED: the order stays PENDING and
+        // the signed webhook redelivery remains the reconciliation lane.
+        const keyId = process.env.RAZORPAY_KEY_ID;
+        const keySecret = process.env.RAZORPAY_KEY_SECRET;
+        if (!keyId || !keySecret) {
+            console.error('[PaymentVerify] RAZORPAY_KEY_ID/SECRET not configured — cannot verify the captured amount server-side.');
+            return apiError('Payment gateway misconfigured.', 503);
+        }
+
+        type GatewayPayment = {
+            id: string;
+            amount: number;
+            currency: string;
+            order_id: string | null;
+            status: string;
+        };
+        let gatewayPayment: GatewayPayment;
+        try {
+            const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
+            gatewayPayment = await fireWithPolicy(razorpayPolicy, () =>
+                razorpay.payments.fetch(razorpay_payment_id)
+            ) as unknown as GatewayPayment;
+        } catch (err: any) {
+            console.error('[PaymentVerify] Razorpay payment fetch failed:', err?.message || err);
+            return apiError('Payment could not be verified with the gateway. The confirmation webhook will reconcile.', 502);
+        }
+
+        if (!gatewayPayment ||
+            typeof gatewayPayment.amount !== 'number' ||
+            !Number.isInteger(gatewayPayment.amount) ||
+            gatewayPayment.amount <= 0) {
+            console.error('[PaymentVerify] Razorpay returned a malformed payment entity for', razorpay_payment_id);
+            return apiError('Payment could not be verified with the gateway.', 502);
+        }
+        if (gatewayPayment.order_id !== razorpay_order_id) {
+            console.warn(`[PaymentVerify] Payment ${razorpay_payment_id} belongs to gateway order ${gatewayPayment.order_id}, not ${razorpay_order_id} — cross-order replay refused.`);
+            return apiError('Payment does not belong to this order.', 400);
+        }
+        if (gatewayPayment.currency !== 'INR') {
+            console.warn(`[PaymentVerify] Unexpected currency ${gatewayPayment.currency} for payment ${razorpay_payment_id}`);
+            return apiError('Unexpected payment currency.', 400);
+        }
+        if (gatewayPayment.status !== 'captured') {
+            console.warn(`[PaymentVerify] Payment ${razorpay_payment_id} status is '${gatewayPayment.status}', not captured — refusing to mark PAID.`);
+            return apiError('Payment is not captured yet. The confirmation webhook will reconcile.', 409);
+        }
+
         // 5+6. ATOMIC capture (WO-F14 F-6, chair review round 3): the guarded
         // PENDING -> PAID flip, the razorpay_payment_id write AND the coupon-
         // reservation commit run in ONE database transaction
@@ -117,7 +172,9 @@ export const POST = withErrorMonitoring(async (req: NextRequest) => {
             () => supabase.rpc('capture_razorpay_payment', {
                 p_order_id: order.id,
                 p_razorpay_payment_id: razorpay_payment_id,
-                p_captured_amount: null,
+                // NF-4 closed (review round 6): the RPC's underpayment
+                // guard now runs against the gateway-authoritative amount.
+                p_captured_amount: gatewayPayment.amount,
             })
         );
 
