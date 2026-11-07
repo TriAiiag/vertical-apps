@@ -15,11 +15,15 @@
 SET ROLE service_role;
 -- Dedicated fixture product (self-minted, rerun-safe): earlier suite files
 -- consume the shared Turmeric fixture's stock, so T24 must not depend on it.
-INSERT INTO public.products (id, farmer_id, name, price_per_unit, unit,
-                             available_quantity, stock_available, is_active, category)
-VALUES ('44444444-4444-4444-4444-444444444442',
-        '22222222-2222-2222-2222-222222222222', 'T24 Mixed Cart Veg', 2500, 'kg',
-        50.00, true, true, 'test')
+INSERT INTO public.products (
+  id, farmer_id, name, price_per_unit, unit,
+  available_quantity, stock_available, is_active, category
+)
+VALUES (
+  '44444444-4444-4444-4444-444444444442',
+  '22222222-2222-2222-2222-222222222222', 'T24 Mixed Cart Veg', 2500, 'kg',
+  50.00, true, true, 'test'
+)
 ON CONFLICT (id) DO UPDATE SET available_quantity = 50.00;
 
 DO $$

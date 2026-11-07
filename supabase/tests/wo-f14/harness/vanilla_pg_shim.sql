@@ -44,12 +44,12 @@ CREATE SCHEMA IF NOT EXISTS auth;
 -- Minimal auth.users: the chain's foreign keys and the suite's linked-customer
 -- fixtures reference it (Supabase provides it platform-side in production).
 CREATE TABLE IF NOT EXISTS auth.users (
-    id UUID PRIMARY KEY,
-    email TEXT,
-    phone TEXT,
-    raw_app_meta_data JSONB,
-    raw_user_meta_data JSONB,
-    created_at TIMESTAMPTZ
+  id UUID PRIMARY KEY,
+  email TEXT,
+  phone TEXT,
+  raw_app_meta_data JSONB,
+  raw_user_meta_data JSONB,
+  created_at TIMESTAMPTZ
 );
 
 CREATE OR REPLACE FUNCTION auth.uid()
@@ -82,8 +82,8 @@ GRANT USAGE ON SCHEMA public, auth, storage TO anon, authenticated, service_role
 GRANT ALL ON auth.users TO service_role;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-    GRANT INSERT, SELECT, UPDATE, DELETE ON TABLES TO anon, authenticated;
+GRANT INSERT, SELECT, UPDATE, DELETE ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-    GRANT ALL ON TABLES TO service_role;
+GRANT ALL ON TABLES TO service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-    GRANT EXECUTE ON FUNCTIONS TO service_role;
+GRANT EXECUTE ON FUNCTIONS TO service_role;
