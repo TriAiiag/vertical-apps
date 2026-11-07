@@ -803,7 +803,8 @@ BEGIN
     END IF;
 
     -- Amount reconciliation when the caller passes the captured amount
-    -- (the webhook does; payment-verify has no amount in its payload).
+    -- (both rails do since review round 6: the webhook reads it from the
+    -- signed payload; payment-verify fetches it server-to-server).
     -- Underpayment never marks PAID; overpayment is flagged for the caller
     -- to alert on (same semantics as the previous webhook checks).
     IF p_captured_amount IS NOT NULL THEN
@@ -1447,9 +1448,9 @@ DECLARE
     v_product_unit    TEXT;
     v_server_price    INTEGER;
     v_server_name     TEXT;
-    v_cart_subtotal   NUMERIC := 0;
-    v_catalog_subtotal NUMERIC := 0;
-    v_all_catalogued  BOOLEAN := TRUE;
+    v_mock_subtotal   NUMERIC := 0;   -- non-production mock lines at caller price
+    v_catalog_subtotal NUMERIC := 0;  -- catalogue lines at CANONICAL server price
+    v_catalog_lines   INTEGER := 0;   -- per-line trust boundary (review round 6, NF-5)
     v_effective_subtotal NUMERIC := 0;
     v_method          TEXT;
     v_initial_status  TEXT;
@@ -1556,7 +1557,9 @@ BEGIN
     -- catalogue-authoritative — not the caller's price_locked. Lines without
     -- a product_id (the non-production mock path — PriceResolver rejects
     -- them in production before the gateway ever calls this RPC) keep the
-    -- legacy caller price and disable the total cross-check.
+    -- legacy caller price; since review round 6 (NF-5) they no longer
+    -- disable the total cross-check for the rest of the cart — any cart
+    -- containing a catalogue line validates that line canonically.
     FOR v_item IN
         SELECT je.value
           FROM jsonb_array_elements(p_items) AS je
@@ -1583,9 +1586,11 @@ BEGIN
                 RAISE EXCEPTION 'PRODUCT_NOT_PRICED: %', v_product_id;
             END IF;
             v_catalog_subtotal := v_catalog_subtotal + ROUND(v_qty * v_server_price);
+            v_catalog_lines := v_catalog_lines + 1;
         ELSE
             v_product_unit := 'kg'; -- non-production mock-only path
-            v_all_catalogued := FALSE;
+            v_mock_subtotal := v_mock_subtotal
+                             + ROUND(v_qty * COALESCE((v_item->>'price_locked')::INTEGER, 0));
         END IF;
 
         IF LOWER(COALESCE(v_product_unit, 'kg')) IN ('kg', 'kilogram') THEN
@@ -1595,10 +1600,13 @@ BEGIN
         ELSIF v_qty <> FLOOR(v_qty) THEN
             RAISE EXCEPTION 'INVALID_QUANTITY_FOR_UNIT: % products require whole-unit quantities', v_product_unit;
         END IF;
-        v_cart_subtotal := v_cart_subtotal + ROUND(v_qty * COALESCE((v_item->>'price_locked')::INTEGER, 0));
     END LOOP;
 
-    v_effective_subtotal := CASE WHEN v_all_catalogued THEN v_catalog_subtotal ELSE v_cart_subtotal END;
+    -- Review round 6 (NF-5): the effective subtotal is per-line honest —
+    -- canonical server prices for catalogue lines, caller prices only for
+    -- non-production mock lines. A mixed cart can no longer borrow the
+    -- mock lane's gateway-trust for its catalogue lines.
+    v_effective_subtotal := v_catalog_subtotal + v_mock_subtotal;
 
     -- Coupon reservation verification for the legacy guest COD RPC. Limited-
     -- use capacity is allocated by the server-side gateway reservation insert;
@@ -1668,12 +1676,16 @@ BEGIN
     -- PriceResolver rejects mock items before the gateway calls this RPC)
     -- the stored total must equal the server-recomputed total. A service-role
     -- caller can no longer persist an arbitrary amount for real goods.
-    -- Carts containing non-production mock lines keep the legacy
-    -- gateway-trusted total (dev-only path, documented above).
-    IF v_all_catalogued THEN
-        v_expected_total := (v_catalog_subtotal - v_coupon_discount + COALESCE(p_farmer_tip, 0))::INTEGER;
+    -- Review round 6 (NF-5): the check is PER-LINE — any cart containing at
+    -- least one catalogue line is validated (canonical prices for the
+    -- catalogue lines, caller prices for the mock lines); only a PURE-mock
+    -- cart (zero catalogue lines — impossible in production, where
+    -- PriceResolver rejects mock items) keeps the legacy gateway-trusted
+    -- total (dev-only path, documented above).
+    IF v_catalog_lines > 0 THEN
+        v_expected_total := (v_effective_subtotal - v_coupon_discount + COALESCE(p_farmer_tip, 0))::INTEGER;
         IF p_total_amount IS NULL OR p_total_amount <> v_expected_total THEN
-            RAISE EXCEPTION 'PRICE_MISMATCH: guest caller total % does not match the server-computed total % (subtotal %, coupon discount %, tip %)', p_total_amount, v_expected_total, v_catalog_subtotal, v_coupon_discount, COALESCE(p_farmer_tip, 0);
+            RAISE EXCEPTION 'PRICE_MISMATCH: guest caller total % does not match the server-computed total % (subtotal %, coupon discount %, tip %)', p_total_amount, v_expected_total, v_effective_subtotal, v_coupon_discount, COALESCE(p_farmer_tip, 0);
         END IF;
     END IF;
 
