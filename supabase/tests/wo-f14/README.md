@@ -65,12 +65,29 @@ Rs 1.
 | T19d | — | pre-delivery collection refused with no state change | **FAIL** — baseline collected at any stage | PASS — `order_not_in_collection_stage` |
 | T22a | — | raw-lock mechanism: products→customer vs customer→products inversion deadlocks; shared customer-first order does not | PASS (mechanism proof, tree-independent) | PASS |
 | T22b | — | real `process_guest_checkout` under the authenticated first-checkout customer-first lock sequence | PASS on pre-round-4 branch head only in the sense that the defect was introduced inside this branch — deterministic pre-fix reproduction in `evidence/tests_lockorder_red.txt` (deadlock 40P01, authenticated-side victim) | PASS — no deadlock, guest order persisted, stock decremented exactly once |
+| T23a | — | real `process_checkout` for an ALREADY-LINKED customer (the branch T22 did not cover) under the guest customer-first lock sequence | PASS on pre-round-5 branch head only in the sense that the defect was introduced inside this branch — deterministic pre-fix reproduction in `evidence/tests_lockorder2_red.txt` (deadlock 40P01 inside the real RPC at the orders INSERT; authenticated-side victim, order not persisted) | PASS — no deadlock, order persisted, stock decremented exactly once |
+| T23b | — | mechanism: text-keyed product ordering deadlocks under mixed-case payload hex; the shared uuid-keyed order does not | PASS (mechanism proof, tree-independent) | PASS |
 
 T22 was added by the review round 4 (GPT cross-review P1/P2): the guest
 customer upsert now runs BEFORE the product locks (one shared
 customer → products → coupons → reservations discipline), and all three
 function replacements drop deployed overloads through `pg_proc`
 (42725-safe, `.agents/AGENTS.md` §2) instead of hardcoded signatures.
+
+T23 was added by the review round 5 (the r254 four-lens battery): the
+authenticated branch for an ALREADY-LINKED customer read its customer row
+with a plain SELECT and only touched customers again at the counters
+UPDATE — after the product loop — so it still inverted against the guest
+customer-first upsert (NF-1). The fix takes the customer row `FOR UPDATE`
+before the product loop. All four product-lock/persist loops now sort by
+`(je.value->>'product_id')::UUID` — raw text ordering is client-controlled
+and mixed-case hex inverts lock order across sessions (NF-2). The
+authenticated coupon-capacity pre-check now counts linked reservations
+exactly like the capacity trigger and the guest path (NF-3). And the two
+pre-existing inventory-restore paths (`fail_order_and_release_inventory`,
+`expire_unpaid_orders`) are overlaid forward-only with sorted per-row
+restores via pg_proc-driven drops (NF-6), completing the family-wide F-1
+sorted-products discipline.
 
 T10–T21 were added progressively (T10–T16 after the original 17-verdict
 evidence; T17/T19/T20 by the pre-PR adversarial review; T14c/T19d/T20e/T21
@@ -85,6 +102,12 @@ on the same disposable database. Review round 4 re-ran the extended suite
 (60 verdicts) on the round-3 branch head (**red**: 59 PASS / 1 FAIL — T22b
 deadlocks, the authenticated-side session is the victim) and on the round-4
 fix (**green**: 60 PASS / 0 FAIL, run twice) — `tests_lockorder_*.txt`.
+Review round 5 re-ran the extended suite (62 verdicts) on the round-4 head
+`16b9f87` (**red**: 61 PASS / 1 FAIL — T23a deadlocks, the authenticated
+session is again the victim, this time on the existing-customer branch) and
+on the round-5 fix (**green**: 62 PASS / 0 FAIL, run twice) —
+`tests_lockorder2_*.txt` (full run logs archived as
+`run_all_r255_{red,green,green_rerun}.log`).
 
 Coupon capacity semantics in the current candidate: an unlinked pre-checkout
 reservation expires after its 30-minute TTL; once attached to an order, it
@@ -140,7 +163,7 @@ such second invocations.
 ## Evidence status
 
 The committed `evidence/` logs are **current for this branch head** and cover
-the complete T01–T22 suite (60 verdicts per run since review round 4; the
+the complete T01–T23 suite (62 verdicts per run since review round 5; the
 runner hard-fails on any
 missing or failing verdict). They were produced on **PostgreSQL 17.11**
 (portable Debian 17.11-0+deb13u1 debs) with the `local_harness/supabase_shim.sql`
@@ -159,6 +182,8 @@ nonces and fixture stock reset:
 | `wof14_fixapp` | 88 migrations — `apps/os-gateway/supabase/migrations/` tree | **58 PASS / 0 FAIL** | **58 PASS / 0 FAIL** |
 | `wof14_red` | 88 migrations — branch head `0ef339b` code, suite extended with T22 | **59 PASS / 1 FAIL** (T22b) | — |
 | `wof14_green` | 88 migrations — review round 4 fix (customer-first guest upsert, pg_proc drops) | **60 PASS / 0 FAIL** | **60 PASS / 0 FAIL** |
+| `wof14_red` (round 5) | 88 migrations — round-4 head `16b9f87` pristine, suite extended with T23 | **61 PASS / 1 FAIL** (T23a) | — |
+| `wof14_green` (round 5) | 88 migrations — round-5 fix (existing-customer lock, uuid sort keys, capacity predicate, sorted restores) | **62 PASS / 0 FAIL** | **62 PASS / 0 FAIL** |
 
 On the baseline the 40 FAILs are the point: the six F-14 money-trust vectors
 (T01, T02a/b, T03, T04a, T04c) plus the checkout-boundary gaps (T10a/b/c,
@@ -191,4 +216,11 @@ e4b0e7a9d79d434adddad8cd67cc477c736363fadb48cb63440a51c3ae04f11a  summary_fix_re
 364b42e74a463233fc06d734f84e32ab051cb17152503cc52213afbd398cc9cd  tests_lockorder_green.txt
 3cd1f02839ed50fb342501e7958d30b6b279e0e95fddfdeccf68e21ed963f14b  tests_lockorder_green_rerun.txt
 6fc5ba2b6fa005cd6606aa7325c624445f7bd39d24f4b5cab1f7ecd5e95e95e5  summary_lockorder.txt
+71f7a5106ef41b89d45c5fa3a3d7bb34e87164c31fc08bee6d2775cbcd973772  tests_lockorder2_red.txt
+fb88900c8c6d04dc2ba9a82e063f7612ca7377e55e1a46d437e6269f3ada8ca7  tests_lockorder2_green.txt
+ea532d29662c149fd7abb0f516f845436c0167b537104b42faea54fef42f47d7  tests_lockorder2_green_rerun.txt
+cb2270b8bf3411ca153c4e6cf2dd801f75a5ff24100381a2835f6e1943e21c6a  summary_lockorder2.txt
+add8c5df3c0a1959c8087b808beb419ddefd3c9e3b1b5ec7c5977f56ad413345  run_all_r255_red.log
+501d5613a83e224cc3a92c53905dfaf41687d61b9688717b11335069a86f086a  run_all_r255_green.log
+af65c62a0b29c37290c71987ec69e65154cfde987e3b08a9413141d06c9cd651  run_all_r255_green_rerun.log
 ```

@@ -216,11 +216,18 @@ BEGIN
         RAISE EXCEPTION 'UNAUTHENTICATED: process_checkout requires an authenticated caller (auth.uid() is NULL)';
     END IF;
 
+    -- Lock the customer row FIRST — the existing-customer leg of the shared
+    -- discipline (customer -> products -> coupons -> reservations). A plain
+    -- read here left this branch's first customers lock at the counters
+    -- UPDATE (after the product loop), deadlocking against the guest
+    -- customer-first upsert on the same phone (review round 5, NF-1;
+    -- deterministic regression T23a).
     SELECT id, full_name, phone_number, address
       INTO v_customer_id, v_customer_name, v_customer_phone, v_customer_address
     FROM public.customers
     WHERE user_id = auth.uid()
-    LIMIT 1;
+    LIMIT 1
+    FOR UPDATE;
 
     IF NOT FOUND THEN
         v_jwt_phone := auth.jwt() ->> 'phone';
@@ -311,7 +318,7 @@ BEGIN
     FOR v_item IN
         SELECT je.value
         FROM jsonb_array_elements(p_items) AS je
-        ORDER BY (je.value->>'product_id')
+        ORDER BY (je.value->>'product_id')::UUID
     LOOP
         v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
         IF v_product_id IS NULL THEN
@@ -385,7 +392,10 @@ BEGIN
                     FROM public.coupon_reservations cr
                     WHERE cr.coupon_id = v_coupon_id
                       AND cr.status = 'reserved'
-                      AND cr.expires_at > NOW();
+                      -- Linked (order-attached) reservations consume capacity
+                      -- exactly as the trigger and the guest path count it
+                      -- (F-6 semantics; review round 5, NF-3).
+                      AND (cr.expires_at > NOW() OR cr.order_id IS NOT NULL);
                     IF v_coupon_uses + v_active_reserves > v_coupon_max_uses THEN
                         RAISE EXCEPTION 'COUPON_USAGE_LIMIT_REACHED: coupon % has no remaining capacity', p_discount_code;
                     END IF;
@@ -472,7 +482,7 @@ BEGIN
     FOR v_item IN
         SELECT je.value
         FROM jsonb_array_elements(p_items) AS je
-        ORDER BY (je.value->>'product_id')
+        ORDER BY (je.value->>'product_id')::UUID
     LOOP
         v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
         v_qty := (v_item->>'quantity')::NUMERIC;
@@ -1550,7 +1560,10 @@ BEGIN
     FOR v_item IN
         SELECT je.value
           FROM jsonb_array_elements(p_items) AS je
-         ORDER BY (je.value->>'product_id')
+         -- uuid-typed sort key: raw text ordering is client-controlled —
+         -- mixed-case hex inverts lock order across sessions (review
+         -- round 5, NF-2; mechanism regression T23b).
+         ORDER BY (je.value->>'product_id')::UUID
     LOOP
         v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
         v_qty := (v_item->>'quantity')::NUMERIC;
@@ -1702,7 +1715,7 @@ BEGIN
 
     FOR v_item IN
         SELECT je.value FROM jsonb_array_elements(p_items) AS je
-        ORDER BY (je.value->>'product_id')
+        ORDER BY (je.value->>'product_id')::UUID
     LOOP
         v_product_id := NULLIF(v_item->>'product_id', '')::UUID;
         v_qty := (v_item->>'quantity')::NUMERIC;
@@ -1774,3 +1787,220 @@ REVOKE EXECUTE ON FUNCTION public.process_checkout(
 GRANT EXECUTE ON FUNCTION public.process_checkout(
     INTEGER, INTEGER, TEXT, TEXT, UUID, TEXT, TEXT, TEXT, TEXT, JSONB, UUID
 ) TO authenticated, service_role;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- ══ REVIEW ROUND 5 (r254 multi-hat battery): family-wide lock discipline ══
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Two pre-existing inventory-restore paths released product rows in plan
+-- order (unsorted): fail_order_and_release_inventory (payment.failed
+-- webhook leg, 20261009000000) and expire_unpaid_orders (the 30-minute
+-- sweep, 20260913000000). Every other mutator in this family takes product
+-- rows in ascending product_id order (F-1); these two are brought into the
+-- same discipline with forward-only, catalog-driven replacements (protocol:
+-- .agents/AGENTS.md §2 — discover every deployed overload through pg_proc
+-- before installing the new identity). The mechanism regression T23b proves
+-- why an unsorted/text-keyed ordering deadlocks while the shared uuid-keyed
+-- order does not.
+
+-- ─── fail_order_and_release_inventory: sorted, per-row stock restore ──────
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT p.oid AS fn_oid,
+               pg_get_function_identity_arguments(p.oid) AS ident_args
+          FROM pg_catalog.pg_proc p
+          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public'
+           AND p.proname = 'fail_order_and_release_inventory'
+    LOOP
+        EXECUTE format('DROP FUNCTION public.fail_order_and_release_inventory(%s)', r.ident_args);
+    END LOOP;
+END
+$$;
+
+CREATE FUNCTION public.fail_order_and_release_inventory(
+  p_razorpay_order_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_order RECORD;
+    v_item  RECORD;
+BEGIN
+    -- Row lock serializes this transition against concurrent captured /
+    -- payment-verify / refund transitions on the same order.
+    SELECT o.id, o.status, o.payment_status, o.coupon_reservation_id
+      INTO v_order
+      FROM public.orders o
+     WHERE o.razorpay_order_id = p_razorpay_order_id
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', FALSE, 'reason', 'order_not_found');
+    END IF;
+
+    IF v_order.payment_status <> 'PENDING' THEN
+        RETURN jsonb_build_object(
+            'success', TRUE,
+            'outcome', 'already_terminal',
+            'payment_status', v_order.payment_status
+        );
+    END IF;
+
+    IF v_order.status = 'CANCELLED' THEN
+        -- Another path already cancelled (and restored stock for) this
+        -- order. Flipping payment_status is safe hygiene; restoring stock
+        -- again would inflate inventory.
+        UPDATE public.orders
+           SET payment_status = 'FAILED'
+         WHERE id = v_order.id
+           AND payment_status = 'PENDING';
+
+        IF v_order.coupon_reservation_id IS NOT NULL THEN
+            UPDATE public.coupon_reservations
+               SET status = 'expired'
+             WHERE id = v_order.coupon_reservation_id
+               AND status = 'reserved';
+        END IF;
+
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_cancelled');
+    END IF;
+
+    UPDATE public.orders
+       SET payment_status = 'FAILED',
+           status         = 'CANCELLED',
+           cancelled_at   = COALESCE(cancelled_at, NOW())
+     WHERE id = v_order.id
+       AND payment_status = 'PENDING'
+       AND status <> 'CANCELLED';
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', TRUE, 'outcome', 'already_terminal');
+    END IF;
+
+    -- Stock restore: exactly once, in the same transaction as the flip,
+    -- row-by-row in ascending product_id order (family-wide F-1
+    -- discipline; round-5 overlay of the set-based restore).
+    FOR v_item IN
+        SELECT oi.product_id, oi.quantity
+          FROM public.order_items oi
+         WHERE oi.order_id = v_order.id
+           AND oi.product_id IS NOT NULL
+         ORDER BY oi.product_id
+    LOOP
+        UPDATE public.products
+           SET available_quantity = available_quantity + v_item.quantity,
+               updated_at = NOW()
+         WHERE id = v_item.product_id;
+    END LOOP;
+
+    -- R2 failure leg: free the coupon capacity.
+    IF v_order.coupon_reservation_id IS NOT NULL THEN
+        UPDATE public.coupon_reservations
+           SET status = 'expired'
+         WHERE id = v_order.coupon_reservation_id
+           AND status = 'reserved';
+    END IF;
+
+    RETURN jsonb_build_object('success', TRUE, 'outcome', 'failed');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.fail_order_and_release_inventory(TEXT)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fail_order_and_release_inventory(TEXT)
+TO service_role;
+
+-- ─── expire_unpaid_orders: sorted inventory restore in the sweep ──────────
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT p.oid AS fn_oid,
+               pg_get_function_identity_arguments(p.oid) AS ident_args
+          FROM pg_catalog.pg_proc p
+          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public'
+           AND p.proname = 'expire_unpaid_orders'
+    LOOP
+        EXECUTE format('DROP FUNCTION public.expire_unpaid_orders(%s)', r.ident_args);
+    END LOOP;
+END
+$$;
+
+CREATE FUNCTION public.expire_unpaid_orders()
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_order RECORD;
+    v_item  RECORD;
+    v_count INTEGER := 0;
+BEGIN
+    -- Target set per the CURRENT state contract (see the original
+    -- 20260913000000 header): online-payment orders that never left the
+    -- creation state inside the 30-minute payment window.
+    FOR v_order IN
+        SELECT o.id, o.coupon_reservation_id
+        FROM public.orders o
+        WHERE o.payment_method = 'RAZORPAY'
+          AND o.payment_status = 'PENDING'
+          AND o.status = 'PENDING_HARVEST'
+          AND o.created_at < NOW() - INTERVAL '30 minutes'
+        FOR UPDATE SKIP LOCKED
+    LOOP
+        -- Restore reserved inventory (cancel_order_and_restore_stock
+        -- mechanics), now in ascending product_id order (F-1 discipline,
+        -- round-5 overlay).
+        FOR v_item IN
+            SELECT product_id, quantity
+            FROM public.order_items
+            WHERE order_id = v_order.id
+              AND product_id IS NOT NULL
+            ORDER BY product_id
+        LOOP
+            UPDATE public.products
+            SET available_quantity = available_quantity + v_item.quantity,
+                updated_at = NOW()
+            WHERE id = v_item.product_id;
+        END LOOP;
+
+        -- Kill the order in-vocabulary: CANCELLED + FAILED. Moving
+        -- payment_status off 'PENDING' is what makes a late payment-verify
+        -- fail cleanly with 409.
+        UPDATE public.orders
+        SET status = 'CANCELLED',
+            payment_status = 'FAILED',
+            updated_at = NOW()
+        WHERE id = v_order.id;
+
+        -- Release the coupon reservation the abandoned checkout holds
+        -- (status guard keeps it idempotent).
+        IF v_order.coupon_reservation_id IS NOT NULL THEN
+            UPDATE public.coupon_reservations
+            SET status = 'expired'
+            WHERE id = v_order.coupon_reservation_id
+              AND status = 'reserved';
+        END IF;
+
+        v_count := v_count + 1;
+    END LOOP;
+
+    RETURN v_count;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.expire_unpaid_orders() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.expire_unpaid_orders() TO service_role;
+
+COMMENT ON FUNCTION public.expire_unpaid_orders() IS
+'Payment-expiry sweep (M-1 fast lane, */15): expires RAZORPAY orders still PENDING_HARVEST+PENDING after 30 minutes — restores reserved inventory (ascending product_id, F-1 discipline), releases the coupon reservation, flips the order to CANCELLED+FAILED. Idempotent; FOR UPDATE SKIP LOCKED.';

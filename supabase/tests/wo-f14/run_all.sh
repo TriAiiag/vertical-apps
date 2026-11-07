@@ -32,7 +32,14 @@
 # state with payment/escrow/coupon artefacts intact. Review round 4
 # additions: T22a/T22b (guest<->authenticated customer-before-product lock
 # order; the guest-side inversion was introduced and fixed within this
-# branch — deterministic pre-fix reproduction in the PR evidence).
+# branch — deterministic pre-fix reproduction in the PR evidence). Review
+# round 5 additions: T23a/T23b (existing-customer<->guest lock order — the
+# authenticated branch for an ALREADY-LINKED customer now locks the customer
+# row before the product loop, closing the last customer<->product cycle;
+# and the product sort key is uuid-typed so mixed-case payload hex cannot
+# invert lock order. The existing-customer inversion was introduced and
+# fixed within this branch — deterministic pre-fix reproduction in the PR
+# evidence).
 #
 # The suite is RERUN-SAFE: fixtures mint a per-run idempotency-key nonce and
 # reset fixture stock, so repeated invocations against the same test database
@@ -67,6 +74,11 @@ bash t17_checkout_cancel_lockorder.sh >> "$LOG" 2>&1
 # is self-contained: it mints its own guest customer row and uses the suite
 # nonce for its idempotency key.
 bash t22_guest_auth_lockorder.sh >> "$LOG" 2>&1
+# T23 (deterministic existing-customer<->guest lock-order proof + product
+# sort-key mechanism proof) is self-contained: it mints its own linked
+# customer + auth.users row and sort-key fixture products, and uses the
+# suite nonce for its idempotency key.
+bash t23_existing_customer_lockorder.sh >> "$LOG" 2>&1
 
 echo ""
 echo "===== WO-F14 regression suite — db=${PGDATABASE} ====="
@@ -76,7 +88,7 @@ echo "===================================================="
 PASS_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|PASS' "$LOG" || true)
 FAIL_COUNT=$(grep -cE 'VERDICT\|[A-Za-z0-9]+\|FAIL' "$LOG" || true)
 TOTAL_COUNT=$((PASS_COUNT + FAIL_COUNT))
-EXPECTED_COUNT=60
+EXPECTED_COUNT=62
 echo "summary: $PASS_COUNT PASS / $FAIL_COUNT FAIL (log: $LOG)"
 if [ "$TOTAL_COUNT" -ne "$EXPECTED_COUNT" ]; then
     echo "FAIL: expected $EXPECTED_COUNT verdicts, observed $TOTAL_COUNT — one or more test files may not have emitted a verdict."

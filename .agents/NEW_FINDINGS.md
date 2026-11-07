@@ -285,3 +285,53 @@
 - Why it matters: Violates Non-Negotiable #1 (no mock UI promises) and creates ugly broken visual states for real shoppers.
 - Fix applied: (1) Purged dead Pod button; (2) added useState image error tracking with honest 🌿 badge fallback; (3) added Telugu-first empty state overlay; (4) restored Telugu sentence-final danda.
 - Suggested eval probe: apps/os-gateway/src/__tests__/store/wo-c-storefront-triage.test.ts pins all 4 invariants.
+
+## 2026-11-07 — Admin order-status route has no FROM-state guard (resurrection double-payout path)
+- Status: [PENDING]
+- What I found: `PATCH /api/admin/orders/[id]/status` accepts any target status in its whitelist
+  (HARVESTED, IN_VERIFICATION, OUT_FOR_DELIVERY, COMPLETED, CANCELLED) without checking the CURRENT
+  status as the transition source. A CANCELLED order whose refund is already queued/processed can be
+  moved to COMPLETED: farmer stock release (from the cancel) + customer refund + completed-delivery
+  flows can all fire for the same order. Found by the r254 multi-hat review battery (payments lens,
+  finding NF-8) while auditing PR #148 money paths; the route is NOT part of that PR's diff.
+- Where: `apps/os-gateway/src/app/api/admin/orders/[id]/status/route.ts` (transition guard block,
+  current main `a4a0d08`)
+- Why it matters: Critical money integrity - a two-step admin sequence (cancel then status flip, or a
+  stale admin tab) can produce farmer payout + customer refund for the same order (double payout).
+- Fix applied: Not fixed yet - registered for an owner-prioritized work order (same handling as the
+  Razorpay coupon risk in PR #148 round 4: registered separately, not smuggled into an unrelated PR).
+- Suggested eval probe: `eval_admin_status_transition_has_from_state_guard` - for every admin status
+  route, assert the transition table includes the current-status row before UPDATE (grep for
+  `oldStatus` usage + a guarded transition map).
+
+## 2026-11-07 — mark_order_refunded never releases the coupon use (stranded capacity per refund)
+- Status: [PENDING]
+- What I found: the `refund.processed` webhook handler flips the order to REFUNDED via
+  `mark_order_refunded` but does not reverse the coupon use that `capture_razorpay_payment`
+  committed, while the cancel-after-pay path DOES reverse it. Asymmetric: every refunded
+  Razorpay order permanently consumes one unit of a limited-use coupon. Found by the r254 battery
+  (payments lens, finding NF-9).
+- Where: `supabase/migrations/20261009000000_webhook_hardening.sql:244` (mark_order_refunded) vs the
+  cancel path's coupon reversal in `20261106000000_wo_f14_checkout_money_trust.sql`
+- Why it matters: Revenue leakage - a merchant's limited-use coupon campaign silently loses capacity
+  for every refunded order; over a campaign this miscounts redemptions and can lock the coupon out
+  early.
+- Fix applied: Not fixed yet - registered for a work order (needs a policy decision: refund-reversal
+  vs keep-counted, since some merchants intend used-on-refund).
+- Suggested eval probe: SQL regression - capture with coupon -> mark_order_refunded -> assert
+  coupons.current_uses returns to its pre-capture value (mirrors T21c's reconciliation shape).
+
+## 2026-11-07 — Admin refund lane: non-atomic post-RPC queue write, unguarded catch-rollback, undo ignores RELEASED holds
+- Status: [PENDING]
+- What I found: three smaller admin money-path gaps found by the r254 battery (finding NF-10):
+  (a) the ESCROW_REFUND queue insert after the refund RPC is not atomic with it and its failure is
+  swallowed; (b) the route's catch block rolls back without re-raising in one leg (error can be
+  silently absorbed); (c) `undo_cod_collected` does not refuse a hold already in RELEASED state.
+- Where: `apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts` (queue write + catch),
+  `undo-cod-collected/route.ts` and the undo RPC in the WO-F14 migration (hold-state guard)
+- Why it matters: Operational integrity - a swallowed queue failure strands the escrow refund
+  workflow with no retry signal; unguarded rollback can mask a half-completed refund.
+- Fix applied: Not fixed yet - registered for a work order; the WO-F14 PR fixes the adjacent
+  capture/collection paths but deliberately leaves the admin refund lane for its own scoped change.
+- Suggested eval probe: jest contract test asserting the queue write failure propagates to the HTTP
+  response (500 with retryable error), plus an SQL regression asserting undo refuses RELEASED holds.
