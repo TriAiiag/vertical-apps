@@ -1,0 +1,4871 @@
+{
+ "app_usage": {
+  "address_book": {
+   "delete": [
+    "apps/os-gateway/src/app/api/address/route.ts:126"
+   ],
+   "insert": [
+    "apps/os-gateway/src/app/api/address/route.ts:80"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/address/route.ts:37",
+    "apps/os-gateway/src/app/api/address/route.ts:83"
+   ]
+  },
+  "admin_overrides": {
+   "insert": [
+    "apps/os-gateway/src/lib/adapters/supabase-override-store.ts:7"
+   ]
+  },
+  "advisory_logs": {
+   "delete": [
+    "apps/os-gateway/src/app/api/admin/simulation/reset/route.ts:44"
+   ],
+   "insert": [
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:181"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/cron/data-retention/route.ts:96",
+    "apps/os-gateway/src/app/api/cron/data-retention/route.ts:127",
+    "apps/os-gateway/src/app/api/admin/simulation/state/route.ts:39"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/data-retention/route.ts:159"
+   ]
+  },
+  "ai_security_policies": {
+   "select": [
+    "apps/os-gateway/src/lib/p2p/trust-handshake.ts:44",
+    "apps/os-gateway/src/lib/p2p/trust-handshake.ts:51"
+   ]
+  },
+  "api_keys": {
+   "insert": [
+    "apps/os-gateway/src/app/api/api-keys/generate/route.ts:170"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/api-keys/revoke/route.ts:204"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/api-keys/revoke/route.ts:170"
+   ]
+  },
+  "arbiter_decisions": {
+   "insert": [
+    "apps/os-gateway/src/app/api/sms-ingest/route.ts:66",
+    "apps/os-gateway/src/lib/adapters/supabase-decision-store.ts:8"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/page.tsx:19",
+    "apps/os-gateway/src/app/farmer/page.tsx:84",
+    "apps/os-gateway/src/app/api/public/vitality-stats/route.ts:28",
+    "apps/os-gateway/src/app/api/public/vitality-stats/route.ts:29",
+    "apps/os-gateway/src/app/api/public/vitality-stats/route.ts:37",
+    "apps/os-gateway/src/app/api/public/trace/[decisionId]/route.ts:20",
+    "apps/os-gateway/src/app/api/cron/update-prices/route.ts:24",
+    "apps/os-gateway/src/app/api/products/activate/route.ts:54"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/admin/arbiter-review/route.ts:67",
+    "apps/os-gateway/src/app/api/admin/scans/[id]/route.ts:33"
+   ]
+  },
+  "biological_formulas": {
+   "upsert": [
+    "apps/os-gateway/src/app/actions/confidence-actions.ts:17"
+   ]
+  },
+  "checkout_idempotency": {
+   "insert": [
+    "apps/os-gateway/src/features/checkout/order-persister.ts:230"
+   ],
+   "select": [
+    "apps/os-gateway/src/features/checkout/order-persister.ts:208"
+   ]
+  },
+  "cluster_members": {
+   "select": [
+    "apps/os-gateway/src/features/checkout/cluster-service.ts:12"
+   ]
+  },
+  "clusters": {
+   "select": [
+    "apps/os-gateway/src/app/api/admin/clusters/onboard/route.ts:31",
+    "apps/os-gateway/src/lib/security/cluster-context.ts:53"
+   ]
+  },
+  "consent_log": {
+   "insert": [
+    "apps/os-gateway/src/app/api/onboard/route.ts:291",
+    "apps/os-gateway/src/app/api/onboard/route.ts:315"
+   ]
+  },
+  "coupon_reservations": {
+   "select": [
+    "apps/os-gateway/src/features/checkout/checkout-service.ts:128",
+    "apps/os-gateway/src/features/checkout/checkout-service.ts:138"
+   ]
+  },
+  "coupons": {
+   "select": [
+    "apps/os-gateway/src/app/api/coupons/apply/route.ts:33",
+    "apps/os-gateway/src/features/checkout/checkout-service.ts:72"
+   ]
+  },
+  "cron_runs": {
+   "select": [
+    "apps/os-gateway/src/lib/cron-monitoring.ts:73",
+    "apps/os-gateway/src/lib/cron-monitoring.ts:204"
+   ],
+   "update": [
+    "apps/os-gateway/src/lib/cron-monitoring.ts:91",
+    "apps/os-gateway/src/lib/cron-monitoring.ts:112"
+   ]
+  },
+  "customers": {
+   "insert": [
+    "apps/os-gateway/src/app/api/admin/customers/route.ts:116"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/farmer/companion/page.tsx:16",
+    "apps/os-gateway/src/app/api/cron/simulation/route.ts:27",
+    "apps/os-gateway/src/app/api/sunday-blast/route.ts:22",
+    "apps/os-gateway/src/app/api/disputes/route.ts:56",
+    "apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts:51",
+    "apps/os-gateway/src/app/api/orders/status/route.ts:56",
+    "apps/os-gateway/src/app/api/admin/customers/route.ts:46",
+    "apps/os-gateway/src/app/api/admin/customers/route.ts:99"
+   ],
+   "unknown": [
+    "apps/os-gateway/src/__tests__/customer-gates.test.ts:39",
+    "apps/os-gateway/src/__tests__/customer-gates.test.ts:40"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/admin/customer-list-dashboard.tsx:108"
+   ]
+  },
+  "discount_code_uses": {
+   "select": [
+    "apps/os-gateway/src/app/api/coupons/apply/route.ts:56"
+   ]
+  },
+  "disease_detections": {
+   "insert": [
+    "apps/os-gateway/src/app/api/cron/simulation/route.ts:66",
+    "apps/os-gateway/src/app/api/diagnose/route.ts:257",
+    "apps/os-gateway/src/lib/adapters/supabase-decision-store.ts:68"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/ai/farm-update/route.ts:26",
+    "apps/os-gateway/src/app/api/ai/synthesis/route.ts:72",
+    "apps/os-gateway/src/app/api/ai/synthesis/route.ts:154",
+    "apps/os-gateway/src/app/api/public/farms/route.ts:11",
+    "apps/os-gateway/src/app/api/detections/log/route.ts:40",
+    "apps/os-gateway/src/app/api/cron/followup/route.ts:18",
+    "apps/os-gateway/src/app/api/cron/simulation/route.ts:78",
+    "apps/os-gateway/src/app/api/admin/arbiter-stats/route.ts:90"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/followup/route.ts:68"
+   ]
+  },
+  "disputes": {
+   "insert": [
+    "apps/os-gateway/src/app/api/disputes/route.ts:152"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/disputes/route.ts:200"
+   ]
+  },
+  "embedding_index_status": {
+   "select": [
+    "apps/os-gateway/src/lib/ai/embeddings.ts:74"
+   ]
+  },
+  "escrow_ledger": {
+   "insert": [
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:122",
+    "apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts:104",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:128",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/mark-cod-collected/route.ts:50",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/status/route.ts:80"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/cron/payout-reconciliation/route.ts:29",
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:89",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:94"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/payout-reconciliation/route.ts:55",
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:152",
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:194",
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:216",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/undo-cod-collected/route.ts:51"
+   ]
+  },
+  "farm_plots": {
+   "insert": [
+    "apps/os-gateway/src/app/api/onboard/route.ts:377"
+   ],
+   "select": [
+    "apps/os-gateway/src/components/shared/multi-plot-map.tsx:113"
+   ]
+  },
+  "farmer_notifications": {
+   "insert": [
+    "apps/os-gateway/src/app/api/cron/update-prices/route.ts:140"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/farmer/page.tsx:99"
+   ],
+   "update": [
+    "apps/os-gateway/src/components/farmer/notification-inbox.tsx:23"
+   ]
+  },
+  "farmers": {
+   "select": [
+    "apps/os-gateway/src/app/layout.tsx:48",
+    "apps/os-gateway/src/app/farmer/page.tsx:23",
+    "apps/os-gateway/src/app/api/ai/farm-update/route.ts:20",
+    "apps/os-gateway/src/app/api/farmer/payout-setup/route.ts:30",
+    "apps/os-gateway/src/app/api/farmer/payout-setup/route.ts:80",
+    "apps/os-gateway/src/app/api/farmer/payout-setup/route.ts:116",
+    "apps/os-gateway/src/app/api/farmer/context/route.ts:19",
+    "apps/os-gateway/src/app/api/farmer/orders/route.ts:30"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/activate-payout-upi/route.ts:29",
+    "apps/os-gateway/src/app/api/onboard/route.ts:283",
+    "apps/os-gateway/src/app/admin/farmer-verification.tsx:58",
+    "apps/os-gateway/src/app/admin/farmer-verification.tsx:85",
+    "apps/os-gateway/src/app/admin/farmer-verification.tsx:143",
+    "apps/os-gateway/src/app/admin/farmer-verification.tsx:160"
+   ],
+   "upsert": [
+    "apps/os-gateway/src/app/api/auth/otp/verify/route.ts:94",
+    "apps/os-gateway/src/app/api/onboard/route.ts:343"
+   ]
+  },
+  "fcm_tokens": {
+   "delete": [
+    "apps/os-gateway/src/lib/services/notification-sender.ts:127"
+   ],
+   "select": [
+    "apps/os-gateway/src/lib/services/notification-sender.ts:82"
+   ]
+  },
+  "field_observations": {
+   "insert": [
+    "apps/os-gateway/src/components/layout/field-reporter-fab.tsx:56",
+    "apps/os-gateway/src/components/layout/field-reporter-fab.tsx:100"
+   ]
+  },
+  "geo_cache": {
+   "insert": [
+    "apps/os-gateway/src/app/api/geo-cache/route.ts:91"
+   ]
+  },
+  "harvest_logs": {
+   "insert": [
+    "apps/os-gateway/src/app/api/upload/route.ts:90",
+    "apps/os-gateway/src/app/api/farm/upload-clip/route.ts:99"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/admin/moderate-media/route.ts:22",
+    "apps/os-gateway/src/app/journal/page.tsx:12"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/admin/moderate-media/route.ts:38",
+    "apps/os-gateway/src/app/api/admin/moderate-media/route.ts:66"
+   ]
+  },
+  "historical_weather": {
+   "select": [
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:94"
+   ]
+  },
+  "intelligence_logs": {
+   "insert": [
+    "apps/os-gateway/src/lib/ai/intelligence-distiller.ts:63"
+   ]
+  },
+  "intelligence_vault": {
+   "insert": [
+    "apps/os-gateway/src/app/api/intelligence/validate/route.ts:96",
+    "apps/os-gateway/src/lib/ai/intelligence-vault.ts:60",
+    "apps/os-gateway/src/lib/ai/intelligence-vault.ts:117",
+    "apps/os-gateway/src/lib/ai/model-router.ts:96"
+   ],
+   "select": [
+    "apps/os-gateway/src/lib/ai/intelligence-vault.ts:152",
+    "apps/os-gateway/src/lib/ai/intelligence-vault.ts:156",
+    "apps/os-gateway/src/lib/ai/intelligence-vault.ts:161"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/kb/embed/route.ts:43"
+   ]
+  },
+  "knowledge_vault": {
+   "select": [
+    "apps/os-gateway/src/app/api/knowledge/ingest/route.ts:84",
+    "apps/os-gateway/src/app/admin/_hooks/useSocialCollection.ts:63",
+    "apps/os-gateway/src/app/admin/_services/knowledge-pipeline.service.ts:101",
+    "apps/os-gateway/src/lib/ai/sov-stack/natural-synthesis-kernel.ts:74"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/admin/_services/knowledge-pipeline.service.ts:134"
+   ]
+  },
+  "llm_usage_events": {
+   "insert": [
+    "apps/os-gateway/src/lib/observability/llm-usage.ts:40"
+   ]
+  },
+  "loyalty_ledger": {
+   "insert": [
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:187"
+   ]
+  },
+  "mosaic_audit_logs": {
+   "insert": [
+    "apps/os-gateway/src/lib/mosaic-audit.ts:30"
+   ]
+  },
+  "neighborhood_clusters": {
+   "select": [
+    "apps/os-gateway/src/app/store/cart-drawer.tsx:63"
+   ]
+  },
+  "notification_failures": {
+   "insert": [
+    "apps/os-gateway/src/lib/os/whatsapp.ts:52"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/admin/orders-dashboard.tsx:132"
+   ]
+  },
+  "order_items": {
+   "select": [
+    "apps/os-gateway/src/app/api/farmer/context/route.ts:52",
+    "apps/os-gateway/src/app/api/farmer/orders/route.ts:51",
+    "apps/os-gateway/src/app/api/disputes/route.ts:101",
+    "apps/os-gateway/src/app/admin/orders-dashboard.tsx:295",
+    "apps/os-gateway/src/app/account/page.tsx:105"
+   ]
+  },
+  "orders": {
+   "select": [
+    "apps/os-gateway/src/app/page.tsx:23",
+    "apps/os-gateway/src/app/farmer/page.tsx:51",
+    "apps/os-gateway/src/app/farmer/page.tsx:61",
+    "apps/os-gateway/src/app/api/public/orders/track/route.ts:32",
+    "apps/os-gateway/src/app/api/farmer/context/route.ts:32",
+    "apps/os-gateway/src/app/api/farmer/orders/route.ts:68",
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:60",
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:160"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:162",
+    "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:206",
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:328",
+    "apps/os-gateway/src/app/api/orders/payment-verify/route.ts:111",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:112",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:138",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:205",
+    "apps/os-gateway/src/app/admin/lab/ambassador-dashboard.tsx:42"
+   ]
+  },
+  "payouts": {
+   "select": [
+    "apps/os-gateway/src/app/api/admin/payouts/[id]/review/route.ts:64",
+    "apps/os-gateway/src/app/api/admin/orders/[id]/refund/route.ts:104"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/payout/route.ts:159",
+    "apps/os-gateway/src/app/api/admin/payouts/[id]/review/route.ts:79"
+   ]
+  },
+  "platform_expenses": {
+   "delete": [
+    "apps/os-gateway/src/app/api/admin/expenses/[id]/route.ts:22"
+   ],
+   "insert": [
+    "apps/os-gateway/src/app/api/admin/expenses/route.ts:73"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/admin/expenses/route.ts:25",
+    "apps/os-gateway/src/app/admin/pnl/pnl-dashboard.tsx:58"
+   ]
+  },
+  "price_adjustment_log": {
+   "insert": [
+    "apps/os-gateway/src/app/api/cron/update-prices/route.ts:139"
+   ]
+  },
+  "products": {
+   "insert": [
+    "apps/os-gateway/src/app/api/products/route.ts:41",
+    "apps/os-gateway/src/app/api/products/create/route.ts:152",
+    "apps/os-gateway/src/app/admin/add-product-form.tsx:59"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/page.tsx:20",
+    "apps/os-gateway/src/app/sitemap.ts:28",
+    "apps/os-gateway/src/app/farmer/page.tsx:75",
+    "apps/os-gateway/src/app/farmer/page.tsx:92",
+    "apps/os-gateway/src/app/farmer/page.tsx:108",
+    "apps/os-gateway/src/app/api/public/products/route.ts:190",
+    "apps/os-gateway/src/app/api/farmer/context/route.ts:43",
+    "apps/os-gateway/src/app/api/farmer/orders/route.ts:39"
+   ],
+   "unknown": [
+    "apps/os-gateway/src/__tests__/w1/products-fallback-failclosed.test.ts:29"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/update-prices/route.ts:102",
+    "apps/os-gateway/src/app/api/admin/arbiter-review/route.ts:82"
+   ],
+   "upsert": [
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:235"
+   ]
+  },
+  "profiles": {
+   "select": [
+    "apps/os-gateway/src/app/store/receipt/[id]/page.tsx:55",
+    "apps/os-gateway/src/app/admin/layout.tsx:15",
+    "apps/os-gateway/src/lib/security/with-auth.ts:48",
+    "apps/os-gateway/src/lib/security/route-guards.ts:92",
+    "apps/os-gateway/src/lib/security/route-guards.ts:159",
+    "apps/os-gateway/src/lib/security/route-guards.ts:309"
+   ],
+   "upsert": [
+    "apps/os-gateway/src/app/api/auth/otp/verify/route.ts:110",
+    "apps/os-gateway/src/app/api/auth/otp/verify/route.ts:117"
+   ]
+  },
+  "proxy_audit_log": {
+   "insert": [
+    "apps/os-gateway/src/app/api/ai/anthropic-proxy/route.ts:231"
+   ]
+  },
+  "pulse_report_cache": {
+   "select": [
+    "apps/os-gateway/src/lib/ai/nlp-mediator.ts:35"
+   ],
+   "upsert": [
+    "apps/os-gateway/src/lib/ai/nlp-mediator.ts:78"
+   ]
+  },
+  "scan_reviews": {
+   "insert": [
+    "apps/os-gateway/src/app/api/admin/scans/[id]/route.ts:50"
+   ]
+  },
+  "scan_sessions": {
+   "insert": [
+    "apps/os-gateway/src/app/api/arbiter/session/route.ts:46"
+   ]
+  },
+  "scout_feedback": {
+   "upsert": [
+    "apps/os-gateway/src/app/api/scouts/feedback/route.ts:40"
+   ]
+  },
+  "scouting_logs": {
+   "unknown": [
+    "apps/os-gateway/src/lib/supabase.ts:193",
+    "apps/os-gateway/src/lib/supabase.ts:207"
+   ]
+  },
+  "search_analytics": {
+   "insert": [
+    "apps/os-gateway/src/app/api/public/products/route.ts:293"
+   ]
+  },
+  "shield_alerts": {
+   "insert": [
+    "apps/os-gateway/src/app/api/intelligence/shield/route.ts:76"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/intelligence/shield/route.ts:121",
+    "apps/os-gateway/src/app/api/intelligence/shield/vote/route.ts:27",
+    "apps/os-gateway/src/app/api/intelligence/shield/vote/route.ts:47"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/intelligence/shield/vote/route.ts:51"
+   ]
+  },
+  "simulation_state": {
+   "select": [
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:72",
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:80",
+    "apps/os-gateway/src/app/api/admin/simulation/state/route.ts:14",
+    "apps/os-gateway/src/app/api/admin/simulation/state/route.ts:21"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:290",
+    "apps/os-gateway/src/app/api/admin/simulation/reset/route.ts:16"
+   ]
+  },
+  "sovereign_plots": {
+   "select": [
+    "apps/os-gateway/src/app/api/farmer/plots/route.ts:10",
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:109",
+    "apps/os-gateway/src/app/api/admin/simulation/state/route.ts:31"
+   ],
+   "update": [
+    "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts:258",
+    "apps/os-gateway/src/app/api/admin/simulation/reset/route.ts:29"
+   ]
+  },
+  "system_logs": {
+   "insert": [
+    "apps/os-gateway/src/app/api/logs/route.ts:45"
+   ]
+  },
+  "training_data_lake": {
+   "insert": [
+    "apps/os-gateway/src/lib/ai/training-data.ts:52",
+    "apps/os-gateway/src/lib/ai/training-data.ts:177"
+   ],
+   "select": [
+    "apps/os-gateway/src/lib/ai/training-data.ts:87"
+   ],
+   "update": [
+    "apps/os-gateway/src/lib/ai/training-data.ts:139"
+   ]
+  },
+  "trust_ledger": {
+   "insert": [
+    "apps/os-gateway/src/app/api/intelligence/piml-audit/route.ts:113"
+   ]
+  },
+  "ui_strings": {
+   "select": [
+    "apps/os-gateway/src/app/api/ui-strings/route.ts:35"
+   ]
+  },
+  "voice_signatures": {
+   "select": [
+    "apps/os-gateway/src/app/api/intelligence/voice/verify/route.ts:49"
+   ]
+  },
+  "webhook_dead_letter": {
+   "delete": [
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:517"
+   ],
+   "insert": [
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:553"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/cron/dlq-monitor/route.ts:44"
+   ]
+  },
+  "webhook_events": {
+   "delete": [
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:535"
+   ],
+   "insert": [
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:246"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/orders/webhook/route.ts:230"
+   ]
+  },
+  "weekly_orders": {
+   "select": [
+    "apps/os-gateway/src/app/farmer/page.tsx:42",
+    "apps/os-gateway/src/app/api/ai/farm-update/route.ts:54",
+    "apps/os-gateway/src/app/api/ai/synthesis/route.ts:53",
+    "apps/os-gateway/src/app/api/ai/synthesis/route.ts:137",
+    "apps/os-gateway/src/app/api/admin/orders/packing-list/route.ts:19"
+   ]
+  },
+  "wishlists": {
+   "delete": [
+    "apps/os-gateway/src/app/api/wishlist/route.ts:86"
+   ],
+   "select": [
+    "apps/os-gateway/src/app/api/wishlist/route.ts:37"
+   ],
+   "upsert": [
+    "apps/os-gateway/src/app/api/wishlist/route.ts:81"
+   ]
+  }
+ },
+ "app_usage_counts": {
+  "address_book": {
+   "delete": 1,
+   "insert": 1,
+   "select": 2
+  },
+  "admin_overrides": {
+   "insert": 1
+  },
+  "advisory_logs": {
+   "delete": 1,
+   "insert": 1,
+   "select": 3,
+   "update": 1
+  },
+  "ai_security_policies": {
+   "select": 2
+  },
+  "api_keys": {
+   "insert": 1,
+   "select": 1,
+   "update": 1
+  },
+  "arbiter_decisions": {
+   "insert": 2,
+   "select": 18,
+   "update": 2
+  },
+  "biological_formulas": {
+   "upsert": 1
+  },
+  "checkout_idempotency": {
+   "insert": 1,
+   "select": 1
+  },
+  "cluster_members": {
+   "select": 1
+  },
+  "clusters": {
+   "select": 2
+  },
+  "consent_log": {
+   "insert": 2
+  },
+  "coupon_reservations": {
+   "select": 2
+  },
+  "coupons": {
+   "select": 2
+  },
+  "cron_runs": {
+   "select": 2,
+   "update": 2
+  },
+  "customers": {
+   "insert": 1,
+   "select": 14,
+   "unknown": 2,
+   "update": 1
+  },
+  "discount_code_uses": {
+   "select": 1
+  },
+  "disease_detections": {
+   "insert": 3,
+   "select": 9,
+   "update": 1
+  },
+  "disputes": {
+   "insert": 1,
+   "select": 1
+  },
+  "embedding_index_status": {
+   "select": 1
+  },
+  "escrow_ledger": {
+   "insert": 5,
+   "select": 3,
+   "update": 5
+  },
+  "farm_plots": {
+   "insert": 1,
+   "select": 1
+  },
+  "farmer_notifications": {
+   "insert": 1,
+   "select": 1,
+   "update": 1
+  },
+  "farmers": {
+   "select": 25,
+   "update": 6,
+   "upsert": 2
+  },
+  "fcm_tokens": {
+   "delete": 1,
+   "select": 1
+  },
+  "field_observations": {
+   "insert": 2
+  },
+  "geo_cache": {
+   "insert": 1
+  },
+  "harvest_logs": {
+   "insert": 2,
+   "select": 2,
+   "update": 2
+  },
+  "historical_weather": {
+   "select": 1
+  },
+  "intelligence_logs": {
+   "insert": 1
+  },
+  "intelligence_vault": {
+   "insert": 4,
+   "select": 3,
+   "update": 1
+  },
+  "knowledge_vault": {
+   "select": 4,
+   "update": 1
+  },
+  "llm_usage_events": {
+   "insert": 1
+  },
+  "loyalty_ledger": {
+   "insert": 1
+  },
+  "mosaic_audit_logs": {
+   "insert": 1
+  },
+  "neighborhood_clusters": {
+   "select": 1
+  },
+  "notification_failures": {
+   "insert": 1,
+   "select": 1
+  },
+  "order_items": {
+   "select": 5
+  },
+  "orders": {
+   "select": 36,
+   "update": 9
+  },
+  "payouts": {
+   "select": 2,
+   "update": 2
+  },
+  "platform_expenses": {
+   "delete": 1,
+   "insert": 1,
+   "select": 2
+  },
+  "price_adjustment_log": {
+   "insert": 1
+  },
+  "products": {
+   "insert": 3,
+   "select": 18,
+   "unknown": 1,
+   "update": 2,
+   "upsert": 1
+  },
+  "profiles": {
+   "select": 6,
+   "upsert": 2
+  },
+  "proxy_audit_log": {
+   "insert": 1
+  },
+  "pulse_report_cache": {
+   "select": 1,
+   "upsert": 1
+  },
+  "scan_reviews": {
+   "insert": 1
+  },
+  "scan_sessions": {
+   "insert": 1
+  },
+  "scout_feedback": {
+   "upsert": 1
+  },
+  "scouting_logs": {
+   "unknown": 2
+  },
+  "search_analytics": {
+   "insert": 1
+  },
+  "shield_alerts": {
+   "insert": 1,
+   "select": 3,
+   "update": 1
+  },
+  "simulation_state": {
+   "select": 4,
+   "update": 2
+  },
+  "sovereign_plots": {
+   "select": 3,
+   "update": 2
+  },
+  "system_logs": {
+   "insert": 1
+  },
+  "training_data_lake": {
+   "insert": 2,
+   "select": 1,
+   "update": 1
+  },
+  "trust_ledger": {
+   "insert": 1
+  },
+  "ui_strings": {
+   "select": 1
+  },
+  "voice_signatures": {
+   "select": 1
+  },
+  "webhook_dead_letter": {
+   "delete": 1,
+   "insert": 1,
+   "select": 1
+  },
+  "webhook_events": {
+   "delete": 1,
+   "insert": 1,
+   "select": 1
+  },
+  "weekly_orders": {
+   "select": 5
+  },
+  "wishlists": {
+   "delete": 1,
+   "select": 1,
+   "upsert": 1
+  }
+ },
+ "canonical_grants": {
+  "app_secrets": [
+   [
+    "service_role",
+    "ALL",
+    "20261014000000_cron_secret_app_secrets.sql"
+   ]
+  ],
+  "functions": [
+   [
+    "service_role",
+    "EXECUTE",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "llm_usage_monthly": [
+   [
+    "authenticated, service_role",
+    "SELECT",
+    "20260825000010_llm_usage_events.sql"
+   ]
+  ],
+  "payout_digest_log": [
+   [
+    "service_role",
+    "ALL",
+    "20260915000000_payout_digest_log.sql"
+   ]
+  ],
+  "payouts": [
+   [
+    "authenticated",
+    "SELECT",
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   [
+    "service_role",
+    "ALL",
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ]
+  ],
+  "proxy_audit_log": [
+   [
+    "service_role",
+    "ALL",
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ]
+  ],
+  "search_analytics": [
+   [
+    "service_role",
+    "SELECT, INSERT",
+    "20261017000002_search_analytics.sql"
+   ]
+  ],
+  "webhook_dead_letter": [
+   [
+    "service_role",
+    "ALL",
+    "20261009000000_webhook_hardening.sql"
+   ]
+  ],
+  "webhook_events": [
+   [
+    "service_role",
+    "ALL",
+    "20261009000000_webhook_hardening.sql"
+   ]
+  ]
+ },
+ "canonical_policies": {
+  "_paise_migration_audit_20261001": [
+   [
+    "service_role_manage_paise_audit",
+    "ALL",
+    "service_role USING (true)",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ],
+   [
+    "service_role_manage_paise_audit",
+    "USING(true)",
+    "",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ]
+  ],
+  "address_book": [
+   [
+    "Anyone can read any address (RLS bypassed by server)",
+    "USING(true)",
+    "",
+    "20260805000002_address_book.sql"
+   ],
+   [
+    "Anyone can update any address (RLS bypassed by server)",
+    "USING(true)",
+    "",
+    "20260805000002_address_book.sql"
+   ],
+   [
+    "Anyone can delete any address (RLS bypassed by server)",
+    "USING(true)",
+    "",
+    "20260805000002_address_book.sql"
+   ],
+   [
+    "deny_all_direct_access",
+    "ALL",
+    "",
+    "20260805000005_address_book_rls.sql"
+   ]
+  ],
+  "advisory_logs": [
+   [
+    "owner_reads_own_advisory_logs",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_advisory_logs",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "api_keys": [
+   [
+    "owner_manages_api_keys",
+    "ALL",
+    "authenticated",
+    "20260825000002_api_keys_table.sql"
+   ]
+  ],
+  "arbiter_decisions": [
+   [
+    "owner_reads_own_arbiter_decisions",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "staff_manage_arbiter_decisions",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_arbiter_decisions",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "checkout_idempotency": [
+   [
+    "service_role_all_checkout_idempotency",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "consent_log": [
+   [
+    "owner_reads_consent",
+    "SELECT",
+    "authenticated",
+    "20260825000007_consent_log.sql"
+   ],
+   [
+    "service_role_all_consent",
+    "ALL",
+    "service_role",
+    "20260825000007_consent_log.sql"
+   ]
+  ],
+  "coupon_reservations": [
+   [
+    "service_role_all_coupon_reservations",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "coupons": [
+   [
+    "service_role_manage_coupons",
+    "ALL",
+    "service_role USING (true)",
+    "20261021000000_r188_security_integrity.sql"
+   ],
+   [
+    "service_role_manage_coupons",
+    "USING(true)",
+    "",
+    "20261021000000_r188_security_integrity.sql"
+   ]
+  ],
+  "cron_runs": [
+   [
+    "service_role_all_cron_runs",
+    "ALL",
+    "service_role",
+    "20260825000009_cron_runs.sql"
+   ],
+   [
+    "admin_reads_cron_runs",
+    "SELECT",
+    "authenticated",
+    "20260825000009_cron_runs.sql"
+   ],
+   [
+    "anon_nothing_cron_runs",
+    "SELECT",
+    "anon",
+    "20260825000009_cron_runs.sql"
+   ],
+   [
+    "service_role_all_cron_runs",
+    "USING(true)",
+    "",
+    "20260825000009_cron_runs.sql"
+   ]
+  ],
+  "customers": [
+   [
+    "owner_reads_own_customer_row",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_customers",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "discount_code_uses": [
+   [
+    "owner_reads_own_discount_uses",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_discount_code_uses",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "discount_codes": [
+   [
+    "public_read_active_discount_codes",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "admin_manage_discount_codes",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_manage_discount_codes",
+    "ALL",
+    "service_role USING (true)",
+    "20261021000000_r188_security_integrity.sql"
+   ],
+   [
+    "service_role_manage_discount_codes",
+    "USING(true)",
+    "",
+    "20261021000000_r188_security_integrity.sql"
+   ]
+  ],
+  "disease_detections": [
+   [
+    "disease_detections_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "disease_detections_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "owner_reads_own_disease_detections",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_disease_detections",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "escrow_ledger": [
+   [
+    "service_role_all_escrow",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "family_members": [
+   [
+    "family_own",
+    "ALL",
+    "authenticated",
+    "20260818100003_consolidated_rls_policies.sql"
+   ]
+  ],
+  "farm_expenses": [
+   [
+    "owner_manages_farm_expenses",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "farmer_notifications": [
+   [
+    "owner_reads_own_notifications",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_notifications",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "farmers": [
+   [
+    "Service role farmers",
+    "USING(true)",
+    "",
+    "20260730000000_init_schema.sql"
+   ],
+   [
+    "farmers_update_self",
+    "UPDATE",
+    "authenticated",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "fcm_tokens": [
+   [
+    "fcm_owner_insert",
+    "INSERT",
+    "authenticated",
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   [
+    "fcm_owner_select",
+    "SELECT",
+    "authenticated",
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   [
+    "fcm_owner_update",
+    "UPDATE",
+    "authenticated",
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   [
+    "fcm_owner_delete",
+    "DELETE",
+    "authenticated",
+    "20260914000000_create_fcm_tokens.sql"
+   ]
+  ],
+  "field_observations": [
+   [
+    "field_observations_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "field_observations_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "geo_cache": [
+   [
+    "public_read_geo_cache",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_write_geo_cache",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "harvest_logs": [
+   [
+    "owner_manages_harvest_logs",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "intelligence_vault_partitioned": [
+   [
+    "service_role_manage_iv_partition",
+    "ALL",
+    "service_role USING (true)",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ],
+   [
+    "service_role_manage_iv_partition",
+    "USING(true)",
+    "",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ]
+  ],
+  "iv_2026_06": [
+   [
+    "service_role_manage_partition",
+    "ALL",
+    "service_role USING (true)",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ],
+   [
+    "service_role_manage_partition",
+    "USING(true)",
+    "",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ]
+  ],
+  "iv_2026_07": [
+   [
+    "service_role_manage_partition",
+    "ALL",
+    "service_role USING (true)",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ],
+   [
+    "service_role_manage_partition",
+    "USING(true)",
+    "",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ]
+  ],
+  "iv_2026_08": [
+   [
+    "service_role_manage_partition",
+    "ALL",
+    "service_role USING (true)",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ],
+   [
+    "service_role_manage_partition",
+    "USING(true)",
+    "",
+    "20261021100000_chair_iv_partition_rls.sql"
+   ]
+  ],
+  "knowledge_vault": [
+   [
+    "kb_service_insert",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "kb_service_insert",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "authenticated_read_knowledge_vault",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_knowledge_vault",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "listing_readiness_rules": [
+   [
+    "public_read_listing_rules",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "admin_manage_listing_rules",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "llm_usage_events": [
+   [
+    "owner_reads_llm_usage",
+    "SELECT",
+    "authenticated",
+    "20260825000010_llm_usage_events.sql"
+   ],
+   [
+    "service_role_all_llm_usage",
+    "ALL",
+    "service_role",
+    "20260825000010_llm_usage_events.sql"
+   ],
+   [
+    "service_role_all_llm_usage",
+    "USING(true)",
+    "",
+    "20260825000010_llm_usage_events.sql"
+   ]
+  ],
+  "notification_failures": [
+   [
+    "Service role manages notification failures",
+    "USING(true)",
+    "",
+    "20261024000002_notification_failures.sql"
+   ],
+   [
+    "Authenticated admins read notification failures",
+    "USING(true)",
+    "",
+    "20261024000002_notification_failures.sql"
+   ]
+  ],
+  "order_items": [
+   [
+    "owner_reads_own_order_items",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_order_items",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "order_status_history": [
+   [
+    "owner_reads_order_status_history",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_write_order_status_history",
+    "INSERT",
+    "service_role",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "payouts": [
+   [
+    "Service role manages payouts",
+    "USING(true)",
+    "",
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ]
+  ],
+  "processed_webhooks": [
+   [
+    "service_role_all_processed_webhooks",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "product_reviews": [
+   [
+    "product_reviews_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "product_reviews_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "product_variants": [
+   [
+    "public_read_active_variants",
+    "SELECT",
+    "anon, authenticated",
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   [
+    "service_role_all_variants",
+    "ALL",
+    "service_role",
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   [
+    "farmers_manage_own_variants",
+    "ALL",
+    "authenticated",
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   [
+    "service_role_all_variants",
+    "USING(true)",
+    "",
+    "20261023000000_step2_variant_primitives.sql"
+   ]
+  ],
+  "products": [
+   [
+    "public_read_active_products",
+    "SELECT",
+    "anon, authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "owner_farmer_manages_products",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "admin_manage_products",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "profiles": [
+   [
+    "Service role",
+    "USING(true)",
+    "",
+    "20260730000000_init_schema.sql"
+   ]
+  ],
+  "proxy_audit_log": [
+   [
+    "Service role manages proxy_audit_log",
+    "USING(true)",
+    "",
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ]
+  ],
+  "reviews": [
+   [
+    "Anyone can read reviews",
+    "USING(true)",
+    "",
+    "20260814000003_trust_signals_rpc.sql"
+   ]
+  ],
+  "saved_addresses": [
+   [
+    "saved_addresses_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "saved_addresses_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "scan_sessions": [
+   [
+    "owner_reads_own_scan_sessions",
+    "SELECT",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_scan_sessions",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "simulation_state": [
+   [
+    "service_role_all_simulation_state",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "sovereign_plots": [
+   [
+    "owner_manages_sovereign_plots",
+    "ALL",
+    "authenticated",
+    "20260825000000_add_missing_rls.sql"
+   ],
+   [
+    "service_role_all_sovereign_plots",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "training_data_lake": [
+   [
+    "training_data_lake_service_insert",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "training_data_lake_service_insert",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "ui_strings": [
+   [
+    "Public read ui_strings",
+    "USING(true)",
+    "",
+    "20260814000001_ui_strings.sql"
+   ],
+   [
+    "Public read ui_strings",
+    "USING(true)",
+    "",
+    "20261014000001_ui_strings_provision.sql"
+   ]
+  ],
+  "voice_signatures": [
+   [
+    "service_role_all_voice_signatures",
+    "ALL",
+    "service_role USING (true)",
+    "20260825000000_add_missing_rls.sql"
+   ]
+  ],
+  "wallet_transactions": [
+   [
+    "wallet_tx_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "wallet_tx_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "wallets": [
+   [
+    "wallets_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "wallets_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "wishlist_items": [
+   [
+    "wishlist_items_service",
+    "ALL",
+    "service_role USING (true)",
+    "20260817000000_security_advisor_hardening.sql"
+   ],
+   [
+    "wishlist_items_service",
+    "USING(true)",
+    "",
+    "20260817000000_security_advisor_hardening.sql"
+   ]
+  ],
+  "wishlists": [
+   [
+    "Anyone can read their own wishlist by session id",
+    "USING(true)",
+    "",
+    "20260805000001_wishlist.sql"
+   ],
+   [
+    "Anyone can delete their own wishlist",
+    "USING(true)",
+    "",
+    "20260805000001_wishlist.sql"
+   ]
+  ]
+ },
+ "canonical_tables": {
+  "_paise_migration_audit_20261001": {
+   "column_name": [
+    "20261001000000_paise_unification.sql"
+   ],
+   "id": [
+    "20261001000000_paise_unification.sql"
+   ],
+   "migrated_at": [
+    "20261001000000_paise_unification.sql"
+   ],
+   "old_value": [
+    "20261001000000_paise_unification.sql"
+   ],
+   "table_name": [
+    "20261001000000_paise_unification.sql"
+   ]
+  },
+  "address_book": {
+   "address": [
+    "20260805000002_address_book.sql"
+   ],
+   "created_at": [
+    "20260805000002_address_book.sql"
+   ],
+   "customer_phone": [
+    "20260805000004_identity_migration.sql"
+   ],
+   "id": [
+    "20260805000002_address_book.sql"
+   ],
+   "is_default": [
+    "20260805000002_address_book.sql"
+   ],
+   "name": [
+    "20260805000002_address_book.sql"
+   ],
+   "phone": [
+    "20260805000002_address_book.sql"
+   ],
+   "session_id": [
+    "20260805000002_address_book.sql"
+   ],
+   "user_id": [
+    "20260807100000_harden_rls_policies.sql"
+   ]
+  },
+  "advisory_logs": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "message": [
+    "20260730000000_init_schema.sql"
+   ],
+   "role": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "api_keys": {
+   "created_at": [
+    "20260825000002_api_keys_table.sql"
+   ],
+   "id": [
+    "20260825000002_api_keys_table.sql"
+   ],
+   "key_hash": [
+    "20260825000002_api_keys_table.sql"
+   ],
+   "last_used_at": [
+    "20260825000002_api_keys_table.sql"
+   ],
+   "name": [
+    "20260825000002_api_keys_table.sql"
+   ],
+   "revoked_at": [
+    "20260825000002_api_keys_table.sql"
+   ],
+   "user_id": [
+    "20260825000002_api_keys_table.sql"
+   ]
+  },
+  "app_secrets": {
+   "created_at": [
+    "20261014000000_cron_secret_app_secrets.sql"
+   ],
+   "key": [
+    "20261014000000_cron_secret_app_secrets.sql"
+   ],
+   "updated_at": [
+    "20261014000000_cron_secret_app_secrets.sql"
+   ],
+   "value": [
+    "20261014000000_cron_secret_app_secrets.sql"
+   ]
+  },
+  "arbiter_decisions": {
+   "cluster_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "confidence": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "crop_name": [
+    "20260825000011_arbiter_aggregate_rpcs.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "final_status": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "location_lat": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "location_lng": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "metadata": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "product_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "review_status": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "reviewed_at": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "reviewer_comment": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "reviewer_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "safety_override_fired": [
+    "20260825000011_arbiter_aggregate_rpcs.sql"
+   ]
+  },
+  "biological_formulas": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "ingredients": [
+    "20260730000000_init_schema.sql"
+   ],
+   "name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "use_case": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "checkout_idempotency": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "expires_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "key": [
+    "20260730000000_init_schema.sql"
+   ],
+   "response": [
+    "20260730000000_init_schema.sql"
+   ],
+   "status_code": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "cluster_members": {
+   "cluster_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "joined_at": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "phone": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "role": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "unique(cluster_id,": [
+    "20260818100000_consolidated_core_entities.sql"
+   ]
+  },
+  "clusters": {
+   "city": [
+    "20260730000000_init_schema.sql"
+   ],
+   "country_code": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "currency_code": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "fuzzy_name_match": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "is_active": [
+    "20260730000000_init_schema.sql"
+   ],
+   "language_tier": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "min_members": [
+    "20260730000000_init_schema.sql"
+   ],
+   "name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "payment_provider": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "timezone": [
+    "20260818100000_consolidated_core_entities.sql"
+   ]
+  },
+  "consent_log": {
+   "consent_text_version": [
+    "20260825000007_consent_log.sql"
+   ],
+   "consent_type": [
+    "20260825000007_consent_log.sql"
+   ],
+   "consented_at": [
+    "20260825000007_consent_log.sql"
+   ],
+   "date_of_birth": [
+    "20260825000007_consent_log.sql"
+   ],
+   "id": [
+    "20260825000007_consent_log.sql"
+   ],
+   "ip_address": [
+    "20260825000007_consent_log.sql"
+   ],
+   "metadata": [
+    "20260825000007_consent_log.sql"
+   ],
+   "user_agent": [
+    "20260825000007_consent_log.sql"
+   ],
+   "user_id": [
+    "20260825000007_consent_log.sql"
+   ],
+   "withdrawn_at": [
+    "20260825000007_consent_log.sql"
+   ]
+  },
+  "coupon_reservations": {
+   "coupon_id": [
+    "20260807000000_coupon_reservations.sql"
+   ],
+   "created_at": [
+    "20260807000000_coupon_reservations.sql"
+   ],
+   "expires_at": [
+    "20260807000000_coupon_reservations.sql"
+   ],
+   "id": [
+    "20260807000000_coupon_reservations.sql"
+   ],
+   "order_id": [
+    "20260807000000_coupon_reservations.sql"
+   ],
+   "status": [
+    "20260807000000_coupon_reservations.sql"
+   ]
+  },
+  "coupons": {
+   "code": [
+    "20260805000003_coupons.sql"
+   ],
+   "created_at": [
+    "20260805000003_coupons.sql"
+   ],
+   "current_uses": [
+    "20260805000003_coupons.sql"
+   ],
+   "discount_type": [
+    "20260805000003_coupons.sql"
+   ],
+   "discount_value": [
+    "20260805000003_coupons.sql"
+   ],
+   "expires_at": [
+    "20260805000003_coupons.sql"
+   ],
+   "id": [
+    "20260805000003_coupons.sql"
+   ],
+   "is_active": [
+    "20260805000003_coupons.sql"
+   ],
+   "max_uses": [
+    "20260805000003_coupons.sql"
+   ],
+   "min_order_value": [
+    "20260805000003_coupons.sql"
+   ]
+  },
+  "cron_runs": {
+   "completed_at": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "cron_name": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "error_message": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "id": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "metadata": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "rows_affected": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "started_at": [
+    "20260825000009_cron_runs.sql"
+   ],
+   "status": [
+    "20260825000009_cron_runs.sql"
+   ]
+  },
+  "customers": {
+   "address": [
+    "20260730000000_init_schema.sql"
+   ],
+   "area": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "email": [
+    "20260730000000_init_schema.sql"
+   ],
+   "full_name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "loyalty_points": [
+    "20260730000000_init_schema.sql"
+   ],
+   "neighborhood_pod": [
+    "20260730000000_init_schema.sql"
+   ],
+   "phone": [
+    "20260818100004_consolidated_rpc_functions.sql"
+   ],
+   "phone_number": [
+    "20260730000000_init_schema.sql",
+    "20260818100004_consolidated_rpc_functions.sql"
+   ],
+   "status": [
+    "20260730000000_init_schema.sql"
+   ],
+   "total_orders": [
+    "20260730000000_init_schema.sql"
+   ],
+   "total_spent": [
+    "20260730000000_init_schema.sql"
+   ],
+   "updated_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "user_id": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "discount_code_uses": {
+   "code": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "customer_phone": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "id": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "order_id": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "used_at": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ]
+  },
+  "discount_codes": {
+   "code": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "created_at": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "current_uses": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "discount_type": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "discount_value": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "expires_at": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "is_active": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "max_uses": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "min_order_value": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ]
+  },
+  "disease_detections": {
+   "confidence": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "disease_name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "recommendation": [
+    "20260730000000_init_schema.sql"
+   ],
+   "scan_session_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "severity": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "disputes": {
+   "buyer_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "cluster_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "complaint_text": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "created_at": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "farmer_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "order_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "reason_code": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "resolution_note": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "scan_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "status": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "updated_at": [
+    "20260818100000_consolidated_core_entities.sql"
+   ]
+  },
+  "escrow_ledger": {
+   "amount": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "created_at": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "error_log": [
+    "20260805000007_escrow_refund_queue.sql",
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "id": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "metadata": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "order_id": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "processed_at": [
+    "20260805000007_escrow_refund_queue.sql",
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "retry_count": [
+    "20260805000007_escrow_refund_queue.sql",
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "status": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "type": [
+    "20260805000007_escrow_refund_queue.sql"
+   ],
+   "updated_at": [
+    "20260805000007_escrow_refund_queue.sql"
+   ]
+  },
+  "family_members": {
+   "can_harvest": [
+    "20260810000001_family_members.sql"
+   ],
+   "can_manage_prices": [
+    "20260810000001_family_members.sql"
+   ],
+   "can_withdraw": [
+    "20260810000001_family_members.sql"
+   ],
+   "created_at": [
+    "20260810000001_family_members.sql"
+   ],
+   "farmer_id": [
+    "20260810000001_family_members.sql"
+   ],
+   "id": [
+    "20260810000001_family_members.sql"
+   ],
+   "is_active": [
+    "20260810000001_family_members.sql"
+   ],
+   "name": [
+    "20260810000001_family_members.sql"
+   ],
+   "phone_number": [
+    "20260810000001_family_members.sql"
+   ],
+   "role": [
+    "20260810000001_family_members.sql"
+   ],
+   "updated_at": [
+    "20260810000001_family_members.sql"
+   ],
+   "user_id": [
+    "20260818100001_consolidated_indexes.sql"
+   ]
+  },
+  "farm_expenses": {
+   "amount": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "created_at": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "description": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "expense_type": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "farmer_id": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "id": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ]
+  },
+  "farm_plots": {
+   "acreage": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "created_at": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "crop_type": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "farmer_id": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "id": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "plot_name": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "updated_at": [
+    "20260814000003_trust_signals_rpc.sql"
+   ]
+  },
+  "farmer_notifications": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "is_read": [
+    "20260730000000_init_schema.sql"
+   ],
+   "message": [
+    "20260730000000_init_schema.sql"
+   ],
+   "title": [
+    "20260730000000_init_schema.sql"
+   ],
+   "type": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "farmers": {
+   "area_acres": [
+    "20260730000000_init_schema.sql"
+   ],
+   "auto_list_products": [
+    "20260730000000_init_schema.sql"
+   ],
+   "bank_account_number": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "bank_account_number_encrypted": [
+    "20260825000005_encrypt_bank_fields.sql"
+   ],
+   "bank_fields_key_version": [
+    "20260825000005_encrypt_bank_fields.sql"
+   ],
+   "bank_ifsc_code": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "bank_ifsc_encrypted": [
+    "20260825000005_encrypt_bank_fields.sql"
+   ],
+   "cluster_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "crop_preferences": [
+    "20260730000000_init_schema.sql"
+   ],
+   "crops": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "cumulative_turnover": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "date_of_birth": [
+    "20260825000008_farmers_dob.sql"
+   ],
+   "farm_name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "is_verified": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "language": [
+    "20260730000000_init_schema.sql"
+   ],
+   "lat": [
+    "20260730000000_init_schema.sql"
+   ],
+   "lng": [
+    "20260730000000_init_schema.sql"
+   ],
+   "location": [
+    "20260730000000_init_schema.sql"
+   ],
+   "name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "name_telugu": [
+    "20260730000000_init_schema.sql"
+   ],
+   "onboarded_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "onboarding_completed": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "pan_number": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "pan_verified_at": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "payout_digest_opt_out": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "payout_kyc_status": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "payout_upi": [
+    "20260730000000_init_schema.sql"
+   ],
+   "payout_upi_change_requested_at": [
+    "20260812100004_payout_upi_cooling.sql"
+   ],
+   "payout_upi_id": [
+    "20260818100002_consolidated_financial_ledgers.sql"
+   ],
+   "payout_upi_pending": [
+    "20260812100004_payout_upi_cooling.sql"
+   ],
+   "phone": [
+    "20260730000000_init_schema.sql"
+   ],
+   "planting_dates": [
+    "20260730000000_init_schema.sql"
+   ],
+   "plot_boundary": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "primary_crop": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "trust_score": [
+    "20260730000000_init_schema.sql"
+   ],
+   "updated_at": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "user_id": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "fcm_tokens": {
+   "created_at": [
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   "id": [
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   "last_seen_at": [
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   "platform": [
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   "token": [
+    "20260914000000_create_fcm_tokens.sql"
+   ],
+   "user_id": [
+    "20260914000000_create_fcm_tokens.sql"
+   ]
+  },
+  "geo_cache": {
+   "cached_data": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "confidence": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "created_at": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "crop": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "geom": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "id": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "lat": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "lng": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ]
+  },
+  "harvest_logs": {
+   "created_at": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "crop_name": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "farmer_id": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "harvest_date": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "id": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "media_url": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "moderation_notes": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "moderation_status": [
+    "20260812100005_media_moderation.sql"
+   ],
+   "quantity": [
+    "20260812100005_media_moderation.sql"
+   ]
+  },
+  "intelligence_vault_partitioned": {
+   "created_at": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "embedding": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "farmer_id": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "fts_vector": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "gold_label": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "id": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "prompt": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "response": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "tier": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ]
+  },
+  "knowledge_vault": {
+   "category": [
+    "20260730000000_init_schema.sql"
+   ],
+   "content": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "embedding": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "metadata": [
+    "20260818100006_consolidated_search_and_vault.sql"
+   ],
+   "tags": [
+    "20260730000000_init_schema.sql"
+   ],
+   "title": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "listing_readiness_rules": {
+   "created_at": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "max_affected_area_pct": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "min_confidence": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "priority": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "requires_gps_verified": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "requires_live_capture": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "rule_name": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "target_state": [
+    "20260818100000_consolidated_core_entities.sql"
+   ]
+  },
+  "llm_usage_events": {
+   "cost_in_paise": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "created_at": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "id": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "input_tokens": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "model": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "output_tokens": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "request_id": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "tokens_used": [
+    "20260825000010_llm_usage_events.sql"
+   ],
+   "user_id": [
+    "20260825000010_llm_usage_events.sql"
+   ]
+  },
+  "notification_failures": {
+   "channel": [
+    "20261024000002_notification_failures.sql"
+   ],
+   "created_at": [
+    "20261024000002_notification_failures.sql"
+   ],
+   "id": [
+    "20261024000002_notification_failures.sql"
+   ],
+   "order_id": [
+    "20261024000002_notification_failures.sql"
+   ],
+   "payload_digest": [
+    "20261024000002_notification_failures.sql"
+   ],
+   "reason": [
+    "20261024000002_notification_failures.sql"
+   ],
+   "resolved_at": [
+    "20261024000002_notification_failures.sql"
+   ]
+  },
+  "order_items": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "order_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "price_locked": [
+    "20260730000000_init_schema.sql"
+   ],
+   "product_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "product_name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "quantity": [
+    "20260730000000_init_schema.sql"
+   ],
+   "variant_id": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "variant_title": [
+    "20261023000000_step2_variant_primitives.sql"
+   ]
+  },
+  "order_status_history": {
+   "changed_at": [
+    "20260818100005_consolidated_triggers.sql"
+   ],
+   "changed_by": [
+    "20260818100005_consolidated_triggers.sql"
+   ],
+   "id": [
+    "20260818100005_consolidated_triggers.sql"
+   ],
+   "new_status": [
+    "20260818100005_consolidated_triggers.sql"
+   ],
+   "order_id": [
+    "20260818100005_consolidated_triggers.sql"
+   ],
+   "previous_status": [
+    "20260818100005_consolidated_triggers.sql"
+   ]
+  },
+  "orders": {
+   "cancelled_at": [
+    "20260810000000_cancel_order_rpc.sql",
+    "20260826000000_cancel_refund_state_contract.sql"
+   ],
+   "cluster_id": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "completed_at": [
+    "20260912000000_release_escrow_to_payout.sql"
+   ],
+   "coupon_code": [
+    "20260810000000_cancel_order_rpc.sql",
+    "20260826000000_cancel_refund_state_contract.sql"
+   ],
+   "coupon_reservation_id": [
+    "20260807000000_coupon_reservations.sql",
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "customer_address": [
+    "20260730000000_init_schema.sql"
+   ],
+   "customer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "customer_name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "customer_phone": [
+    "20260730000000_init_schema.sql"
+   ],
+   "delivery_notes": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "delivery_type": [
+    "20260730000000_init_schema.sql"
+   ],
+   "eco_packaging_fee": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260814000005_rebac_and_storage_rls.sql"
+   ],
+   "farmer_tip": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "idempotency_key": [
+    "20260730000000_init_schema.sql"
+   ],
+   "payment_method": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "payment_status": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "razorpay_order_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "razorpay_payment_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "receipt_token": [
+    "20260730000000_init_schema.sql"
+   ],
+   "request_ip": [
+    "20260730000000_init_schema.sql"
+   ],
+   "status": [
+    "20260730000000_init_schema.sql"
+   ],
+   "tcs_tax_in_paise": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "total_amount": [
+    "20260730000000_init_schema.sql"
+   ],
+   "updated_at": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "week_start": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "payout_digest_log": {
+   "attempts": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "claimed_at": [
+    "20260915000002_payout_digest_claim_lease.sql"
+   ],
+   "covered_payout_ids": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "created_at": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "digest_date": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "farmer_id": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "id": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "order_count": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "sent_at": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "total_net_paise": [
+    "20260915000000_payout_digest_log.sql"
+   ],
+   "updated_at": [
+    "20260915000000_payout_digest_log.sql"
+   ]
+  },
+  "payouts": {
+   "amount": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "created_at": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "error_message": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "farmer_id": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "id": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "net_amount": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "order_id": [
+    "20260912000000_release_escrow_to_payout.sql"
+   ],
+   "processed_at": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "razorpay_payout_id": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "retry_count": [
+    "20260911000000_async_payout_queue.sql"
+   ],
+   "status": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "tcs_amount": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "updated_at": [
+    "20260911000000_async_payout_queue.sql"
+   ]
+  },
+  "platform_expenses": {
+   "amount": [
+    "20260730000000_init_schema.sql"
+   ],
+   "category": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "description": [
+    "20260730000000_init_schema.sql"
+   ],
+   "expense_date": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "processed_webhooks": {
+   "event_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "processed_at": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "provider": [
+    "20260818100000_consolidated_core_entities.sql"
+   ]
+  },
+  "product_variants": {
+   "available_quantity": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "created_at": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "id": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "is_active": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "is_default": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "price_paise": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "product_id": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "quantity": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "sku": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "team_price_paise": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "title": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "unit": [
+    "20261023000000_step2_variant_primitives.sql"
+   ],
+   "updated_at": [
+    "20261023000000_step2_variant_primitives.sql"
+   ]
+  },
+  "products": {
+   "acoustic_note": [
+    "20260730000000_init_schema.sql"
+   ],
+   "arbiter_status": [
+    "20260929000000_chain_schema_reconciliation.sql"
+   ],
+   "available_quantity": [
+    "20260730000000_init_schema.sql"
+   ],
+   "category": [
+    "20260730000000_init_schema.sql"
+   ],
+   "cluster_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "description": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "image": [
+    "20260730000000_init_schema.sql"
+   ],
+   "image_alt": [
+    "20260730000000_init_schema.sql"
+   ],
+   "is_active": [
+    "20260730000000_init_schema.sql"
+   ],
+   "is_price_surged": [
+    "20260730000000_init_schema.sql"
+   ],
+   "last_decision_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "last_scan_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "last_scan_id": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "lat": [
+    "20260730000000_init_schema.sql"
+   ],
+   "lng": [
+    "20260730000000_init_schema.sql"
+   ],
+   "location_verified": [
+    "20260730000000_init_schema.sql"
+   ],
+   "market_grade": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "name_telugu": [
+    "20260730000000_init_schema.sql"
+   ],
+   "ndmi": [
+    "20260730000000_init_schema.sql"
+   ],
+   "nitrogen_status": [
+    "20260730000000_init_schema.sql"
+   ],
+   "original_price": [
+    "20260929000000_chain_schema_reconciliation.sql"
+   ],
+   "price_per_unit": [
+    "20260730000000_init_schema.sql"
+   ],
+   "search_vector": [
+    "20260818000000_fulltext_search.sql",
+    "20261014030000_backfill_produce_name_telugu.sql"
+   ],
+   "source": [
+    "20260929000000_chain_schema_reconciliation.sql"
+   ],
+   "status": [
+    "20260818100000_consolidated_core_entities.sql",
+    "20260818100001_consolidated_indexes.sql"
+   ],
+   "stock_available": [
+    "20260730000000_init_schema.sql"
+   ],
+   "surge_reason": [
+    "20260730000000_init_schema.sql"
+   ],
+   "team_price": [
+    "20260730000000_init_schema.sql"
+   ],
+   "trust_score": [
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "unit": [
+    "20260730000000_init_schema.sql",
+    "20260805000006_products_unit_rename.sql"
+   ],
+   "unit_type": [
+    "20260805000006_products_unit_rename.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "updated_at": [
+    "20260730000000_init_schema.sql",
+    "20260818100000_consolidated_core_entities.sql"
+   ],
+   "verification_images": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "profiles": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "full_name": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "phone": [
+    "20260730000000_init_schema.sql"
+   ],
+   "role": [
+    "20260730000000_init_schema.sql"
+   ],
+   "updated_at": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "proxy_audit_log": {
+   "admin_user_id": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "created_at": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "id": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "input_tokens": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "ip_prefix": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "model": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "output_tokens": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "request_size_bytes": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ]
+  },
+  "rate_limits": {
+   "count": [
+    "20260730000000_init_schema.sql"
+   ],
+   "endpoint": [
+    "20260818100000_consolidated_core_entities.sql",
+    "20260818100001_consolidated_indexes.sql"
+   ],
+   "ip": [
+    "20260818100000_consolidated_core_entities.sql",
+    "20260818100001_consolidated_indexes.sql"
+   ],
+   "key": [
+    "20260730000000_init_schema.sql"
+   ],
+   "window_start": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "reviews": {
+   "comment": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "created_at": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "customer_id": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "farmer_id": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "id": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "order_id": [
+    "20260814000003_trust_signals_rpc.sql"
+   ],
+   "rating": [
+    "20260814000003_trust_signals_rpc.sql"
+   ]
+  },
+  "scan_reviews": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "notes": [
+    "20260730000000_init_schema.sql"
+   ],
+   "reviewer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "scan_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "verdict": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "scan_sessions": {
+   "ai_result": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "image_urls": [
+    "20260730000000_init_schema.sql"
+   ],
+   "product_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "scan_type": [
+    "20260730000000_init_schema.sql"
+   ],
+   "status": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "scout_feedback": {
+   "arbiter_decision_id": [
+    "20261013000000_scout_feedback.sql"
+   ],
+   "created_at": [
+    "20261013000000_scout_feedback.sql"
+   ],
+   "farmer_user_id": [
+    "20261013000000_scout_feedback.sql"
+   ],
+   "helpful": [
+    "20261013000000_scout_feedback.sql"
+   ],
+   "id": [
+    "20261013000000_scout_feedback.sql"
+   ],
+   "source": [
+    "20261013000000_scout_feedback.sql"
+   ]
+  },
+  "scouting_logs": {
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "images": [
+    "20260730000000_init_schema.sql"
+   ],
+   "location": [
+    "20260730000000_init_schema.sql"
+   ],
+   "note": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "search_analytics": {
+   "category": [
+    "20261017000002_search_analytics.sql"
+   ],
+   "created_at": [
+    "20261017000002_search_analytics.sql"
+   ],
+   "id": [
+    "20261017000002_search_analytics.sql"
+   ],
+   "mode": [
+    "20261017000002_search_analytics.sql"
+   ],
+   "query_text": [
+    "20261017000002_search_analytics.sql"
+   ],
+   "result_count": [
+    "20261017000002_search_analytics.sql"
+   ],
+   "search_path": [
+    "20261017000002_search_analytics.sql"
+   ]
+  },
+  "simulation_state": {
+   "id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "key": [
+    "20260730000000_init_schema.sql"
+   ],
+   "updated_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "value": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "sovereign_plots": {
+   "area_acres": [
+    "20260730000000_init_schema.sql"
+   ],
+   "coordinates": [
+    "20260730000000_init_schema.sql"
+   ],
+   "created_at": [
+    "20260730000000_init_schema.sql"
+   ],
+   "farmer_id": [
+    "20260730000000_init_schema.sql"
+   ],
+   "id": [
+    "20260730000000_init_schema.sql"
+   ]
+  },
+  "support_tickets": {
+   "created_at": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "customer_id": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "description": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "id": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "priority": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "status": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "subject": [
+    "20260812100006_support_tickets_escalation.sql"
+   ],
+   "updated_at": [
+    "20260812100006_support_tickets_escalation.sql"
+   ]
+  },
+  "tcs_remittance_log": {
+   "created_at": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "cumulative_turnover": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "farmer_id": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "financial_quarter": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "financial_year": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "form_27eq_filed": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "gross_amount": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "id": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "net_payout": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "pan_provided": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "payout_id": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "rate_applied": [
+    "20260823000000_payouts_and_tax_compliance.sql"
+   ],
+   "remitted_at": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "tcs_amount": [
+    "20260814000002_tcs_tax.sql"
+   ],
+   "tcs_rate": [
+    "20260814000002_tcs_tax.sql"
+   ]
+  },
+  "ui_strings": {
+   "category": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "context_notes": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "en": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "hi": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "id": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "kn": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "string_key": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "ta": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "te": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ],
+   "updated_at": [
+    "20260814000001_ui_strings.sql",
+    "20261014000001_ui_strings_provision.sql"
+   ]
+  },
+  "voice_signatures": {
+   "authorized_speaker_name": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "created_at": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "id": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "key_algorithm": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "public_key": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "symmetric_key": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "symmetric_key_encrypted": [
+    "20260825000006_encrypt_voice_keys.sql"
+   ],
+   "symmetric_key_version": [
+    "20260825000006_encrypt_voice_keys.sql"
+   ],
+   "updated_at": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "voice_clone_model": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ],
+   "watermark_frequency_hz": [
+    "20260805000008_voice_signatures_crypto_keys.sql"
+   ]
+  },
+  "wallet_ledgers": {
+   "account_type": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "credit": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "debit": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "entry_timestamp": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "id": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "transaction_id": [
+    "20260811000000_wallet_ledgers.sql"
+   ]
+  },
+  "wallet_transactions": {
+   "amount": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "created_at": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "description": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "id": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "reference_id": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "reference_type": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "transaction_type": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "wallet_id": [
+    "20260811000000_wallet_ledgers.sql"
+   ]
+  },
+  "wallets": {
+   "balance": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "created_at": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "currency": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "farmer_id": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "frozen_balance": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "id": [
+    "20260811000000_wallet_ledgers.sql"
+   ],
+   "updated_at": [
+    "20260811000000_wallet_ledgers.sql"
+   ]
+  },
+  "webhook_dead_letter": {
+   "created_at": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "error_message": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "event_id": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "event_type": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "id": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "payload": [
+    "20261009000000_webhook_hardening.sql"
+   ]
+  },
+  "webhook_events": {
+   "event_id": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "event_type": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "id": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "payload": [
+    "20261009000000_webhook_hardening.sql"
+   ],
+   "processed_at": [
+    "20261009000000_webhook_hardening.sql"
+   ]
+  },
+  "wishlists": {
+   "created_at": [
+    "20260805000001_wishlist.sql"
+   ],
+   "customer_phone": [
+    "20260805000004_identity_migration.sql"
+   ],
+   "id": [
+    "20260805000001_wishlist.sql"
+   ],
+   "product_id": [
+    "20260805000001_wishlist.sql"
+   ],
+   "session_id": [
+    "20260805000001_wishlist.sql"
+   ],
+   "unique(session_id,": [
+    "20260805000001_wishlist.sql"
+   ],
+   "user_id": [
+    "20260807100000_harden_rls_policies.sql"
+   ]
+  }
+ },
+ "cron_routes": [
+  "apps/os-gateway/src/app/api/cron/media-enforcer/route.ts",
+  "apps/os-gateway/src/app/api/cron/followup/route.ts",
+  "apps/os-gateway/src/app/api/cron/update-prices/route.ts",
+  "apps/os-gateway/src/app/api/cron/payout/route.ts",
+  "apps/os-gateway/src/app/api/cron/payout-reconciliation/route.ts",
+  "apps/os-gateway/src/app/api/cron/process-refunds/route.ts",
+  "apps/os-gateway/src/app/api/cron/activate-payout-upi/route.ts",
+  "apps/os-gateway/src/app/api/cron/health-check/route.ts",
+  "apps/os-gateway/src/app/api/cron/release-escrow/route.ts",
+  "apps/os-gateway/src/app/api/cron/dispute-sla/route.ts",
+  "apps/os-gateway/src/app/api/cron/simulation/route.ts",
+  "apps/os-gateway/src/app/api/cron/simulate-tick/route.ts",
+  "apps/os-gateway/src/app/api/cron/ledger-assert/route.ts",
+  "apps/os-gateway/src/app/api/cron/payout-digest/route.ts",
+  "apps/os-gateway/src/app/api/cron/data-retention/route.ts",
+  "apps/os-gateway/src/app/api/cron/dlq-monitor/route.ts",
+  "apps/os-gateway/src/app/api/cron/escalate-tickets/route.ts",
+  "apps/os-gateway/src/app/api/cron/payment-expiry/route.ts"
+ ],
+ "oob_grants": {
+  "functions": [
+   [
+    "service_role",
+    "EXECUTE",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "orders": [
+   [
+    "service_role",
+    "UPDATE",
+    "13.0_admin_security_and_planting_dates.sql"
+   ]
+  ],
+  "weekly_orders": [
+   [
+    "service_role",
+    "UPDATE",
+    "13.0_admin_security_and_planting_dates.sql"
+   ]
+  ]
+ },
+ "oob_policies": {
+  "arbiter_decisions": [
+   [
+    "deny_anon_arbiter",
+    "ALL",
+    "anon",
+    "15.0_rls_and_webhook_table.sql"
+   ]
+  ],
+  "customers": [
+   [
+    "customers_admin_read",
+    "SELECT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "customers_admin_insert",
+    "INSERT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "customers_admin_update",
+    "UPDATE",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "customers_admin_delete",
+    "DELETE",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ]
+  ],
+  "disease_detections": [
+   [
+    "disease_detections_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "disease_detections_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "disputes": [
+   [
+    "disputes_admin_read",
+    "SELECT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "disputes_admin_write",
+    "ALL",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ]
+  ],
+  "farmers": [
+   [
+    "farmers_update_self",
+    "UPDATE",
+    "authenticated",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "Enable read for all",
+    "USING(true)",
+    "",
+    "8.1_create_farmers.sql"
+   ]
+  ],
+  "field_observations": [
+   [
+    "field_observations_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "field_observations_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "geo_cache": [
+   [
+    "service_write",
+    "INSERT",
+    "service_role",
+    "9.0_create_geo_cache.sql"
+   ],
+   [
+    "service_read",
+    "SELECT",
+    "service_role",
+    "9.0_create_geo_cache.sql"
+   ],
+   [
+    "anon_read",
+    "SELECT",
+    "anon",
+    "9.0_create_geo_cache.sql"
+   ],
+   [
+    "service_read",
+    "USING(true)",
+    "",
+    "9.0_create_geo_cache.sql"
+   ]
+  ],
+  "intelligence_vault": [
+   [
+    "service_role_insert",
+    "INSERT",
+    "service_role",
+    "49.0_create_intelligence_vault.sql"
+   ],
+   [
+    "service_role_select",
+    "SELECT",
+    "service_role",
+    "49.0_create_intelligence_vault.sql"
+   ],
+   [
+    "anon_read_own",
+    "SELECT",
+    "anon",
+    "49.0_create_intelligence_vault.sql"
+   ],
+   [
+    "service_role_select",
+    "USING(true)",
+    "",
+    "49.0_create_intelligence_vault.sql"
+   ],
+   [
+    "service_role_insert",
+    "INSERT",
+    "service_role",
+    "create_intelligence_vault.sql"
+   ],
+   [
+    "service_role_select",
+    "SELECT",
+    "service_role",
+    "create_intelligence_vault.sql"
+   ],
+   [
+    "anon_read_own",
+    "SELECT",
+    "anon",
+    "create_intelligence_vault.sql"
+   ],
+   [
+    "service_role_select",
+    "USING(true)",
+    "",
+    "create_intelligence_vault.sql"
+   ]
+  ],
+  "knowledge_vault": [
+   [
+    "kb_service_insert",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "kb_service_insert",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "order_items": [
+   [
+    "order_items_admin_read",
+    "SELECT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "order_items_admin_insert",
+    "INSERT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "order_items_admin_update",
+    "UPDATE",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ]
+  ],
+  "orders": [
+   [
+    "deny_anon_orders",
+    "ALL",
+    "anon",
+    "15.0_rls_and_webhook_table.sql"
+   ],
+   [
+    "orders_admin_read",
+    "SELECT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "orders_admin_insert",
+    "INSERT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "orders_admin_update",
+    "UPDATE",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ]
+  ],
+  "processed_webhooks": [
+   [
+    "deny_all_public_webhooks",
+    "ALL",
+    "anon",
+    "15.0_rls_and_webhook_table.sql"
+   ]
+  ],
+  "product_reviews": [
+   [
+    "product_reviews_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "product_reviews_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "profiles": [
+   [
+    "Public profiles are viewable by everyone",
+    "USING(true)",
+    "",
+    "23.0_rbac_roles.sql"
+   ]
+  ],
+  "saved_addresses": [
+   [
+    "saved_addresses_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "saved_addresses_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "system_logs": [
+   [
+    "deny_all_public_system_logs",
+    "ALL",
+    "anon, authenticated",
+    "15.0_rls_and_webhook_table.sql"
+   ]
+  ],
+  "training_data_lake": [
+   [
+    "training_data_lake_service_insert",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "training_data_lake_service_insert",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "wallet_transactions": [
+   [
+    "wallet_transactions_admin_read",
+    "SELECT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "wallet_transactions_admin_write",
+    "ALL",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "wallet_tx_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "wallet_tx_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "wallets": [
+   [
+    "wallets_admin_read",
+    "SELECT",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "wallets_admin_write",
+    "ALL",
+    "authenticated",
+    "54.0_enable_rls_critical_tables.sql"
+   ],
+   [
+    "wallets_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "wallets_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ],
+  "wishlist_items": [
+   [
+    "wishlist_items_service",
+    "ALL",
+    "service_role USING (true)",
+    "63.0_security_advisor_remediation.sql"
+   ],
+   [
+    "wishlist_items_service",
+    "USING(true)",
+    "",
+    "63.0_security_advisor_remediation.sql"
+   ]
+  ]
+ },
+ "oob_tables": {
+  "arbiter_decisions": {
+   "cluster_id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "full_response": [
+    "27.0_idempotent_trust.sql"
+   ],
+   "is_gps_verified": [
+    "38.0_arbiter_trust_fields.sql"
+   ],
+   "location_lat": [
+    "42.0_missing_schema_columns.sql"
+   ],
+   "location_lng": [
+    "42.0_missing_schema_columns.sql"
+   ],
+   "metadata": [
+    "42.0_missing_schema_columns.sql"
+   ],
+   "raw_vision_output": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "request_ip": [
+    "13.0_admin_security_and_planting_dates.sql"
+   ],
+   "review_status": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "reviewed_at": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "reviewer_comment": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "reviewer_id": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "safety_override_fired": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "scouting_images": [
+    "14.0_storage_scouting_images.sql"
+   ],
+   "session_token_valid": [
+    "38.0_arbiter_trust_fields.sql"
+   ],
+   "spectral_match_score": [
+    "38.0_arbiter_trust_fields.sql"
+   ],
+   "vision_model_used": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "whisper_note": [
+    "29.0_whisper_storage.sql"
+   ]
+  },
+  "checkout_idempotency": {
+   "created_at": [
+    "22.0_checkout_idempotency.sql"
+   ],
+   "key": [
+    "22.0_checkout_idempotency.sql"
+   ],
+   "response_body": [
+    "22.0_checkout_idempotency.sql"
+   ],
+   "status_code": [
+    "22.0_checkout_idempotency.sql"
+   ]
+  },
+  "cluster_members": {
+   "cluster_id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "joined_at": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "phone": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "role": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "unique(cluster_id,": [
+    "41.0_global_multi_tenancy.sql"
+   ]
+  },
+  "clusters": {
+   "country_code": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "created_at": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "currency_code": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "is_active": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "language_tier": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "name": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "payment_provider": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "timezone": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "updated_at": [
+    "41.0_global_multi_tenancy.sql"
+   ]
+  },
+  "customers": {
+   "lat": [
+    "15.0_customer_gps.sql"
+   ],
+   "lng": [
+    "15.0_customer_gps.sql"
+   ]
+  },
+  "discount_code_uses": {
+   "code": [
+    "58.0_discount_codes.sql"
+   ],
+   "customer_phone": [
+    "58.0_discount_codes.sql"
+   ],
+   "id": [
+    "58.0_discount_codes.sql"
+   ],
+   "order_id": [
+    "58.0_discount_codes.sql"
+   ],
+   "used_at": [
+    "58.0_discount_codes.sql"
+   ]
+  },
+  "discount_codes": {
+   "code": [
+    "58.0_discount_codes.sql"
+   ],
+   "created_at": [
+    "58.0_discount_codes.sql"
+   ],
+   "current_uses": [
+    "58.0_discount_codes.sql"
+   ],
+   "discount_type": [
+    "58.0_discount_codes.sql"
+   ],
+   "discount_value": [
+    "58.0_discount_codes.sql"
+   ],
+   "expires_at": [
+    "58.0_discount_codes.sql"
+   ],
+   "is_active": [
+    "58.0_discount_codes.sql"
+   ],
+   "max_uses": [
+    "58.0_discount_codes.sql"
+   ],
+   "min_order_value": [
+    "58.0_discount_codes.sql"
+   ]
+  },
+  "disease_detections": {
+   "image_urls": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "lat": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "lng": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "v2_farmer_id": [
+    "8.2_update_detections.sql"
+   ],
+   "video_url": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "15.0_batch3_gps_audit.sql"
+   ]
+  },
+  "disputes": {
+   "buyer_id": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "cluster_id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "complaint_text": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "created_at": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "farmer_id": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "id": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "order_id": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "reason_code": [
+    "37.0_dispute_linkage.sql",
+    "37.1_disputes_reason_code_backfill.sql"
+   ],
+   "resolution_note": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "scan_id": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "sla_escalated": [
+    "40.0_dispute_sla.sql"
+   ],
+   "sla_escalated_at": [
+    "40.0_dispute_sla.sql"
+   ],
+   "status": [
+    "37.0_dispute_linkage.sql"
+   ],
+   "updated_at": [
+    "37.0_dispute_linkage.sql"
+   ]
+  },
+  "family_members": {
+   "age": [
+    "55.0_family_members.sql"
+   ],
+   "conditions": [
+    "55.0_family_members.sql"
+   ],
+   "created_at": [
+    "55.0_family_members.sql"
+   ],
+   "dietary": [
+    "55.0_family_members.sql"
+   ],
+   "id": [
+    "55.0_family_members.sql"
+   ],
+   "name": [
+    "55.0_family_members.sql"
+   ],
+   "user_id": [
+    "55.0_family_members.sql"
+   ]
+  },
+  "farm_expenses": {
+   "amount": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "created_at": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "description": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "expense_type": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "farmer_id": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "id": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ]
+  },
+  "farm_plots": {
+   "area_acres": [
+    "51.0_multi_plot_migration.sql"
+   ],
+   "created_at": [
+    "51.0_multi_plot_migration.sql"
+   ],
+   "farmer_id": [
+    "51.0_multi_plot_migration.sql"
+   ],
+   "gps_status": [
+    "51.0_multi_plot_migration.sql"
+   ],
+   "id": [
+    "51.0_multi_plot_migration.sql"
+   ],
+   "nickname": [
+    "51.0_multi_plot_migration.sql"
+   ],
+   "updated_at": [
+    "51.0_multi_plot_migration.sql"
+   ]
+  },
+  "farmers": {
+   "auto_list_products": [
+    "16.0_farmer_product_lifecycle.sql"
+   ],
+   "bank_account_number": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "bank_ifsc_code": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "cluster_id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "crop_planting_dates": [
+    "13.0_admin_security_and_planting_dates.sql",
+    "16.0_farmer_product_lifecycle.sql"
+   ],
+   "crops": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "experience": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "farm_size_acres": [
+    "28.0_farmer_profiles_upgrade.sql"
+   ],
+   "id": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "joined_at": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "language": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "lat": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "lng": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "name": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "onboarding_completed": [
+    "28.0_farmer_profiles_upgrade.sql"
+   ],
+   "payout_kyc_status": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "payout_upi_id": [
+    "47.0_farmer_payout_and_expenses.sql"
+   ],
+   "phone": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "planting_dates": [
+    "15.0_batch3_gps_audit.sql"
+   ],
+   "plot_boundary": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ],
+   "updated_at": [
+    "15.0_batch3_gps_audit.sql",
+    "8.1_create_farmers.sql"
+   ]
+  },
+  "geo_cache": {
+   "biocontrol": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "cluster_id": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "confidence": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "created_at": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "crop_name": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "disease_name": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "expires_at": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "farmer_id": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "geom": [
+    "45.0_postgis_geocache.sql"
+   ],
+   "id": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "lat": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "lng": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "remedy": [
+    "9.0_create_geo_cache.sql"
+   ],
+   "soil_type": [
+    "9.0_create_geo_cache.sql"
+   ]
+  },
+  "intelligence_vault": {
+   "confidence": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "created_at": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "crop_name": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "domain": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "embedding": [
+    "50.0_enable_semantic_search.sql",
+    "enable_semantic_search.sql"
+   ],
+   "farmer_id": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "fts_vector": [
+    "18.0_hybrid_search.sql"
+   ],
+   "gold_label": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "gps_cluster": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "id": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "is_high_priority": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "is_recall": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "language": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "model_used": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "prompt": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "response": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "soil_type": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ],
+   "tier": [
+    "49.0_create_intelligence_vault.sql",
+    "create_intelligence_vault.sql"
+   ]
+  },
+  "intelligence_vault_partitioned": {
+   "created_at": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "embedding": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "farmer_id": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "fts_vector": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "gold_label": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "id": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "prompt": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "response": [
+    "46.0_vault_partitioning.sql"
+   ],
+   "tier": [
+    "46.0_vault_partitioning.sql"
+   ]
+  },
+  "knowledge_vault": {
+   "embedding": [
+    "9.1_fix_knowledge_vault_embeddings.sql",
+    "9.2_adaptive_embeddings.sql"
+   ],
+   "embedding_dimensions": [
+    "9.2_adaptive_embeddings.sql"
+   ],
+   "embedding_model": [
+    "9.2_adaptive_embeddings.sql"
+   ],
+   "embedding_quality": [
+    "9.2_adaptive_embeddings.sql"
+   ],
+   "embedding_version": [
+    "9.2_adaptive_embeddings.sql"
+   ]
+  },
+  "listing_readiness_rules": {
+   "created_at": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "id": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "max_affected_area_pct": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "min_confidence": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "priority": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "requires_gps_verified": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "requires_live_capture": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "rule_name": [
+    "35.0_listing_readiness_rules.sql"
+   ],
+   "target_state": [
+    "35.0_listing_readiness_rules.sql"
+   ]
+  },
+  "orders": {
+   "cluster_id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "customer_address": [
+    "48.0_batch1_fixes.sql",
+    "batch1_fixes.sql"
+   ],
+   "customer_name": [
+    "48.0_batch1_fixes.sql",
+    "batch1_fixes.sql"
+   ],
+   "customer_phone": [
+    "48.0_batch1_fixes.sql",
+    "batch1_fixes.sql"
+   ],
+   "farmer_tip": [
+    "19.0_ecommerce_expert_upgrades.sql"
+   ],
+   "payment_method": [
+    "52.0_cod_payment_tracking.sql"
+   ],
+   "payment_status": [
+    "17.0_razorpay_support.sql"
+   ],
+   "razorpay_order_id": [
+    "17.0_razorpay_support.sql"
+   ],
+   "updated_at": [
+    "52.0_cod_payment_tracking.sql"
+   ],
+   "verified_organic_bonus": [
+    "19.0_ecommerce_expert_upgrades.sql"
+   ]
+  },
+  "platform_expenses": {
+   "amount": [
+    "53.0_platform_expenses_pnl.sql"
+   ],
+   "category": [
+    "53.0_platform_expenses_pnl.sql"
+   ],
+   "created_at": [
+    "53.0_platform_expenses_pnl.sql"
+   ],
+   "created_by": [
+    "53.0_platform_expenses_pnl.sql"
+   ],
+   "description": [
+    "53.0_platform_expenses_pnl.sql"
+   ],
+   "expense_date": [
+    "53.0_platform_expenses_pnl.sql"
+   ],
+   "id": [
+    "53.0_platform_expenses_pnl.sql"
+   ]
+  },
+  "processed_webhooks": {
+   "event_name": [
+    "15.0_rls_and_webhook_table.sql"
+   ],
+   "id": [
+    "15.0_rls_and_webhook_table.sql"
+   ],
+   "processed_at": [
+    "15.0_rls_and_webhook_table.sql"
+   ],
+   "razorpay_event_id": [
+    "15.0_rls_and_webhook_table.sql"
+   ]
+  },
+  "products": {
+   "acoustic_note": [
+    "30.0_product_trust_metadata.sql"
+   ],
+   "affected_area_pct": [
+    "12.0_product_telemetry.sql"
+   ],
+   "arbiter_status": [
+    "12.0_product_telemetry.sql",
+    "13.0_admin_security_and_planting_dates.sql"
+   ],
+   "available_quantity": [
+    "14.0_atomic_inventory_lock.sql"
+   ],
+   "cluster_id": [
+    "41.0_global_multi_tenancy.sql"
+   ],
+   "farmer_id": [
+    "16.0_farmer_product_lifecycle.sql"
+   ],
+   "image": [
+    "33.0_production_hardening_fixes.sql"
+   ],
+   "last_decision_id": [
+    "32.0_product_traceability_link.sql"
+   ],
+   "last_purity_score": [
+    "19.0_ecommerce_expert_upgrades.sql"
+   ],
+   "last_scan_at": [
+    "12.0_product_telemetry.sql",
+    "13.0_admin_security_and_planting_dates.sql"
+   ],
+   "last_verified_image_path": [
+    "14.0_storage_scouting_images.sql"
+   ],
+   "market_grade": [
+    "42.0_missing_schema_columns.sql"
+   ],
+   "media_stale_at": [
+    "16.0_farmer_product_lifecycle.sql"
+   ],
+   "media_updated_at": [
+    "16.0_farmer_product_lifecycle.sql"
+   ],
+   "purity_badge": [
+    "19.0_ecommerce_expert_upgrades.sql"
+   ],
+   "purity_score": [
+    "12.0_product_telemetry.sql",
+    "13.0_admin_security_and_planting_dates.sql"
+   ],
+   "search_vector": [
+    "59.0_fulltext_search.sql"
+   ],
+   "source": [
+    "16.0_farmer_product_lifecycle.sql"
+   ],
+   "total_verified_scans": [
+    "19.0_ecommerce_expert_upgrades.sql"
+   ]
+  },
+  "profiles": {
+   "created_at": [
+    "23.0_rbac_roles.sql"
+   ],
+   "display_name": [
+    "23.0_rbac_roles.sql"
+   ],
+   "id": [
+    "23.0_rbac_roles.sql"
+   ],
+   "phone": [
+    "23.0_rbac_roles.sql"
+   ],
+   "role": [
+    "23.0_rbac_roles.sql"
+   ],
+   "updated_at": [
+    "23.0_rbac_roles.sql"
+   ]
+  },
+  "rate_limits": {
+   "count": [
+    "15.1_rate_limiting_and_security.sql"
+   ],
+   "created_at": [
+    "15.1_rate_limiting_and_security.sql"
+   ],
+   "endpoint": [
+    "15.1_rate_limiting_and_security.sql"
+   ],
+   "id": [
+    "15.1_rate_limiting_and_security.sql"
+   ],
+   "ip": [
+    "15.1_rate_limiting_and_security.sql"
+   ],
+   "window_start": [
+    "15.1_rate_limiting_and_security.sql"
+   ]
+  },
+  "scan_reviews": {
+   "comment": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "created_at": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "decision": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "id": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "metadata": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "reason_code": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "reviewer_id": [
+    "36.0_reviewer_workflow.sql"
+   ],
+   "scan_id": [
+    "36.0_reviewer_workflow.sql"
+   ]
+  }
+ },
+ "pinned": "a4a0d08ecd253e103c412325aa8a7fe1fc31e8f3",
+ "rpc_calls": {
+  "cancel_order_and_restore_stock": [
+   "apps/os-gateway/src/app/api/orders/[id]/cancel/route.ts:64"
+  ],
+  "claim_payout_digest_batch": [
+   "apps/os-gateway/src/app/api/cron/payout-digest/route.ts:115"
+  ],
+  "claim_payout_for_processing": [
+   "apps/os-gateway/src/app/api/cron/payout/route.ts:88"
+  ],
+  "claim_pending_refund": [
+   "apps/os-gateway/src/app/api/cron/process-refunds/route.ts:99"
+  ],
+  "commit_coupon_for_order": [
+   "apps/os-gateway/src/app/api/orders/webhook/route.ts:392",
+   "apps/os-gateway/src/app/api/orders/payment-verify/route.ts:135"
+  ],
+  "consume_scan_session": [
+   "apps/os-gateway/src/features/arbiter/verification-service.ts:68",
+   "apps/os-gateway/src/features/trust/session-consume.ts:5"
+  ],
+  "escalate_sla_breached_disputes": [
+   "apps/os-gateway/src/app/api/cron/dispute-sla/route.ts:13"
+  ],
+  "escalate_stale_tickets": [
+   "apps/os-gateway/src/app/api/cron/escalate-tickets/route.ts:19"
+  ],
+  "expire_unpaid_orders": [
+   "apps/os-gateway/src/app/api/cron/payment-expiry/route.ts:17"
+  ],
+  "fail_order_and_release_inventory": [
+   "apps/os-gateway/src/app/api/orders/webhook/route.ts:433"
+  ],
+  "find_nearby_cache": [
+   "apps/os-gateway/src/app/api/geo-cache/route.ts:20",
+   "apps/os-gateway/src/lib/ai/sov-stack/ensemble-router.ts:320"
+  ],
+  "find_releaseable_orders": [
+   "apps/os-gateway/src/app/api/cron/release-escrow/route.ts:67"
+  ],
+  "get_arbiter_confidence_trend": [
+   "apps/os-gateway/src/app/api/admin/arbiter-stats/route.ts:46"
+  ],
+  "get_arbiter_crop_distribution": [
+   "apps/os-gateway/src/app/api/admin/arbiter-stats/route.ts:51"
+  ],
+  "get_collusion_signals": [
+   "apps/os-gateway/src/app/api/admin/trust-signals/route.ts:20"
+  ],
+  "get_embedding_column_info": [
+   "apps/os-gateway/src/lib/ai/embeddings.ts:70"
+  ],
+  "get_ledger_imbalance": [
+   "apps/os-gateway/src/app/api/cron/ledger-assert/route.ts:28"
+  ],
+  "get_review_velocity": [
+   "apps/os-gateway/src/app/api/admin/trust-signals/route.ts:28"
+  ],
+  "get_vector_dimension": [
+   "apps/os-gateway/src/lib/ai/embeddings.ts:63"
+  ],
+  "hybrid_rag_search": [
+   "apps/os-gateway/src/lib/ai/global-oracle.ts:103"
+  ],
+  "increment_shield_success": [
+   "apps/os-gateway/src/app/api/intelligence/shield/vote/route.ts:41"
+  ],
+  "mark_holds_of_refunded_orders": [
+   "apps/os-gateway/src/app/api/cron/release-escrow/route.ts:160"
+  ],
+  "mark_order_refunded": [
+   "apps/os-gateway/src/app/api/orders/webhook/route.ts:481"
+  ],
+  "mark_payout_digest_sent": [
+   "apps/os-gateway/src/app/api/cron/payout-digest/route.ts:163"
+  ],
+  "match_knowledge": [
+   "apps/os-gateway/src/app/api/kb/search/route.ts:53",
+   "apps/os-gateway/src/lib/ai/model-router.ts:63"
+  ],
+  "process_checkout": [
+   "apps/os-gateway/src/features/checkout/order-persister.ts:60"
+  ],
+  "process_guest_checkout": [
+   "apps/os-gateway/src/features/checkout/order-persister.ts:82"
+  ],
+  "release_escrow_for_order": [
+   "apps/os-gateway/src/app/api/cron/release-escrow/route.ts:99"
+  ],
+  "release_inventory": [
+   "apps/os-gateway/src/__tests__/chaos/s1-lost-ack-retry-storm.test.ts:138",
+   "apps/os-gateway/src/features/checkout/inventory-manager.ts:14"
+  ],
+  "search_intel": [
+   "apps/os-gateway/src/lib/ai/sov-stack/natural-synthesis-kernel.ts:46"
+  ],
+  "search_products_v2": [
+   "apps/os-gateway/src/app/api/public/products/route.ts:155"
+  ],
+  "settle_payout_tcs": [
+   "apps/os-gateway/src/app/api/cron/payout/route.ts:126"
+  ],
+  "sync_fcm_token": [
+   "apps/os-gateway/src/app/api/notifications/register/route.ts:72"
+  ],
+  "validate_discount": [
+   "apps/os-gateway/src/app/api/discount/validate/route.ts:21"
+  ]
+ },
+ "storage_refs": {
+  "farm-media": [
+   "apps/os-gateway/src/app/api/cron/data-retention/route.ts:7",
+   "apps/os-gateway/src/app/api/cron/data-retention/route.ts:9",
+   "apps/os-gateway/src/app/api/cron/data-retention/route.ts:36",
+   "apps/os-gateway/src/app/api/cron/data-retention/route.ts:41",
+   "apps/os-gateway/src/app/api/farm/upload-clip/route.ts:9",
+   "apps/os-gateway/src/app/api/farm/upload-clip/route.ts:17"
+  ],
+  "scouting": [
+   "apps/os-gateway/src/lib/supabase.ts:207"
+  ]
+ }
+}
