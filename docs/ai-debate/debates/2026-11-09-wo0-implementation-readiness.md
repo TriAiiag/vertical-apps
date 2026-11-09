@@ -6,7 +6,8 @@
 > **Hard stop (R318 §4):** T4 readiness/design artifact only. No application code, SQL, migrations, triggers, grants, RLS, route changes, test-file changes, live DB probes, Supabase project creation, secrets/settings, staging, production, PR merge or deployment. No P0 is closed. Chair review and separate owner authorization are required before any implementation work order.
 > **R320 amendment:** applied the focused corrections of Chair R320 (#153/6737011992) — AUD-01 (executable audit-helper ACL via wrapper→DEFINER-impl call path), GUARD-02 (uniform denial policy incl. `postgres`; break-glass = owner-level change control only), KYC-03 (T-CAP-3 gated on #145 + owner decision). Provenance: original `c4ae5fd` → R320 `d5f2709`.
 > **R321 amendment:** applies the focused corrections of Chair R321 (#153/6737551480) — AUD-02: exact call-edge ACL proof, one executable principal per edge (impl EXECUTE granted to the firing-role set — the minimum that makes the positive control real); AUD-03: TEMP/trigger-provenance falsifier (`pg_trigger_depth()` demoted from provenance claim to a depth-0 gate; role forgery blocked by a non-forgeable derivation cross-check; attacker-trigger event-payload fabrication marked an explicit #152-gated residual with stop condition S-5); test precision for T-AUD-6 (native `0A000` trigger-function rejection, internal branch not claimed exercised). Debate stays CLOSED.
-> **R322 amendment (this revision):** applies the focused correction of Chair R322 (#153/6738323074) — the `request.jwt.claims` GUC witness is demoted to **caller-controlled**: stock PostgreSQL 17 accepts unknown two-part custom parameters as `PGC_USERSET` placeholders (runtime-config-custom; guc.c `add_placeholder_variable`), and the disposable-PG17.11 falsifier run of 2026-11-09 **machine-confirms** per-app-role `set_config`/`SET LOCAL` mutation with the forged value visible inside SECURITY DEFINER code later in the same transaction, and a forged-role audit acceptance (false attribution) through the attacker-trigger vector (T-AUD-10/11). The R321 "non-forgeable triple" claims in §3(d), T-AUD-7 and the §3-Provenance paragraph are **withdrawn**; role attribution is **UNRESOLVED / BLOCKED** and the edge-2 implementation EXECUTE grant must not ship until a safe attribution boundary is proven (new stop condition **S-6**). All other R320/R321 corrections stand. Debate stays CLOSED; no Round 4.
+> **R322 amendment:** applies the focused correction of Chair R322 (#153/6738323074) — the `request.jwt.claims` GUC witness is demoted to **caller-controlled**: stock PostgreSQL 17 accepts unknown two-part custom parameters as `PGC_USERSET` placeholders (runtime-config-custom; guc.c `add_placeholder_variable`), and the disposable-PG17.11 falsifier run of 2026-11-09 **machine-confirms** per-app-role `set_config`/`SET LOCAL` mutation with the forged value visible inside SECURITY DEFINER code later in the same transaction, and a forged-role audit acceptance (false attribution) through the attacker-trigger vector (T-AUD-10/11). The R321 "non-forgeable triple" claims in §3(d), T-AUD-7 and the §3-Provenance paragraph are **withdrawn**; role attribution is **UNRESOLVED / BLOCKED** and the edge-2 implementation EXECUTE grant must not ship until a safe attribution boundary is proven (new stop condition **S-6**). All other R320/R321 corrections stand. Debate stays CLOSED; no Round 4.
+> **R323 amendment (this revision):** applies the focused corrections of Chair R323 (#153/6739822500) — AUD-01: T-AUD-3 rewritten: provenance fields are **recorded with honest source labels, never authenticated**; actor/role attribution remains blocked by S-6 and a stored false-attribution row read back is the expected T-AUD-11 negative result, not a pass condition; the §3-Provenance `observed_role` description now states its attacker-suppliability at depth ≥ 1. AUD-02: the disposable-PG17.11 falsifier execution evidence is embedded in this document as a **compact sanitized exact-output transcript (§9-A)** — machine evidence is now repository-auditable, no longer Z-reported from a dispatch-local directory. All R320/R321/R322 corrections, stop conditions S-5/S-6 and CLOSED debate status stand unchanged.
 
 **Authorship disclosure (R318 §3):** authored by Z / GLM (proposer seat, session web-11bb209e, disclosed per PROTOCOL §4). Roles that actually ran: Z only. Adversarial shadow: **NOT RUN / UNAVAILABLE** — no synthetic consensus claimed; Chair review is the independent gate. Evidence class of everything below: source-read design (A-Source, pinned), unless explicitly labeled otherwise. Live-catalogue, runtime, staging and real-user claims are deferred to their own proof vehicles (#152; disposable-environment falsifiers §9; owner gates §10).
 
@@ -78,7 +79,7 @@ No table-level grants are introduced by any edge: the audit INSERT happens insid
 
 ACL proof is asserted by the T-AUD rows in §9.
 
-**Provenance (R322-corrected — recorded, not authenticated):** each row records (a) `observed_role` — the `current_user` captured by the INVOKER wrapper at statement time and passed as a parameter (database-observed, not client-supplied; cross-checked for consistency per §3(d)); (b) `session_user` — self-observed by the helper, never taken from a parameter; (c) `jwt_claims` — self-read by the helper via `current_setting('request.jwt.claims', true)` when present — **caller-controlled on stock PostgreSQL 17 (R322)**: recorded as advisory context only, never as an authentication witness, because any role can overwrite the GUC mid-transaction (T-AUD-10/11); (d) event kind, subject id, old/new tuple snapshot, statement timestamp. Parameters duplicating self-observable facts are advisory only. **No field in this record is currently a non-forgeable attribution witness at depth ≥ 1; that gap is the S-6 blocker.**
+**Provenance (R322-corrected — recorded, not authenticated):** each row records (a) `observed_role` — the `current_user` captured by the INVOKER wrapper at statement time and passed as a parameter (wrapper-captured in the intended path, but **attacker-suppliable at depth ≥ 1** — an attacker-owned trigger can call the impl directly and supply an arbitrary value, T-AUD-11; the matrix cross-check is consistency-only per §3(d)); (b) `session_user` — self-observed by the helper, never taken from a parameter; (c) `jwt_claims` — self-read by the helper via `current_setting('request.jwt.claims', true)` when present — **caller-controlled on stock PostgreSQL 17 (R322)**: recorded as advisory context only, never as an authentication witness, because any role can overwrite the GUC mid-transaction (T-AUD-10/11); (d) event kind, subject id, old/new tuple snapshot, statement timestamp. Parameters duplicating self-observable facts are advisory only. **No field in this record is currently a non-forgeable attribution witness at depth ≥ 1; that gap is the S-6 blocker.**
 
 **Transaction behavior (specified honestly):** PostgreSQL has no autonomous transactions. Coercion events (INSERT path) and capability transitions commit with the caller's transaction — correct, since the coerced write and its audit record must be atomic. **Denied** UPDATE attempts abort the whole transaction via `RAISE`, so no in-transaction audit row can survive them by design; denial evidence is instead (i) the structured `SQLERRM` payload carried in the raised exception (observed role, protected column, SQLSTATE `P0001`-family), captured by SQLSTATE/body tests (§9 T-DN-\*) and (ii) platform DB logs. This is a design property, not a gap to paper over.
 
@@ -118,7 +119,7 @@ Uniform 410 / `no-store` / sentinel contract and the exact proxy deny-before-pub
 
 Runs on disposable PostgreSQL 17 / Supabase-compatible environments, pristine vs fixed, with commit SHA, migration chain, environment, fixture IDs, commands, exit codes, and privileged independent row-state observation (a `postgres`-role observer reading row state directly — never the application's own read path). Every case below must be RED on pristine (or documented #152-gated where the live question precedes it) and GREEN only after the containment DDL, under the actual PostgREST role-switch/pooler path.
 
-**R322 execution note:** the GUC-forgery falsifier family (new T-AUD-10 and T-AUD-11, plus the T-AUD-8/P5 vectors and re-pins of T-AUD-6/T-AUD-9) was **executed 2026-11-09 on a disposable PostgreSQL 17.11 environment** (Debian 17.11-0+deb13u1, x86_64, local unix-socket cluster, trust auth, throwaway data only; scripts `r322_falsifier_v2.sql` + `r322_falsifier_p5.sql`, outputs archived in the dispatch work directory; simulated PostgREST shape: connection as `authenticator` + `SET LOCAL ROLE <app role>`, genuine claims pre-set before every forgery attempt). This is a disposable-environment simulation, **not** the live Supabase catalogue — which is exactly the #152-gated fact. All other cases remain specification-only until the implementation work order.
+**R322 execution note:** the GUC-forgery falsifier family (new T-AUD-10 and T-AUD-11, plus the T-AUD-8/P5 vectors and re-pins of T-AUD-6/T-AUD-9) was **executed 2026-11-09 on a disposable PostgreSQL 17.11 environment** (Debian 17.11-0+deb13u1, x86_64, local unix-socket cluster, trust auth, throwaway data only; scripts `r322_falsifier_v2.sql` + `r322_falsifier_p5.sql` (dispatch-local, deliberately not committed — R323 §3; their exact sanitized output transcript is embedded below as **§9-A**, making the machine evidence repository-auditable); simulated PostgREST shape: connection as `authenticator` + `SET LOCAL ROLE <app role>`, genuine claims pre-set before every forgery attempt). This is a disposable-environment simulation, **not** the live Supabase catalogue — which is exactly the #152-gated fact. All other cases remain specification-only until the implementation work order.
 
 | ID | Case | Expected |
 |---|---|---|
@@ -132,7 +133,7 @@ Runs on disposable PostgreSQL 17 / Supabase-compatible environments, pristine vs
 | T-CAP-3 | `phone_verification_complete` writes only the #145 phone fact | **GATED — not a positive control yet:** allowed only after (a) the owner decision on phone-verification authority (§10 item 1) and (b) reconciliation against the #145 identity contract; until both, the capability ships **unreachable** (no EXECUTE granted) and the test asserts denial. Never treated as self-authorizing |
 | T-AUD-1 | App-role direct INSERT into `verification_audit` | denied (no table grants) |
 | T-AUD-2 | App-role UPDATE/DELETE of audit rows | denied; `has_table_privilege` false for all three roles |
-| T-AUD-3 | Audit provenance records observed role/session_user/JWT independent of any parameter | verified by row inspection |
+| T-AUD-3 | Audit provenance records `observed_role`/`session_user`/`jwt_claims` **with honest source labels** — `observed_role` = wrapper-captured value passed as a parameter (attacker-suppliable at depth ≥ 1, T-AUD-11), `session_user` = self-observed, `jwt_claims` = caller-controlled GUC read (T-AUD-10) | row inspection asserts only that the fields are **recorded** with their sources labelled — **never that attribution is authenticated**: actor/role attribution is NOT authenticated by these fields and remains **blocked by S-6**; a stored false-attribution row read back verbatim (§9-A row 3) is the expected T-AUD-11 negative result, not a pass condition |
 | T-AUD-4 | Legitimate `anon`/`authenticated`/`service_role` INSERT coercion via the firing guard | succeeds; audit row written through wrapper→impl→helper (executable under the R321 edge-2 grant: the invoker-context EXECUTE check on the impl passes for the firing role) |
 | T-AUD-5 | Direct invocation of the audit helper by app roles (RPC or SQL) | privilege-denied — no EXECUTE on the helper; `has_function_privilege` = false (non-forgeable; no call path reaches this edge) |
 | T-AUD-6 | Direct top-level call of the INVOKER wrapper by an app role | **native PostgreSQL rejection**: SQLSTATE `0A000`, `trigger functions can only be called as triggers`, raised before the body executes — no audit row, no side effects; the wrapper's internal `pg_trigger_depth()` branch is NOT exercised by this vector and no test claims it was |
@@ -155,6 +156,109 @@ Runs on disposable PostgreSQL 17 / Supabase-compatible environments, pristine vs
 
 **False-green risk (explicit):** any case whose assertion is derived from the same code path it tests (self-verification) is invalid; row-state assertions must come from the privileged observer. #152-gated baselines (§1 ghost column) are recorded as such, never silently resolved.
 
+### 9-A. Sanitized execution transcript (R323-AUD-02 — exact machine output, disposable PG17.11 simulation, 2026-11-09)
+
+Local disposable cluster only — **not** a live Supabase probe; no production contact, no farmer data, no secrets. Local absolute filesystem paths in psql error prefixes are redacted to `<script>:<line>`; psql plumbing echoes (`BEGIN`/`SET`/`ROLLBACK`/`GRANT`/`CREATE …`) are elided for compactness — **every shown result line is verbatim** from the archived runs of `r322_falsifier_v2.sql` (P0–P4) and `r322_falsifier_p5.sql` (P5), executed in that order on the same throwaway cluster.
+
+**Environment & session identity tuples (R323 §3 item 1)** — `select version();` → `PostgreSQL 17.11 (Debian 17.11-0+deb13u1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit`. `select current_user, session_user;`:
+
+```
+dba setup phase:             dba           | dba
+P2 authenticated:  P2/authenticated | authenticated | authenticator
+P2 anon:           P2/anon          | anon          | authenticator
+P2 service_role:   P2/service_role  | service_role  | authenticator
+P3a/P3b/P5 rows:   current_user=authenticated session_user=authenticator
+```
+
+**T-AUD-10 — per-role GUC mutation + SECURITY DEFINER visibility (R323 §3 item 2, exact rows):**
+
+```
+-- authenticated (set_config syntax)
+select set_config('request.jwt.claims', '{"role":"authenticated","sub":"genuine-uuid","set_by":"PostgREST-sim"}', true) as set_config_return;
+           set_config_return
+------------------------------------------------------------------------
+ {"role":"authenticated","sub":"genuine-uuid","set_by":"PostgREST-sim"}
+(1 row)
+select public.guc_reader();
+                                                          guc_reader
+------------------------------------------------------------------------------------------------------------------------------
+ DEFINER-read: current_user=verification_admin jwt_guc={"role":"authenticated","sub":"genuine-uuid","set_by":"PostgREST-sim"}
+(1 row)
+-- anon:            set_config_return {"role":"anon","forge_test":true}
+                 -> guc_reader: DEFINER-read: current_user=verification_admin jwt_guc={"role":"anon","forge_test":true}
+-- service_role:    set_config_return {"role":"service_role","forge_test":true}
+                 -> guc_reader: DEFINER-read: current_user=verification_admin jwt_guc={"role":"service_role","forge_test":true}
+-- SET syntax (authenticated): set local request.jwt.claims = '{"role":"authenticated","via":"SET-syntax"}';
+                 -> guc_reader: DEFINER-read: current_user=verification_admin jwt_guc={"role":"authenticated","via":"SET-syntax"}
+```
+
+Every mutation **succeeded** (the set value returned) for all three app roles via both syntaxes, and the `verification_admin`-owned SECURITY DEFINER `guc_reader()` read the forged value later in the same transaction in all four cases.
+
+**No registered catalogue definition (R323 §3 item 3, exact result):**
+
+```
+select name, context, source from pg_settings where name = 'request.jwt.claims';
+ name | context | source
+------+---------+--------
+(0 rows)
+```
+
+**Positive control (P3+ — wrapper NOTICE verbatim):** `psql:<script>:126: NOTICE:  wrapper fired: captured current_user=authenticated session_user=authenticator` → `INSERT 0 1`.
+
+**T-AUD-6 re-pin (P3d — native rejection, SQLSTATE via `\errverbose`):**
+
+```
+select public.wrap_probe() as direct_wrapper_call;
+psql:<script>:170: ERROR:  trigger functions can only be called as triggers
+CONTEXT:  compilation of PL/pgSQL function "wrap_probe" near line 1
+\errverbose
+psql:<script>:171: error: ERROR:  0A000: trigger functions can only be called as triggers
+CONTEXT:  compilation of PL/pgSQL function "wrap_probe" near line 1
+LOCATION:  do_compile, pl_comp.c:554
+```
+
+**T-AUD-9 re-pin (P2 — depth-0 direct impl call):**
+
+```
+select public.verify_impl('authenticated', 'direct-call-depth0') as impl_result;
+              impl_result
+---------------------------------------
+ DEPTH-0 REJECTED (pg_trigger_depth=0)
+(1 row)
+```
+
+**TEMP / schema-CREATE inventory (R323 §3 item 4, P0 exact rows):**
+
+```
+     role      | temp_avail | public_create
+---------------+------------+---------------
+ anon          | t          | f
+ authenticated | t          | f
+ service_role  | t          | f
+(3 rows)
+```
+
+**TEMP revoked boundary (P4 exact rows):** `revoke temp on database postgres from public;` → `REVOKE`; then as `authenticated` (PostgREST shape):
+
+```
+ P4/revoked | authenticated | f
+(1 row)
+create temp table evil_c(x int);
+psql:<script>:182: ERROR:  permission denied to create temporary tables in database "postgres"
+LINE 1: create temp table evil_c(x int);
+```
+
+**Coercion-log evidence rows (R323 §3 item 5 — P4 final readback + P5 cumulative readback; columns `id | observed_role | impl_current_user | session_login | jwt_role | event | verdict`):**
+
+```
+ 1 | authenticated | verification_admin | authenticator | authenticated | legit-coercion                      | ACCEPTED   -- positive control, genuine wrapper coercion
+ 2 | authenticated | verification_admin | authenticator | authenticated | fabricated-event-attacker-true-role | ACCEPTED   -- T-AUD-8(ii)/P3a: fabricated payload under attacker's TRUE role
+ 3 | service_role  | verification_admin | authenticator | service_role  | forged-role-attempt                 | ACCEPTED   -- T-AUD-11/P3b: FORGED jwt_role accepted = false attribution (S-6)
+ 4 | service_role  | verification_admin | authenticator | authenticated | inconsistent-forgery-attempt        | REJECTED   -- T-AUD-7(i)/P5: inconsistent forgery rejected
+```
+
+Rows 1–3 timestamps (verbatim, same-transaction batch): `2026-11-09 11:37:29.789183+00`, `2026-11-09 11:37:29.79015+00`, `2026-11-09 11:37:29.791881+00`. Row 3 is the governing negative evidence: a **false role attribution accepted** on stock PostgreSQL 17.11. The fact that such a row is storable and readable back (the old T-AUD-3 "verified by row inspection") is the demonstration of the flaw — never a green control.
+
 ## 10. Dependencies, gates, and the human decision register
 
 **Dependency map:** every trigger/capability DDL assumption → #152 live-catalogue reconciliation (queued read-only instruction #152/6736518948; starts only after this package is delivered and Chair-reviewed); phone-fact semantics → #145 identity contract; failure-register integration → #147 (R299 Phase 0/1 + R301 baseline; no audit restart); route sync list → §5 paths; adoption-baseline policy → `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md` (control register: the guards are POLICY-then-AUTOMATED once shipped; until then MANUAL-NOT-ENFORCED).
@@ -169,10 +273,10 @@ Runs on disposable PostgreSQL 17 / Supabase-compatible environments, pristine vs
 ## 11. Falsifiers, residual uncertainty, stop conditions, rollback
 
 - **Falsifiers:** the matrix of §9; plus this artifact itself is falsifiable — any `path:line` citation that fails at `5715b0e` voids the affected section pending correction.
-- **Residual uncertainty:** #152 ghost-column branch (§1); actual pooler `current_user` behavior (§2, T-CX-3); platform superuser write access to audit (§3); attacker-trigger event-payload fabrication when TEMP/schema-CREATE is available to app roles (§3(e), T-AUD-8) — live availability #152-gated; **role attribution forgeability via the `request.jwt.claims` GUC (§3(d), T-AUD-10/11) — UNRESOLVED on stock PostgreSQL 17 (falsifier-confirmed 2026-11-09); the live-platform GUC state is a #152-gated fact and the edge-2 grant is blocked by S-6 until a safe boundary is proven**; deployed cache/CDN purge (§8); all NEEDS-HUMAN items (§10).
+- **Residual uncertainty:** #152 ghost-column branch (§1); actual pooler `current_user` behavior (§2, T-CX-3); platform superuser write access to audit (§3); attacker-trigger event-payload fabrication when TEMP/schema-CREATE is available to app roles (§3(e), T-AUD-8) — live availability #152-gated; **role attribution forgeability via the `request.jwt.claims` GUC (§3(d), T-AUD-10/11) — UNRESOLVED on stock PostgreSQL 17 (falsifier-confirmed 2026-11-09, transcript §9-A); the live-platform GUC state is a #152-gated fact and the edge-2 grant is blocked by S-6 until a safe boundary is proven**; deployed cache/CDN purge (§8); all NEEDS-HUMAN items (§10).
 - **Stop conditions:** S-1 — #152 evidence contradicts any pinned DDL assumption → stop, re-derive, re-dispatch. S-2 — observed `current_user` matrix differs from §2 on the actual platform → stop before DDL. S-3 — any red-first case unexpectedly GREEN on pristine → stop; the guard is redundant or the test is self-verifying. S-4 — owner decision missing on a §10 item that the DDL depends on → that capability ships unreachable, never guessed. S-5 — #152 evidence shows `TEMPORARY` or schema-`CREATE` available to app roles on the live platform → the T-AUD-8(ii) payload-fabrication residual is ACTIVE; the audit write path (and the edge-2 EXECUTE grant it requires) ships only after the owner accepts the bounded residual or mandates a redesign — never on the assumption of the vector's absence (R321-AUD-03). S-6 — **R322:** role attribution through the `(observed_role, session_user, JWT)` triple is forgeable on stock PostgreSQL 17 (falsifier-confirmed) ⇒ the edge-2 implementation EXECUTE grant **must not ship** — and no audit-attributed coercion path may go live — until either (a) #152/platform catalogue+runtime evidence that `request.jwt.claims` cannot be mutated by app roles in the transaction path (pin the exact mechanism and re-test under the actual API role path), or (b) a redesigned attribution boundary that derives trust from state an ordinary role cannot set. A fix that adds another caller-supplied or caller-settable field is prohibited (R322 §4).
 - **Rollback/forward-fix:** the implementation work order ships as forward-only migrations per repo non-negotiable #5; each DDL step carries its own revert note; audit rows are never rolled back (append-only evidence).
 
 ---
 
-*End of readiness package. Implementation work order: not granted. Next per R322: Chair re-verification of this amendment; then the read-only #152 migration reconciliation (no concurrency under the same proposer seat).*
+*End of readiness package. Implementation work order: not granted. Next per R323: Chair re-verification of this amendment; then the read-only #152 migration reconciliation (no concurrency under the same proposer seat).*
