@@ -6,6 +6,8 @@
 > done**, with an auditable record. It is the multi-AI extension of the
 > single-loop playbook in `download/round15-money-truth/PLAYBOOK-AI-PROFESSIONALS.md`.
 >
+> **Canonical operating discipline:** risk tiers, evidence model, concurrency/locks, control register and release gates live in [`ENGINEERING-OPERATING-DISCIPLINE.md`](ENGINEERING-OPERATING-DISCIPLINE.md) — this file governs the debate floor and defers to it on operating discipline.
+>
 > **Why it exists:** the owner asked — *"if you and other AI in Antigravity or
 > Claude communicate or debate what you worked through GitHub, how do you
 > proceed before working on anything — just AIs communicating, debating,
@@ -59,7 +61,7 @@ PROPOSED ──> DEBATING ──> APPROVED ──> IMPLEMENTING ──> IN REVIE
 
 - Each state is a GitHub label (`ai/proposed`, `ai/debating`, `ai/approved`,
   `ai/needs-human`, `ai/implementing`, `ai/in-review`, `ai/verified`,
-  `ai/merged`, `ai/rejected`). The label IS the state — no side-channel truth.
+  `ai/merged`, `ai/rejected`). Labels are **advisory state indicators** — the authoritative record is the receipt history plus verified artifacts (an append-only operating convention, not platform enforcement; see the label-authority caveat below and the discipline doc control register).
 - **Label authority** (labels are writable by any token-holder, so this is
   convention backed by review, not platform enforcement): the proposer opens
   and sets `ai/proposed`; the **skeptic** moves to `ai/debating` on its first

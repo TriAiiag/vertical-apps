@@ -1,14 +1,19 @@
 # AGENTS.md — Jayeon OS / vertical-apps (Root Entry Contract)
 
-This is the root-level entry contract for **all AI agents** (implementation seats, verification seats, adversarial shadows, sub-agents) working in this repository. Three protocols bind you, in this order of precedence for disputes:
+This is the root-level entry contract for **all AI agents** (implementation seats, verification seats, adversarial shadows, sub-agents) working in this repository. Four documents bind you, in this order of precedence for disputes:
 
-1. [`docs/ai-debate/PROTOCOL.md`](docs/ai-debate/PROTOCOL.md) — the multi-AI debate floor (no AI writes code before a proposal is debated and approved; no AI approves its own work).
-2. [`.agents/AGENTS.md`](.agents/AGENTS.md) — Production Verification Protocol + Database Engineering & Supabase Migration Protocol.
-3. This file — the governance layer (board structure, system of record, non-negotiables).
+1. [`docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md`](docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md) — the canonical operating policy (risk tiers, two-axis evidence model, concurrency/lock rules, control register, release and end-user-truth gates).
+2. [`docs/ai-debate/PROTOCOL.md`](docs/ai-debate/PROTOCOL.md) — the multi-AI debate floor (no AI writes code before a proposal is debated and approved; no AI approves its own work); debate procedure defers to the canonical operating policy.
+3. [`.agents/AGENTS.md`](.agents/AGENTS.md) — Production Verification Protocol + Database Engineering & Supabase Migration Protocol (verification/DB-specific procedures).
+4. This file — the governance layer (board structure, system of record, non-negotiables) and repo entry/navigation.
+
+Where domain-specific safety rules conflict, use the stricter rule; escalate unresolved conflicts to the human owner.
+
+**Operating discipline (canonical):** [`docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md`](docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md) — risk tiers (T1 editorial → T4 critical; classify every task before starting), two-axis evidence model, concurrency/lock rules, control register (POLICY / AUTOMATED / MANUAL-NOT-ENFORCED), release and end-user-truth gates. Detailed rules live there; this file stays the short entry contract.
 
 ## 1. System of Record
 
-- GitHub Issue **#103** is the immutable dispatch/receipt log. Every work order (dispatch) and every delivery (receipt) is a comment there. Chat transcripts and local sandboxes die; #103 survives.
+- GitHub Issue **#103** is the durable dispatch/receipt audit log. Every work order (dispatch) and every delivery (receipt) is a comment there. Chat transcripts and local sandboxes die; #103 survives. Receipts are append-only by operating convention — GitHub does not make issue comments immutable and does not provide an atomic lock.
 - Receipts are **append-only** and **reproducible**: every claim ships with the command that proves it. A receipt that overstates scope is a protocol violation, not a style issue.
 - Never edit history. Corrections are new comments that quote what they correct.
 
@@ -40,6 +45,7 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 |---|---|
 | Dispatch/receipt archive | GitHub Issue #103 |
 | Multi-AI debate protocol | `docs/ai-debate/PROTOCOL.md` |
+| Operating discipline (canonical) | `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md` |
 | Verification + DB protocol | `.agents/AGENTS.md` |
 | Known issues not yet in evals | `.agents/NEW_FINDINGS.md` |
 | Eval suite | `.agents/evals/jayeon_evals.py` |
@@ -56,8 +62,8 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 
 ## 7. Round Harness — seats and reasoning modes (map to the round, don't run everything)
 
-- **SAT panel pattern:** deploy domain-expert seats matched to what is actually being viewed/reviewed at that moment (dependency work → npm supply-chain analyst; CI work → release engineer; accessibility → a11y specialist; money paths → payments risk; i18n → Indic NLP; and so on — invoke based on what the evidence in front of you demands). Every expert seat runs with a **1:1 adversarial shadow** whose job is to attack the expert's conclusions with pre-registered vectors. The chair does forensics.
-- **Mode menu (pick per round, state which):** chess move-order — one major objective per round, the previous move proven before the next begins; CoT — per root-cause layer; ToT — at design branches; GoT — merging cross-seat dependencies; self-consistency — independent re-derivation of every load-bearing claim; step-back — round opener ("what does this gate/claim actually certify?"); ReAct — observe→act→re-observe loops; PAL/PoT — exit codes and machine output as proof; multi-agent debate/consensus — on contested calls only.
+- **SAT panel pattern:** deploy domain-expert seats matched to what is actually being viewed/reviewed at that moment (dependency work → npm supply-chain analyst; CI work → release engineer; accessibility → a11y specialist; money paths → payments risk; i18n → Indic NLP; and so on — invoke based on what the evidence in front of you demands). Where the assigned risk tier and work order call for it (normally T3/T4), the expert seat runs with a **1:1 adversarial shadow** whose job is to attack the expert's conclusions with pre-registered vectors; T1/T2 changes stay under the canonical zero-ceremony ceiling and get no shadow panel. The chair does forensics.
+- **Mode menu (pick per round, state which):** chess move-order — one major objective per round, the previous move proven before the next begins; root-cause rationale layers — concise auditable rationale/root-cause decomposition (private chain-of-thought is never requested, exposed or simulated); ToT — at design branches; GoT — merging cross-seat dependencies; self-consistency — independent re-derivation of every load-bearing claim; step-back — round opener ("what does this gate/claim actually certify?"); ReAct — observe→act→re-observe loops; PAL/PoT — exit codes and machine output as proof; multi-agent debate/consensus — on contested calls only.
 - **Post-round:** adversarial self-review ("what could this round have gotten wrong?"), then class every claim per §10.
 
 ## 8. Failure, History & Merge Discipline (rulings of 2026-11-03, binding on all seats)
@@ -77,7 +83,7 @@ This is the root-level entry contract for **all AI agents** (implementation seat
 
 ## 10. Verifier Discipline (how evidence is admitted)
 
-- **Evidence classes — label every claim:** A machine-verified · B implemented-dormant · C known-red-assigned · D doc-debt · E never-tested. Counts over adjectives; narrative is not evidence.
+- **Evidence classes — label every claim:** A machine-verified · B implemented-dormant · C known-red-assigned · D doc-debt · E never-tested. Counts over adjectives; narrative is not evidence. **New receipts use the two-axis model (evidence basis × validation state) in the discipline doc §3**; historical A–E labels are preserved as written — append a correction note, never reinterpret (A split: A-Exec = machine-executed, A-Source = source read). Artifact durability is recorded per claim: repository-tracked / GitHub-configured / sandbox-volatile.
 - **Structure-equivalent checkout:** a local-harness finding enters a ledger only after reproduction in a checkout with the full workspace structure (2026-11-03 incident: a root-manifest-only audit fabricated "3 prod moderates").
 - **Display artifacts:** consoles have eaten characters out of `[main]` four separate times. Byte-verify (ord) any anomalous text before acting on it.
 - **Evidence durability:** evidence lives in repo artifacts and #103 receipts. Local sandbox directories are cache, not record — they get recycled.
