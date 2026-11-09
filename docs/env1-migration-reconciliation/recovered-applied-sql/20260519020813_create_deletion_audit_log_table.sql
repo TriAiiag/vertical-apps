@@ -1,6 +1,6 @@
 -- RECOVERED: applied SQL for remote-ledger entry 20260519020813 (ledger name: create_deletion_audit_log_table)
--- created_by: surekhasurekha1679@gmail.com | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
--- provenance: source file absent from all reachable git refs; forensic record only, NOT a runnable migration set
+-- created_by: [redacted owner identity] | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
+-- provenance: source absent from reachable git refs (content-verified r324.1); forensic record only, NOT a runnable migration set
 CREATE TABLE IF NOT EXISTS public.deletion_audit_log (
   id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
   user_id UUID NOT NULL,

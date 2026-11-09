@@ -1,6 +1,6 @@
 -- RECOVERED: applied SQL for remote-ledger entry 20260521193655 (ledger name: referral_atomic_rpcs_and_rls_fix)
--- created_by: surekhasurekha1679@gmail.com | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
--- provenance: source file absent from all reachable git refs; forensic record only, NOT a runnable migration set
+-- created_by: [redacted owner identity] | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
+-- provenance: source absent from reachable git refs (content-verified r324.1); forensic record only, NOT a runnable migration set
 -- 1.1 Atomically increment referral_codes.times_used
 CREATE OR REPLACE FUNCTION public.increment_referral_times_used(p_referral_code_id UUID)
 RETURNS VOID

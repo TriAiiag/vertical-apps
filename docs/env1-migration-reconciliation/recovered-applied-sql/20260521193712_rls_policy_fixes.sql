@@ -1,6 +1,6 @@
 -- RECOVERED: applied SQL for remote-ledger entry 20260521193712 (ledger name: rls_policy_fixes)
--- created_by: surekhasurekha1679@gmail.com | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
--- provenance: source file absent from all reachable git refs; forensic record only, NOT a runnable migration set
+-- created_by: [redacted owner identity] | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
+-- provenance: source absent from reachable git refs (content-verified r324.1); forensic record only, NOT a runnable migration set
 -- Fix referral_codes INSERT policy
 DROP POLICY IF EXISTS "Allow customers to create their own referral codes" ON public.referral_codes;
 CREATE POLICY "Allow service role inserts to referral_codes" ON public.referral_codes

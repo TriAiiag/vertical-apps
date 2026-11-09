@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+
+#!/usr/bin/env python3
+# R324.1 NOTE (2026-11-10): this generator predates the R324.1 correction.
+# The corrected artifact set is produced by running THIS pipeline on captures,
+# then applying scripts/r3241_correct.py (idempotent post-processor reading the
+# original r324 artifact from git b4a3e9f). Dispositions in the committed
+# reconciliation_matrix reflect the r3241_correct.py output, not this script's.
 """r324-env1 reconciliation matrix builder — assembles the ENV-1 deliverable.
 
 Inputs: r324-env1/* evidence captures + local_inventory + manifests + catalog evidence.

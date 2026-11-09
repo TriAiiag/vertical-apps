@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+
+#!/usr/bin/env python3
+# R324.1 NOTE (2026-11-10): this generator predates the R324.1 correction.
+# After running it, apply scripts/r3241_correct.py to produce the corrected
+# artifacts (12/6/9/1 class split, dual measures, corrected rename attribution,
+# redaction, evidence-boundary block). See decision-summary.md §0.
 """r324-env1 decision summary + schema fingerprint + evidence manifest generator.
 Pulls every statistic from captured evidence files — nothing hand-typed."""
 import json, hashlib, os, datetime

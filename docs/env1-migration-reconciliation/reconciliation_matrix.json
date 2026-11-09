@@ -358,13 +358,17 @@
     }
    ],
    "live_evidence": "0/1",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/1 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -462,13 +466,17 @@
    "ledger_created_by": null,
    "distinctive_objects": [],
    "live_evidence": "0/0",
-   "content_equality": "REFUTED vs applied variant",
-   "disposition": "MATCHED-RENAMED lineage git-proven (b1cb204); CONTENT EQUIVALENCE REFUTED \u2014 applied variant (remote 20260807001900) matches no git blob and differs from this file (sim 0.48) \u2192 LIVE-DRIFT / NEEDS-HUMAN",
-   "confidence": "HIGH (byte-level comparison, sha256 recorded)",
-   "risk": "HIGH \u2014 applied variant matches no git blob; local successor is a different SQL revision",
+   "content_equality": "APPLIED VARIANT ATTRIBUTED (r324.1): equals introduction-state blob after normalization; differs from current file",
+   "disposition": "MATCHED-RENAMED lineage git-proven (b1cb204 + scratch/fix_timestamp_collision.py). r324.1 CORRECTION of the content claim: the applied variant (remote 20260807001900, after-norm sha256 d51d20b8e826e74c\u2026, 1642 chars) EQUALS, after the stated normalization, the file's introduction-state git blob 0266059108 at d1e6a6c8 (2026-08-07T00:18:40Z, \"fix(sprint-e): admin lockout, crypto UUIDs, DB coupon expiry\u2026\") \u2014 applied 20 seconds before the ledger version timestamp. The current local file carries two later revisions (5d069bb, bfe32a492b4b975b5895b0add08afd662a0f0a44) that were never applied under this version, so live RLS state reflects the Sprint-E revision, not this file (similarity applied-vs-current 0.4809). Live-vs-source divergence persists -> NEEDS-HUMAN (accept live state vs gated re-derive). See rename-blobsearch-r3241.json.",
+   "confidence": "HIGH (exhaustive blob search: 3,231 blobs / 43 refs; full sha256 recorded)",
+   "risk": "MEDIUM-HIGH \u2014 live RLS is the Sprint-E revision; two later local hardening revisions unapplied",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Owner-side fetch of the CLI-applied statement history vs git blob at bfe32a4 (owner decision required)",
-   "notes": "local file is byte-identical (normalized) to pre-rename blob bfe32a4"
+   "falsifier": "owner-side CLI statement history for 20260807001900 vs git blob (r324.1 already matches content); gated replay diff",
+   "notes": "local file is RAW-BYTE identical to the pre-rename blob bfe32a4 (verified: equal sha256 before and after normalization \u2014 r324 said \"byte-identical (normalized)\", imprecise; both hold)",
+   "r3241_corrections": [
+    "\u00a74: \"matches NO git blob state\" withdrawn \u2014 exhaustive search attributes the applied variant to d1e6a6c845; byte-identical claim made precise"
+   ],
+   "local_only_class": "RENAME-CONTENT-MISMATCH"
   },
   {
    "row_type": "LOCAL",
@@ -621,13 +629,17 @@
     }
    ],
    "live_evidence": "1/2",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (1/2 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE"
   },
   {
    "row_type": "LOCAL",
@@ -651,13 +663,17 @@
     }
    ],
    "live_evidence": "0/2",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/2 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -755,13 +771,17 @@
     }
    ],
    "live_evidence": "0/2",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/2 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -775,12 +795,25 @@
    "distinctive_objects": [],
    "live_evidence": "0/0",
    "content_equality": "N/A",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (no distinctive creation objects parsed; presence indeterminate)",
-   "confidence": "LOW (no parseable distinctive objects \u2014 DML-only or dynamic SQL)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "disposition": "LOCAL-ONLY \u2014 PARSER-INDETERMINATE (0/0 distinctive creation objects parsed; row NOT classified as deployed or not-deployed on this evidence alone)",
+   "confidence": "see per_effect_evidence",
+   "risk": "per-effect (see per_effect_evidence); clean-rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "per-effect evidence below; definitive: gated clean-room replay (NH-7)",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: \"LOCAL-ONLY-NOT-DEPLOYED\" label replaced by parser-indeterminate + per-effect fingerprint evidence (Chair-listed 0/0 row)"
+   ],
+   "local_only_class": "PARSER-INDETERMINATE",
+   "per_effect_evidence": {
+    "parsed_effects": "ALTER TABLE orders ADD farmer_id; policy \"Farmer reads orders\"; storage.objects RLS (dynamic SQL)",
+    "public_schema_evidence": "orders.farmer_id ABSENT from live public-column inventory; policy \"Farmer reads orders\" ABSENT from live public policies -> NEGATIVE column+policy-level evidence (existing orders policies: Customers read own orders / Users can read their own orders / customers_read_own_orders / deny_anon_orders)",
+    "storage_schema_evidence": "UNKNOWN / NEEDS-HUMAN \u2014 fingerprint covers public schema only",
+    "asserted": {
+     "orders.farmer_id_absent": true,
+     "policy_Farmer_reads_orders_absent": true
+    }
+   }
   },
   {
    "row_type": "LOCAL",
@@ -844,13 +877,17 @@
     }
    ],
    "live_evidence": "10/10",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (10/10 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE"
   },
   {
    "row_type": "LOCAL",
@@ -874,13 +911,17 @@
     }
    ],
    "live_evidence": "0/2",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/2 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -1034,13 +1075,20 @@
     }
    ],
    "live_evidence": "9/17",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (9/17 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded",
+    "\u00a72: both denominator measures recorded with labels (all-parsed vs distinctive)"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE",
+   "all_parsed_creation_objects_live": "14/22",
+   "distinctive_creation_objects_live": "9/17"
   },
   {
    "row_type": "LOCAL",
@@ -1114,13 +1162,20 @@
     }
    ],
    "live_evidence": "1/2",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (1/2 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded",
+    "\u00a72: both denominator measures recorded with labels (all-parsed vs distinctive)"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE",
+   "all_parsed_creation_objects_live": "1/8",
+   "distinctive_creation_objects_live": "1/2"
   },
   {
    "row_type": "LOCAL",
@@ -1159,13 +1214,20 @@
     }
    ],
    "live_evidence": "4/5",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (4/5 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded",
+    "\u00a72: both denominator measures recorded with labels (all-parsed vs distinctive)"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE",
+   "all_parsed_creation_objects_live": "7/8",
+   "distinctive_creation_objects_live": "4/5"
   },
   {
    "row_type": "LOCAL",
@@ -1244,13 +1306,20 @@
     }
    ],
    "live_evidence": "0/13",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/13 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")",
+    "\u00a72: both denominator measures recorded with labels (all-parsed vs distinctive)"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT",
+   "all_parsed_creation_objects_live": "0/13",
+   "distinctive_creation_objects_live": "0/13"
   },
   {
    "row_type": "LOCAL",
@@ -1319,13 +1388,20 @@
     }
    ],
    "live_evidence": "3/11",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (3/11 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded",
+    "\u00a72: both denominator measures recorded with labels (all-parsed vs distinctive)"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE",
+   "all_parsed_creation_objects_live": "4/12",
+   "distinctive_creation_objects_live": "3/11"
   },
   {
    "row_type": "LOCAL",
@@ -1623,13 +1699,17 @@
     }
    ],
    "live_evidence": "2/42",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (2/42 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE"
   },
   {
    "row_type": "LOCAL",
@@ -1736,13 +1816,17 @@
     }
    ],
    "live_evidence": "0/1",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/1 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -1756,12 +1840,27 @@
    "distinctive_objects": [],
    "live_evidence": "0/0",
    "content_equality": "N/A",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (no distinctive creation objects parsed; presence indeterminate)",
-   "confidence": "LOW (no parseable distinctive objects \u2014 DML-only or dynamic SQL)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "disposition": "LOCAL-ONLY \u2014 PARSER-INDETERMINATE (0/0 distinctive creation objects parsed; row NOT classified as deployed or not-deployed on this evidence alone)",
+   "confidence": "see per_effect_evidence",
+   "risk": "per-effect (see per_effect_evidence); clean-rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "per-effect evidence below; definitive: gated clean-room replay (NH-7)",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: \"LOCAL-ONLY-NOT-DEPLOYED\" label replaced by parser-indeterminate + per-effect fingerprint evidence (Chair-listed 0/0 row)"
+   ],
+   "local_only_class": "PARSER-INDETERMINATE",
+   "per_effect_evidence": {
+    "parsed_effects": "farmers.bank_account_number_encrypted, farmers.bank_ifsc_encrypted, farmers.bank_fields_key_version",
+    "column_evidence": "all three added columns ABSENT from live public-column inventory, while plaintext farmers.bank_account_number and farmers.bank_ifsc_code remain PRESENT -> NEGATIVE column-level evidence for the migration effect",
+    "asserted": {
+     "farmers.bank_account_number_encrypted_absent": true,
+     "farmers.bank_ifsc_encrypted_absent": true,
+     "farmers.bank_fields_key_version_absent": true,
+     "farmers.bank_account_number_absent": false,
+     "farmers.bank_ifsc_code_absent": false
+    }
+   }
   },
   {
    "row_type": "LOCAL",
@@ -1775,12 +1874,25 @@
    "distinctive_objects": [],
    "live_evidence": "0/0",
    "content_equality": "N/A",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (no distinctive creation objects parsed; presence indeterminate)",
-   "confidence": "LOW (no parseable distinctive objects \u2014 DML-only or dynamic SQL)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "disposition": "LOCAL-ONLY \u2014 PARSER-INDETERMINATE (0/0 distinctive creation objects parsed; row NOT classified as deployed or not-deployed on this evidence alone)",
+   "confidence": "see per_effect_evidence",
+   "risk": "per-effect (see per_effect_evidence); clean-rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "per-effect evidence below; definitive: gated clean-room replay (NH-7)",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: \"LOCAL-ONLY-NOT-DEPLOYED\" label replaced by parser-indeterminate + per-effect fingerprint evidence (Chair-listed 0/0 row)"
+   ],
+   "local_only_class": "PARSER-INDETERMINATE",
+   "per_effect_evidence": {
+    "parsed_effects": "voice_signatures.symmetric_key_encrypted, voice_signatures.symmetric_key_version",
+    "column_evidence": "both added columns ABSENT from live public-column inventory while plaintext voice_signatures.symmetric_key remains PRESENT -> NEGATIVE column-level evidence",
+    "asserted": {
+     "voice_signatures.symmetric_key_encrypted_absent": true,
+     "voice_signatures.symmetric_key_version_absent": true,
+     "voice_signatures.symmetric_key_absent": false
+    }
+   }
   },
   {
    "row_type": "LOCAL",
@@ -1824,13 +1936,17 @@
     }
    ],
    "live_evidence": "0/6",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/6 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -1849,13 +1965,17 @@
     }
    ],
    "live_evidence": "0/1",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/1 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -1969,13 +2089,17 @@
     }
    ],
    "live_evidence": "1/9",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (1/9 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE"
   },
   {
    "row_type": "LOCAL",
@@ -2029,13 +2153,17 @@
     }
    ],
    "live_evidence": "0/2",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/2 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -2440,13 +2568,17 @@
     }
    ],
    "live_evidence": "7/7",
-   "content_equality": "UNVERIFIABLE",
-   "disposition": "LIVE-DRIFT \u2014 distinctive creation objects PRESENT in live catalog with NO ledger entry (applied by other means, or equivalent effect from a different recorded entry); NEEDS-HUMAN",
-   "confidence": "MEDIUM (name-based evidence)",
-   "risk": "HIGH \u2014 live schema carries objects with NO ledger entry; history and schema disagree",
+   "content_equality": "UNVERIFIABLE (name-level only)",
+   "disposition": "LIVE-DRIFT CANDIDATE \u2014 POSITIVE DISTINCTIVE-NAME OBSERVATION (7/7 distinctive creation objects present in live catalog with NO ledger entry; name-based evidence \u2014 function-name presence is NOT function-body equivalence) -> applied by other means or retro-tracked; NEEDS-HUMAN",
+   "confidence": "name-level: MEDIUM",
+   "risk": "HIGH \u2014 live schema carries objects with no ledger entry; history and schema disagree",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Trace the live object to its creating migration; if none, ledger is incomplete \u2014 owner-side `supabase migration list` cross-check",
-   "notes": ""
+   "falsifier": "trace live object to its creating migration; owner-side supabase migration list cross-check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71/\u00a72: name-presence scoped; body equivalence excluded"
+   ],
+   "local_only_class": "POSITIVE-NAME-PRESENCE"
   },
   {
    "row_type": "LOCAL",
@@ -2781,13 +2913,17 @@
     }
    ],
    "live_evidence": "0/2",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/2 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -2801,12 +2937,24 @@
    "distinctive_objects": [],
    "live_evidence": "0/0",
    "content_equality": "N/A",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (no distinctive creation objects parsed; presence indeterminate)",
-   "confidence": "LOW (no parseable distinctive objects \u2014 DML-only or dynamic SQL)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "disposition": "LOCAL-ONLY \u2014 PARSER-INDETERMINATE (0/0 distinctive creation objects parsed; row NOT classified as deployed or not-deployed on this evidence alone)",
+   "confidence": "see per_effect_evidence",
+   "risk": "per-effect (see per_effect_evidence); clean-rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "per-effect evidence below; definitive: gated clean-room replay (NH-7)",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: \"LOCAL-ONLY-NOT-DEPLOYED\" label replaced by parser-indeterminate + per-effect fingerprint evidence (Chair-listed 0/0 row)"
+   ],
+   "local_only_class": "PARSER-INDETERMINATE",
+   "per_effect_evidence": {
+    "parsed_effects": "single idempotent DML UPDATE on products (stock_available coherence repair)",
+    "evidence": "DML-only \u2014 row/data state is NOT represented in a schema fingerprint -> UNKNOWN / NEEDS-HUMAN",
+    "asserted": {
+     "products.stock_available_column_present": true,
+     "products.available_quantity_column_present": true
+    }
+   }
   },
   {
    "row_type": "LOCAL",
@@ -2830,13 +2978,17 @@
     }
    ],
    "live_evidence": "0/2",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/2 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -2865,13 +3017,17 @@
     }
    ],
    "live_evidence": "0/3",
-   "content_equality": "N/A (not applied)",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (distinctive creation objects absent from live catalog)",
-   "confidence": "MEDIUM-HIGH (name-based catalog evidence; DO-block internals not parsed)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "content_equality": "N/A",
+   "disposition": "LOCAL-ONLY \u2014 NEGATIVE PARSED-OBJECT OBSERVATION (0/3 distinctive creation objects absent from live catalog; name-based evidence for the parsed objects only \u2014 NOT proof the migration had no effect: DO-block internals, CHECK constraints, DML and body changes are not captured by the parser)",
+   "confidence": "name-level: MEDIUM-HIGH for the parsed objects; effect-level: not established",
+   "risk": "live state: no positive live evidence for parsed objects; clean rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "gated clean-room replay diff (NH-7); owner-side application-channel check",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: wording scoped to parsed-object observation (was \"not deployed\")"
+   ],
+   "local_only_class": "NEGATIVE-PARSED-OBJECT"
   },
   {
    "row_type": "LOCAL",
@@ -3085,12 +3241,23 @@
    "distinctive_objects": [],
    "live_evidence": "0/0",
    "content_equality": "N/A",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (no distinctive creation objects parsed; presence indeterminate)",
-   "confidence": "LOW (no parseable distinctive objects \u2014 DML-only or dynamic SQL)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "disposition": "LOCAL-ONLY \u2014 PARSER-INDETERMINATE (0/0 distinctive creation objects parsed; row NOT classified as deployed or not-deployed on this evidence alone)",
+   "confidence": "see per_effect_evidence",
+   "risk": "per-effect (see per_effect_evidence); clean-rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "per-effect evidence below; definitive: gated clean-room replay (NH-7)",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: \"LOCAL-ONLY-NOT-DEPLOYED\" label replaced by parser-indeterminate + per-effect fingerprint evidence (Chair-listed 0/0 row)"
+   ],
+   "local_only_class": "PARSER-INDETERMINATE",
+   "per_effect_evidence": {
+    "parsed_effects": "CHECK constraint orders_payment_status_allowed on orders.payment_status (dynamic drop+re-add)",
+    "evidence": "CHECK constraints are not represented in the schema fingerprint -> constraint presence UNKNOWN / NEEDS-HUMAN (orders.payment_status column itself is PRESENT but was created by earlier migrations \u2014 not probative for this constraint)",
+    "asserted": {
+     "orders.payment_status_column_present": true
+    }
+   }
   },
   {
    "row_type": "LOCAL",
@@ -3104,18 +3271,30 @@
    "distinctive_objects": [],
    "live_evidence": "0/0",
    "content_equality": "N/A",
-   "disposition": "LOCAL-ONLY-NOT-DEPLOYED (no distinctive creation objects parsed; presence indeterminate)",
-   "confidence": "LOW (no parseable distinctive objects \u2014 DML-only or dynamic SQL)",
-   "risk": "LOW for live state (no live effect evidence); HIGH for clean rebuild (file never applied anywhere)",
+   "disposition": "LOCAL-ONLY \u2014 PARSER-INDETERMINATE (0/0 distinctive creation objects parsed; row NOT classified as deployed or not-deployed on this evidence alone)",
+   "confidence": "see per_effect_evidence",
+   "risk": "per-effect (see per_effect_evidence); clean-rebuild: candidate never-applied file",
    "dependency": "ordering by 14-digit version within root supabase/migrations (canonical workdir pending owner confirmation)",
-   "falsifier": "Probe catalog for the distinctive objects (negative result expected; captured in evidence)",
-   "notes": ""
+   "falsifier": "per-effect evidence below; definitive: gated clean-room replay (NH-7)",
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a71: \"LOCAL-ONLY-NOT-DEPLOYED\" label replaced by parser-indeterminate + per-effect fingerprint evidence (Chair-listed 0/0 row)"
+   ],
+   "local_only_class": "PARSER-INDETERMINATE",
+   "per_effect_evidence": {
+    "parsed_effects": "CREATE OR REPLACE FUNCTION find_releaseable_orders / release_escrow_for_order (COD-release lane)",
+    "signature_evidence": "both function signatures PRESENT in live fingerprint -> POSITIVE name/signature-level presence; CREATE OR REPLACE body equivalence UNKNOWN \u2014 signature presence does not prove the replacement body is live (r324 receipt said \"2/2\"; corrected here)",
+    "asserted": {
+     "find_releaseable_orders(p_limit integer)_present": true,
+     "release_escrow_for_order(p_order_id uuid, p_threshold bigint)_present": true
+    }
+   }
   },
   {
    "row_type": "REMOTE",
    "version": "20260519020753",
    "name": "enable_rls_and_policies_safely_v2",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "7d565231594c2a3c4414336f245c3337fdc3a3cd592b5d7cd683807922ad65ad",
    "applied_sql_chars": 3129,
@@ -3139,7 +3318,7 @@
    "row_type": "REMOTE",
    "version": "20260519020813",
    "name": "create_deletion_audit_log_table",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "da8c0de6d4949b5fb82a9320e65ab576c1cb83995519796667bf5a35ccc79e17",
    "applied_sql_chars": 614,
@@ -3163,7 +3342,7 @@
    "row_type": "REMOTE",
    "version": "20260519020942",
    "name": "add_request_id_to_ai_usage_log",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "92fa99a78decefc5b8571fec67ac308a4ed095ed963ca03c6bd450911b5db4df",
    "applied_sql_chars": 73,
@@ -3181,7 +3360,7 @@
    "row_type": "REMOTE",
    "version": "20260519033436",
    "name": "performance_composite_indexes",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "cfaf369bf8f8f921a50bd81de5aa786448ccf7e639a64b481136a34a185c793b",
    "applied_sql_chars": 508,
@@ -3210,7 +3389,7 @@
    "row_type": "REMOTE",
    "version": "20260519214638",
    "name": "50_escrow_append_only_ledger",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "1c22a83dd3ca9da902de250508b211efebf8d2edbf1ee8064fe52138da99152f",
    "applied_sql_chars": 2454,
@@ -3269,7 +3448,7 @@
    "row_type": "REMOTE",
    "version": "20260519214657",
    "name": "51_escrow_trigger",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "0541f305ef99fa9321685debe3e009724cc053076e6e3fc4b6a6853dfd641f24",
    "applied_sql_chars": 2541,
@@ -3298,7 +3477,7 @@
    "row_type": "REMOTE",
    "version": "20260519214714",
    "name": "52_escrow_release_cron",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "8db4a1dc19758c207d866582ebec00f069402b7cc3ac849fd09225998e4116a5",
    "applied_sql_chars": 2879,
@@ -3322,7 +3501,7 @@
    "row_type": "REMOTE",
    "version": "20260519214910",
    "name": "53_product_hybrid_search",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "4cc674af729c37e849bcebb98b91ebb5f83bf1bc9fcdf424d190324b0bbbae57",
    "applied_sql_chars": 3003,
@@ -3356,7 +3535,7 @@
    "row_type": "REMOTE",
    "version": "20260521030736",
    "name": "55_0_search_analytics",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "1913224a095893be191263c83fefd596569939f2663626e7d4306091f5a550f5",
    "applied_sql_chars": 737,
@@ -3385,7 +3564,7 @@
    "row_type": "REMOTE",
    "version": "20260521120020",
    "name": "56_0_referral_system",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "b09c6fcc7a1c97d3dc4cc23ecdeed36aa126817a71ad7d037afca05ede06ac43",
    "applied_sql_chars": 2976,
@@ -3429,7 +3608,7 @@
    "row_type": "REMOTE",
    "version": "20260521120452",
    "name": "57_0_product_reviews",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "c344e69586506b0b61fda2f631b3b44014365a3e320693a0bba949e1e17c5a20",
    "applied_sql_chars": 2355,
@@ -3463,7 +3642,7 @@
    "row_type": "REMOTE",
    "version": "20260521120504",
    "name": "58_0_farm_videos",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "e2154ecc6168c19ffd498eb236e1572888cd5366a252c65758465e201e22ca46",
    "applied_sql_chars": 1837,
@@ -3497,7 +3676,7 @@
    "row_type": "REMOTE",
    "version": "20260521193655",
    "name": "referral_atomic_rpcs_and_rls_fix",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "f6f15826af7aabd6760f232298ead0e899cac362b2aa549a20f1bff65fdca40b",
    "applied_sql_chars": 1544,
@@ -3531,7 +3710,7 @@
    "row_type": "REMOTE",
    "version": "20260521193712",
    "name": "rls_policy_fixes",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "c6a0a1dbe8ed5ba717688275a364b1a099a982e21e943e93026be854892ed822",
    "applied_sql_chars": 1338,
@@ -3549,7 +3728,7 @@
    "row_type": "REMOTE",
    "version": "20260526022319",
    "name": "008_notary_rag_tier_system",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "c288967d21a296863a862056b473d7981569f1e5655dbc3519c46bcedca354d9",
    "applied_sql_chars": 9787,
@@ -3658,7 +3837,7 @@
    "row_type": "REMOTE",
    "version": "20260529061521",
    "name": "011_release_inventory_rpc_v2",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "fd60d30202523da84381281dd13a6aa2e276fb66dda60c7605b5ee4c53e1f38b",
    "applied_sql_chars": 471,
@@ -3676,7 +3855,7 @@
    "row_type": "REMOTE",
    "version": "20260530070844",
    "name": "013_webhook_events",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "06f5d29956d57d55bf5663fc8387f0bf604bfb424a0dc1caf709b2d906f72cb1",
    "applied_sql_chars": 771,
@@ -3694,7 +3873,7 @@
    "row_type": "REMOTE",
    "version": "20260530094857",
    "name": "014_fix_webhook_events_schema",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "51132f0541fee1d3ea29ed9c9e4bafc50d2a978721fc443091b94a49b76a41e4",
    "applied_sql_chars": 993,
@@ -3718,7 +3897,7 @@
    "row_type": "REMOTE",
    "version": "20260530094909",
    "name": "015_enable_rls_exposed_tables",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "dcab415399d0da1b7e74577079da69f917d757c5180c9605477f0ab26054eb4f",
    "applied_sql_chars": 4584,
@@ -3792,7 +3971,7 @@
    "row_type": "REMOTE",
    "version": "20260601000415",
    "name": "016_seeded_twin_schema",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "0019e8812ebb66ec11cceb2352f997d5fade481a02b68c7bf12537bf032c23d3",
    "applied_sql_chars": 25028,
@@ -3997,19 +4176,22 @@
    "row_type": "REMOTE",
    "version": "20260807001900",
    "name": "20260807000000_harden_rls_policies",
-   "ledger_created_by": "surekhasurekha1679@gmail.com",
+   "ledger_created_by": "[redacted owner identity]",
    "statements_recorded": 1,
    "applied_sql_sha256": "d04f059d6d51bfc6f180bfb77302572196366a60dd9fbf9a76c4a39bb3387492",
    "applied_sql_chars": 1648,
    "set": "remote-only",
-   "disposition": "REMOTE-ONLY \u2014 rename lineage to local 20260807100000 git-proven, CONTENT EQUIVALENCE REFUTED (applied SQL sha256 d51d20b8e826e74c differs from every git blob state; sim 0.48 vs local successor) \u2192 LIVE-DRIFT / NEEDS-HUMAN",
+   "disposition": "REMOTE-ONLY entry whose applied SQL is ATTRIBUTED (r324.1): equals, after the stated normalization, git blob 0266059108 (introduction state at d1e6a6c8, 2026-08-07T00:18:40Z) and its nested-mirror copy \u2014 20 s before this ledger version timestamp. Rename lineage to local 20260807100000 git-proven (b1cb204). Divergence: the current local successor carries two later unapplied revisions -> live state is the Sprint-E revision. NEEDS-HUMAN.",
    "live_evidence": "0/0",
    "distinctive_objects": [],
-   "content_equality": "REFUTED vs local successor",
+   "content_equality": "ATTRIBUTED to git state (after normalization); NOT equal to current local successor",
    "confidence": "MEDIUM-HIGH (name-based catalog evidence)",
    "risk": "HIGH \u2014 applied variant matches no git blob; local successor is a different SQL revision",
    "falsifier": "Owner-side fetch of the CLI-applied statement history vs git blob at bfe32a4 (owner decision required)",
-   "notes": ""
+   "notes": "",
+   "r3241_corrections": [
+    "\u00a74: applied variant attributed by exhaustive blob search (was \"matches no git blob state\")"
+   ]
   },
   {
    "row_type": "REMOTE",
@@ -4714,7 +4896,7 @@
   {
    "row_type": "MAPPING",
    "version": "20260807001900 <-> 20260807100000",
-   "disposition": "MATCHED-RENAMED (lineage) \u2014 git-proven rename commit b1cb204 + scratch/fix_timestamp_collision.py; content equivalence REFUTED at byte level",
+   "disposition": "MATCHED-RENAMED (lineage git-proven, b1cb204) \u2014 content claim CORRECTED in r324.1: the applied variant EQUALS the introduction-state blob d1e6a6c845 after normalization (was: \"matches no git blob state\"). Current local file = two revisions later, raw-byte identical to bfe32a4. Live state = Sprint-E revision -> divergence persists, NEEDS-HUMAN.",
    "evidence": {
     "remote_version": "20260807001900",
     "remote_ledger_name": "20260807000000_harden_rls_policies",
@@ -4734,7 +4916,10 @@
     "similarity_remote_vs_local": 0.4809,
     "git_rename_evidence": "commit b1cb204 \"fix(migrations): resolve timestamp collision on 20260807000000 by renaming harden_rls_policies to 20260807100000\"; scratch/fix_timestamp_collision.py in tree"
    },
-   "notes": "R296-ENV \u00a72 candidate hypothesis tested and REJECTED at content level"
+   "notes": "R296-ENV \u00a72 candidate hypothesis tested and REJECTED at content level",
+   "r3241_corrections": [
+    "\u00a74: content claim corrected with exhaustive-search attribution"
+   ]
   },
   {
    "row_type": "MAPPING",
@@ -4745,51 +4930,62 @@
      "version": "20260818100000",
      "name": "20260818100000_consolidated_core_entities.sql",
      "ledger_recorded": true,
-     "live_evidence": "7/7"
+     "all_parsed_creation_objects_live": "7/7"
     },
     {
      "version": "20260818100001",
      "name": "20260818100001_consolidated_indexes.sql",
      "ledger_recorded": false,
-     "live_evidence": "14/22"
+     "all_parsed_creation_objects_live": "14/22"
     },
     {
      "version": "20260818100002",
      "name": "20260818100002_consolidated_financial_ledgers.sql",
      "ledger_recorded": true,
-     "live_evidence": "5/7"
+     "all_parsed_creation_objects_live": "5/7"
     },
     {
      "version": "20260818100003",
      "name": "20260818100003_consolidated_rls_policies.sql",
      "ledger_recorded": false,
-     "live_evidence": "1/8"
+     "all_parsed_creation_objects_live": "1/8"
     },
     {
      "version": "20260818100004",
      "name": "20260818100004_consolidated_rpc_functions.sql",
      "ledger_recorded": false,
-     "live_evidence": "7/8"
+     "all_parsed_creation_objects_live": "7/8"
     },
     {
      "version": "20260818100005",
      "name": "20260818100005_consolidated_triggers.sql",
      "ledger_recorded": false,
-     "live_evidence": "0/13"
+     "all_parsed_creation_objects_live": "0/13"
     },
     {
      "version": "20260818100006",
      "name": "20260818100006_consolidated_search_and_vault.sql",
      "ledger_recorded": false,
-     "live_evidence": "4/12"
+     "all_parsed_creation_objects_live": "4/12"
     }
    ],
-   "notes": "effects present live for some unrecorded files (e.g. 20260818100001 14/22, 20260818100004 7/8) while others absent (20260818100005 0/13) \u2014 mixed provenance, NEEDS-HUMAN"
+   "notes": "both measures recorded per file; e.g. 20260818100001: 14/22 all-parsed vs 9/17 distinctive; 20260818100004: 7/8 all-parsed vs 4/5 distinctive; 20260818100003: 1/8 vs 1/2; 20260818100006: 4/12 vs 3/11. Function-name presence is not function-body equivalence. r324 quoted the two measures without defining them \u2014 reconciled here (Chair \u00a72).",
+   "measure_definitions": {
+    "all_parsed_creation_objects_live": "present/total over ALL creation object names parsed from the file (tables, functions, indexes, policies, triggers, views, types, sequences, extensions) \u2014 includes names shared with other migrations",
+    "distinctive_creation_objects_live": "present/total over creation object names that occur in exactly ONE migration across the local+recovered corpora (see r324_matrix.distinctive()) \u2014 a stricter, smaller denominator"
+   },
+   "r3241_corrections": [
+    "\u00a72: denominators reconciled; both measures defined and recorded per file"
+   ]
   }
  ],
  "rename_evidence": {
+  "r324_1_status": "SUPERSEDED \u2014 this block preserves the ORIGINAL three-state comparison whose \"matches no git blob state\" conclusion was WITHDRAWN by r324.1; the corrected attribution is the applied variant EQUALS the introduction-state blob 0266059108 at commit d1e6a6c845 (2026-08-06, main) and its nested-mirror copy 1e571f18d1 (raw bytes differ, content identical after the stated normalization). See: correction.changes (\u00a74), rename-blobsearch-r3241.json, annex-scan-r3241.json, and the corrected row dispositions. Key \"original_commit: 5d069bb\" was a MISATTRIBUTION \u2014 5d069bb is a later revision, not the original.",
+  "r324_1_corrected_matching_blobs": [
+   "0266059108268248d418d4feb7fe0531f79b1475 (d1e6a6c845, root path)",
+   "1e571f18d128a1b457036eded557ca7ce81416ed (nested-mirror path copy)"
+  ],
   "remote_version": "20260807001900",
-  "remote_ledger_name": "20260807000000_harden_rls_policies",
   "remote_applied_sha256": "d51d20b8e826e74c8fe8618a3eb4ae99a89dbcf9e34d1f64b4cb2e2172c64d6d",
   "remote_chars": 1642,
   "local_version": "20260807100000",
@@ -4804,7 +5000,65 @@
   "remote_equals_pre_rename": false,
   "remote_equals_original": false,
   "similarity_remote_vs_local": 0.4809,
-  "git_rename_evidence": "commit b1cb204 \"fix(migrations): resolve timestamp collision on 20260807000000 by renaming harden_rls_policies to 20260807100000\"; scratch/fix_timestamp_collision.py in tree"
+  "git_rename_evidence": "commit b1cb204 \"fix(migrations): resolve timestamp collision on 20260807000000 by renaming harden_rls_policies to 20260807100000\"; scratch/fix_timestamp_collision.py in tree",
+  "r3241_exhaustive_blob_search": {
+   "source": "rename-blobsearch-r3241.json (method embedded)",
+   "blobs_scanned": 3231,
+   "refs_scanned": 43,
+   "content_matches_after_norm": [
+    {
+     "blob": "1e571f18d128a1b457036eded557ca7ce81416ed",
+     "path": "apps/os-gateway/supabase/migrations/20260807000000_harden_rls_policies.sql"
+    },
+    {
+     "blob": "0266059108268248d418d4feb7fe0531f79b1475",
+     "path": "supabase/migrations/20260807000000_harden_rls_policies.sql"
+    }
+   ],
+   "path_history_states": {
+    "supabase/migrations/20260807000000_harden_rls_policies.sql": [
+     [
+      "bfe32a492b4b975b5895b0add08afd662a0f0a44",
+      "4e66c498396da6c28a3751f85a8d588c10f87ec5",
+      "1b5463c1d305",
+      false
+     ],
+     [
+      "5d069bb59fa6b0646fed901fb63c5c426f664eeb",
+      "131620405042027e67cbf81edbe484f11d06858d",
+      "f3f136ece330",
+      false
+     ],
+     [
+      "d1e6a6c845ac74f88f2966ff9986cf93176e5123",
+      "0266059108268248d418d4feb7fe0531f79b1475",
+      "d51d20b8e826",
+      true
+     ]
+    ],
+    "supabase/migrations/20260807100000_harden_rls_policies.sql": [
+     [
+      "7fbdcbc10bfe371bc93c3a7e2647a6f3e2ec5ee1",
+      "4e66c498396da6c28a3751f85a8d588c10f87ec5",
+      "1b5463c1d305",
+      false
+     ]
+    ]
+   },
+   "equality_checks": {
+    "current_local_vs_pre_rename_raw_bytes": true,
+    "current_local_vs_pre_rename_after_norm": true,
+    "applied_vs_current_local_after_norm": false,
+    "applied_vs_pre_rename_after_norm": false,
+    "note": "norm() = CRLF->LF, blank lines removed, trailing per-line whitespace stripped (same function as scripts/r324_matrix.py); raw-byte equality is reported separately"
+   }
+  },
+  "r3241_correction": {
+   "withdrawn_claim": "r324: \"applied variant matches NO git blob state\" (only three states had been compared: current local, bfe32a4, 5d069bb)",
+   "corrected_finding": "the applied SQL equals, after the stated normalization, the introduction-state blob 0266059108268248d418d4feb7fe0531f79b1475 at d1e6a6c845ac74f88f2966ff9986cf93176e5123 (2026-08-07T00:18:40Z) and its nested-mirror copy 1e571f18d1\u2026; ledger version timestamp 2026-08-07T00:19:00Z follows the commit by 20 seconds",
+   "current_local_vs_pre_rename": "RAW-BYTE identical (sha256 equal before and after normalization; r324 said \"byte-identical (normalized)\" \u2014 imprecise)",
+   "residual_divergence": "live schema reflects the Sprint-E introduction revision; local file has two later unapplied revisions (5d069bb, bfe32a4) \u2014 similarity applied-vs-current 0.4809"
+  }
  },
  "manual_drift": {
   "tables_covered_by_manual_era": [
@@ -5173,7 +5427,8 @@
    "preserve_profile_phone",
    "recalculate_all_farmers_reputation"
   ],
-  "notes": "functions list restricted to plpgsql/sql-bodied objects (145 C + 4 internal catalog entries are extension/platform builtins, not drift); evidence-pipeline objects are documented manual objects created by prior evidence rounds (r158/r322 receipts) \u2014 provenance disclosed, not app drift"
+  "notes": "functions list restricted to plpgsql/sql-bodied objects (145 C + 4 internal catalog entries are extension/platform builtins, not drift); evidence-pipeline objects are documented manual objects created by prior evidence rounds (r158/r322 receipts) \u2014 provenance disclosed, not app drift",
+  "scope_note": "counts are objects UNMATCHED BY NAME-BASED PARSING in the enumerated source corpus (current root migration tree at fe9940a, the 64-file manual SQL corpus under apps/os-gateway/scripts/sql, and the 21 recovered ledger SQLs); they do NOT establish that every historical git blob or deployment source was searched, nor the creation time of an unmatched object. Indexes (158), policies (97) and triggers (15) are SEPARATE unattributed catalogue counts \u2014 parent-object relationships to the 22 tables are not established here. Parser limits: comment stripping is normalization-only (CRLF); alter-table column effects are not enumerated as objects; CHECK constraints, dynamic SQL inside DO blocks, DML/backfills and function-body changes are not compared; distinctive() drops names that occur in more than one migration, so a CREATE OR REPLACE migration can be 0/0 while its function name exists live."
  },
  "consolidation_inventory_mappings": {
   "12.0_product_telemetry.sql": {
@@ -5424,5 +5679,30 @@
    "target": "20260818100006_consolidated_search_and_vault.sql",
    "action": "ARCHIVE"
   }
+ },
+ "correction": {
+  "round": "r324.1",
+  "generated_utc": "2026-11-09T16:57:19Z",
+  "trigger": "Chair R324 review \u2014 #152 comment 6743540641, verdict REVISE, bounded correction authorized",
+  "original_artifact_commit": "b4a3e9f9932f4994307b2793147a114bc5e5566d",
+  "changes": [
+   "\u00a71 local-only split 12 negative-parsed-object / 6 parser-indeterminate (per-effect evidence attached) / 9 positive-name / 1 rename \u2014 no 0/0 row labelled \"not deployed\"",
+   "\u00a72 consolidation denominators reconciled: all-parsed vs distinctive measures defined and recorded per file; 20261103000001 \"2/2\" corrected to signature-level presence with body UNKNOWN",
+   "\u00a73 Layer-0 wording narrowed to name-based parsing over the enumerated corpus; 158/97/15 listed as separate unattributed catalogue counts",
+   "\u00a74 rename claim corrected by exhaustive blob search \u2014 applied variant attributed to introduction-state blob d1e6a6c845; raw-byte vs after-normalization equality made precise",
+   "\u00a75 ledger channel labels marked INFERRED; personal email redacted",
+   "\u00a76 evidence boundary: raw captures proposer-held and not committed; script prerequisites recorded; chair_probe_v1 read-only contract UNVERIFIED; NO new live query run in r324.1",
+   "\u00a77 artifact classified as forensic evidence package with helper scripts and recovered SQL; recovered-applied-sql README added",
+   "all 21 recovered annex entries content-searched against every reachable blob (annex-scan-r3241.json): 20 have zero content matches (MISSING FROM SOURCE now content-verified); 20260807001900 attributed"
+  ]
+ },
+ "ledger_provenance_note": "channel labels \"CLI era\" and \"pipeline era\" are INFERRED, consistent with the metadata pattern (21 entries with recorded statement arrays and populated created_by vs 59 entries with empty statements and NULL created_by); no independent CLI or pipeline audit record was captured. Version-history presence is recorded; SQL-content equality for the shared 59 is NOT verifiable from the ledger statements.",
+ "artifact_classification": "forensic evidence package with helper scripts and recovered SQL \u2014 NOT a docs-only commit (no application source or canonical migration file was changed; see Chair R324 \u00a77)",
+ "evidence_boundary": {
+  "raw_captures": "ledger metadata, statement batches, catalog rows, function provenance and manual-corpus manifests are PROPOSER-HELD local files and are NOT committed to this branch; the committed evidence is limited to the derived artifacts, the 21 recovered SQL annex files, the schema fingerprint and the scripts. Outputs are therefore not independently reproducible from this branch alone.",
+  "script_prerequisites": "scripts/r324_*.py reference fixed /home/z/my-project/... paths and read a service-role key from an external local secrets file (path recorded in the scripts; key never printed or committed) \u2014 not runnable from a clean clone without that environment.",
+  "read_channel_contract": "the chair_probe_v1(q text) routine definition, security mode, owner/ACL and its read-only enforcement contract were NOT captured in the committed evidence -> UNVERIFIED in this record (Chair R324 \u00a76).",
+  "manifest_scope": "evidence-manifest.sha256 (r324.1) hashes COMMITTED branch files only \u2014 not the proposer-held raw captures.",
+  "live_queries_in_r324_1": "NONE \u2014 every r324.1 correction derives from committed evidence and local git history only."
  }
 }

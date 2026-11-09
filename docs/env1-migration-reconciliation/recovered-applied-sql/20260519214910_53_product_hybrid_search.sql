@@ -1,6 +1,6 @@
 -- RECOVERED: applied SQL for remote-ledger entry 20260519214910 (ledger name: 53_product_hybrid_search)
--- created_by: surekhasurekha1679@gmail.com | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
--- provenance: source file absent from all reachable git refs; forensic record only, NOT a runnable migration set
+-- created_by: [redacted owner identity] | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
+-- provenance: source absent from reachable git refs (content-verified r324.1); forensic record only, NOT a runnable migration set
 -- Jayeone OS: Product Hybrid Semantic Search (v53.0)
 -- This migration enables vector embeddings and keyword search directly on the products table.
 

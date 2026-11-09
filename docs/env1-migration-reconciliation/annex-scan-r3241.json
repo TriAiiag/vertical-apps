@@ -1,0 +1,122 @@
+{
+ "purpose": "Chair R324 \u00a73/\u00a74 \u2014 content-level source search for every recovered applied-SQL annex entry",
+ "method": "every blob reachable from every ref (git rev-list --objects --all + cat-file --batch) normalized with the same norm() as r324_matrix.py and compared to each annex file minus its 3-line forensic provenance header",
+ "repo_main": "fe9940a9f2879616a43c815865ca3e138a4d9f21",
+ "blobs_scanned": 3231,
+ "entries": {
+  "20260519020753_enable_rls_and_policies_safely_v2.sql": {
+   "after_norm_sha256": "18cce69b4c23f82f05f803b4c157886952a783c3ab32ed43fae96c573bc1708b",
+   "after_norm_chars": 3121,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519020813_create_deletion_audit_log_table.sql": {
+   "after_norm_sha256": "a13223e2a6e168829e083d26d60cc5f6d039d576b4085f5d18cf812e1508978c",
+   "after_norm_chars": 612,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519020942_add_request_id_to_ai_usage_log.sql": {
+   "after_norm_sha256": "92fa99a78decefc5b8571fec67ac308a4ed095ed963ca03c6bd450911b5db4df",
+   "after_norm_chars": 73,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519033436_performance_composite_indexes.sql": {
+   "after_norm_sha256": "980d7ab953dda4cc845d5af9ac354c515371ada804fc618786c2902015c63ea0",
+   "after_norm_chars": 504,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519214638_50_escrow_append_only_ledger.sql": {
+   "after_norm_sha256": "52c7dfe526b6faf7bda3c54badcc80944d86f7f95734f346fe38540e24b5ab73",
+   "after_norm_chars": 2447,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519214657_51_escrow_trigger.sql": {
+   "after_norm_sha256": "2faf9bc13b71c2518d735dd35470ba4a042c1dbe93c199cbd01deaaa2efff153",
+   "after_norm_chars": 2523,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519214714_52_escrow_release_cron.sql": {
+   "after_norm_sha256": "f7270fcabf777c25a108ef9a2a9ca1a2b01a045e848506b9e072812fb0295847",
+   "after_norm_chars": 2872,
+   "content_matches_in_reachable_git": []
+  },
+  "20260519214910_53_product_hybrid_search.sql": {
+   "after_norm_sha256": "031e1ff43cffd3ec7e6c75249feb115b611e36fdd8bf6e1ff09c6cfcbd27c78f",
+   "after_norm_chars": 2996,
+   "content_matches_in_reachable_git": []
+  },
+  "20260521030736_55_0_search_analytics.sql": {
+   "after_norm_sha256": "927ba97796ecfa843a154fcfdb25397e1518e986dccad4821184ff6a3b39773b",
+   "after_norm_chars": 735,
+   "content_matches_in_reachable_git": []
+  },
+  "20260521120020_56_0_referral_system.sql": {
+   "after_norm_sha256": "7e2c6b46aa45c6d29ad948463dc21afc23d62e1ff5285d5bbd63663637e3a0be",
+   "after_norm_chars": 2964,
+   "content_matches_in_reachable_git": []
+  },
+  "20260521120452_57_0_product_reviews.sql": {
+   "after_norm_sha256": "28db1f4a4b178768f70b0d70561920c4fa43ff68139d9a2643d35be1f5fab06e",
+   "after_norm_chars": 2346,
+   "content_matches_in_reachable_git": []
+  },
+  "20260521120504_58_0_farm_videos.sql": {
+   "after_norm_sha256": "ca6b5e59016a5fb016ef9eff51e8e0ea4888a0719e86877cd59a8a4af64d27ef",
+   "after_norm_chars": 1828,
+   "content_matches_in_reachable_git": []
+  },
+  "20260521193655_referral_atomic_rpcs_and_rls_fix.sql": {
+   "after_norm_sha256": "fd8fcd71239b54c401889abd6194f4db6bdc3f426a82e088c10700f2890ea93e",
+   "after_norm_chars": 1538,
+   "content_matches_in_reachable_git": []
+  },
+  "20260521193712_rls_policy_fixes.sql": {
+   "after_norm_sha256": "760642181f03ebdfeee216dca05c45f2cee7fcfa6eed42abb906427fe2edb774",
+   "after_norm_chars": 1335,
+   "content_matches_in_reachable_git": []
+  },
+  "20260526022319_008_notary_rag_tier_system.sql": {
+   "after_norm_sha256": "41045f2fa1d5a49f529bc97d60354980f0c21959a26656de0d2a4a8ee8e37247",
+   "after_norm_chars": 9759,
+   "content_matches_in_reachable_git": []
+  },
+  "20260529061521_011_release_inventory_rpc_v2.sql": {
+   "after_norm_sha256": "945f23473c8bf5ba78e66ea44f5501735f6bab2a2f70fcdb939c0048022f2c91",
+   "after_norm_chars": 468,
+   "content_matches_in_reachable_git": []
+  },
+  "20260530070844_013_webhook_events.sql": {
+   "after_norm_sha256": "6cfc55664ab9ba3cbb0982ec06a6f209e4ea389e46bdeaa14757101e904e3d0a",
+   "after_norm_chars": 767,
+   "content_matches_in_reachable_git": []
+  },
+  "20260530094857_014_fix_webhook_events_schema.sql": {
+   "after_norm_sha256": "c748263ea152419866767dcdcf68b2922efa0fb765e9ab1ba567a2d4575719b3",
+   "after_norm_chars": 988,
+   "content_matches_in_reachable_git": []
+  },
+  "20260530094909_015_enable_rls_exposed_tables.sql": {
+   "after_norm_sha256": "8732a81bf483b10e0f6102843201c74ff23277f2ea82a84cf49ec13c51d8d44a",
+   "after_norm_chars": 4568,
+   "content_matches_in_reachable_git": []
+  },
+  "20260601000415_016_seeded_twin_schema.sql": {
+   "after_norm_sha256": "99a233057643b2f00e1c62b2f3218b3c9c4a0661f5881c05f2f542aa05d90153",
+   "after_norm_chars": 24975,
+   "content_matches_in_reachable_git": []
+  },
+  "20260807001900_20260807000000_harden_rls_policies.sql": {
+   "after_norm_sha256": "d51d20b8e826e74c8fe8618a3eb4ae99a89dbcf9e34d1f64b4cb2e2172c64d6d",
+   "after_norm_chars": 1642,
+   "content_matches_in_reachable_git": [
+    {
+     "blob": "1e571f18d128a1b457036eded557ca7ce81416ed",
+     "path": "apps/os-gateway/supabase/migrations/20260807000000_harden_rls_policies.sql"
+    },
+    {
+     "blob": "0266059108268248d418d4feb7fe0531f79b1475",
+     "path": "supabase/migrations/20260807000000_harden_rls_policies.sql"
+    }
+   ]
+  }
+ }
+}

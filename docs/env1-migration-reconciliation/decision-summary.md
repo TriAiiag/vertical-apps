@@ -1,95 +1,121 @@
-# ENV-1 Migration Reconciliation — Decision Summary (r324, read-only)
+# ENV-1 Migration Reconciliation — Decision Summary (r324.1 corrected)
 
-**Executor:** Z / GLM (proposer seat, session web-11bb209e). **Assigned by:** Chair R318-NEXT (#152 comment 6736518948); unblocked by Chair R323.1 PASS (#153 comment 6741581337).
-**Baseline:** `main@fe9940a9f2879616a43c815865ca3e138a4d9f21` (freshly fetched; migration tree unchanged from the 2026-11-08 inventory — tree SHA `0b59795952508894a989d78359c8334c9e2ba8b5`).
-**Remote project:** Supabase `wslcfkiocstldiyhqmww` (Tokyo, authorized), PostgreSQL PostgreSQL 17.6 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit.
-**Capture time:** 2026-11-09T14:00–14:10Z. **Channel:** `chair_probe_v1` RPC (SELECT-only), the same read-only channel as prior evidence rounds; service-role key from the established pipeline file; key never printed or committed.
-**Boundaries honored:** no migration repair / db push / db reset / DDL / DML / seed / project creation / cost / secrets / staging / production / deployment; no local replay test (gated); source and catalog inspection only. Debate CLOSED; no shadow claims.
+**Classification (Chair R324 §7):** forensic evidence package with helper scripts and recovered SQL — not a docs-only commit. No application source or canonical migration file is changed by the r324 or r324.1 commits.
+**Executor:** Z / GLM (proposer seat, session web-11bb209e). **Assignment chain:** Chair R318-NEXT (#152/6736518948) → r324 artifact → Chair R324 review REVISE (#152/6743540641) → this bounded r324.1 correction. Single correction, then stop for Chair re-review.
+**Baseline:** `main@fe9940a9f2879616a43c815865ca3e138a4d9f21` (unchanged by r324/r324.1; branch-only commits). **Remote project:** Supabase `wslcfkiocstldiyhqmww`, PostgreSQL PostgreSQL 17.6 on aarch64-unknown-linux-gnu.
+**Captures:** 2026-11-09T14:00–14:19Z via the read-only `chair_probe_v1` SELECT channel (see §7 — its enforcement contract is UNVERIFIED in the committed record). **r324.1 ran NO new live query**; every correction below derives from committed evidence and local git history.
+**Boundaries honored (unchanged hard stops):** no migration repair / db push / db reset / DDL / DML / seed / project creation / cost / secrets / staging / production / deployment; no local replay (gated); #152 remains open NOT PASS pending Chair re-review.
 
 ---
 
-## 1. Fresh inventory (re-derived, not reused)
+## 0. r324.1 correction register (what changed and why)
 
-| Measure | Value | vs 2026-11-08 Chair baseline |
+| Chair R324 item | Correction applied |
+|---|---|
+| §1 local-only arithmetic | 28 rows re-split: **12 negative parsed-object / 6 parser-indeterminate / 9 positive distinctive-name / 1 rename** (was 18 "not deployed" / 10 "live" with the six 0/0 rows and the rename row conflated in). No 0/0 row is called "not deployed". Per-effect fingerprint evidence attached to each of the six (§3 below). |
+| §2 denominators | Both measures now defined and recorded per consolidation file (all-parsed vs distinctive); the receipt's `20261103000001` "2/2" is corrected to *signature-level presence, body equivalence UNKNOWN*. |
+| §3 parser scope / Layer-0 | "No source anywhere" narrowed to *unmatched by name-based parsing in the enumerated source corpus*; 158 indexes / 97 policies / 15 triggers listed as separate unattributed catalogue counts; pre-ledger timing inference removed. |
+| §4 rename claim | **Withdrawn and corrected:** the exhaustive blob search (3,231 blobs, 43 refs, method in `rename-blobsearch-r3241.json`) attributes the applied SQL to the file's introduction-state blob at `d1e6a6c845` — the r324 comparison had covered only three later states. "Byte-identical (normalized)" replaced by precise raw-byte vs after-normalization statements. |
+| §5 provenance labels | Channel labels marked INFERRED (metadata-pattern-consistent); personal email redacted from all corrected material (matrix, CSV, this summary, annex headers). |
+| §6 evidence boundary | Raw captures declared proposer-held and not committed; script prerequisites recorded; `chair_probe_v1` contract marked UNVERIFIED; manifest scope stated. |
+| §7 classification / safety | This header + `recovered-applied-sql/README.md` (forensic-only, never executable, never copy into `supabase/migrations` without a separate authorized work order). |
+
+## 1. Fresh inventory (unchanged from r324; re-stated for completeness)
+
+87 root `supabase/migrations` files; nested mirror blob-identical (0 divergent files); 80 remote ledger entries; 59 shared / 28 local-only / 21 remote-only; no duplicate versions; `supabase/seed.sql` still ABSENT while seed config remains enabled (NH-5).
+
+## 2. Ledger provenance split (labels INFERRED — see caveat)
+
+| Group (inferred from metadata pattern) | Entries | statements[] | created_by | Reading |
+|---|---|---|---|---|
+| "CLI-era" pattern: 2026-05-19 → 06-01 + 20260807001900 | 21 | full applied SQL recorded (1 per entry) | owner identity populated (redacted) | consistent with genuine Supabase-CLI applications from sources never committed — INFERRED, no CLI audit record captured |
+| "pipeline-era" pattern: 2026-07-30 → 10-26 | 59 | all empty | NULL | consistent with the exec_sql + manual-INSERT pipeline — INFERRED; the ledger records NO SQL content for 59/80 entries |
+
+Version-history presence is recorded; SQL-content equality for the shared 59 is NOT verifiable from the ledger statements (NH-1). For the 21 recovered entries, r324.1 content-searched every reachable git blob (`annex-scan-r3241.json`): **20 of 21 have zero content matches** in all 3,231 reachable blobs — MISSING FROM SOURCE is now content-verified, not just path-level; the one exception is `20260807001900` (§4 below).
+
+## 3. Local-only 28 — corrected split with per-effect evidence
+
+| Class | Count | Meaning |
 |---|---|---|
-| Root `supabase/migrations` files | 87 | 87 — identical tree SHA |
-| Nested mirror `apps/os-gateway/supabase/migrations` | tree `0b59795952508894a989d78359c8334c9e2ba8b5` | identical; **blob-level identical, 0 divergent files** |
-| Remote ledger entries | 80 | 80 — unchanged |
-| Shared versions | 59 | 59 |
-| Local-only versions | 28 | 28 |
-| Remote-only versions | 21 | 21 |
-| Duplicate local versions / non-conforming names | none / none | — |
-| `db.major_version` | 17 | 17 |
-| Seed config | `enabled = true`, `sql_paths = ['./seed.sql']` | **`supabase/seed.sql` still ABSENT** (unresolved) |
+| NEGATIVE-PARSED-OBJECT (0/N, N>0) | 12 | all distinctive creation objects absent from live catalog — name-based evidence for the parsed objects only, not proof of no effect |
+| PARSER-INDETERMINATE (0/0) | 6 | no distinctive creation object parsed — disposition from per-effect evidence below |
+| POSITIVE-NAME-PRESENCE (P/Q) | 9 | ≥1 distinctive object name present live with NO ledger entry — name-level; function-name presence ≠ body equivalence |
+| RENAME-CONTENT-MISMATCH | 1 | see §4 |
 
-## 2. Ledger provenance split (NEW finding — changes the reading of the whole history)
+Per-effect evidence for the six parser-indeterminate rows (from the committed schema fingerprint — assertions verified by `scripts/r3241_correct.py`):
 
-Ledger schema: `version, statements[], name, created_by, idempotency_key, rollback[]`.
+- **20260814000005_rebac_and_storage_rls:** `orders.farmer_id` ABSENT from live public columns; policy "Farmer reads orders" ABSENT from live policies → negative column+policy-level evidence for the public-schema effects; **storage-schema effects UNKNOWN** (fingerprint covers public only).
+- **20260825000005_encrypt_bank_fields:** `farmers.bank_account_number_encrypted`, `bank_ifsc_encrypted`, `bank_fields_key_version` all ABSENT; plaintext `bank_account_number`/`bank_ifsc_code` still PRESENT → negative column-level evidence.
+- **20260825000006_encrypt_voice_keys:** `symmetric_key_encrypted`, `symmetric_key_version` ABSENT; plaintext `symmetric_key` PRESENT → negative column-level evidence.
+- **20261020000000_products_stock_flag_backfill:** DML-only UPDATE — data state invisible to a schema fingerprint → **UNKNOWN / NEEDS-HUMAN**.
+- **20261103000000_wo_d_partially_refunded_state:** CHECK constraint `orders_payment_status_allowed` not represented in the fingerprint → **UNKNOWN / NEEDS-HUMAN** (the `payment_status` column itself is PRESENT but created by earlier migrations — not probative).
+- **20261103000001_wo_d_cod_release_lane:** both function signatures PRESENT live (`find_releaseable_orders(p_limit integer)`, `release_escrow_for_order(p_order_id uuid, p_threshold bigint)`) → positive name/signature-level presence; **CREATE OR REPLACE body equivalence UNKNOWN**.
 
-| Era | Entries | name | statements | created_by | Reading |
-|---|---|---|---|---|---|
-| CLI era 2026-05-19 → 06-01 + one 08-07 entry | 21 | all named | **full applied SQL recorded (1 per entry)** | `surekhasurekha1679@gmail.com` | genuine Supabase-CLI migrations applied from sources that were never committed |
-| Pipeline era 2026-07-30 → 10-26 | 59 | 10 named / 49 NULL | **all empty** | NULL | applied via the exec_sql + manual-INSERT pipeline; **the ledger records NO SQL content for 59/80 entries** |
+Positive-name rows include 20260817000000 10/10, 20261009000000 7/7 (full list in the matrix). Consolidation-group files carry both measures (§5).
 
-Consequence: for the shared 59, **applied-history equality is ledger-proven but content equality is UNVERIFIABLE** from the ledger itself. Per-object catalog evidence is the only corroboration, and it is name-level, not byte-level.
+## 4. Rename / divergence row — corrected attribution (r324.1)
 
-## 3. Five-layer history model (evidence-backed)
+`20260807000000_harden_rls_policies.sql` timeline (all facts git-verified; hashes after the stated normalization):
 
-1. **Layer 0 — pre-ledger (< 2026-05-19):** 22 live public tables and 14 live plpgsql/sql functions have **no source in any migration, the manual corpus, or the ledger** (e.g. `ai_security_policies`, `failed_pipeline_runs`, `anonymize_user_data`, `calculate_farmer_reputation`), plus their 158 indexes / 97 policies. They predate the ledger or were applied ad-hoc. → **true unattributed drift; NEEDS-HUMAN (source recovery impossible from repository).**
-2. **Layer 1 — CLI era (05-19 → 06-01):** 20 remote-only entries; files **MISSING FROM SOURCE** (0 hits for all 20 names across all reachable refs, `git log --all`); applied SQL fully recovered from ledger statements (69270 chars total, per-row sha256 in matrix); effects mapped with live presence per row.
-3. **Layer 2 — rename/divergence (08-07):** ledger `20260807001900` ("20260807000000_harden_rls_policies") ↔ local `20260807100000_harden_rls_policies.sql`. Rename lineage git-proven (commit `b1cb204`, `scratch/fix_timestamp_collision.py`). **Content equivalence REFUTED:** applied SQL (normalized sha256 `d51d20b8e826e74c…`, 1642 chars) matches NO git blob state (original 5d069bb: sha differs; pre-rename bfe32a4: differs; current local file: differs, similarity 0.4809). The local file is byte-identical (normalized) to the pre-rename blob — so the rename moved the file but the applied variant was a different revision. → **LIVE-DRIFT / NEEDS-HUMAN.**
-4. **Layer 3 — pipeline era (07-30 → 10-26):** 59 shared versions; content unrecorded (see §2). **Consolidation group incompleteness:** of the 7 canonical files `20260818100000..06`, only `…100000` and `…100002` have ledger entries; `…100001/3/4/5/6` are local-only, yet live objects match partially (100001: 14/22 distinctive objects live; 100004: 7/8; 100003: 1/8; 100006: 4/12; 100005: 0/13). `docs/consolidation/prod-vs-consolidated-diff.md` claims full reconciliation of all 7 — **the ledger does not corroborate 5 of 7**. Either applied-and-unrecorded or partially applied → **NEEDS-HUMAN.**
-5. **Layer 4 — undeployed chain (local-only 28):** 18 local-only migrations have NO live presence for any distinctive creation object → **LOCAL-ONLY-NOT-DEPLOYED** (this is the clean-rebuild delta). 10 local-only migrations have ≥1 distinctive object live with no ledger entry → **LIVE-DRIFT (applied by other means or retro-tracked after manual application; e.g. 20260817000000 10/10, 20261009000000 8/8, 20261103000001 2/2)** → NEEDS-HUMAN for their true application channel.
+1. **2026-08-07T00:18:40Z** — `d1e6a6c845` ("fix(sprint-e): … RLS hardening …") introduces the file; root blob `0266059108` + nested-mirror copy `1e571f18d1…`.
+2. **2026-08-07T00:19:00Z** — remote ledger entry `20260807001900` (created_by: owner identity populated) applies EXACTLY that revision — after-norm sha256 `d51d20b8e826e74c…`, 1642 chars — **20 seconds after the commit**.
+3. **2026-08-18T12:55:06Z** — `5d069bb` revises the file (never applied under this version).
+4. **2026-08-18T12:59:28Z** — `bfe32a492b` fixes quote syntax (never applied). The current local file is **raw-byte identical** to this blob (equal sha256 before and after normalization — r324's "byte-identical (normalized)" was imprecise; both hold).
+5. **2026-08-18T13:04:05Z** — `b1cb20472a` renames to `20260807100000` (timestamp-collision fix).
 
-## 4. Manual drift register (live catalog vs ALL parsed sources: 87 migrations + 64 manual-era scripts + 21 recovered ledger SQLs)
+**r324 claim withdrawn:** "the applied variant matches NO git blob state" — the r324 comparison covered only the current local file, `bfe32a4` and `5d069bb`, missing the oldest state. The exhaustive search (3,231 blobs, 43 refs) finds exactly two content matches after normalization: the introduction-state root blob and its nested-mirror copy. **Residual divergence (unchanged conclusion, now attributed):** live RLS is the Sprint-E revision; the current local file is two revisions later (similarity applied-vs-current 0.4809) → accept-live vs gated re-derive remains NEEDS-HUMAN (NH-3).
+
+## 5. Consolidation group — both measures, reconciled
+
+Of the 7 canonical files `20260818100000..06`, only `…100000` and `…100002` have ledger entries. Live-object evidence per file, both measures (definitions in the matrix `measure_definitions`):
+
+| File | all parsed creation objects | distinctive objects | ledger |
+|---|---|---|---|
+| 20260818100000 | 7/7 | (shared row) | recorded |
+| 20260818100001 | 14/22 | 9/17 | NOT recorded |
+| 20260818100002 | 5/7 | (shared row) | recorded |
+| 20260818100003 | 1/8 | 1/2 | NOT recorded |
+| 20260818100004 | 7/8 | 4/5 | NOT recorded |
+| 20260818100005 | 0/13 | 0/13 | NOT recorded |
+| 20260818100006 | 4/12 | 3/11 | NOT recorded |
+
+The r324 summary quoted the first measure and the matrix the second without defining either — reconciled here. Either way, 5 of 7 files have no ledger entry while `docs/consolidation/prod-vs-consolidated-diff.md` claims full reconciliation → applied-and-unrecorded or partially applied (NH-2). Name-level evidence only; function-name presence is not body equivalence.
+
+## 6. Manual drift register (scope-narrowed)
 
 | Class | Count | Reading |
 |---|---|---|
-| Tables unattributed | 22 | no source anywhere — Layer 0 |
-| plpgsql/sql functions unattributed | 14 | no source anywhere — Layer 0 |
-| Functions = evidence-pipeline objects | 2 | `chair_probe_v1`, `exec_sql` — documented manual objects from prior evidence rounds (disclosed, not app drift) |
-| Indexes unattributed | 158 | mostly Layer-0-era; covered by no tracked SQL |
-| Policies unattributed | 97 | idem |
-| Triggers unattributed | 15 | idem |
+| Tables unmatched by name-based parsing in the enumerated corpus | 22 | creation time NOT established by this evidence |
+| plpgsql/sql functions unmatched (same method) | 14 | idem |
+| Functions = evidence-pipeline objects | 2 | `chair_probe_v1`, `exec_sql` — disclosed manual objects from prior evidence rounds |
+| Indexes (separate catalogue count) | 158 | parent-object relationships not established |
+| Policies (separate catalogue count) | 97 | idem |
+| Triggers (separate catalogue count) | 15 | idem |
 
-(Counts use provenance capture: 71 real-bodied public functions vs 149 platform/extension builtins — the latter are NOT drift.)
+Enumerated corpus: current root migration tree at `fe9940a`, the 64-file manual SQL corpus (`apps/os-gateway/scripts/sql`), and the 21 recovered ledger SQLs. The parser is regex-based with documented limits (see matrix `manual_drift.scope_note`); claims are scoped to what it can support. 145 C-language + 4 internal catalogue entries are platform/extension builtins (not drift).
 
-## 5. Disposition summary (169 matrix rows = 87 local + 80 remote + 2 mappings)
+## 7. Evidence boundary and reproducibility (Chair R324 §6)
 
-| Class | Count |
-|---|---|
-| local: LEDGER-MATCHED (shared) | 59 |
-| local: LOCAL-ONLY-NOT-DEPLOYED | 18 |
-| local: LIVE-DRIFT (unrecorded live effect) | 10 |
-| remote: remote-only (CLI era) | 21 |
-| remote: shared (pipeline era) | 59 |
-| mappings (rename + consolidation group) | 2 |
+- **Raw captures are proposer-held and NOT committed** (ledger metadata, statement batches, catalog rows, function provenance, manual-corpus manifests). The committed evidence is limited to: the derived artifacts (this summary, matrix, fingerprint), the 21 recovered SQL annex files, and the scripts. **The outputs are not independently reproducible from this branch alone.**
+- **Script prerequisites:** `scripts/r324_*.py` use fixed `/home/z/my-project/...` paths and read a service-role key from an external local secrets file (never printed or committed) — not runnable from a clean clone without that environment. The r324.1 scripts (`r3241_blobsearch.py`, `r3241_annexscan.py`, `r3241_correct.py`) are repo-local and read committed data + a local full clone only.
+- **`chair_probe_v1(q text)` read-only enforcement contract: UNVERIFIED** — its definition, security mode, owner and ACL were not captured. The channel is the same one used by prior evidence rounds, but no committed artifact proves the RPC enforces SELECT-only.
+- **Manifest scope:** `evidence-manifest.sha256` hashes committed branch files only.
+- **No new live query was run for r324.1.** The exhaustive blob/annex searches ran against a local full clone (methods embedded in their JSON outputs).
 
-Full per-row dispositions, distinctive-object evidence, risk, dependency and falsifier: `reconciliation_matrix.csv` / `.json`.
+## 8. Schema fingerprint (unchanged)
 
-## 6. NEEDS-HUMAN register (decisions only the owner/Chair can make; none executed here)
+`schema_fingerprint_sha256 = 608ef6b2ab92efbd60e0bf5a118f77886abf077c7b4c1a1e19bf7146ae3dc7d1` over sorted canonical lists captured 2026-11-09T14:19:30Z: 962 public columns, 97 tables, 259 indexes, 157 policies, 220 function signatures, 8 triggers. State equality, distinct from history equality.
 
-1. **NH-1 — Shared-59 content equality:** ledger stores no SQL for pipeline-era entries. Decide whether to (a) accept history-level equality, or (b) commission an owner-side `supabase migration list` + statement-history export for byte-proof. No repair performed.
-2. **NH-2 — Consolidation 5-of-7 ledger gap:** `20260818100001/3/4/5/6` unrecorded while consolidation docs claim full application. Decide ledger-repair-vs-accept after owner-side verification (R296/R301 explicitly forbid `migration repair` here).
-3. **NH-3 — Applied-variant of 20260807001900:** matches no git blob; decide whether live RLS state is accepted as-is or re-derived from the current local file in a gated rebuild.
-4. **NH-4 — Layer-0 unattributed objects (22 tables, 14 functions, 158 indexes, 97 policies):** recover sources from owner-side records or adopt-and-document; cannot be reconstructed from the repository.
-5. **NH-5 — Seed config:** `db.seed.enabled = true` points at absent `supabase/seed.sql`. Decide: reviewed synthetic local-only fixture vs disable seeding; never seed hosted UAT/production (existing boundary confirmed).
-6. **NH-6 — Canonical workdir:** root `supabase/` vs nested mirror remain blob-identical duplicates; a consolidation PR decision (owner-reviewed) is still pending; CLI/workflow ownership evidence: 9 workflows reference supabase (db-drift-monitor, sql-ratchet, db-security-lint, ci, w1-gate, …).
-7. **NH-7 — Clean-from-zero replay in disposable PG17** (the definitive falsifier for every disposition) remains **gated** behind WO-0/WO-1 design/security approvals; NOT executed in this round.
+## 9. NEEDS-HUMAN register (decisions only the owner/Chair can make; none executed)
 
-## 7. Reproduction
-
-All steps are scripts in the repository branch (path `scripts/r324_*` committed beside this artifact) plus raw evidence JSONs:
-1. `python3 scripts/r324_local_inventory.py` — fresh git inventory + set differences (needs a clone at the target SHA).
-2. `python3 scripts/r324_remote.py` → `r324_statements.py` → `r324_catalog.py` → `r324_provenance.py` — read-only `chair_probe_v1` captures; **every capture file embeds the exact SQL, UTC capture time and HTTP status**.
-3. `python3 scripts/r324_parse.py` → `python3 scripts/r324_matrix.py` → rebuild matrix + drift; `r324_summary.py` regenerates this file and the fingerprint/manifest.
-4. `sha256sum -c evidence-manifest.sha256` verifies the evidence bundle.
-
-## 8. Schema fingerprint (state equality, distinct from history equality)
-
-`schema_fingerprint_sha256 = 608ef6b2ab92efbd60e0bf5a118f77886abf077c7b4c1a1e19bf7146ae3dc7d1`
-over sorted canonical lists: 962 public columns, 97 tables, 259 indexes, 157 policies, 220 function signatures, 8 triggers, 11 extensions, 15 roles. Re-run the capture scripts on the same project to reproduce byte-identically (excluding evidence-pipeline objects if they change).
+1. **NH-1** shared-59 content equality: accept history-level equality or commission an owner-side statement-history export.
+2. **NH-2** consolidation 5-of-7 ledger gap: verify and decide ledger repair vs accept (repair forbidden to Z here).
+3. **NH-3** applied variant of `20260807001900` — **now attributed** to the introduction-state blob (`d1e6a6c845`): decide whether the live Sprint-E RLS state is accepted as-is or re-derived from the current local file in a gated rebuild.
+4. **NH-4** unattributed catalogue objects (22 tables, 14 functions, 158 indexes, 97 policies, 15 triggers — unmatched by name-based parsing in the enumerated corpus): owner-side source recovery or adopt-and-document.
+5. **NH-5** seed policy: `db.seed.enabled = true` with absent `supabase/seed.sql` — reviewed synthetic local-only fixture vs disable.
+6. **NH-6** canonical workdir: root vs nested mirror remain blob-identical duplicates; owner-reviewed consolidation PR pending.
+7. **NH-7** clean-from-zero replay in disposable PG17 (definitive falsifier for every disposition) — gated behind WO-0/WO-1 approvals; NOT executed.
 
 ---
 
-**Prepared:** 2026-11-09T14:19:30Z · **Artifact:** reconciliation_matrix.json/.csv + decision-summary.md + schema_fingerprint.json + evidence-manifest.sha256 · **Receipt:** posted to #103 (r-round ledger) after this artifact; single-artifact stop per Chair R323.1.
+**Prepared (r324.1):** 2026-11-09T16:57:19Z · **Correction of:** r324 artifact @ `b4a3e9f` · **Single-correction stop per Chair R324 §8; #152 remains open, NOT PASS, pending Chair re-review.**

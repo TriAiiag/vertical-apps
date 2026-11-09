@@ -1,6 +1,6 @@
 -- RECOVERED: applied SQL for remote-ledger entry 20260807001900 (ledger name: 20260807000000_harden_rls_policies)
--- created_by: surekhasurekha1679@gmail.com | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
--- provenance: source file absent from all reachable git refs; forensic record only, NOT a runnable migration set
+-- created_by: [redacted owner identity] | recovered via chair_probe_v1 SELECT, 2026-11-09, read-only
+-- provenance: forensic recovery; NOT a runnable migration set; content-level source search in annex-scan-r3241.json and ../README.md
 -- Sprint E: Harden permissive RLS policies
 -- Replaces USING (true) on service-role-only tables with explicit role checks
 

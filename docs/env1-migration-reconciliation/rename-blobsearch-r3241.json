@@ -1,0 +1,66 @@
+{
+ "purpose": "Chair R324 \u00a74 \u2014 exhaustive reachable-blob search for the applied SQL of remote ledger version 20260807001900",
+ "method": "git rev-list --objects --all over every ref in a full clone; every blob streamed via git cat-file --batch; content normalized with the same norm() as r324_matrix.py; sha256(normalized) compared to the recovered applied SQL; plus the complete path history of both migration filenames across all refs",
+ "repo_main": "fe9940a9f2879616a43c815865ca3e138a4d9f21",
+ "refs_scanned": 43,
+ "objects_enumerated": 8905,
+ "blobs_scanned": 3231,
+ "target": {
+  "applied_sql_source": "recovered-applied-sql/20260807001900_20260807000000_harden_rls_policies.sql (committed annex)",
+  "raw_sha256": "d27bf6808e1c4263150cee26700bd5c50097a4dff0cfe73087f0d8a5ae3b06c4",
+  "after_norm_sha256": "d51d20b8e826e74c8fe8618a3eb4ae99a89dbcf9e34d1f64b4cb2e2172c64d6d",
+  "after_norm_chars": 1642
+ },
+ "content_matches_after_norm": [
+  {
+   "blob": "1e571f18d128a1b457036eded557ca7ce81416ed",
+   "path": "apps/os-gateway/supabase/migrations/20260807000000_harden_rls_policies.sql"
+  },
+  {
+   "blob": "0266059108268248d418d4feb7fe0531f79b1475",
+   "path": "supabase/migrations/20260807000000_harden_rls_policies.sql"
+  }
+ ],
+ "content_match_count": 2,
+ "path_history": {
+  "supabase/migrations/20260807000000_harden_rls_policies.sql": [
+   {
+    "commit": "bfe32a492b4b975b5895b0add08afd662a0f0a44",
+    "blob": "4e66c498396da6c28a3751f85a8d588c10f87ec5",
+    "raw_sha256": "5e8190e2ff569b33ccfd93015ca81d4d7eaa6aaee2bfb090ebbb5b6b74a29f79",
+    "norm_sha256": "1b5463c1d305d5e12aa12a3dd99ef25dce348425f8b431d0d15d5a473c0f2394",
+    "equals_applied_after_norm": false
+   },
+   {
+    "commit": "5d069bb59fa6b0646fed901fb63c5c426f664eeb",
+    "blob": "131620405042027e67cbf81edbe484f11d06858d",
+    "raw_sha256": "174ac77b35b64e94c9c78aa55c1bde1cdde593999ba94b65a2504aa3ef531c5b",
+    "norm_sha256": "f3f136ece330935fadfec11e37c54e42442d8c520973536d9ee46d00c18da8cc",
+    "equals_applied_after_norm": false
+   },
+   {
+    "commit": "d1e6a6c845ac74f88f2966ff9986cf93176e5123",
+    "blob": "0266059108268248d418d4feb7fe0531f79b1475",
+    "raw_sha256": "d27bf6808e1c4263150cee26700bd5c50097a4dff0cfe73087f0d8a5ae3b06c4",
+    "norm_sha256": "d51d20b8e826e74c8fe8618a3eb4ae99a89dbcf9e34d1f64b4cb2e2172c64d6d",
+    "equals_applied_after_norm": true
+   }
+  ],
+  "supabase/migrations/20260807100000_harden_rls_policies.sql": [
+   {
+    "commit": "7fbdcbc10bfe371bc93c3a7e2647a6f3e2ec5ee1",
+    "blob": "4e66c498396da6c28a3751f85a8d588c10f87ec5",
+    "raw_sha256": "5e8190e2ff569b33ccfd93015ca81d4d7eaa6aaee2bfb090ebbb5b6b74a29f79",
+    "norm_sha256": "1b5463c1d305d5e12aa12a3dd99ef25dce348425f8b431d0d15d5a473c0f2394",
+    "equals_applied_after_norm": false
+   }
+  ]
+ },
+ "equality_checks": {
+  "current_local_vs_pre_rename_raw_bytes": true,
+  "current_local_vs_pre_rename_after_norm": true,
+  "applied_vs_current_local_after_norm": false,
+  "applied_vs_pre_rename_after_norm": false,
+  "note": "norm() = CRLF->LF, blank lines removed, trailing per-line whitespace stripped (same function as scripts/r324_matrix.py); raw-byte equality is reported separately"
+ }
+}
