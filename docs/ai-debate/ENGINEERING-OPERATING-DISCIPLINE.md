@@ -1,7 +1,7 @@
-# Engineering Operating Discipline — canonical policy (v2 draft for adoption)
+# Engineering Operating Discipline — canonical policy (v2)
 
-> **Status:** PROPOSED (v2 of the #154 v1 candidate, revised per Chair reconciliation R315 #154/6734435773, incorporating the Z r312 (#154/6732340224) and Gemini r314 (#154/6732642369) independent reviews). Adoption requires owner approval; this PR is not adoption.
-> **Baseline:** `main@a4a0d08ecd253e103c412325aa8a7fe1fc31e8f3`.
+> **Status:** ADOPTED — effective 2026-11-09, by the human owner's merge of PR #155 (merge commit `5715b0e8ff8819f776ccef0d35cb9f57ce3278bb`). Provenance: v2 of the #154 v1 candidate, revised per Chair reconciliation R315 (#154/6734435773), incorporating the Z r312 (#154/6732340224) and Gemini r314 (#154/6732642369) independent reviews, the G-DOC-01 amendment (commit `0880e18`), and the Chair R316 revision (commit `3262dd9`); Chair R317 re-verification: PASS.
+> **Baseline:** pre-adoption review baseline `main@a4a0d08ecd253e103c412325aa8a7fe1fc31e8f3`; current adoption baseline `main@5715b0e8ff8819f776ccef0d35cb9f57ce3278bb` (this document was adopted in that merge).
 > **Scope:** this document is the single canonical operating-discipline policy for all AI seats and human operators on this repo. `AGENTS.md` keeps a short entry contract; `docs/ai-debate/PROTOCOL.md` governs the debate floor and cross-references this file; `.agents/AGENTS.md` keeps verification/DB details. Detailed rules live here, not in three copies.
 
 ## 1. Risk tiers (exactly four, no aliases)
