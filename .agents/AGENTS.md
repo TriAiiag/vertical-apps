@@ -23,7 +23,7 @@ These rules apply to ALL AI agents working on the Jayeon OS codebase
 | All pillars | `python .agents/evals/jayeon_evals.py` | Same or higher score than session start |
 | Security | `python sca_v2.py` | 0 HIGH or CRITICAL findings |
 | Compilation | `npx tsc -b --noEmit` in `apps/os-gateway`, `apps/JayeoneOS-Customer`, `apps/JayeoneOS-Native`, `apps/triaiiag-web`, `apps/simu` **+** `npm run typecheck` in `apps/shared-logic` | Exit code 0 in all six invocations (r209 O-1 final form) |
-| Auth coverage | Linux/macOS: `grep -rn "await fetch(" apps/ --include="*.ts" --include="*.tsx"` · Windows PowerShell: `Get-ChildItem apps -Recurse -Include *.ts,*.tsx | Select-String "await fetch("` | Every result has `Authorization` in context |
+| Auth coverage | Linux/macOS: `grep -rn "await fetch(" apps/ --include="*.ts" --include="*.tsx"` · Windows PowerShell: `Get-ChildItem apps -Recurse -Include *.ts,*.tsx | Select-String -SimpleMatch "await fetch("` | Every result has `Authorization` in context |
 | Accessibility | SCA `[A11Y-*]` rules | 0 findings |
 
 Oracle commands use portable forward-slash paths; platform-specific invocation (PowerShell vs POSIX) is shown per row. A command that cannot run on the reviewing platform cannot be called an automated oracle — substitute the documented equivalent and record it.
