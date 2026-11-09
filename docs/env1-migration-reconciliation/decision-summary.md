@@ -1,14 +1,14 @@
-# ENV-1 Migration Reconciliation — Decision Summary (r324.1 corrected)
+# ENV-1 Migration Reconciliation — Decision Summary (r324.2 corrected)
 
-**Classification (Chair R324 §7):** forensic evidence package with helper scripts and recovered SQL — not a docs-only commit. No application source or canonical migration file is changed by the r324 or r324.1 commits.
-**Executor:** Z / GLM (proposer seat, session web-11bb209e). **Assignment chain:** Chair R318-NEXT (#152/6736518948) → r324 artifact → Chair R324 review REVISE (#152/6743540641) → this bounded r324.1 correction. Single correction, then stop for Chair re-review.
-**Baseline:** `main@fe9940a9f2879616a43c815865ca3e138a4d9f21` (unchanged by r324/r324.1; branch-only commits). **Remote project:** Supabase `wslcfkiocstldiyhqmww`, PostgreSQL PostgreSQL 17.6 on aarch64-unknown-linux-gnu.
-**Captures:** 2026-11-09T14:00–14:19Z via the read-only `chair_probe_v1` SELECT channel (see §7 — its enforcement contract is UNVERIFIED in the committed record). **r324.1 ran NO new live query**; every correction below derives from committed evidence and local git history.
-**Boundaries honored (unchanged hard stops):** no migration repair / db push / db reset / DDL / DML / seed / project creation / cost / secrets / staging / production / deployment; no local replay (gated); #152 remains open NOT PASS pending Chair re-review.
+**Classification (Chair R324 §7):** forensic evidence package with helper scripts and recovered SQL — not a docs-only commit. No application source or canonical migration file is changed by the r324, r324.1 or r324.2 commits.
+**Executor:** Z / GLM (proposer seat, session web-11bb209e). **Assignment chain:** Chair R318-NEXT (#152/6736518948) → r324 artifact → Chair R324 review REVISE (#152/6743540641) → r324.1 correction (receipt #103/6746352380) → Chair R324.1 re-review REVISE / NOT PASS (#152/6746510190) → this bounded r324.2 correction (A/B/C). Single correction, then stop for Chair re-verification.
+**Baseline:** `main@fe9940a9f2879616a43c815865ca3e138a4d9f21` (unchanged by r324/r324.1/r324.2; branch-only commits). **Remote project:** Supabase `wslcfkiocstldiyhqmww`, PostgreSQL PostgreSQL 17.6 on aarch64-unknown-linux-gnu.
+**Captures:** 2026-11-09T14:00–14:19Z via the read-only `chair_probe_v1` SELECT channel (see §7 — its enforcement contract is UNVERIFIED in the committed record). **r324.1/r324.2 ran NO new live query**; every correction below derives from committed evidence and local git history.
+**Boundaries honored (unchanged hard stops):** no migration repair / db push / db reset / DDL / DML / seed / project creation / cost / secrets / staging / production / deployment; no local replay (gated); #152 remains open NOT PASS pending Chair re-verification.
 
 ---
 
-## 0. r324.1 correction register (what changed and why)
+## 0. Correction register — r324.1 (Chair R324) and r324.2 (Chair R324.1 re-review)
 
 | Chair R324 item | Correction applied |
 |---|---|
@@ -19,6 +19,9 @@
 | §5 provenance labels | Channel labels marked INFERRED (metadata-pattern-consistent); personal email redacted from all corrected material (matrix, CSV, this summary, annex headers). |
 | §6 evidence boundary | Raw captures declared proposer-held and not committed; script prerequisites recorded; `chair_probe_v1` contract marked UNVERIFIED; manifest scope stated. |
 | §7 classification / safety | This header + `recovered-applied-sql/README.md` (forensic-only, never executable, never copy into `supabase/migrations` without a separate authorized work order). |
+| **R324.2-A** source identity | `git_blob_sha256_placeholder` (40-hex Git blob OBJECT IDs, SHA-1 object-hash algorithm) renamed `git_blob_oid`; algorithm stated in the matrix `source_identity` block; true 64-hex `content_sha256` added per LOCAL row; both added as CSV columns; `applied_sql_sha256` kept distinct (remote-ledger recorded digest, proposer-held capture). |
+| **R324.2-B** rename classification | Class renamed `RENAME-CONTENT-MISMATCH` → `MATCHED-RENAMED-REVISION-DELTA`; explicit three-way disposition recorded as `rename_disposition` (JSON), in the CSV disposition text and in §4 below; ambiguous stale "REJECTED at content level" note replaced with scope-explicit wording (rejection = equivalence with the CURRENT local file ONLY; the historical rename hypothesis is NOT rejected). |
+| **R324.2-C** portability / determinism | `scripts/r3241_correct.py` paths are now CLI args / env vars (`--repo`, `--full-clone`, `R324_REPO`, `R324_FULL_CLONE`); clean-clone deterministic invocation documented in `README.md`; verified: two consecutive runs produce byte-identical artifacts; no claim that live-derived evidence is regenerable from the branch. |
 
 ## 1. Fresh inventory (unchanged from r324; re-stated for completeness)
 
@@ -40,7 +43,7 @@ Version-history presence is recorded; SQL-content equality for the shared 59 is 
 | NEGATIVE-PARSED-OBJECT (0/N, N>0) | 12 | all distinctive creation objects absent from live catalog — name-based evidence for the parsed objects only, not proof of no effect |
 | PARSER-INDETERMINATE (0/0) | 6 | no distinctive creation object parsed — disposition from per-effect evidence below |
 | POSITIVE-NAME-PRESENCE (P/Q) | 9 | ≥1 distinctive object name present live with NO ledger entry — name-level; function-name presence ≠ body equivalence |
-| RENAME-CONTENT-MISMATCH | 1 | see §4 |
+| MATCHED-RENAMED-REVISION-DELTA | 1 | see §4 — three-way disposition (historical applied revision matched / current successor = later revision / live-policy equivalence NEEDS-HUMAN) |
 
 Per-effect evidence for the six parser-indeterminate rows (from the committed schema fingerprint — assertions verified by `scripts/r3241_correct.py`):
 
@@ -64,6 +67,14 @@ Positive-name rows include 20260817000000 10/10, 20261009000000 7/7 (full list i
 5. **2026-08-18T13:04:05Z** — `b1cb20472a` renames to `20260807100000` (timestamp-collision fix).
 
 **r324 claim withdrawn:** "the applied variant matches NO git blob state" — the r324 comparison covered only the current local file, `bfe32a4` and `5d069bb`, missing the oldest state. The exhaustive search (3,231 blobs, 43 refs) finds exactly two content matches after normalization: the introduction-state root blob and its nested-mirror copy. **Residual divergence (unchanged conclusion, now attributed):** live RLS is the Sprint-E revision; the current local file is two revisions later (similarity applied-vs-current 0.4809) → accept-live vs gated re-derive remains NEEDS-HUMAN (NH-3).
+
+**Three-way disposition (r324.2, Chair R324.2-B; recorded verbatim as `rename_disposition` in the matrix JSON):**
+
+- **Historical applied revision** — CONTENT MATCH after the documented normalization (CRLF→LF; per-line trailing whitespace stripped; blank lines dropped): the applied SQL of ledger `20260807001900` equals the introduction-state git blob `0266059108268248d418d4feb7fe0531f79b1475` at `d1e6a6c845ac74f88f2966ff9986cf93176e5123` (2026-08-07T00:18:40Z) and its nested-mirror copy. NOT rejected — CONFIRMED.
+- **Current tracked successor `20260807100000`** — LATER REVISION, NOT content-equivalent to the applied revision (`5d069bb` + `bfe32a4` unapplied; raw-byte identical to the `bfe32a4` blob; similarity applied-vs-current 0.4809).
+- **Migration effect / live-policy equivalence** — NOT ESTABLISHED; still needs separate verification (NEEDS-HUMAN, NH-3). Live RLS = Sprint-E introduction revision; accept-live vs gated re-derive is an owner/Chair decision. No equivalence claim is made or implied.
+
+Scope clarification (Chair R324.2-B): the historical rename hypothesis is NOT rejected. The r324-era "REJECTED at content level" note on the mapping row applied only to equivalence with the current local file and is replaced accordingly in the matrix and CSV.
 
 ## 5. Consolidation group — both measures, reconciled
 
@@ -97,10 +108,11 @@ Enumerated corpus: current root migration tree at `fe9940a`, the 64-file manual 
 ## 7. Evidence boundary and reproducibility (Chair R324 §6)
 
 - **Raw captures are proposer-held and NOT committed** (ledger metadata, statement batches, catalog rows, function provenance, manual-corpus manifests). The committed evidence is limited to: the derived artifacts (this summary, matrix, fingerprint), the 21 recovered SQL annex files, and the scripts. **The outputs are not independently reproducible from this branch alone.**
-- **Script prerequisites:** `scripts/r324_*.py` use fixed `/home/z/my-project/...` paths and read a service-role key from an external local secrets file (never printed or committed) — not runnable from a clean clone without that environment. The r324.1 scripts (`r3241_blobsearch.py`, `r3241_annexscan.py`, `r3241_correct.py`) are repo-local and read committed data + a local full clone only.
+- **Script prerequisites:** `scripts/r324_*.py` (r324 inventory/parsing round) use fixed `/home/z/my-project/...` paths and read a service-role key from an external local secrets file (never printed or committed) — not runnable from a clean clone without that environment. `scripts/r3241_correct.py` is PORTABLE (Chair R324.2-C): repository and full-clone paths are CLI arguments (`--repo`, `--full-clone`) or environment variables (`R324_REPO`, `R324_FULL_CLONE`); it reads committed artifacts and local git history only, no secrets. `r3241_blobsearch.py` / `r3241_annexscan.py` read committed data plus a local full clone (methods embedded in their JSON outputs). See `README.md` for the clean-clone deterministic invocation and the two-level reproducibility statement.
+- **Generator determinism (verified):** rerunning `scripts/r3241_correct.py` on a clean branch clone reproduces the matrix, CSV, this summary, `README.md` and the manifest byte-identically (generation timestamps are pinned constants; two-run byte-identity check performed before commit). Generator determinism over committed inputs is distinct from evidential reproducibility — the live-derived inputs remain proposer-held, so the classifications are NOT independently re-derivable from the branch.
 - **`chair_probe_v1(q text)` read-only enforcement contract: UNVERIFIED** — its definition, security mode, owner and ACL were not captured. The channel is the same one used by prior evidence rounds, but no committed artifact proves the RPC enforces SELECT-only.
 - **Manifest scope:** `evidence-manifest.sha256` hashes committed branch files only.
-- **No new live query was run for r324.1.** The exhaustive blob/annex searches ran against a local full clone (methods embedded in their JSON outputs).
+- **No new live query was run for r324.1 or r324.2.** The exhaustive blob/annex searches ran against a local full clone (methods embedded in their JSON outputs).
 
 ## 8. Schema fingerprint (unchanged)
 
@@ -118,4 +130,4 @@ Enumerated corpus: current root migration tree at `fe9940a`, the 64-file manual 
 
 ---
 
-**Prepared (r324.1):** 2026-11-09T16:57:19Z · **Correction of:** r324 artifact @ `b4a3e9f` · **Single-correction stop per Chair R324 §8; #152 remains open, NOT PASS, pending Chair re-review.**
+**Prepared (r324.2):** 2026-11-09T18:05:00Z · **Generator:** `scripts/r3241_correct.py` — one deterministic pass over the r324 base @ `b4a3e9f` applying r324.1 (generated 2026-11-09T16:57:19Z) + r324.2 · **Correction of:** r324.1 artifact @ `b1f0b6e` · **Stop:** single bounded r324.2 correction; #152 remains open, NOT PASS, pending Chair re-verification.

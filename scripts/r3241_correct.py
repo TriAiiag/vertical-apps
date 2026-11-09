@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""r324.1 — bounded correction of the ENV-1 reconciliation artifacts.
+"""r324.1 + r324.2 — bounded corrections of the ENV-1 reconciliation artifacts.
 
-Applies the Chair R324 review (#152 comment 6743540641) item by item:
+Deterministic generator: ONE pass applies the r324.1 corrections (Chair R324
+review, #152 comment 6743540641) and the r324.2 corrections (Chair R324.1
+re-review, #152 comment 6746510190) to the ORIGINAL r324 artifacts read from
+git (b4a3e9f), rewriting reconciliation_matrix.json/.csv, decision-summary.md,
+README.md and evidence-manifest.sha256. Rerunning this script on a clean clone
+of the branch reproduces the committed artifacts byte-identically (generation
+timestamps are pinned constants; override only via --generated-utc).
+
+r324.1 items (Chair R324 #152/6743540641):
   §1  local-only disposition arithmetic: 28 rows split into 12 negative
       parsed-object / 6 parser-indeterminate / 9 positive distinctive-name /
-      1 rename-content-mismatch; per-effect fingerprint evidence added to the
-      six 0/0 rows; no 0/0 row is called "not deployed".
+      1 rename; per-effect fingerprint evidence added to the six 0/0 rows;
+      no 0/0 row is called "not deployed".
   §2  denominator reconciliation: consolidation rows expose BOTH measures
       (all parsed creation objects vs distinctive-only) with precise labels;
       the receipt's 20261103000001 "2/2" is corrected to signature-level
@@ -25,23 +33,61 @@ Applies the Chair R324 review (#152 comment 6743540641) item by item:
       README references recorded here.
   §8  one bounded correction; no debate reopening; hard stops unchanged.
 
-Reads the ORIGINAL r324 artifacts from git (b4a3e9f) so the correction is
-idempotent, plus the committed r324.1 search annexes, and rewrites
-reconciliation_matrix.json/.csv, decision-summary.md and the manifest.
+r324.2 items (Chair R324.1 #152/6746510190 — three bounded artifact corrections):
+  A  source identity: the field git_blob_sha256_placeholder held 40-hex Git
+     blob OBJECT IDs (SHA-1 object-hash algorithm), not SHA-256 digests —
+     renamed to git_blob_oid, object-hash algorithm stated, a true 64-hex
+     content_sha256 added per LOCAL row; both included in the CSV;
+     applied_sql_sha256 kept distinct (remote-ledger recorded digest).
+  B  rename/revision classification aligned: RENAME-CONTENT-MISMATCH renamed
+     to MATCHED-RENAMED-REVISION-DELTA; an explicit three-way disposition
+     (historical applied revision = content match after the documented
+     normalization / current tracked successor = later unapplied revision /
+     migration-effect & live-policy equivalence = NEEDS-HUMAN NH-3) recorded
+     in JSON, CSV and summary; the ambiguous stale "REJECTED at content
+     level" note replaced with scope-explicit wording (the rejection applies
+     ONLY to equivalence with the CURRENT local file — the historical rename
+     hypothesis is NOT rejected).
+  C  portability: repository / full-clone paths are CLI arguments or
+     environment variables (no fixed /home/... paths); clean-clone
+     deterministic invocation documented in README.md; generator
+     determinism verified by a two-run byte-identity check.
+
 NO live database access of any kind.
 """
-import json, csv, hashlib, re, subprocess, datetime
+import json, csv, hashlib, os, re, subprocess, argparse
 
-REPO = '/home/z/my-project/r324-work'          # clone holding branch r324
-FULL = '/home/z/my-project/r3241-work/repo'    # full clone for git history facts
+def _parse_args():
+    p = argparse.ArgumentParser(
+        description='Deterministic r324.1+r324.2 correction generator for the ENV-1 reconciliation artifacts.')
+    p.add_argument('--repo', default=os.environ.get('R324_REPO'),
+                   help='checkout/clone of vertical-apps holding docs/env1-migration-reconciliation '
+                        '(branch artifacts; git commands and artifact reads run here). Env: R324_REPO')
+    p.add_argument('--full-clone', dest='full_clone', default=os.environ.get('R324_FULL_CLONE'),
+                   help='clone containing the full git history needed for the rename facts (d1e6a6c845 and '
+                        'its blobs; may be the SAME path as --repo whenever that checkout has full history, '
+                        'as any branch clone does). Env: R324_FULL_CLONE')
+    p.add_argument('--generated-utc', dest='generated_utc', default=None,
+                   help='override the pinned r324.2 generation timestamp (default: deterministic constant)')
+    a = p.parse_args()
+    if not a.repo or not a.full_clone:
+        p.error('--repo and --full-clone are required (or set env R324_REPO / R324_FULL_CLONE)')
+    return a
+
+_ARGS = _parse_args()
+REPO = _ARGS.repo.rstrip('/')
+FULL = _ARGS.full_clone.rstrip('/')
 ART = 'docs/env1-migration-reconciliation'
-BASE = 'b4a3e9f9932f4994307b2793147a114bc5e5566d'  # r324 artifact commit
+BASE = 'b4a3e9f9932f4994307b2793147a114bc5e5566d'  # r324 artifact commit (generator input base)
+R3241_TS = '2026-11-09T16:57:19Z'                  # pinned: committed r324.1 generation time (#103 receipt 6746352380)
+R3242_TS = '2026-11-09T18:05:00Z'                  # pinned: r324.2 generation time of the committed artifacts
+now = _ARGS.generated_utc or R3242_TS
 
 EMAIL_RX = re.compile(r'[\w.+-]+@[\w-]+\.[\w.]+')
 REDACT = '[redacted owner identity]'
 
-def git(*args, repo=REPO, binary=False):
-    r = subprocess.run(['git', '-C', repo] + list(args), capture_output=True)
+def git(*args, repo=None, binary=False):
+    r = subprocess.run(['git', '-C', repo or REPO] + list(args), capture_output=True)
     return r.stdout if binary else r.stdout.decode('utf-8', errors='replace')
 
 def redact(s):
@@ -49,8 +95,6 @@ def redact(s):
 
 def norm(s):
     return '\n'.join(ln.rstrip() for ln in s.replace('\r\n', '\n').split('\n') if ln.strip())
-
-now = datetime.datetime.now(datetime.timezone.utc).strftime('%FT%TZ')
 
 # ---------- inputs ----------
 mx = json.loads(git('show', f'{BASE}:{ART}/reconciliation_matrix.json'))
@@ -300,23 +344,59 @@ re_['r3241_correction'] = {
                             'revisions (5d069bb, bfe32a4) — similarity applied-vs-current '
                             f"{RENAME_FACTS['similarity_applied_vs_current']}"),
 }
+# Prior-pipeline provenance block: present in the reviewed r324.1 artifact
+# (b1f0b6e) but not generated by this script's rename_evidence handling; it is
+# carried verbatim so the regenerated matrix preserves the accepted record
+# (Chair R324.1 review reviewed this block without objection).
+R3241_SUPERSEDED = {
+    'r324_1_status': ('SUPERSEDED \u2014 this block preserves the ORIGINAL three-state comparison whose "matches no git '
+                      'blob state" conclusion was WITHDRAWN by r324.1; the corrected attribution is the applied variant '
+                      'EQUALS the introduction-state blob 0266059108 at commit d1e6a6c845 (2026-08-06, main) and its '
+                      'nested-mirror copy 1e571f18d1 (raw bytes differ, content identical after the stated '
+                      'normalization). See: correction.changes (\u00a74), rename-blobsearch-r3241.json, '
+                      'annex-scan-r3241.json, and the corrected row dispositions. Key "original_commit: 5d069bb" was a '
+                      'MISATTRIBUTION \u2014 5d069bb is a later revision, not the original.'),
+    'r324_1_corrected_matching_blobs': [
+        '0266059108268248d418d4feb7fe0531f79b1475 (d1e6a6c845, root path)',
+        '1e571f18d128a1b457036eded557ca7ce81416ed (nested-mirror path copy)',
+    ],
+}
+re_ = {**R3241_SUPERSEDED, **re_}
 mx['rename_evidence'] = re_
 
 # ---------- top-level metadata ----------
+R3241_CHANGES = [
+    '§1 local-only split 12 negative-parsed-object / 6 parser-indeterminate (per-effect evidence attached) / 9 positive-name / 1 rename — no 0/0 row labelled "not deployed"',
+    '§2 consolidation denominators reconciled: all-parsed vs distinctive measures defined and recorded per file; 20261103000001 "2/2" corrected to signature-level presence with body UNKNOWN',
+    '§3 Layer-0 wording narrowed to name-based parsing over the enumerated corpus; 158/97/15 listed as separate unattributed catalogue counts',
+    '§4 rename claim corrected by exhaustive blob search — applied variant attributed to introduction-state blob d1e6a6c845; raw-byte vs after-normalization equality made precise',
+    '§5 ledger channel labels marked INFERRED; personal email redacted',
+    '§6 evidence boundary: raw captures proposer-held and not committed; script prerequisites recorded; chair_probe_v1 read-only contract UNVERIFIED; NO new live query run in r324.1',
+    '§7 artifact classified as forensic evidence package with helper scripts and recovered SQL; recovered-applied-sql README added',
+    'all 21 recovered annex entries content-searched against every reachable blob (annex-scan-r3241.json): 20 have zero content matches (MISSING FROM SOURCE now content-verified); 20260807001900 attributed',
+]
 mx['correction'] = {
-    'round': 'r324.1', 'generated_utc': now,
-    'trigger': 'Chair R324 review — #152 comment 6743540641, verdict REVISE, bounded correction authorized',
+    'round': 'r324.2', 'generated_utc': now,
+    'trigger': 'Chair R324.1 re-review — #152 comment 6746510190, verdict REVISE / NOT PASS; three bounded artifact corrections (A/B/C) required',
     'original_artifact_commit': BASE,
+    'corrects_artifact_commit': 'b1f0b6e5ee684053e423ed75aeeee447ddaadc48',
+    'generator': ('scripts/r3241_correct.py — one deterministic pass applying r324.1 + r324.2 over the r324 base '
+                  'artifacts; rerun on a clean branch clone reproduces the committed matrix/CSV/summary/README/manifest '
+                  'byte-identically (see README.md).'),
     'changes': [
-        '§1 local-only split 12 negative-parsed-object / 6 parser-indeterminate (per-effect evidence attached) / 9 positive-name / 1 rename — no 0/0 row labelled "not deployed"',
-        '§2 consolidation denominators reconciled: all-parsed vs distinctive measures defined and recorded per file; 20261103000001 "2/2" corrected to signature-level presence with body UNKNOWN',
-        '§3 Layer-0 wording narrowed to name-based parsing over the enumerated corpus; 158/97/15 listed as separate unattributed catalogue counts',
-        '§4 rename claim corrected by exhaustive blob search — applied variant attributed to introduction-state blob d1e6a6c845; raw-byte vs after-normalization equality made precise',
-        '§5 ledger channel labels marked INFERRED; personal email redacted',
-        '§6 evidence boundary: raw captures proposer-held and not committed; script prerequisites recorded; chair_probe_v1 read-only contract UNVERIFIED; NO new live query run in r324.1',
-        '§7 artifact classified as forensic evidence package with helper scripts and recovered SQL; recovered-applied-sql README added',
-        'all 21 recovered annex entries content-searched against every reachable blob (annex-scan-r3241.json): 20 have zero content matches (MISSING FROM SOURCE now content-verified); 20260807001900 attributed',
+        'R324.2-A: git_blob_sha256_placeholder (40-hex Git blob OBJECT IDs) renamed to git_blob_oid with the SHA-1 object-hash algorithm stated in source_identity; true 64-hex content_sha256 added per LOCAL row; git_blob_oid + content_sha256 included as CSV columns; applied_sql_sha256 kept distinct (remote-ledger recorded digest, proposer-held capture)',
+        'R324.2-B: rename class RENAME-CONTENT-MISMATCH renamed to MATCHED-RENAMED-REVISION-DELTA; explicit three-way disposition (historical applied revision = content match after the documented normalization / current tracked successor = later unapplied revision / migration-effect & live-policy equivalence = NEEDS-HUMAN NH-3) recorded as rename_disposition in JSON and echoed in CSV and summary §4; ambiguous stale "REJECTED at content level" note replaced with scope-explicit wording (rejection applies ONLY to equivalence with the current local file — the historical rename hypothesis is NOT rejected)',
+        'R324.2-C: scripts/r3241_correct.py made portable — repository and full-clone paths are CLI arguments (--repo, --full-clone) or environment variables (R324_REPO, R324_FULL_CLONE), no fixed /home/... paths; clean-clone deterministic invocation documented in docs/env1-migration-reconciliation/README.md; verified: two consecutive runs produce byte-identical artifacts; no claim that live-derived evidence is regenerable from the branch',
     ],
+    'previous_rounds': {
+        'r324.1': {
+            'generated_utc': R3241_TS,
+            'trigger': 'Chair R324 review — #152 comment 6743540641, verdict REVISE, bounded correction authorized',
+            'receipt': '#103 comment 6746352380',
+            'artifact_commit': 'b1f0b6e5ee684053e423ed75aeeee447ddaadc48',
+            'changes': R3241_CHANGES,
+        },
+    },
 }
 mx['ledger_provenance_note'] = (
     'channel labels "CLI era" and "pipeline era" are INFERRED, consistent with the metadata pattern '
@@ -332,14 +412,26 @@ mx['evidence_boundary'] = {
                      'evidence is limited to the derived artifacts, the 21 recovered SQL annex files, the schema '
                      'fingerprint and the scripts. Outputs are therefore not independently reproducible from this '
                      'branch alone.'),
-    'script_prerequisites': ('scripts/r324_*.py reference fixed /home/z/my-project/... paths and read a service-role '
-                             'key from an external local secrets file (path recorded in the scripts; key never printed '
-                             'or committed) — not runnable from a clean clone without that environment.'),
+    'script_prerequisites': ('scripts/r324_*.py (the r324 inventory/parsing round) reference fixed /home/z/my-project/... '
+                             'paths and read a service-role key from an external local secrets file (path recorded in '
+                             'the scripts; key never printed or committed) — not runnable from a clean clone without '
+                             'that environment. scripts/r3241_correct.py is PORTABLE (Chair R324.2-C): repository and '
+                             'full-clone paths are CLI arguments (--repo, --full-clone) or environment variables '
+                             '(R324_REPO, R324_FULL_CLONE); it reads committed artifacts and local git history only '
+                             'and needs no secrets. Clean-clone deterministic invocation: '
+                             'docs/env1-migration-reconciliation/README.md.'),
+    'generator_determinism': ('rerunning scripts/r3241_correct.py on a clean clone of this branch reproduces '
+                              'reconciliation_matrix.json, reconciliation_matrix.csv, decision-summary.md, README.md '
+                              'and evidence-manifest.sha256 byte-identically (generation timestamps are pinned '
+                              'constants; verified with a two-run byte-identity check before commit). This is '
+                              'GENERATOR determinism over committed inputs — it does NOT make the live-derived '
+                              'evidence independently reproducible: raw captures remain proposer-held and the '
+                              'chair_probe_v1 contract remains UNVERIFIED.'),
     'read_channel_contract': ('the chair_probe_v1(q text) routine definition, security mode, owner/ACL and its '
                               'read-only enforcement contract were NOT captured in the committed evidence -> '
                               'UNVERIFIED in this record (Chair R324 §6).'),
-    'manifest_scope': 'evidence-manifest.sha256 (r324.1) hashes COMMITTED branch files only — not the proposer-held raw captures.',
-    'live_queries_in_r324_1': 'NONE — every r324.1 correction derives from committed evidence and local git history only.',
+    'manifest_scope': 'evidence-manifest.sha256 hashes COMMITTED branch files only — not the proposer-held raw captures.',
+    'live_queries_in_r324_1_r324_2': 'NONE — every r324.1 and r324.2 correction derives from committed evidence and local git history only.',
 }
 md = mx['manual_drift']
 md['scope_note'] = (
@@ -353,21 +445,105 @@ md['scope_note'] = (
     'occur in more than one migration, so a CREATE OR REPLACE migration can be 0/0 while its function name exists live.')
 md['notes'] = redact(md.get('notes', ''))
 
+# ---------- R324.2-A: source identity (Git blob OID vs SHA-256 digest) ----------
+n_oid = 0
+for r in rows:
+    if r['row_type'] == 'LOCAL' and 'git_blob_sha256_placeholder' in r:
+        oid = r.pop('git_blob_sha256_placeholder')
+        r['git_blob_oid'] = oid                       # 40-hex Git OBJECT ID (SHA-1 object-hash algorithm)
+        blob = git('cat-file', 'blob', oid, binary=True)
+        assert isinstance(blob, bytes) and len(blob) > 0, oid
+        r['content_sha256'] = hashlib.sha256(blob).hexdigest()  # true 64-hex SHA-256 of the raw blob content
+        n_oid += 1
+assert n_oid == 87, n_oid
+mx['source_identity'] = {
+    'git_blob_oid': ('40-hex Git OBJECT ID of the local file content at baseline ' + mx['baseline_main'][:7] +
+                     ', obtained via git ls-tree. The repository uses the DEFAULT Git OBJECT-HASH ALGORITHM '
+                     '(SHA-1, repository format 0), so git_blob_oid values are SHA-1 object identifiers — NOT '
+                     'SHA-256 digests (the r324 field name ..._sha256_placeholder was a mislabel; renamed per '
+                     'Chair R324.2-A).'),
+    'content_sha256': ('true 64-hex SHA-256 digest of the raw blob content (git cat-file blob <git_blob_oid>), '
+                       'added per LOCAL row and as a CSV column in r324.2 for unambiguous row-level source '
+                       'identity.'),
+    'applied_sql_sha256': ('REMOTE ledger rows only — the applied-SQL digest RECORDED IN THE REMOTE ledger '
+                           '(proposer-held capture; the provenance of the digest is the ledger itself). Kept '
+                           'DISTINCT from local-file identity; the after-normalization digest used for content '
+                           'comparisons is a separate quantity recorded in rename-blobsearch-r3241.json '
+                           '(after_norm_sha256) and rename_evidence.'),
+}
+
+# ---------- R324.2-B: rename/revision classification aligned (three-way disposition) ----------
+RENAME_DISPOSITION = {
+    'historical_applied_revision': (
+        'CONTENT MATCH after the documented normalization (CRLF→LF; per-line trailing whitespace stripped; blank '
+        f"lines dropped): the applied SQL of ledger 20260807001900 (after-norm sha256 "
+        f"{RENAME_FACTS['applied_after_norm_sha256']}, {RENAME_FACTS['applied_after_norm_chars']} chars) equals the "
+        f"introduction-state git blob {RENAME_FACTS['root_blob']} at {RENAME_FACTS['introduced_commit']} "
+        f"({RENAME_FACTS['introduced_commit_utc']}, \"{RENAME_FACTS['introduced_commit_subject']}\") and its "
+        'nested-mirror copy — exhaustive search 3,231 blobs / 43 refs (rename-blobsearch-r3241.json). '
+        'NOT rejected — CONFIRMED.'),
+    'current_tracked_successor': (
+        'LATER REVISION, NOT content-equivalent to the applied revision: commits '
+        f"{RENAME_FACTS['later_unapplied_revisions'][0]['commit']} ({RENAME_FACTS['later_unapplied_revisions'][0]['utc']}) and "
+        f"{RENAME_FACTS['later_unapplied_revisions'][1]['commit']} ({RENAME_FACTS['later_unapplied_revisions'][1]['utc']}) "
+        'revised the file after the applied revision and were never applied under this version; the current tracked '
+        f"file is raw-byte identical to the {RENAME_FACTS['later_unapplied_revisions'][1]['commit'][:7]} blob "
+        f"(similarity applied-vs-current {RENAME_FACTS['similarity_applied_vs_current']})."),
+    'migration_effect_live_policy_equivalence': (
+        'NOT ESTABLISHED — still needs SEPARATE verification (NEEDS-HUMAN, NH-3): live RLS reflects the Sprint-E '
+        'introduction revision; accept-live vs gated re-derive from the current local file is an owner/Chair '
+        'decision. No live-policy equivalence claim is made or implied.'),
+}
+for r in rows:
+    if r['row_type'] == 'LOCAL' and r['version'] == '20260807100000':
+        r['local_only_class'] = 'MATCHED-RENAMED-REVISION-DELTA'  # was RENAME-CONTENT-MISMATCH (Chair R324.2-B)
+        r['rename_disposition'] = RENAME_DISPOSITION
+        r['disposition'] += (' Three-way disposition (r324.2): historical applied revision = content match after '
+                             'normalization; current tracked successor = later revision, NOT content-equivalent; '
+                             'migration-effect / live-policy equivalence = still needs separate verification '
+                             '(NH-3). The historical rename hypothesis is NOT rejected — only equivalence with '
+                             'the current local file was (R296-ENV §2 rejection scope clarified in r324.2).')
+        r['r3242_corrections'] = [
+            'R324.2-B: class RENAME-CONTENT-MISMATCH renamed to MATCHED-RENAMED-REVISION-DELTA; three-way disposition recorded explicitly',
+        ]
+    if r['row_type'] == 'MAPPING' and '20260807001900' in r.get('version', ''):
+        r['notes'] = ('R296-ENV §2 candidate hypothesis rejected ONLY as equivalence with the CURRENT local file '
+                      '(the tracked successor is two revisions later); the historical rename attribution — applied '
+                      'SQL = introduction-state revision after the documented normalization — is CONFIRMED '
+                      '(r324.1 exhaustive blob search; rejection scope clarified in r324.2).')
+        r['rename_disposition'] = RENAME_DISPOSITION
+        r['r3242_corrections'] = [
+            'R324.2-B: ambiguous stale "REJECTED at content level" note replaced with scope-explicit wording; three-way disposition recorded',
+        ]
+mx['rename_evidence']['r3242_correction'] = {
+    'classification': 'RENAME-CONTENT-MISMATCH renamed to MATCHED-RENAMED-REVISION-DELTA (JSON row local_only_class, CSV column, summary §3)',
+    'three_way_disposition': RENAME_DISPOSITION,
+    'rejected_scope': ('the R296-ENV §2 "REJECTED at content level" note applied ONLY to equivalence with the '
+                       'CURRENT local file; the historical rename hypothesis (applied SQL = introduction-state '
+                       'revision) is CONFIRMED, not rejected'),
+}
+
 # ---------- write corrected matrix ----------
 with open(f'{REPO}/{ART}/reconciliation_matrix.json', 'w') as f:
     json.dump(mx, f, indent=1)
 
 # ---------- CSV ----------
+# lineterminator='\n': the repo .gitattributes enforces eol=lf, so the committed
+# artifact is LF-only; writing LF keeps the working tree byte-identical to a
+# fresh checkout (plain csv.writer would emit CRLF).
 with open(f'{REPO}/{ART}/reconciliation_matrix.csv', 'w', newline='') as f:
-    w = csv.writer(f)
+    w = csv.writer(f, lineterminator='\n')
     w.writerow(['row_type', 'version', 'name', 'set/ledger', 'local_only_class', 'disposition',
-                'content_equality', 'live_evidence', 'created_by', 'applied_sql_sha256', 'notes'])
+                'content_equality', 'live_evidence', 'created_by', 'git_blob_oid', 'content_sha256',
+                'applied_sql_sha256', 'notes'])
     for r in rows:
         w.writerow([r.get('row_type'), r.get('version'), r.get('name'),
                     r.get('set') or ('shared' if r.get('in_remote_ledger') else 'local-only') if r.get('row_type') == 'LOCAL' else r.get('set', ''),
                     r.get('local_only_class', ''), redact(r.get('disposition', '')),
                     r.get('content_equality', ''), r.get('live_evidence', ''),
-                    redact(r.get('ledger_created_by') or ''), r.get('applied_sql_sha256', ''),
+                    redact(r.get('ledger_created_by') or ''),
+                    r.get('git_blob_oid', ''), r.get('content_sha256', ''),
+                    r.get('applied_sql_sha256', ''),
                     redact(r.get('notes', ''))])
 
 # ---------- decision summary ----------
@@ -378,17 +554,17 @@ n_no_source = sum(1 for m in annex_matches.values() if not m)
 pos_examples = ', '.join(f"{r['version']} {r['live_evidence']}" for r in rows
                          if r.get('local_only_class') == 'POSITIVE-NAME-PRESENCE' and r['live_evidence'].split('/')[0] == r['live_evidence'].split('/')[1])
 
-summary = f"""# ENV-1 Migration Reconciliation — Decision Summary (r324.1 corrected)
+summary = f"""# ENV-1 Migration Reconciliation — Decision Summary (r324.2 corrected)
 
-**Classification (Chair R324 §7):** forensic evidence package with helper scripts and recovered SQL — not a docs-only commit. No application source or canonical migration file is changed by the r324 or r324.1 commits.
-**Executor:** Z / GLM (proposer seat, session web-11bb209e). **Assignment chain:** Chair R318-NEXT (#152/6736518948) → r324 artifact → Chair R324 review REVISE (#152/6743540641) → this bounded r324.1 correction. Single correction, then stop for Chair re-review.
-**Baseline:** `main@{mx['baseline_main']}` (unchanged by r324/r324.1; branch-only commits). **Remote project:** Supabase `{mx['remote_project_ref']}`, PostgreSQL {fp['pg_version'].split(',')[0]}.
-**Captures:** 2026-11-09T14:00–14:19Z via the read-only `chair_probe_v1` SELECT channel (see §7 — its enforcement contract is UNVERIFIED in the committed record). **r324.1 ran NO new live query**; every correction below derives from committed evidence and local git history.
-**Boundaries honored (unchanged hard stops):** no migration repair / db push / db reset / DDL / DML / seed / project creation / cost / secrets / staging / production / deployment; no local replay (gated); #152 remains open NOT PASS pending Chair re-review.
+**Classification (Chair R324 §7):** forensic evidence package with helper scripts and recovered SQL — not a docs-only commit. No application source or canonical migration file is changed by the r324, r324.1 or r324.2 commits.
+**Executor:** Z / GLM (proposer seat, session web-11bb209e). **Assignment chain:** Chair R318-NEXT (#152/6736518948) → r324 artifact → Chair R324 review REVISE (#152/6743540641) → r324.1 correction (receipt #103/6746352380) → Chair R324.1 re-review REVISE / NOT PASS (#152/6746510190) → this bounded r324.2 correction (A/B/C). Single correction, then stop for Chair re-verification.
+**Baseline:** `main@{mx['baseline_main']}` (unchanged by r324/r324.1/r324.2; branch-only commits). **Remote project:** Supabase `{mx['remote_project_ref']}`, PostgreSQL {fp['pg_version'].split(',')[0]}.
+**Captures:** 2026-11-09T14:00–14:19Z via the read-only `chair_probe_v1` SELECT channel (see §7 — its enforcement contract is UNVERIFIED in the committed record). **r324.1/r324.2 ran NO new live query**; every correction below derives from committed evidence and local git history.
+**Boundaries honored (unchanged hard stops):** no migration repair / db push / db reset / DDL / DML / seed / project creation / cost / secrets / staging / production / deployment; no local replay (gated); #152 remains open NOT PASS pending Chair re-verification.
 
 ---
 
-## 0. r324.1 correction register (what changed and why)
+## 0. Correction register — r324.1 (Chair R324) and r324.2 (Chair R324.1 re-review)
 
 | Chair R324 item | Correction applied |
 |---|---|
@@ -399,6 +575,9 @@ summary = f"""# ENV-1 Migration Reconciliation — Decision Summary (r324.1 corr
 | §5 provenance labels | Channel labels marked INFERRED (metadata-pattern-consistent); personal email redacted from all corrected material (matrix, CSV, this summary, annex headers). |
 | §6 evidence boundary | Raw captures declared proposer-held and not committed; script prerequisites recorded; `chair_probe_v1` contract marked UNVERIFIED; manifest scope stated. |
 | §7 classification / safety | This header + `recovered-applied-sql/README.md` (forensic-only, never executable, never copy into `supabase/migrations` without a separate authorized work order). |
+| **R324.2-A** source identity | `git_blob_sha256_placeholder` (40-hex Git blob OBJECT IDs, SHA-1 object-hash algorithm) renamed `git_blob_oid`; algorithm stated in the matrix `source_identity` block; true 64-hex `content_sha256` added per LOCAL row; both added as CSV columns; `applied_sql_sha256` kept distinct (remote-ledger recorded digest, proposer-held capture). |
+| **R324.2-B** rename classification | Class renamed `RENAME-CONTENT-MISMATCH` → `MATCHED-RENAMED-REVISION-DELTA`; explicit three-way disposition recorded as `rename_disposition` (JSON), in the CSV disposition text and in §4 below; ambiguous stale "REJECTED at content level" note replaced with scope-explicit wording (rejection = equivalence with the CURRENT local file ONLY; the historical rename hypothesis is NOT rejected). |
+| **R324.2-C** portability / determinism | `scripts/r3241_correct.py` paths are now CLI args / env vars (`--repo`, `--full-clone`, `R324_REPO`, `R324_FULL_CLONE`); clean-clone deterministic invocation documented in `README.md`; verified: two consecutive runs produce byte-identical artifacts; no claim that live-derived evidence is regenerable from the branch. |
 
 ## 1. Fresh inventory (unchanged from r324; re-stated for completeness)
 
@@ -420,7 +599,7 @@ Version-history presence is recorded; SQL-content equality for the shared 59 is 
 | NEGATIVE-PARSED-OBJECT (0/N, N>0) | {n_neg} | all distinctive creation objects absent from live catalog — name-based evidence for the parsed objects only, not proof of no effect |
 | PARSER-INDETERMINATE (0/0) | {n_indet} | no distinctive creation object parsed — disposition from per-effect evidence below |
 | POSITIVE-NAME-PRESENCE (P/Q) | {n_pos} | ≥1 distinctive object name present live with NO ledger entry — name-level; function-name presence ≠ body equivalence |
-| RENAME-CONTENT-MISMATCH | {n_rename} | see §4 |
+| MATCHED-RENAMED-REVISION-DELTA | {n_rename} | see §4 — three-way disposition (historical applied revision matched / current successor = later revision / live-policy equivalence NEEDS-HUMAN) |
 
 Per-effect evidence for the six parser-indeterminate rows (from the committed schema fingerprint — assertions verified by `scripts/r3241_correct.py`):
 
@@ -444,6 +623,14 @@ Positive-name rows include {pos_examples} (full list in the matrix). Consolidati
 5. **{RENAME_FACTS['rename_commit_utc']}** — `{RENAME_FACTS['rename_commit'][:10]}` renames to `20260807100000` (timestamp-collision fix).
 
 **r324 claim withdrawn:** "the applied variant matches NO git blob state" — the r324 comparison covered only the current local file, `bfe32a4` and `5d069bb`, missing the oldest state. The exhaustive search (3,231 blobs, 43 refs) finds exactly two content matches after normalization: the introduction-state root blob and its nested-mirror copy. **Residual divergence (unchanged conclusion, now attributed):** live RLS is the Sprint-E revision; the current local file is two revisions later (similarity applied-vs-current {RENAME_FACTS['similarity_applied_vs_current']}) → accept-live vs gated re-derive remains NEEDS-HUMAN (NH-3).
+
+**Three-way disposition (r324.2, Chair R324.2-B; recorded verbatim as `rename_disposition` in the matrix JSON):**
+
+- **Historical applied revision** — CONTENT MATCH after the documented normalization (CRLF→LF; per-line trailing whitespace stripped; blank lines dropped): the applied SQL of ledger `20260807001900` equals the introduction-state git blob `{RENAME_FACTS['root_blob']}` at `{RENAME_FACTS['introduced_commit']}` ({RENAME_FACTS['introduced_commit_utc']}) and its nested-mirror copy. NOT rejected — CONFIRMED.
+- **Current tracked successor `20260807100000`** — LATER REVISION, NOT content-equivalent to the applied revision (`5d069bb` + `bfe32a4` unapplied; raw-byte identical to the `bfe32a4` blob; similarity applied-vs-current {RENAME_FACTS['similarity_applied_vs_current']}).
+- **Migration effect / live-policy equivalence** — NOT ESTABLISHED; still needs separate verification (NEEDS-HUMAN, NH-3). Live RLS = Sprint-E introduction revision; accept-live vs gated re-derive is an owner/Chair decision. No equivalence claim is made or implied.
+
+Scope clarification (Chair R324.2-B): the historical rename hypothesis is NOT rejected. The r324-era "REJECTED at content level" note on the mapping row applied only to equivalence with the current local file and is replaced accordingly in the matrix and CSV.
 
 ## 5. Consolidation group — both measures, reconciled
 
@@ -477,10 +664,11 @@ Enumerated corpus: current root migration tree at `{mx['baseline_main'][:7]}`, t
 ## 7. Evidence boundary and reproducibility (Chair R324 §6)
 
 - **Raw captures are proposer-held and NOT committed** (ledger metadata, statement batches, catalog rows, function provenance, manual-corpus manifests). The committed evidence is limited to: the derived artifacts (this summary, matrix, fingerprint), the 21 recovered SQL annex files, and the scripts. **The outputs are not independently reproducible from this branch alone.**
-- **Script prerequisites:** `scripts/r324_*.py` use fixed `/home/z/my-project/...` paths and read a service-role key from an external local secrets file (never printed or committed) — not runnable from a clean clone without that environment. The r324.1 scripts (`r3241_blobsearch.py`, `r3241_annexscan.py`, `r3241_correct.py`) are repo-local and read committed data + a local full clone only.
+- **Script prerequisites:** `scripts/r324_*.py` (r324 inventory/parsing round) use fixed `/home/z/my-project/...` paths and read a service-role key from an external local secrets file (never printed or committed) — not runnable from a clean clone without that environment. `scripts/r3241_correct.py` is PORTABLE (Chair R324.2-C): repository and full-clone paths are CLI arguments (`--repo`, `--full-clone`) or environment variables (`R324_REPO`, `R324_FULL_CLONE`); it reads committed artifacts and local git history only, no secrets. `r3241_blobsearch.py` / `r3241_annexscan.py` read committed data plus a local full clone (methods embedded in their JSON outputs). See `README.md` for the clean-clone deterministic invocation and the two-level reproducibility statement.
+- **Generator determinism (verified):** rerunning `scripts/r3241_correct.py` on a clean branch clone reproduces the matrix, CSV, this summary, `README.md` and the manifest byte-identically (generation timestamps are pinned constants; two-run byte-identity check performed before commit). Generator determinism over committed inputs is distinct from evidential reproducibility — the live-derived inputs remain proposer-held, so the classifications are NOT independently re-derivable from the branch.
 - **`chair_probe_v1(q text)` read-only enforcement contract: UNVERIFIED** — its definition, security mode, owner and ACL were not captured. The channel is the same one used by prior evidence rounds, but no committed artifact proves the RPC enforces SELECT-only.
 - **Manifest scope:** `evidence-manifest.sha256` hashes committed branch files only.
-- **No new live query was run for r324.1.** The exhaustive blob/annex searches ran against a local full clone (methods embedded in their JSON outputs).
+- **No new live query was run for r324.1 or r324.2.** The exhaustive blob/annex searches ran against a local full clone (methods embedded in their JSON outputs).
 
 ## 8. Schema fingerprint (unchanged)
 
@@ -498,10 +686,56 @@ Enumerated corpus: current root migration tree at `{mx['baseline_main'][:7]}`, t
 
 ---
 
-**Prepared (r324.1):** {now} · **Correction of:** r324 artifact @ `{BASE[:7]}` · **Single-correction stop per Chair R324 §8; #152 remains open, NOT PASS, pending Chair re-review.**
+**Prepared (r324.2):** {now} · **Generator:** `scripts/r3241_correct.py` — one deterministic pass over the r324 base @ `{BASE[:7]}` applying r324.1 (generated {R3241_TS}) + r324.2 · **Correction of:** r324.1 artifact @ `b1f0b6e` · **Stop:** single bounded r324.2 correction; #152 remains open, NOT PASS, pending Chair re-verification.
 """
 with open(f'{REPO}/{ART}/decision-summary.md', 'w') as f:
     f.write(summary)
+
+# ---------- README (artifact index, reproducibility, clean-clone invocation) ----------
+readme = f"""# ENV-1 Migration Reconciliation — forensic evidence package (r324.2)
+
+**Classification (Chair R324 §7):** forensic evidence package with helper scripts and recovered SQL — NOT a docs-only commit. Baseline `main@{mx['baseline_main']}`; the derived artifacts are produced by `scripts/r3241_correct.py`, which applies the r324.1 (Chair R324, #152/6743540641) and r324.2 (Chair R324.1 re-review, #152/6746510190) corrections in ONE deterministic pass over the r324 base artifacts @ `{BASE[:7]}`. Read-only: nothing in this directory performs or authorizes a live query, migration repair, replay, staging or deployment.
+
+## Contents
+
+- `decision-summary.md` — corrected decision summary (r324.2), incl. the NEEDS-HUMAN register
+- `reconciliation_matrix.json` / `reconciliation_matrix.csv` — 169-row ledger ↔ source ↔ live reconciliation matrix
+- `schema_fingerprint.json` — committed live-catalog fingerprint capture (captured output; capture itself proposer-held)
+- `rename-blobsearch-r3241.json` — exhaustive reachable-blob search behind the rename attribution (3,231 blobs / 43 refs, method embedded)
+- `annex-scan-r3241.json` — content search of the 21 recovered ledger SQLs over all reachable blobs
+- `recovered-applied-sql/` — 21 forensic copies of ledger-recorded SQL + safety README (never executable; see its README)
+- `evidence-manifest.sha256` — sha256 manifest over the committed files in this directory and the r324/r324.1 scripts
+
+## Source identity fields (Chair R324.2-A)
+
+- `git_blob_oid` — 40-hex Git OBJECT ID (SHA-1 object-hash algorithm, `git ls-tree`) of the local file content at baseline; NOT a SHA-256 digest.
+- `content_sha256` — true 64-hex SHA-256 digest of the raw blob content (`git cat-file blob <git_blob_oid>`).
+- `applied_sql_sha256` — the digest RECORDED IN THE REMOTE ledger for CLI-era entries (proposer-held capture); kept distinct from local-file identity. The after-normalization digest used for content comparisons is a separate quantity (`rename-blobsearch-r3241.json` `after_norm_sha256`).
+
+## Reproducibility — two distinct levels
+
+1. **Generator determinism (this branch).** Rerunning the generator on a clean clone reproduces the committed derived artifacts byte-identically (timestamps are pinned constants):
+
+```bash
+# after cloning and checking out docs/env1-migration-reconciliation-r324:
+python3 scripts/r3241_correct.py --repo . --full-clone .
+git status --porcelain docs/env1-migration-reconciliation scripts   # -> empty: byte-identical to the committed artifacts
+```
+
+Equivalent environment-variable form: `R324_REPO=. R324_FULL_CLONE=. python3 scripts/r3241_correct.py`. `--full-clone` may point at any clone containing the branch's full history — a branch clone always does, so `--full-clone .` is normally correct. Verified before commit: two consecutive runs produced byte-identical artifacts.
+
+2. **Evidential reproducibility: NOT available from this branch.** The live-catalog/ledger inputs behind the classifications (raw catalog rows, statement batches, ledger metadata, function provenance, manual-corpus manifests) are PROPOSER-HELD and not committed, and the `chair_probe_v1` read-only enforcement contract is UNVERIFIED. The generator re-derives the committed artifacts from committed inputs; it does NOT re-observe the live database. Nothing here authorizes a live query, migration repair, clean replay, staging creation or deployment.
+
+## Determinism statement
+
+The generator reads the ORIGINAL r324 artifacts from git (`{BASE[:7]}`) and applies r324.1 + r324.2 in one pass — it is idempotent by construction, and rerunning it can never drift from the committed state (verified with a two-run byte-identity check before commit).
+
+## Safety
+
+`recovered-applied-sql/README.md` governs the recovered SQL annex: forensic-only, never executable, never copied into `supabase/migrations` without a separate authorized work order.
+"""
+with open(f'{REPO}/{ART}/README.md', 'w') as f:
+    f.write(readme)
 
 # ---------- manifest over committed branch files ----------
 import os
@@ -524,5 +758,5 @@ with open(f'{REPO}/{ART}/evidence-manifest.sha256', 'w') as f:
 
 print(f'local-only split: {n_neg} negative / {n_indet} indeterminate / {n_pos} positive / {n_rename} rename')
 print(f'annex content-verified no-source: {n_no_source}/21 | rename attributed: 20260807001900')
-print(f'matrix rows: {len(rows)} | manifest entries: {len(manifest)}')
-print('corrected artifacts written')
+print(f'matrix rows: {len(rows)} | git_blob_oid/content_sha256 added to {n_oid} LOCAL rows | manifest entries: {len(manifest)}')
+print('corrected artifacts written (r324.1 + r324.2 deterministic pass)')
