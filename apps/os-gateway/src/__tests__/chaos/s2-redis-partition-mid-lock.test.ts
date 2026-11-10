@@ -21,9 +21,10 @@
  * test (mockReset + mockImplementation).
  */
 
-const fakeRedis: { set: jest.Mock; del: jest.Mock } = {
+const fakeRedis: { set: jest.Mock; del: jest.Mock; eval: jest.Mock } = {
     set: jest.fn(),
     del: jest.fn(),
+    eval: jest.fn(),
 };
 
 jest.mock('@upstash/redis', () => ({
@@ -36,6 +37,10 @@ describe('S2 — Redis partition mid-lock: withCronLock fails CLOSED', () => {
     beforeEach(() => {
         fakeRedis.set.mockReset();
         fakeRedis.del.mockReset();
+        // WO-CRON-FENCE-002: release boundary is now the compare-and-delete
+        // EVAL; default 1 = clean release.
+        fakeRedis.eval.mockReset();
+        fakeRedis.eval.mockResolvedValue(1);
     });
 
     it('(a) partition at acquire: acquire-failed outcome, protected work never runs', async () => {
@@ -54,7 +59,7 @@ describe('S2 — Redis partition mid-lock: withCronLock fails CLOSED', () => {
 
     it('(b) partition at release: work runs exactly once, result PRESERVED as completed-release-uncertain', async () => {
         fakeRedis.set.mockResolvedValue(true);
-        fakeRedis.del.mockRejectedValue(new Error('partition mid-lock'));
+        fakeRedis.eval.mockRejectedValue(new Error('partition mid-lock'));
 
         const fn = jest.fn(() => Promise.resolve('did-run'));
         const result = await withCronLock('cron:money', 300, fn);

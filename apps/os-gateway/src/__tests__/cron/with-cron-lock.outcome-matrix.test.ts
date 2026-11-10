@@ -27,9 +27,10 @@
  * in a module-level `_redis`).
  */
 
-const fakeRedis: { set: jest.Mock; del: jest.Mock } = {
+const fakeRedis: { set: jest.Mock; del: jest.Mock; eval: jest.Mock } = {
     set: jest.fn(),
     del: jest.fn(),
+    eval: jest.fn(),
 };
 
 jest.mock('@upstash/redis', () => ({
@@ -51,6 +52,11 @@ describe('WO-CRON-TRUTH-001 — outcome matrix (groups 1–7)', () => {
     beforeEach(() => {
         fakeRedis.set.mockReset();
         fakeRedis.del.mockReset();
+        // WO-CRON-FENCE-002: release now goes through the atomic
+        // compare-and-delete EVAL. Default = 1 (owned & deleted, the clean
+        // release); per-test failures re-program this mock.
+        fakeRedis.eval.mockReset();
+        fakeRedis.eval.mockResolvedValue(1);
     });
 
     // ── Group 1: lock busy ─────────────────────────────────────────────────
@@ -119,7 +125,7 @@ describe('WO-CRON-TRUTH-001 — outcome matrix (groups 1–7)', () => {
     // ── Group 5: release error after successful handler ────────────────────
     it('5. release error after success: handler ran EXACTLY ONCE, value preserved, release flagged uncertain', async () => {
         fakeRedis.set.mockResolvedValue(true);
-        fakeRedis.del.mockRejectedValue(new Error('partition mid-release'));
+        fakeRedis.eval.mockRejectedValue(new Error('partition mid-release'));
 
         const fn = jest.fn(() => Promise.resolve('side-effect-completed'));
         const result = await withCronLock('cron:money', 300, fn);
@@ -147,7 +153,7 @@ describe('WO-CRON-TRUTH-001 — outcome matrix (groups 1–7)', () => {
                 return Promise.resolve(true);
             }
         );
-        fakeRedis.del.mockRejectedValue(new Error('release failed — orphan until TTL'));
+        fakeRedis.eval.mockRejectedValue(new Error('release failed — orphan until TTL'));
 
         const run1 = jest.fn(() => Promise.resolve('completed-once'));
         const r1 = await withCronLock('cron:payout', 300, run1);
@@ -168,7 +174,7 @@ describe('WO-CRON-TRUTH-001 — outcome matrix (groups 1–7)', () => {
     // ── Group 6: handler AND release both fail ─────────────────────────────
     it('6. both fail: handler error is primary; release error is secondary evidence', async () => {
         fakeRedis.set.mockResolvedValue(true);
-        fakeRedis.del.mockRejectedValue(new Error('release also failed'));
+        fakeRedis.eval.mockRejectedValue(new Error('release also failed'));
 
         const original = new Error('escrow RPC timed out');
         const fn = jest.fn(() => Promise.reject(original));
@@ -188,13 +194,20 @@ describe('WO-CRON-TRUTH-001 — outcome matrix (groups 1–7)', () => {
     // ── Group 7: ordinary success ───────────────────────────────────────────
     it('7. ordinary success: value returned, lock released', async () => {
         fakeRedis.set.mockResolvedValue(true);
-        fakeRedis.del.mockResolvedValue(true);
 
         const fn = jest.fn(() => Promise.resolve({ processed: 3 }));
         const result = await withCronLock('cron:money', 300, fn);
 
         expect(result).toEqual({ status: 'completed', value: { processed: 3 } });
-        expect(fakeRedis.del).toHaveBeenCalledWith('cron_lock:cron:money');
+        // WO-CRON-FENCE-002: release is an atomic compare-and-delete EVAL keyed
+        // to this run's owner token — never an unconditional DEL.
+        expect(fakeRedis.del).not.toHaveBeenCalled();
+        expect(fakeRedis.eval).toHaveBeenCalledTimes(1);
+        const [script, keys, args] = fakeRedis.eval.mock.calls[0];
+        expect(script).toMatch(/redis\.call/);
+        expect(script).toContain('DEL');
+        expect(keys).toEqual(['cron_lock:cron:money']);
+        expect(args[0]).toMatch(/^[0-9a-f]{32}$/);
     });
 
     // ── Fail-closed execution semantics preserved (S2 pin carried forward) ──
