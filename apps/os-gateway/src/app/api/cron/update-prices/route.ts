@@ -4,7 +4,7 @@ import { OpenMeteoWeatherAdapter } from '@/lib/adapters/open-meteo-weather-adapt
 import { marketStressEngine } from '@/lib/market/market-stress-engine';
 import { requireCronSecret } from '@/lib/security/route-guards';
 import { apiSuccess, apiError } from '@/lib/api-utils';
-import { withCronLock, flagReleaseUncertainResponse } from '@/lib/cron/with-cron-lock';
+import { withCronLock, flagReleaseUncertainResponse, alertReleaseUncertain } from '@/lib/cron/with-cron-lock';
 
 export async function GET(req: NextRequest) {
     // 🛡️ SECURITY: Verify the request comes from an authorized cron caller
@@ -190,5 +190,10 @@ export async function GET(req: NextRequest) {
         result.releaseError
     );
     flagReleaseUncertainResponse(result.value);
+    // AG review C2 on PR #159: release uncertainty on direct routes
+    // must be durably alertable — stdout alone is ephemeral and Vercel
+    // Cron drops response headers. Warning-level Sentry capture, same
+    // semantics as the monitored wrapper (withCronMonitoring).
+    await alertReleaseUncertain('update-prices', result.releaseError);
     return result.value;
 }

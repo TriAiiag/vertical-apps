@@ -1,7 +1,7 @@
 import { requireCronSecret } from "@/lib/security/route-guards";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { NextResponse, NextRequest } from "next/server";
-import { withCronLock, flagReleaseUncertainResponse } from "@/lib/cron/with-cron-lock";
+import { withCronLock, flagReleaseUncertainResponse, alertReleaseUncertain } from "@/lib/cron/with-cron-lock";
 
 export async function GET(req: NextRequest) {
     const unauthorized = await requireCronSecret(req);
@@ -83,6 +83,11 @@ export async function GET(req: NextRequest) {
         result.releaseError
     );
     flagReleaseUncertainResponse(result.value);
+    // AG review C2 on PR #159: release uncertainty on direct routes
+    // must be durably alertable — stdout alone is ephemeral and Vercel
+    // Cron drops response headers. Warning-level Sentry capture, same
+    // semantics as the monitored wrapper (withCronMonitoring).
+    await alertReleaseUncertain('activate-payout-upi', result.releaseError);
     return result.value;
 }
 

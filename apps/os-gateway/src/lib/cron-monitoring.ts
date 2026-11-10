@@ -104,32 +104,45 @@ export async function withCronMonitoring(
         //    the existing CHECK values.
         if (runId) {
             const outcome = result.outcome;
-            await supabase
-                .from('cron_runs')
-                .update({
-                    status: outcome ? 'partial' : (result.success ? 'success' : 'partial'),
-                    completed_at: new Date().toISOString(),
-                    rows_affected: result.processed || result.rowsAffected || 0,
-                    error_message:
-                        outcome === 'skipped_lock_busy'
-                            ? 'skipped: concurrent invocation holds the lock (benign — no business work performed)'
-                        : outcome === 'completed_release_uncertain'
-                            ? 'handler completed; Redis lock release failed — TTL fallback active'
-                            : undefined,
-                    // AG review G-3 on PR #159: MERGE the outcome into any
-                    // handler-provided metadata instead of clobbering it —
-                    // the handler's diagnostic fields survive alongside the
-                    // outcome classification.
-                    metadata: outcome
-                        ? {
-                              ...(result.metadata && typeof result.metadata === 'object' && !Array.isArray(result.metadata)
-                                  ? (result.metadata as Record<string, unknown>)
-                                  : {}),
-                              outcome,
-                          }
-                        : (result.metadata ?? undefined),
-                })
-                .eq('id', runId);
+            // AG review C4 on PR #159: a cron_runs persistence blip must NEVER
+            // escape the happy path — an escaping DB error would flip a
+            // COMPLETED business run into the catch block below (HTTP 500 +
+            // 'failed' row), inviting scheduler retries of work that already
+            // happened (duplicate payment/payout risk). Monitoring
+            // degradation is secondary evidence, never the primary outcome.
+            try {
+                await supabase
+                    .from('cron_runs')
+                    .update({
+                        status: outcome ? 'partial' : (result.success ? 'success' : 'partial'),
+                        completed_at: new Date().toISOString(),
+                        rows_affected: result.processed || result.rowsAffected || 0,
+                        error_message:
+                            outcome === 'skipped_lock_busy'
+                                ? 'skipped: concurrent invocation holds the lock (benign — no business work performed)'
+                            : outcome === 'completed_release_uncertain'
+                                ? 'handler completed; Redis lock release failed — TTL fallback active'
+                                : undefined,
+                        // AG review G-3 on PR #159: MERGE the outcome into any
+                        // handler-provided metadata instead of clobbering it —
+                        // the handler's diagnostic fields survive alongside the
+                        // outcome classification.
+                        metadata: outcome
+                            ? {
+                                  ...(result.metadata && typeof result.metadata === 'object' && !Array.isArray(result.metadata)
+                                      ? (result.metadata as Record<string, unknown>)
+                                      : {}),
+                                  outcome,
+                              }
+                            : (result.metadata ?? undefined),
+                    })
+                    .eq('id', runId);
+            } catch (persistErr) {
+                console.error(
+                    `[Cron:${cronName}] Failed to persist cron_runs completion — business outcome preserved:`,
+                    persistErr
+                );
+            }
         }
 
         // 4b. WO-CRON-TRUTH-001: "alert appropriately" for a completed run
@@ -161,15 +174,26 @@ export async function withCronMonitoring(
 
     } catch (error: any) {
         // 6. Record failure
+        // AG review C4 on PR #159: the failure-path persistence must not
+        // throw either — an escaping DB error would bypass the Sentry capture
+        // (step 7) and replace the ORIGINAL handler error with an
+        // infrastructure error before the 500 response below.
         if (runId) {
-            await supabase
-                .from('cron_runs')
-                .update({
-                    status: 'failed',
-                    completed_at: new Date().toISOString(),
-                    error_message: error?.message || String(error),
-                })
-                .eq('id', runId);
+            try {
+                await supabase
+                    .from('cron_runs')
+                    .update({
+                        status: 'failed',
+                        completed_at: new Date().toISOString(),
+                        error_message: error?.message || String(error),
+                    })
+                    .eq('id', runId);
+            } catch (persistErr) {
+                console.error(
+                    `[Cron:${cronName}] Failed to persist cron_runs failure row — original error still reported:`,
+                    persistErr
+                );
+            }
         }
 
         // 7. Capture to Sentry

@@ -37,7 +37,7 @@ import { requireCronSecret } from '@/lib/security/route-guards';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { apiSuccess, apiError } from '@/lib/api-utils';
 import Razorpay from 'razorpay';
-import { withCronLock, flagReleaseUncertainResponse } from '@/lib/cron/with-cron-lock';
+import { withCronLock, flagReleaseUncertainResponse, alertReleaseUncertain } from '@/lib/cron/with-cron-lock';
 import { fireWithPolicy, rpcWithPolicy, razorpayPolicy } from '@/lib/resilience/policies';
 import { sendTrackedWhatsApp } from '@/lib/os/whatsapp';
 
@@ -266,5 +266,10 @@ export async function GET(req: NextRequest) {
         result.releaseError
     );
     flagReleaseUncertainResponse(result.value);
+    // AG review C2 on PR #159: release uncertainty on direct routes
+    // must be durably alertable — stdout alone is ephemeral and Vercel
+    // Cron drops response headers. Warning-level Sentry capture, same
+    // semantics as the monitored wrapper (withCronMonitoring).
+    await alertReleaseUncertain('process-refunds', result.releaseError);
     return result.value;
 }

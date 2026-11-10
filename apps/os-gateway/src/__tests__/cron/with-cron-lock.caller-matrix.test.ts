@@ -67,9 +67,12 @@ jest.mock('@/lib/cron/with-cron-lock', () => ({
                 });
         }
     },
-    // The real response-flagging helper (pure, no Redis dependency).
+    // The real response-flagging helper (pure, no Redis dependency) and the
+    // real durable-alert helper (AG C2) — both exercise their actual paths.
     flagReleaseUncertainResponse:
         jest.requireActual('@/lib/cron/with-cron-lock').flagReleaseUncertainResponse,
+    alertReleaseUncertain:
+        jest.requireActual('@/lib/cron/with-cron-lock').alertReleaseUncertain,
 }));
 
 // ─── Fake Supabase admin capturing cron_runs persistence ─────────────────────
@@ -214,6 +217,13 @@ describe.each(DIRECT_ROUTES)('caller matrix — /api/cron/%s (direct)', (name, G
         expect(res).toBe(sentinel);
         expect(res.status).toBe(200);
         expect(res.headers.get('X-Cron-Lock-Release')).toBe('uncertain');
+        // AG review C2 fix: direct-route release uncertainty is durably
+        // alerted (warning-level Sentry capture, parity with the monitored
+        // wrapper) — stdout alone is ephemeral and schedulers drop headers.
+        expect(captureMessage).toHaveBeenCalledWith(
+            expect.stringMatching(/release uncertain/i),
+            expect.objectContaining({ level: 'warning' })
+        );
     });
 
     it('completed → handler response returned unchanged (identity)', async () => {

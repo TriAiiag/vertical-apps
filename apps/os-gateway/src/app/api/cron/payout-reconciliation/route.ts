@@ -2,7 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { requireCronSecret } from "@/lib/security/route-guards";
 import { apiSuccess, apiError } from "@/lib/api-utils";
-import { withCronLock, flagReleaseUncertainResponse } from "@/lib/cron/with-cron-lock";
+import { withCronLock, flagReleaseUncertainResponse, alertReleaseUncertain } from "@/lib/cron/with-cron-lock";
 import posthogNodeClient from "@/lib/posthog-node";
 
 export const dynamic = "force-dynamic";
@@ -127,6 +127,11 @@ async function handlePayoutReconciliation(req: NextRequest) {
         result.releaseError
     );
     flagReleaseUncertainResponse(result.value);
+    // AG review C2 on PR #159: release uncertainty on direct routes
+    // must be durably alertable — stdout alone is ephemeral and Vercel
+    // Cron drops response headers. Warning-level Sentry capture, same
+    // semantics as the monitored wrapper (withCronMonitoring).
+    await alertReleaseUncertain('cron:payout-reconciliation', result.releaseError);
     return result.value;
 }
 

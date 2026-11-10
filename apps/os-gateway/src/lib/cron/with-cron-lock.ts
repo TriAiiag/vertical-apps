@@ -140,3 +140,39 @@ export function flagReleaseUncertainResponse(value: unknown): void {
     // the release-uncertainty record.
   }
 }
+
+/**
+ * AG review C2 on PR #159 — durable, route-agnostic alert for a completed
+ * run whose lock release is uncertain.
+ *
+ * Direct routes have no withCronMonitoring persistence: before this helper,
+ * the only release-uncertainty record on money-moving direct routes (payout,
+ * process-refunds, release-escrow, ...) was an ephemeral stdout line plus an
+ * HTTP header that Vercel Cron drops. This emits the SAME warning-level
+ * Sentry capture the monitored wrapper emits, so both route families report
+ * release uncertainty at parity. Never throws — alerting must not corrupt
+ * the preserved business response, and a Sentry outage must not turn a
+ * completed run into a failure.
+ */
+export async function alertReleaseUncertain(
+  cronKey: string,
+  releaseError: unknown
+): Promise<void> {
+  try {
+    const Sentry = await import('@sentry/nextjs');
+    Sentry.captureMessage(
+      `[CronLock:${cronKey}] handler completed but Redis lock release uncertain (TTL fallback active)`,
+      {
+        level: 'warning',
+        extra: {
+          cronKey,
+          releaseError:
+            releaseError instanceof Error ? releaseError.message : String(releaseError),
+        },
+      }
+    );
+  } catch {
+    // Sentry unavailable — the console.error at the call site remains the
+    // durable stdout record.
+  }
+}
