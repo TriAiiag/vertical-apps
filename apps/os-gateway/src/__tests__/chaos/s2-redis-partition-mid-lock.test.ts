@@ -8,9 +8,10 @@
  *   (a) partition AT ACQUIRE — no lock, no execution (duplicate prevention
  *       holds even when the lock service is unreachable)
  *   (b) partition AT RELEASE — the protected work ran once; its result is
- *       discarded (documented semantic: the caller sees null) but the lock
- *       itself lives on in real Redis until TTL, so no duplicate run can
- *       start. Exactly the "orphan until TTL" behavior S5 extends.
+ *       PRESERVED and flagged completed-release-uncertain (WO-CRON-TRUTH-001
+ *       fixed the old null-discard), and the lock itself lives on in real
+ *       Redis until TTL, so no duplicate run can start. Exactly the "orphan
+ *       until TTL" behavior S5 extends.
  *   (c) lock HELD by another runner — execution skipped (the duplicate
  *       cron-invocation guard), with NX + TTL semantics asserted.
  *
@@ -37,17 +38,21 @@ describe('S2 — Redis partition mid-lock: withCronLock fails CLOSED', () => {
         fakeRedis.del.mockReset();
     });
 
-    it('(a) partition at acquire: returns null, protected work never runs', async () => {
+    it('(a) partition at acquire: acquire-failed outcome, protected work never runs', async () => {
         fakeRedis.set.mockRejectedValue(new Error('ECONNREFUSED partition'));
 
         const fn = jest.fn(() => Promise.resolve('should-not-run'));
         const result = await withCronLock('cron:money', 300, fn);
 
-        expect(result).toBeNull();
+        // Fail-closed execution + DISTINCT infrastructure-failure outcome.
+        expect(result).toEqual({
+            status: 'acquire-failed',
+            error: expect.objectContaining({ message: 'ECONNREFUSED partition' }),
+        });
         expect(fn).not.toHaveBeenCalled();
     });
 
-    it('(b) partition at release: work runs exactly once, result discarded (null), no crash', async () => {
+    it('(b) partition at release: work runs exactly once, result PRESERVED as completed-release-uncertain', async () => {
         fakeRedis.set.mockResolvedValue(true);
         fakeRedis.del.mockRejectedValue(new Error('partition mid-lock'));
 
@@ -56,8 +61,13 @@ describe('S2 — Redis partition mid-lock: withCronLock fails CLOSED', () => {
 
         // The run happened exactly once...
         expect(fn).toHaveBeenCalledTimes(1);
-        // ...but its result is lost — the documented cost of fail-closed.
-        expect(result).toBeNull();
+        // ...and its completed result is NO LONGER discarded (pre-fix: null).
+        // The TTL remains the fallback expiry; no rerun is invited.
+        expect(result).toEqual({
+            status: 'completed-release-uncertain',
+            value: 'did-run',
+            releaseError: expect.objectContaining({ message: 'partition mid-lock' }),
+        });
     });
 
     it('(c) lock held by a live runner: duplicate invocation skipped, NX + TTL asserted', async () => {
@@ -66,7 +76,8 @@ describe('S2 — Redis partition mid-lock: withCronLock fails CLOSED', () => {
         const fn = jest.fn(() => Promise.resolve('nope'));
         const result = await withCronLock('cron:money', 300, fn);
 
-        expect(result).toBeNull();
+        // Distinct skip outcome (pre-fix: null, indistinguishable from failure).
+        expect(result).toEqual({ status: 'skipped-lock-busy' });
         expect(fn).not.toHaveBeenCalled();
         // NX + TTL semantics asserted at the client call level
         const setArgs = fakeRedis.set.mock.calls[0];

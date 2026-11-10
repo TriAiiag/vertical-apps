@@ -76,10 +76,14 @@ FORWARD if activation slips.
 
 ## Known limits (disclosed in the PR, quoted here for ops)
 
-- `withCronLock` returns the same null for "concurrent run" and "Redis
-  down" — a Redis outage silently skips a day of digests, monitored as
-  LOCKED/success (inherited from the release-escrow precedent; follow-up
-  logged in the PR thread).
+- ~~`withCronLock` returns the same null for "concurrent run" and "Redis
+  down"~~ — FIXED by WO-CRON-TRUTH-001 (#158): the lock now returns a
+  `CronLockOutcome` union (completed / completed-release-uncertain /
+  skipped-lock-busy / acquire-failed / handler-failed). A Redis acquire
+  outage now surfaces as HTTP 500 + a `failed` cron_runs row (Sentry
+  capture); a lock-busy skip is HTTP 207 + a `partial` row with
+  `metadata.outcome = skipped_lock_busy`; a handler failure keeps its
+  original error. See `src/lib/cron/with-cron-lock.ts`.
 - No Meta message-id capture yet — a delivery dispute has only `sent_at`.
 - Farmers with permanently bad phone numbers consume a batch slot every
   day (fresh row, fresh attempts) — watch `failed[]` in the response body

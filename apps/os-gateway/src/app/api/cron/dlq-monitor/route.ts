@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { withCronMonitoring } from "@/lib/cron-monitoring";
 import { withCronLock } from "@/lib/cron/with-cron-lock";
+// flagReleaseUncertainResponse not needed here: the monitored mapping below
+// surfaces release-uncertainty via the CronResult body + cron_runs telemetry.
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -66,16 +68,60 @@ async function handleDLQMonitor(req: NextRequest): Promise<Response> {
             };
         });
 
-        // withCronLock returns null when a concurrent run holds the lock —
-        // that is a healthy observation, not a failure.
-        if (!result) {
+        // WO-CRON-TRUTH-001 (#158): every lock outcome is explicit now — a
+        // bare null no longer exists (see CronLockOutcome in
+        // with-cron-lock.ts). Mapping per issue #158 §3: skip → 207 + partial
+        // row; acquire/handler failures → thrown → 'failed' row + Sentry;
+        // release-uncertain → 200 (work done, no replay) + partial row.
+        if (result.status === 'completed') {
+            return result.value;
+        }
+        if (result.status === 'skipped-lock-busy') {
+            // success:false → withCronMonitoring persists 'partial' (NOT
+            // 'success') + metadata.outcome + HTTP 207. The body states the
+            // skip explicitly.
             return {
-                success: true,
-                status: 'locked',
-                message: 'Concurrent DLQ monitor job active',
+                success: false,
+                skipped: true,
+                status: 'skipped_lock_busy',
+                outcome: 'skipped_lock_busy',
+                digest_date: new Date().toISOString().slice(0, 10),
+                message: 'Concurrent job is active — this invocation performed no business work',
             };
         }
-        return result;
+        if (result.status === 'acquire-failed') {
+            console.error('[DLQMonitor] cron lock acquisition (Redis) failed:', result.error);
+            // Throw → withCronMonitoring records 'failed' + Sentry + HTTP 500.
+            throw new Error(
+                `Cron lock acquisition failed (Redis): ${result.error instanceof Error ? result.error.message : String(result.error)}`
+            );
+        }
+        if (result.status === 'handler-failed') {
+            if (result.releaseError) {
+                console.error('[DLQMonitor] lock release ALSO failed after handler failure:', result.releaseError);
+            }
+            // Rethrow the ORIGINAL error — failure monitoring must see the
+            // handler's own failure, never a Redis relabel.
+            throw result.error;
+        }
+        // completed-release-uncertain: the business work completed. Return
+        // its result (the handler's own success flag is carried through —
+        // a resolved handler that internally flagged partial failure keeps
+        // that truthfulness), with the release warning in body + telemetry.
+        console.error(
+            '[DLQMonitor] handler COMPLETED but Redis lock release failed — TTL fallback will clear the lock:',
+            result.releaseError
+        );
+        const handlerValue = result.value as Record<string, unknown>;
+        return {
+            ...handlerValue,
+            success: (handlerValue.success ?? true) as boolean,
+            handler_status: handlerValue?.status,
+            status: 'completed_release_uncertain',
+            outcome: 'completed_release_uncertain',
+            warning: 'handler completed; Redis lock release failed — TTL fallback active (no replay)',
+        };
+
     });
 }
 

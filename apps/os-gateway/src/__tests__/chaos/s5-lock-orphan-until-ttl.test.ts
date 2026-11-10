@@ -59,13 +59,19 @@ describe('S5a — orphaned lock (crash mid-transaction) blocks duplicates until 
         const work1 = jest.fn(() => Promise.resolve('ran-once'));
         const r1 = await withCronLock('cron:payout', 300, work1);
         expect(work1).toHaveBeenCalledTimes(1);
-        expect(r1).toBeNull(); // result lost to the crash (S2b semantics)
+        // WO-CRON-TRUTH-001: the completed result is PRESERVED and flagged
+        // release-uncertain (pre-fix: null — the result was lost to the crash).
+        expect(r1).toEqual({
+            status: 'completed-release-uncertain',
+            value: 'ran-once',
+            releaseError: expect.anything(),
+        });
 
         // Run 2 fires immediately: the ORPHAN still holds the lock → skipped
         const work2 = jest.fn(() => Promise.resolve('must-not-run'));
         const r2 = await withCronLock('cron:payout', 300, work2);
         expect(work2).not.toHaveBeenCalled();
-        expect(r2).toBeNull();
+        expect(r2).toEqual({ status: 'skipped-lock-busy' });
 
         // TTL elapses (cron:payout held 300s in reality — clock advanced here)
         // Simulate: expire by re-dating the stored expiry into the past.
@@ -77,7 +83,7 @@ describe('S5a — orphaned lock (crash mid-transaction) blocks duplicates until 
         const work3 = jest.fn(() => Promise.resolve('resumed'));
         const r3 = await withCronLock('cron:payout', 300, work3);
         expect(work3).toHaveBeenCalledTimes(1);
-        expect(r3).toBe('resumed');
+        expect(r3).toEqual({ status: 'completed', value: 'resumed' });
     });
 });
 

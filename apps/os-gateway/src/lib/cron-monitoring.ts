@@ -49,6 +49,17 @@ import { requireCronSecret } from '@/lib/security/route-guards';
 
 interface CronResult {
     success: boolean;
+    /**
+     * WO-CRON-TRUTH-001 (issue #158) — optional run-outcome classification
+     * for truthful cron_runs rows. The table's CHECK constraint
+     * (20260825000009) only allows ('running','success','failed','partial'),
+     * so a distinct 'skipped'/'release-uncertain' STATUS cannot be persisted
+     * without a schema change (out of scope). Instead the safe existing
+     * value 'partial' is used plus structured telemetry in `metadata.outcome`
+     * and a human-readable `error_message`. A separately scoped proposal can
+     * widen the CHECK if a distinct status is ever wanted.
+     */
+    outcome?: 'skipped_lock_busy' | 'completed_release_uncertain';
     [key: string]: any;
 }
 
@@ -86,15 +97,42 @@ export async function withCronMonitoring(
         const result = await handler();
 
         // 4. Record completion
+        //    WO-CRON-TRUTH-001: a lock-busy skip or a completed-but-release-
+        //    uncertain run must never be conflated with a business success.
+        //    Schema limit documented on CronResult.outcome — distinctness
+        //    lives in metadata.outcome + error_message, status stays within
+        //    the existing CHECK values.
         if (runId) {
+            const outcome = result.outcome;
             await supabase
                 .from('cron_runs')
                 .update({
-                    status: result.success ? 'success' : 'partial',
+                    status: outcome ? 'partial' : (result.success ? 'success' : 'partial'),
                     completed_at: new Date().toISOString(),
                     rows_affected: result.processed || result.rowsAffected || 0,
+                    error_message:
+                        outcome === 'skipped_lock_busy'
+                            ? 'skipped: concurrent invocation holds the lock (benign — no business work performed)'
+                        : outcome === 'completed_release_uncertain'
+                            ? 'handler completed; Redis lock release failed — TTL fallback active'
+                            : undefined,
+                    metadata: outcome ? { outcome } : undefined,
                 })
                 .eq('id', runId);
+        }
+
+        // 4b. WO-CRON-TRUTH-001: "alert appropriately" for a completed run
+        //     whose lock release is uncertain — warning level (the business
+        //     work DID complete; the alert is about lock hygiene). A benign
+        //     lock-busy skip stays silent to avoid alert fatigue.
+        if (result.outcome === 'completed_release_uncertain') {
+            try {
+                const Sentry = await import('@sentry/nextjs');
+                Sentry.captureMessage(
+                    `[Cron:${cronName}] handler completed but lock release uncertain (TTL fallback)`,
+                    { level: 'warning', extra: { runId } }
+                );
+            } catch {}
         }
 
         // 5. Return appropriate status

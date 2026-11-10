@@ -67,6 +67,9 @@ jest.mock('@/lib/cron/with-cron-lock', () => ({
                 });
         }
     },
+    // The real response-flagging helper (pure, no Redis dependency).
+    flagReleaseUncertainResponse:
+        jest.requireActual('@/lib/cron/with-cron-lock').flagReleaseUncertainResponse,
 }));
 
 // ─── Fake Supabase admin capturing cron_runs persistence ─────────────────────

@@ -24,7 +24,8 @@ jest.mock("@/lib/resilience/policies", () => ({
     razorpayPolicy: { fire: (fn: () => Promise<unknown>) => fn() },
 }));
 jest.mock("@/lib/cron/with-cron-lock", () => ({
-    withCronLock: (_key: string, _ttl: number, fn: () => Promise<unknown>) => fn(),
+    withCronLock: (_key: string, _ttl: number, fn: () => Promise<unknown>) =>
+        fn().then((value) => ({ status: "completed", value })),
 }));
 
 const mockRefund = jest.fn();
