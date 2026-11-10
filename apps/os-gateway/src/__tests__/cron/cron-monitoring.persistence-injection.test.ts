@@ -1,6 +1,7 @@
 /**
  * WO-CRON-TRUTH-001 — withCronMonitoring persistence-failure injection
- * (RED-FIRST for AG review Finding C4 on PR #159, verified against Chair C4).
+ * (RED-FIRST for AG review Finding C4 on PR #159, verified against Chair C4;
+ * extended RED-FIRST for Chair correction R327.4).
  *
  * Failure modes being locked in:
  *  1. Handler FAILED + cron_runs update rejects → the DB error must NOT
@@ -14,10 +15,17 @@
  *     DB error landed in the catch block, logged status 'failed' and
  *     returned 500, inviting scheduler retries of work that already
  *     happened (duplicate payment/payout risk).
+ *  3. (Chair R327.4) supabase-js resolves ORDINARY PostgREST database
+ *     errors as { data: null, error } — it does not reject. The start-row
+ *     insert and both update paths must inspect that returned error and
+ *     emit secondary diagnostics, or a permission/constraint/query
+ *     failure is silently discarded while the tests stay green.
  *
  * The Supabase admin client is faked with a PROGRAMMABLE update() that can
  * be made to reject — the caller-matrix fake always succeeds, which is
- * exactly the gap C4 identified (§4 vector 9).
+ * exactly the gap C4 identified (§4 vector 9). The fake additionally
+ * supports RESOLVED-error results (R327.4) on insert and update, and a
+ * rejecting insert (transport fault).
  */
 
 process.env.CRON_SECRET = 'test-cron-secret';
@@ -25,7 +33,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://mocked-project.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key';
 
-import { captureException } from '@sentry/nextjs';
+import { captureException, captureMessage } from '@sentry/nextjs';
 
 // ─── Programmable lock outcome (same contract shape as caller-matrix) ─────────
 
@@ -74,6 +82,9 @@ jest.mock('@/lib/cron/with-cron-lock', () => ({
 // ─── Fake Supabase with a PROGRAMMABLE failing update() ──────────────────────
 
 let mockUpdateShouldReject = false;
+let mockUpdateResolvedError: Record<string, unknown> | null = null;
+let mockInsertShouldReject = false;
+let mockInsertResolvedError: Record<string, unknown> | null = null;
 const mockUpdatePayloads: Array<Record<string, any>> = [];
 
 jest.mock('@/lib/supabase', () => ({
@@ -85,7 +96,19 @@ jest.mock('@/lib/supabase', () => ({
             const chain: any = {
                 insert: () => chain,
                 select: () => chain,
-                single: async () => ({ data: { id: 'run-1' } }),
+                // Chair R327.4: the insert path must handle BOTH failure
+                // shapes — a rejected promise (transport fault) and a
+                // RESOLVED { data: null, error } (ordinary PostgREST DB
+                // error, the documented supabase-js contract).
+                single: async () => {
+                    if (mockInsertShouldReject) {
+                        throw new Error('supabase: insert transport failure (connection reset)');
+                    }
+                    if (mockInsertResolvedError) {
+                        return { data: null, error: mockInsertResolvedError };
+                    }
+                    return { data: { id: 'run-1' } };
+                },
                 update: (payload: Record<string, any>) => {
                     mockUpdatePayloads.push(payload);
                     if (mockUpdateShouldReject) {
@@ -98,7 +121,15 @@ jest.mock('@/lib/supabase', () => ({
                                 ),
                         };
                     }
-                    return { eq: () => Promise.resolve({}) };
+                    // Chair R327.4: resolved PostgREST error shape on update.
+                    return {
+                        eq: () =>
+                            Promise.resolve(
+                                mockUpdateResolvedError
+                                    ? { data: null, error: mockUpdateResolvedError }
+                                    : {}
+                            ),
+                    };
                 },
                 eq: () => chain,
             };
@@ -134,13 +165,19 @@ const PERSIST_FAIL = 'supabase: connection terminated unexpectedly';
 
 beforeEach(() => {
     mockUpdateShouldReject = false;
+    mockUpdateResolvedError = null;
+    mockInsertShouldReject = false;
+    mockInsertResolvedError = null;
     mockUpdatePayloads.length = 0;
     (captureException as jest.Mock).mockClear();
+    (captureMessage as jest.Mock).mockClear();
     jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
     (console.error as jest.Mock).mockRestore();
+    (console.warn as jest.Mock).mockRestore();
 });
 
 describe.each(MONITORED_ROUTES)(
@@ -204,6 +241,169 @@ describe.each(MONITORED_ROUTES)(
 
             expect(mockUpdatePayloads.length).toBeGreaterThan(0);
             expect(mockUpdatePayloads[0].status).toBe('success');
+        });
+    }
+);
+
+// ─── Chair correction R327.4: resolved { data, error } contract ───────────────
+//
+// supabase-js does NOT reject on ordinary PostgREST database errors — it
+// resolves { data: null, error }. The rejection tests above cover transport
+// faults only; these tests lock in the RESOLVED-error contract on all three
+// cron_runs writes (start insert, completion update, failure update).
+
+describe.each(MONITORED_ROUTES)(
+    'withCronMonitoring resolved-error injection — /api/cron/%s (Chair R327.4)',
+    (name, GET) => {
+        // Realistic PostgrestError shape (permission denied on cron_runs).
+        const POSTGREST_ERR = {
+            message: 'permission denied for table cron_runs',
+            code: '42501',
+            details: null,
+            hint: null,
+        };
+
+        it('start insert RESOLVES with a PostgREST error → handler still executes, no update attempted, structured secondary diagnostic emitted', async () => {
+            mockInsertResolvedError = { ...POSTGREST_ERR };
+            mockProgrammed = {
+                outcome: 'completed',
+                value: { success: true, status: 'success', processed: 7 },
+            };
+
+            const res = await GET(makeReq(name));
+
+            // Business outcome unchanged: completed work stays completed.
+            expect(res.status).toBe(200);
+            const body = await res.json();
+            expect(body.success).toBe(true);
+            expect(body.processed).toBe(7);
+            expect(captureException).not.toHaveBeenCalled();
+
+            // No runId → no completion/failure update attempted at all.
+            expect(mockUpdatePayloads.length).toBe(0);
+
+            // Secondary diagnostics: structured fields (code + message).
+            expect(console.warn).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs start-insert'),
+                expect.stringContaining('42501')
+            );
+            expect(console.warn).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs start-insert'),
+                expect.stringContaining('permission denied for table cron_runs')
+            );
+            expect(captureMessage).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs start-insert'),
+                expect.objectContaining({ level: 'warning' })
+            );
+        });
+
+        it('start insert REJECTS (transport fault) → handler still executes — monitoring failure never blocks business work', async () => {
+            mockInsertShouldReject = true;
+            mockProgrammed = {
+                outcome: 'completed',
+                value: { success: true, status: 'success', processed: 5 },
+            };
+
+            // Pre-fix (R327.4): the un-guarded insert rejection escaped the
+            // wrapper entirely — the route promise itself rejected and the
+            // handler never ran.
+            const res = await GET(makeReq(name));
+
+            expect(res.status).toBe(200);
+            const body = await res.json();
+            expect(body.success).toBe(true);
+            expect(body.processed).toBe(5);
+            expect(captureException).not.toHaveBeenCalled();
+            expect(mockUpdatePayloads.length).toBe(0);
+            expect(console.error).toHaveBeenCalledWith(
+                expect.stringContaining('Failed to insert cron_runs start row'),
+                expect.any(Error)
+            );
+        });
+
+        it('completion update RESOLVES with a PostgREST error → business success NOT flipped, update attempted, structured secondary diagnostic emitted', async () => {
+            mockUpdateResolvedError = { ...POSTGREST_ERR };
+            mockProgrammed = {
+                outcome: 'completed',
+                value: { success: true, status: 'success', processed: 3 },
+            };
+
+            const res = await GET(makeReq(name));
+
+            expect(res.status).toBe(200);
+            const body = await res.json();
+            expect(body.success).toBe(true);
+            expect(body.processed).toBe(3);
+            expect(captureException).not.toHaveBeenCalled();
+
+            // The truthful update was attempted before the error came back.
+            expect(mockUpdatePayloads.length).toBeGreaterThan(0);
+            expect(mockUpdatePayloads[0].status).toBe('success');
+
+            expect(console.warn).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs completion-update'),
+                expect.stringContaining('42501')
+            );
+            expect(captureMessage).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs completion-update'),
+                expect.objectContaining({ level: 'warning' })
+            );
+        });
+
+        it('failure update RESOLVES with a PostgREST error → 500 with the ORIGINAL handler error, Sentry captures the ORIGINAL error, diagnostic emitted', async () => {
+            mockUpdateResolvedError = { ...POSTGREST_ERR };
+            mockProgrammed = {
+                outcome: 'handler-failed',
+                error: new Error('PaymentGatewayTimeout: upstream 504'),
+            };
+
+            const res = await GET(makeReq(name));
+
+            expect(res.status).toBe(500);
+            const body = await res.json();
+            expect(body.success).toBe(false);
+            expect(String(body.error)).toContain('PaymentGatewayTimeout');
+            expect(String(body.error)).not.toMatch(new RegExp(PERSIST_FAIL, 'i'));
+
+            // The PRIMARY failure reaches Sentry — not the persistence error.
+            expect(captureException).toHaveBeenCalledTimes(1);
+            const captured = (captureException as jest.Mock).mock.calls[0][0] as Error;
+            expect(String(captured?.message ?? captured)).toContain('PaymentGatewayTimeout');
+
+            // The resolved persistence error is secondary evidence.
+            expect(console.warn).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs failure-update'),
+                expect.stringContaining('42501')
+            );
+            expect(captureMessage).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs failure-update'),
+                expect.objectContaining({ level: 'warning' })
+            );
+        });
+
+        it('start insert RESOLVES with an error + handler fails → 500 with ORIGINAL error, no update attempted, start-insert diagnostic emitted', async () => {
+            mockInsertResolvedError = { ...POSTGREST_ERR };
+            mockProgrammed = {
+                outcome: 'handler-failed',
+                error: new Error('PaymentGatewayTimeout: upstream 504'),
+            };
+
+            const res = await GET(makeReq(name));
+
+            expect(res.status).toBe(500);
+            const body = await res.json();
+            expect(String(body.error)).toContain('PaymentGatewayTimeout');
+            expect(captureException).toHaveBeenCalledTimes(1);
+            const captured = (captureException as jest.Mock).mock.calls[0][0] as Error;
+            expect(String(captured?.message ?? captured)).toContain('PaymentGatewayTimeout');
+
+            // No runId → neither update path was attempted.
+            expect(mockUpdatePayloads.length).toBe(0);
+
+            expect(console.warn).toHaveBeenCalledWith(
+                expect.stringContaining('cron_runs start-insert'),
+                expect.stringContaining('42501')
+            );
         });
     }
 );

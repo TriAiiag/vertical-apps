@@ -64,6 +64,47 @@ interface CronResult {
 }
 
 /**
+ * Chair correction R327.4 on PR #159 — secondary diagnostics for a cron_runs
+ * write that Supabase RESOLVED with an error. PostgREST returns ordinary
+ * database errors (permission, constraint, missing column, server-side
+ * query error) as `{ data: null, error }` rather than rejecting, so an
+ * uninspected return value silently swallows them. This alert mirrors
+ * alertReleaseUncertain's C2 pattern: warning-level Sentry capture plus
+ * structured stdout (code / message / details / hint — the PostgrestError
+ * fields, defensively typed). NEVER throws, so monitoring degradation can
+ * never replace the business outcome or the original handler error.
+ */
+async function alertCronRunsPersistDegraded(
+    cronName: string,
+    stage: 'start-insert' | 'completion-update' | 'failure-update',
+    err: unknown
+): Promise<void> {
+    const e = (err ?? {}) as Record<string, unknown>;
+    const structured = {
+        code: typeof e.code === 'string' ? e.code : null,
+        message: typeof e.message === 'string' ? e.message : String(err),
+        details: typeof e.details === 'string' ? e.details : null,
+        hint: typeof e.hint === 'string' ? e.hint : null,
+    };
+    console.warn(
+        `[Cron:${cronName}] cron_runs ${stage} returned an error — monitoring degraded, business outcome unaffected:`,
+        JSON.stringify(structured)
+    );
+    try {
+        const Sentry = await import('@sentry/nextjs');
+        Sentry.captureMessage(
+            `[Cron:${cronName}] cron_runs ${stage} failed — monitoring degraded`,
+            {
+                level: 'warning',
+                extra: { cronName, stage, ...structured },
+            }
+        );
+    } catch {
+        // Sentry unavailable — the console.warn above is the durable record.
+    }
+}
+
+/**
  * Wraps a cron handler with monitoring: records to cron_runs table,
  * captures errors to Sentry, returns appropriate HTTP status.
  */
@@ -80,17 +121,36 @@ export async function withCronMonitoring(
     const startedAt = new Date().toISOString();
 
     // 2. Record start ('running' — see correction note #1 above)
-    const { data: runRecord } = await supabase
-        .from('cron_runs')
-        .insert({
-            cron_name: cronName,
-            status: 'running',
-            started_at: startedAt,
-        })
-        .select('id')
-        .single();
-
-    const runId = runRecord?.id;
+    //    Chair correction R327.4 on PR #159: supabase-js resolves ORDINARY
+    //    PostgREST database errors as { data: null, error } — it does NOT
+    //    reject — so the returned error must be inspected or a failed
+    //    start-row write is silently treated as success. Transport faults
+    //    can still reject. POLICY (C4, made explicit per R327.4): a
+    //    monitoring-row failure NEVER blocks handler execution — the
+    //    business run proceeds and the failure is recorded as secondary
+    //    evidence; it is never counted as a successful monitor write.
+    let runId: string | number | undefined;
+    try {
+        const { data: runRecord, error: insertError } = await supabase
+            .from('cron_runs')
+            .insert({
+                cron_name: cronName,
+                status: 'running',
+                started_at: startedAt,
+            })
+            .select('id')
+            .single();
+        if (insertError) {
+            await alertCronRunsPersistDegraded(cronName, 'start-insert', insertError);
+        } else {
+            runId = runRecord?.id;
+        }
+    } catch (insertErr) {
+        console.error(
+            `[Cron:${cronName}] Failed to insert cron_runs start row — handler executes anyway (monitoring degraded):`,
+            insertErr
+        );
+    }
 
     try {
         // 3. Execute the actual cron logic
@@ -111,7 +171,7 @@ export async function withCronMonitoring(
             // happened (duplicate payment/payout risk). Monitoring
             // degradation is secondary evidence, never the primary outcome.
             try {
-                await supabase
+                const { error: updateError } = await supabase
                     .from('cron_runs')
                     .update({
                         status: outcome ? 'partial' : (result.success ? 'success' : 'partial'),
@@ -137,6 +197,12 @@ export async function withCronMonitoring(
                             : (result.metadata ?? undefined),
                     })
                     .eq('id', runId);
+                // Chair R327.4: a PostgREST error on the completion write
+                // RESOLVES — without this branch a permission/constraint/
+                // query failure is silently discarded as if the row landed.
+                if (updateError) {
+                    await alertCronRunsPersistDegraded(cronName, 'completion-update', updateError);
+                }
             } catch (persistErr) {
                 console.error(
                     `[Cron:${cronName}] Failed to persist cron_runs completion — business outcome preserved:`,
@@ -180,7 +246,7 @@ export async function withCronMonitoring(
         // infrastructure error before the 500 response below.
         if (runId) {
             try {
-                await supabase
+                const { error: failureUpdateError } = await supabase
                     .from('cron_runs')
                     .update({
                         status: 'failed',
@@ -188,6 +254,12 @@ export async function withCronMonitoring(
                         error_message: error?.message || String(error),
                     })
                     .eq('id', runId);
+                // Chair R327.4: same resolved-error contract on the failure
+                // write — secondary diagnostics only, the ORIGINAL handler
+                // error stays the reported primary failure.
+                if (failureUpdateError) {
+                    await alertCronRunsPersistDegraded(cronName, 'failure-update', failureUpdateError);
+                }
             } catch (persistErr) {
                 console.error(
                     `[Cron:${cronName}] Failed to persist cron_runs failure row — original error still reported:`,
