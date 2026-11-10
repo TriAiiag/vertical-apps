@@ -20,7 +20,7 @@
 // Domain logic (calculateTCS, PAN validation, Indian FY math) stays in
 // TypeScript — single source of truth; the RPCs own only write atomicity.
 
-import { NextRequest } from "next/server";
+import { NextResponse, NextRequest } from "next/server";
 import { requireCronSecret } from "@/lib/security/route-guards";
 import { withCronLock, flagReleaseUncertainResponse } from "@/lib/cron/with-cron-lock";
 import { apiSuccess, apiError } from "@/lib/api-utils";
@@ -187,12 +187,18 @@ async function handlePayout(req: NextRequest): Promise<Response> {
   }
   if (result.status === 'skipped-lock-busy') {
       // HTTP 200 for scheduler compatibility; the body states the skip —
-      // this is NOT a business success.
-      return apiSuccess({
-          status: 'LOCKED',
-          skipped: true,
-          message: 'Concurrent job is active — this invocation performed no business work',
-      });
+      // NOT a business success (AG review G-1 on PR #159: WO §3 requires a
+      // lock-busy skip to be NON-success so external callers inspecting
+      // body.success do not record a completed run for work that never ran).
+      return NextResponse.json(
+          {
+              success: false,
+              skipped: true,
+              status: 'LOCKED',
+              message: 'Concurrent job is active — this invocation performed no business work',
+          },
+          { status: 200 }
+      );
   }
   if (result.status === 'acquire-failed') {
       console.error('[Payout] cron lock acquisition (Redis) failed:', result.error);

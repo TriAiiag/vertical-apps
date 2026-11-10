@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
 import { withCronMonitoring } from "@/lib/cron-monitoring";
 import { withCronLock } from "@/lib/cron/with-cron-lock";
-// flagReleaseUncertainResponse not needed here: the monitored mapping below
-// surfaces release-uncertainty via the CronResult body + cron_runs telemetry.
+// flagReleaseUncertainResponse is not called directly here: withCronMonitoring
+// stamps X-Cron-Lock-Release: uncertain on the response for
+// completed_release_uncertain outcomes (AG review G-4 on PR #159), alongside
+// the CronResult body + cron_runs telemetry below.
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";

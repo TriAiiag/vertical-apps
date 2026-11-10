@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server';
+import { NextResponse, NextRequest } from 'next/server';
 import { getSupabaseServerAdmin } from '@/lib/supabase';
 import { OpenMeteoWeatherAdapter } from '@/lib/adapters/open-meteo-weather-adapter';
 import { marketStressEngine } from '@/lib/market/market-stress-engine';
@@ -158,12 +158,18 @@ export async function GET(req: NextRequest) {
     }
     if (result.status === 'skipped-lock-busy') {
         // HTTP 200 for scheduler compatibility; the body states the skip —
-        // this is NOT a business success.
-        return apiSuccess({
-            status: 'LOCKED',
-            skipped: true,
-            message: 'Concurrent job is active — this invocation performed no business work',
-        });
+        // NOT a business success (AG review G-1 on PR #159: WO §3 requires a
+        // lock-busy skip to be NON-success so external callers inspecting
+        // body.success do not record a completed run for work that never ran).
+        return NextResponse.json(
+            {
+                success: false,
+                skipped: true,
+                status: 'LOCKED',
+                message: 'Concurrent job is active — this invocation performed no business work',
+            },
+            { status: 200 }
+        );
     }
     if (result.status === 'acquire-failed') {
         console.error('[PriceUpdateCron] cron lock acquisition (Redis) failed:', result.error);

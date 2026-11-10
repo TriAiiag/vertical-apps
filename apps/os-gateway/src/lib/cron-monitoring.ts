@@ -116,7 +116,18 @@ export async function withCronMonitoring(
                         : outcome === 'completed_release_uncertain'
                             ? 'handler completed; Redis lock release failed — TTL fallback active'
                             : undefined,
-                    metadata: outcome ? { outcome } : undefined,
+                    // AG review G-3 on PR #159: MERGE the outcome into any
+                    // handler-provided metadata instead of clobbering it —
+                    // the handler's diagnostic fields survive alongside the
+                    // outcome classification.
+                    metadata: outcome
+                        ? {
+                              ...(result.metadata && typeof result.metadata === 'object' && !Array.isArray(result.metadata)
+                                  ? (result.metadata as Record<string, unknown>)
+                                  : {}),
+                              outcome,
+                          }
+                        : (result.metadata ?? undefined),
                 })
                 .eq('id', runId);
         }
@@ -137,11 +148,16 @@ export async function withCronMonitoring(
 
         // 5. Return appropriate status
         // 🔐 O-2 FIX: Return non-200 on partial failure
-        if (result.success) {
-            return NextResponse.json(result);
-        } else {
-            return NextResponse.json(result, { status: 207 }); // Multi-Status
+        // AG review G-4 on PR #159: monitored routes must carry the same
+        // X-Cron-Lock-Release header the direct routes stamp via
+        // flagReleaseUncertainResponse — release uncertainty is visible on
+        // BOTH 200 (work done, TTL fallback) and 207 (work done + partial
+        // internal failure) responses.
+        const response = NextResponse.json(result, { status: result.success ? 200 : 207 }); // Multi-Status on partial
+        if (result.outcome === 'completed_release_uncertain') {
+            response.headers.set('X-Cron-Lock-Release', 'uncertain');
         }
+        return response;
 
     } catch (error: any) {
         // 6. Record failure
@@ -271,6 +287,40 @@ export async function checkCronHealth(): Promise<CronResult> {
                 `${cron.name}: STALE — last ran ${hoursSinceRun.toFixed(1)}h ago ` +
                 `(expected every ${cron.maxIntervalHours}h)`
             );
+        }
+
+        // AG review G-2 on PR #159 — BUSINESS-WORK staleness, orthogonal to
+        // the row-recency check above. WO-CRON-TRUTH-001's partial rows are
+        // written on EVERY scheduled invocation (skips included) with
+        // started_at = NOW(), so measuring recency from the newest row can
+        // never catch a chronic lock-busy skip loop: the newest row is
+        // always fresh. A chronically skipped cron therefore reported 100%
+        // healthy. Staleness of actual business work must be measured from
+        // the last run that genuinely completed (status = 'success').
+        const { data: lastSuccess } = await supabase
+            .from('cron_runs')
+            .select('started_at')
+            .eq('cron_name', cron.name)
+            .eq('status', 'success')
+            .order('started_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if (!lastSuccess) {
+            alerts.push(
+                `${cron.name}: NO SUCCESSFUL RUN EVER — every recorded run is ` +
+                `partial/failed (chronic skip or failure; last row at ${lastRun.started_at})`
+            );
+        } else {
+            const hoursSinceSuccess =
+                (Date.now() - new Date(lastSuccess.started_at).getTime()) / (1000 * 60 * 60);
+            if (hoursSinceSuccess > cron.maxIntervalHours * 2) {
+                alerts.push(
+                    `${cron.name}: STALE BUSINESS WORK — last successful run was ` +
+                    `${hoursSinceSuccess.toFixed(1)}h ago (expected every ${cron.maxIntervalHours}h); ` +
+                    `recent invocations are skipping or failing`
+                );
+            }
         }
     }
 

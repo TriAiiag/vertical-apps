@@ -165,13 +165,16 @@ beforeEach(() => {
 // ─── Direct routes (no withCronMonitoring) ────────────────────────────────────
 
 describe.each(DIRECT_ROUTES)('caller matrix — /api/cron/%s (direct)', (name, GET) => {
-    it('skipped-lock-busy → HTTP 200 (scheduler compat) with a body that states the skip', async () => {
+    it('skipped-lock-busy → HTTP 200 (scheduler compat) with a NON-success body (WO §3 / AG G-1)', async () => {
         mockProgrammed = { outcome: 'skipped-lock-busy' };
         const res = await GET(makeReq(name));
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.success).toBe(true);
+        // AG review G-1 fix: a lock-busy skip must NOT emit success:true —
+        // external callers inspecting body.success must not record a
+        // completed run for a job that performed no business work.
+        expect(body.success).toBe(false);
         expect(body.skipped).toBe(true);
         expect(body.status).toBe('LOCKED');
         expect(String(body.message)).toMatch(/skip|concurrent|active/i);
@@ -284,6 +287,10 @@ describe.each(MONITORED_ROUTES)('caller matrix — /api/cron/%s (monitored)', (n
         const res = await GET(makeReq(name));
 
         expect(res.status).toBe(200);
+        // AG review G-4 fix: monitored routes carry the same
+        // X-Cron-Lock-Release header the direct routes stamp via
+        // flagReleaseUncertainResponse.
+        expect(res.headers.get('X-Cron-Lock-Release')).toBe('uncertain');
         const body = await res.json();
         expect(body.success).toBe(true);
         expect(body.status).toBe('completed_release_uncertain');
@@ -295,6 +302,30 @@ describe.each(MONITORED_ROUTES)('caller matrix — /api/cron/%s (monitored)', (n
         expect(String(upd.error_message)).toMatch(/release/i);
         // "Alert appropriately": warning-level message capture.
         expect(captureMessage).toHaveBeenCalled();
+    });
+
+    it('completed-release-uncertain with handler metadata → metadata MERGED with outcome, not clobbered (AG G-3)', async () => {
+        mockProgrammed = {
+            outcome: 'completed-release-uncertain',
+            value: {
+                success: true,
+                status: 'success',
+                sent_count: 5,
+                metadata: { batch_id: 'b-102', channel: 'whatsapp' },
+            },
+            releaseError: new Error('redis DEL failed'),
+        };
+        const res = await GET(makeReq(name));
+
+        expect(res.status).toBe(200);
+        const upd = lastUpdate();
+        expect(upd.status).toBe('partial');
+        // The handler's own diagnostic fields survive; the outcome is added.
+        expect(upd.metadata).toEqual({
+            batch_id: 'b-102',
+            channel: 'whatsapp',
+            outcome: 'completed_release_uncertain',
+        });
     });
 
     it('completed → 200 + cron_runs success (unchanged behavior)', async () => {
