@@ -22,9 +22,10 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'mock-anon-key';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key';
 process.env.CRON_SECRET = 'test-cron-secret';
 
-const fakeRedis: { set: jest.Mock; del: jest.Mock } = {
+const fakeRedis: { set: jest.Mock; del: jest.Mock; eval: jest.Mock } = {
     set: jest.fn(),
     del: jest.fn(),
+    eval: jest.fn(),
 };
 
 jest.mock('@upstash/redis', () => ({
@@ -53,8 +54,9 @@ describe('S5a — orphaned lock (crash mid-transaction) blocks duplicates until 
             return Promise.resolve(true);
         });
         // Run 1 acquires, work succeeds, but the process dies BEFORE release:
-        // del rejects — simulating the crash (release never ran).
-        fakeRedis.del.mockRejectedValue(new Error('SIGKILL mid-transaction — release never ran'));
+        // the compare-and-delete EVAL rejects — simulating the crash (release
+        // never ran). (WO-CRON-FENCE-002: release boundary is the EVAL.)
+        fakeRedis.eval.mockRejectedValue(new Error('SIGKILL mid-transaction — release never ran'));
 
         const work1 = jest.fn(() => Promise.resolve('ran-once'));
         const r1 = await withCronLock('cron:payout', 300, work1);
@@ -77,7 +79,7 @@ describe('S5a — orphaned lock (crash mid-transaction) blocks duplicates until 
         // Simulate: expire by re-dating the stored expiry into the past.
         for (const [k, v] of store) store.set(k, v - 301_000);
         // The crash is over: release works again for the resumed run
-        fakeRedis.del.mockResolvedValue(true);
+        fakeRedis.eval.mockResolvedValue(1);
 
         // Run 3 acquires the expired lock and the work resumes
         const work3 = jest.fn(() => Promise.resolve('resumed'));
@@ -101,7 +103,7 @@ const server = setupServer(
 beforeAll(() => {
     // Real lock path for the route: acquire succeeds, release succeeds
     fakeRedis.set.mockResolvedValue(true);
-    fakeRedis.del.mockResolvedValue(true);
+    fakeRedis.eval.mockResolvedValue(1);
     server.listen({ onUnhandledRequest: 'bypass' });
 });
 afterEach(() => {
