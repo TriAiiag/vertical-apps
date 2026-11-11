@@ -134,6 +134,8 @@ describe('L1 Property: Daily P&L Arithmetic Invariant (v9 Option B)', () => {
         // echo it verbatim (pass-through) and keep the numeric sections
         // free of NaN — which is what made the OLD property's unconditional
         // `not.toContain('NaN')` self-contradictory for this input class.
+        // The "undefined" variant pins the same class for the other banned
+        // token (Chair R327.7: deterministic NaN and undefined regressions).
         const res = calculatePnL([], []);
         const summary = generatePnLWhatsAppSummary(res, 'NaN ');
         expect(summary).toBe(`📊 P&L NaN \nRevenue: ₹0 (Online ₹0 + COD ₹0)\nExpenses: ₹0 (None)\nNet Profit: ₹0`);
@@ -142,6 +144,14 @@ describe('L1 Property: Daily P&L Arithmetic Invariant (v9 Option B)', () => {
         const body = bodyLines.join('\n');
         expect(body).not.toContain('NaN');
         expect(body).not.toContain('undefined');
+
+        const undefinedLabelSummary = generatePnLWhatsAppSummary(res, 'undefined');
+        expect(undefinedLabelSummary).toBe(`📊 P&L undefined\nRevenue: ₹0 (Online ₹0 + COD ₹0)\nExpenses: ₹0 (None)\nNet Profit: ₹0`);
+        const [undefinedHeader, ...undefinedBodyLines] = undefinedLabelSummary.split('\n');
+        expect(undefinedHeader).toBe('📊 P&L undefined');
+        const undefinedBody = undefinedBodyLines.join('\n');
+        expect(undefinedBody).not.toContain('NaN');
+        expect(undefinedBody).not.toContain('undefined');
     });
 
     test('Regression (input contract): every production dateLabel shape renders exactly', () => {
