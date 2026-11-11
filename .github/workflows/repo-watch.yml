@@ -24,12 +24,17 @@ jobs:
       issues: read
       pull-requests: read
       checks: read
+      statuses: read
+      actions: read
     steps:
       - name: Checkout watcher source
         uses: actions/checkout@v4
 
       - name: Validate watcher syntax
         run: node --check scripts/ops/repo-watch.mjs
+
+      - name: Run watcher unit tests
+        run: node --test scripts/ops/repo-watch.test.mjs
 
       - name: Build daily repository report
         env:
