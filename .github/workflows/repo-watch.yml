@@ -1,0 +1,39 @@
+name: Daily Repository Watch
+
+"on":
+  schedule:
+    # 09:47 Asia/Kolkata; avoid the top-of-hour Actions scheduling peak.
+    - cron: '47 9 * * *'
+      timezone: 'Asia/Kolkata'
+  workflow_dispatch:
+
+concurrency:
+  group: daily-repo-watch
+  cancel-in-progress: false
+
+# Deny all permissions by default; grant only the reads required by this job.
+permissions: {}
+
+jobs:
+  report:
+    name: Read-only repository activity and CI report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+    steps:
+      - name: Checkout watcher source
+        uses: actions/checkout@v4
+
+      - name: Validate watcher syntax
+        run: node --check scripts/ops/repo-watch.mjs
+
+      - name: Build daily repository report
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/ops/repo-watch.mjs
