@@ -180,3 +180,14 @@
   - [x] Move 4 (B-3 Eval Harness Fix): Repaired jayeon_evals_behavioral.py to use --rootdir _REPO_ROOT and portable cache, eliminating Windows collection errors; all 11 behavioral tests execute honestly with real PASSED counts.
   - [x] Move 5 (Oracle Sweep): 106/106 evals PASS, SCA 0 findings, 6/6 TypeScript compile units clean.
   - [x] Move 6 (Live DB Runbook): Formulated paste-ready SQL script for Owner execution in Supabase SQL editor.
+
+## R346 Batch A — Truth Pass (Track/Trace/TrustPanel/Confidence) [IN PROGRESS]
+- [ ] R346-preflight: worktree at fe9940a9, branch fix/r346-truth-pass-batch-a (DONE 2026-11-12: verified main==fe9940a9 via ls-remote; branch absent; isolated worktree created)
+- [ ] R346-baseline: evals 106/106 PASS, SCA 0 findings, tsc 6/6 exit 0, jest 634 passed/1 skipped (DONE, outputs in #103 receipt)
+- [x] R346-red: red-first suite added, demonstrated RED on untouched baseline (gateway 5 suites: 38 failed/4 passed + module-not-found; SPA 3 suites: 12 failed/4 passed; outputs in #103 receipt)
+- [x] R346-A: confidence relabel DONE (products route aiConfidence/status strings; TrustBadge AI-confidence label + null-gating; track || 95 removed; trace route aiConfidence; grade from trust envelope only)
+- [x] R346-B: track page purge DONE (OrderProofPanel + OrderTimeline extracted; all B1-B7 tokens gone; created_at labeled "Order placed"; grep proof 0 hits)
+- [x] R346-C: trace honesty DONE (single scan event; hero/ledger claims replaced; hasCoordinates; null identities; grade from source record only)
+- [x] R346-D: TrustPanel grounding DONE (neutral order-status panel; no grade; "Order Placed"; ratings + disclaimer preserved; App wiring source-pinned)
+- [x] R346-gates: gateway jest 71 suites/688+1skip PASS; SPA jest 22 PASS; tsc 6/6 exit 0; lint changed files 0 (full-suite gateway lint = pre-existing #63 debt, untouched files); evals 106/106; SCA 0; SPA build 0; gateway build BLOCKED pre-existing (react-is peer missing from lockfile — proven on baseline by stash build, registered in NEW_FINDINGS.md)
+- [ ] R346-ship: receipt to #103, branch pushed, one DRAFT PR

@@ -238,14 +238,21 @@ export async function GET(req: NextRequest) {
         unit: p.unit || 'kg',
         arbiter_status: p.arbiter_status ?? null,
         category: p.category ?? null,
+        // R346 Batch A (T4 trust pass, R345 A1/K7): the status string must
+        // describe the AI scan — never imply laboratory/chemical/food-safety
+        // certification. "Verified Clean" is retired.
         status: p.arbiter_status === 'SAFE'
-          ? 'Verified Clean'
+          ? 'AI Scan: Clear'
           : p.arbiter_status === 'MONITOR'
-          ? 'Under Monitoring'
+          ? 'AI Scan: Monitor'
           : p.purity_score
           ? 'AI Assessed'
           : 'Awaiting Scan',
-        verifyScore: p.purity_score ?? null,
+        // R346 A: purity_score stores Math.round(arbiter classifier
+        // confidence) — exposed under its accurate name. `verifyScore` is
+        // REMOVED (public contract change, documented in the R346 receipt;
+        // all in-repo consumers updated in this commit). Nulls stay null.
+        aiConfidence: p.purity_score ?? null,
         lastScanAt: p.last_scan_at,
         acousticNote: p.acoustic_note,
         lastDecisionId: p.last_decision_id,

@@ -285,3 +285,11 @@
 - Why it matters: Violates Non-Negotiable #1 (no mock UI promises) and creates ugly broken visual states for real shoppers.
 - Fix applied: (1) Purged dead Pod button; (2) added useState image error tracking with honest 🌿 badge fallback; (3) added Telugu-first empty state overlay; (4) restored Telugu sentence-final danda.
 - Suggested eval probe: apps/os-gateway/src/__tests__/store/wo-c-storefront-triage.test.ts pins all 4 invariants.
+
+## 2026-11-12 — Gateway `next build` fails: recharts peer `react-is` absent from lockfile (found during R346)
+- Status: [PENDING]
+- What I found: `npm run build` in apps/os-gateway fails with `Module not found: Can't resolve 'react-is'` (webpack), traced to `recharts/es6/util/ReactUtils.js` imported by `src/app/admin/arbiter-dashboard/page.tsx`. `react-is` is a recharts peer dependency (^16||^17||^18||^19) that is NOT present in package-lock.json and NOT installed by `npm ci`. Proven pre-existing-on-main by bisect-style stash build: main@fe9940a9 fails with the identical error before any R346 changes.
+- Where: apps/os-gateway/src/app/admin/arbiter-dashboard/page.tsx (consumer); package-lock.json (missing peer); node_modules (absent).
+- Why it matters: High — the gateway production build cannot complete on any checkout with the current lockfile; the J-lane CI build will fail the moment Actions billing is restored (#53).
+- Fix applied: None yet (R346 scope guard forbids dependency/lockfile changes in the Batch A branch — reported for Chair/owner adjudication per the operating discipline).
+- Suggested eval probe: post-`npm ci` assertion that `require.resolve('react-is')` succeeds from apps/os-gateway, or a `npm ls react-is` gate.

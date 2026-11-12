@@ -96,12 +96,15 @@ function App() {
             />
             {activeOrder && (
               <div className="space-y-4">
-                <TrustPanel 
-                  sourceFarm="Verified partner farms"
-                  lastVerified={activeOrder.timestamp}
-                  grade={activeOrder.stage === 'delivery' ? 'A' : 'B'}
-                  verificationSource="Expert Council AI (Arbiter v2)"
-                  freshness="Harvest date on delivery"
+                {/* R346 Batch A (T4 trust pass, R345 D1-D5): the panel renders
+                    only real order fields - no fabricated provenance strings,
+                    no logistics-stage grade, no order time relabeled as
+                    verification. Scan detail lives on the gateway tracking
+                    page, linked from this tab and the market tab. */}
+                <TrustPanel
+                  orderId={activeOrder.id}
+                  statusLabel={activeOrder.label}
+                  placedAt={activeOrder.timestamp}
                 />
                 <DisputeEntry 
                   orderId={activeOrder.id || 'current'} 
@@ -186,6 +189,14 @@ function App() {
             </h3>
             <button className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-900 transition-colors">View All</button>
           </div>
+
+          {/* R346 Batch A (A-group): explicit non-lab disclaimer over the
+              product grid - scan scores are AI assessments. Telugu-first per
+              the repo non-negotiable; wording submitted for owner/native
+              Telugu review (AI does not certify vernacular adequacy). */}
+          <p className="text-[10px] text-stone-400 leading-relaxed">
+            స్కాన్ స్కోర్లు AI మూల్యాంకనాలు — ప్రయోగశాల పరీక్షలు కావు · Scan scores are AI assessments, not laboratory tests.
+          </p>
 
           <div className="grid grid-cols-2 gap-4">
             {loading ? (
