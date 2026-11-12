@@ -4,7 +4,6 @@ import { ArrowLeft, Phone, ShieldCheck, Search, Terminal } from "lucide-react";
 import Link from "next/link";
 import { getSupabase } from "../../../lib/supabase";
 import { OrderProofPanel, OrderTimeline, TrackOrderView } from "../../../components/track/order-proof-panel";
-import { queryBatchIntelligence, NLPResponse } from "../../../lib/mediator";
 
 /**
  * R346 Batch A (T4 trust pass) — order tracking page.
@@ -24,8 +23,18 @@ import { queryBatchIntelligence, NLPResponse } from "../../../lib/mediator";
  * - The proof sections render from real fields only (scan ref, AI
  *   confidence — null-gated, scan photo, acoustic note, last_scan_at) via
  *   the extracted OrderProofPanel; the logistics timeline via
- *   OrderTimeline. The Field Intelligence Q&A (mediator.ts) is P1 finding H
- *   — deliberately UNCHANGED in this Batch A branch.
+ *   OrderTimeline.
+ *
+ * R346.1 (Chair revision 6819877569): the customer-facing Field
+ * Intelligence Q&A form/result surface is TEMPORARILY REMOVED. The page
+ * was the only importer of the mediator library, whose canned answers
+ * still carry unsupported claims (P1 finding H — see the R346.1 dispatch
+ * and lib/mediator.ts for the exact strings). mediator.ts itself is
+ * deliberately UNCHANGED in this Batch A branch; the separate Batch B
+ * mediator-truthfulness work order will rewrite it and may then re-open
+ * this surface deliberately. No hidden-but-live handler, form, or input
+ * remains on this page — asserted by
+ * src/__tests__/r346/track-page-truth-source.test.ts.
  */
 
 interface Order {
@@ -42,9 +51,6 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
     const [proof, setProof] = useState<TrackOrderView | null>(null);
     const [loading, setLoading] = useState(true);
     const [orderId, setOrderId] = useState<string>('');
-    const [query, setQuery] = useState('');
-    const [isScanning, setIsScanning] = useState(false);
-    const [nlpResponse, setNlpResponse] = useState<NLPResponse | null>(null);
     const [isCancelling, setIsCancelling] = useState(false);
     const [cancelError, setCancelError] = useState("");
 
@@ -138,18 +144,6 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
         setLoading(false);
     };
 
-    const handleQuery = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!query.trim()) return;
-        setIsScanning(true);
-        setNlpResponse(null);
-        const res = await queryBatchIntelligence(query, {
-            master_purity_score: proof?.ai_confidence ?? undefined,
-        });
-        setNlpResponse(res);
-        setIsScanning(false);
-    };
-
     if (loading) {
         return (
             <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
@@ -233,8 +227,13 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                     <OrderTimeline status={order.status} />
                 </div>
 
-                {/* ✨ The Jayeone Oracle (Phase 4.5) — P1 finding H: mediator
-                    copy is deliberately unchanged in Batch A. */}
+                {/* ✨ Field Intelligence — R346.1: TEMPORARILY UNAVAILABLE.
+                    The Q&A form, its submission handler and the mediator
+                    import are removed from this page (the query surface was
+                    the only path that could surface the mediator's
+                    unsupported canned claims to customers — P1 finding H,
+                    Batch B). mediator.ts is deliberately unchanged; see the
+                    file header. No hidden-but-live handler or input remains. */}
                 <div className="mt-12 bg-black/40 border border-white/10 rounded-3xl p-6 relative overflow-hidden">
                     <div className="absolute top-0 right-0 p-6 opacity-5 pointer-events-none">
                         <Terminal size={100} />
@@ -244,42 +243,15 @@ export default function TrackOrderPage({ params }: { params: Promise<{ orderId: 
                             <Search className="text-emerald-500" size={18} />
                             Field Intelligence
                         </h3>
-                        <p className="text-neutral-500 text-xs mb-4">Ask our AI Mediator about this specific batch.</p>
-
-                        <form onSubmit={handleQuery} className="relative">
-                            <input
-                                type="text"
-                                value={query}
-                                onChange={(e) => setQuery(e.target.value)}
-                                placeholder="e.g. 'What is the AI scan confidence?' or 'Tell me about this order'"
-                                className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 pl-4 pr-12 text-sm text-white focus:outline-none focus:border-emerald-500/50 transition-all placeholder:text-neutral-600"
-                            />
-                            <button
-                                type="submit"
-                                disabled={isScanning || !query.trim()}
-                                aria-label="Ask the AI mediator"
-                                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-emerald-500 text-black rounded-xl hover:bg-emerald-400 transition-colors disabled:opacity-50 disabled:bg-neutral-800 disabled:text-neutral-500 flex items-center justify-center"
-                            >
-                                <ArrowLeft size={14} className="rotate-135" style={{ transform: "rotate(135deg)" }} />
-                            </button>
-                        </form>
-
-                        {/* Scanner / Result */}
-                        {(isScanning || nlpResponse) && (
-                            <div className="mt-4 p-4 bg-black/60 rounded-2xl border border-white/5 font-mono text-sm relative overflow-hidden">
-                                {isScanning ? (
-                                    <div className="flex items-center gap-3 text-emerald-500">
-                                        <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                                        <span className="uppercase tracking-widest text-[10px] font-bold">Scanning Field Data...</span>
-                                    </div>
-                                ) : nlpResponse && (
-                                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                                        <p className="text-emerald-400 font-bold mb-1">{nlpResponse.data}</p>
-                                        <p className="text-neutral-500 text-[10px] uppercase tracking-widest border-t border-white/10 pt-2 mt-2 inline-block">Source: {nlpResponse.context}</p>
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                        {/* Telugu-first per repo non-negotiable; wording is
+                            AI-drafted and still requires owner /
+                            qualified-human Telugu review before release. */}
+                        <p className="text-neutral-400 text-xs leading-relaxed">
+                            ఈ సేవ తాత్కాలికంగా అందుబాటులో లేదు · This feature is temporarily unavailable.
+                        </p>
+                        <p className="text-neutral-500 text-[10px] mt-2">
+                            We are improving the answers given about each batch. Your order status, timeline and support options above are unaffected.
+                        </p>
                     </div>
                 </div>
 

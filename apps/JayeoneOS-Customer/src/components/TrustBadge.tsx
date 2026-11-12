@@ -2,7 +2,9 @@ import React from 'react';
 import { ShieldCheck, ShieldAlert, Star, Sprout } from 'lucide-react';
 
 /**
- * R346 Batch A (T4 trust pass, R345 A1) — TrustBadge.
+ * R346 Batch A (T4 trust pass, R345 A1) — TrustBadge. Revised in R346.1
+ * (Chair 6819877569): status labels are now Telugu-first with English
+ * secondary, per the repo non-negotiable.
  *
  * - Status strings describe the AI scan ('AI Scan: Clear' | 'AI Scan:
  *   Monitor' | 'AI Assessed' | 'Awaiting Scan') — never laboratory,
@@ -12,6 +14,9 @@ import { ShieldCheck, ShieldAlert, Star, Sprout } from 'lucide-react';
  *   entirely when null (no fabricated default).
  * - The badge carries an explicit non-lab disclaimer via its title
  *   attribute; the grid-level disclaimer lives in App.tsx.
+ * - TELUGU WORDING IS AI-DRAFTED (R346.1 §5) and still requires owner /
+ *   qualified-human Telugu review before release — no native-language
+ *   adequacy is claimed.
  */
 
 export type TrustStatus =
@@ -19,6 +24,16 @@ export type TrustStatus =
   | 'AI Scan: Monitor'
   | 'AI Assessed'
   | 'Awaiting Scan';
+
+/** R346.1: Telugu-first rendering with the precise English status as
+ * secondary — the English string is also the API/status contract value,
+ * so it stays visible rather than being translated away. */
+const STATUS_LABELS: Record<TrustStatus, string> = {
+  'AI Scan: Clear': 'AI స్కాన్: క్లియర్ · AI Scan: Clear',
+  'AI Scan: Monitor': 'AI స్కాన్: నిఘా · AI Scan: Monitor',
+  'AI Assessed': 'AI మూల్యాంకనం · AI Assessed',
+  'Awaiting Scan': 'స్కాన్ రాలేదు · Awaiting Scan',
+};
 
 interface TrustBadgeProps {
     status: TrustStatus;
@@ -40,9 +55,9 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status, score, rating, r
                 : 'bg-amber-500/10 border-amber-500/20 text-amber-600'
             }`}>
                 {isScanned ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
-                <span className="text-[10px] font-black uppercase tracking-widest">
-                    {status}
-                    {score !== null && ` · ${score}% AI confidence`}
+                <span className="text-[10px] font-black tracking-widest">
+                    {STATUS_LABELS[status]}
+                    {score !== null && ` · AI నమ్మకం ${score}% (AI confidence)`}
                 </span>
             </div>
             {rating === null || rating === undefined || reviewCount === 0 ? (

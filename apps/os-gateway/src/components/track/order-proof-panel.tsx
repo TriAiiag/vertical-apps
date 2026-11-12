@@ -65,7 +65,10 @@ export function OrderProofPanel({ order }: { order: TrackOrderView }) {
             <div className="flex items-center justify-between mb-6 px-2">
                 <h3 className="font-bold text-white flex items-center gap-2">
                     <ShieldCheck className="text-emerald-500" />
-                    AI Scan Record
+                    {/* R346.1: Telugu-first with English secondary. Telugu
+                        wording is AI-drafted and still requires owner /
+                        qualified-human Telugu review before release. */}
+                    AI స్కాన్ రికార్డు (AI Scan Record)
                 </h3>
                 <span className="font-mono text-emerald-400 text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center gap-2">
                     <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -76,7 +79,7 @@ export function OrderProofPanel({ order }: { order: TrackOrderView }) {
             <div className="space-y-4">
                 {/* 1. The farmer's real scan photo */}
                 <div className="bg-black/60 border border-white/10 rounded-3xl p-4 flex gap-4">
-                    <ScanImage image={order.scouting_image} alt="Farmer's field scan photo" />
+                    <ScanImage image={order.scouting_image} alt="Farmer's field scan" />
                     <div className="py-2">
                         <h4 className="text-emerald-400 font-bold text-sm tracking-wide flex items-center gap-2">
                             <ScanSearch size={14} />
@@ -138,7 +141,7 @@ export function OrderProofPanel({ order }: { order: TrackOrderView }) {
                         <div className="rounded-2xl overflow-hidden border border-white/5">
                             <img
                                 src={order.scouting_image}
-                                alt="Product photo from the farmer's scan"
+                                alt="Product from the farmer's scan"
                                 className="w-full aspect-video object-cover"
                             />
                         </div>
@@ -185,7 +188,7 @@ const STAGES = [
     { key: "PENDING_HARVEST", label: "Pending Harvest", desc: "Your order is confirmed! We'll harvest your vegetables fresh from the field.", icon: Clock, emoji: "🌱" },
     { key: "HARVESTED", label: "Freshly Harvested", desc: "Your vegetables have been hand-picked and are being packed with care.", icon: Package, emoji: "🥬" },
     { key: "OUT_FOR_DELIVERY", label: "On the Way", desc: "Your delivery is en route! Keep your phone handy.", icon: Truck, emoji: "🚚" },
-    { key: "COMPLETED", label: "Delivered", desc: "Enjoy your fresh, natural vegetables from Jayeone Farm!", icon: CheckCircle, emoji: "✅" },
+    { key: "COMPLETED", label: "Delivered", desc: "Enjoy your fresh, natural vegetables from local participating farmers!", icon: CheckCircle, emoji: "✅" },
 ];
 
 export function OrderTimeline({ status }: { status: string }) {
