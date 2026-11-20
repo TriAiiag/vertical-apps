@@ -171,7 +171,7 @@ class Checker:
             text = p.read_text(encoding="utf-8", errors="replace")
             if "git merge" not in text:
                 continue
-            rel = str(p.relative_to(root))
+            rel = p.relative_to(root).as_posix()
             if not marked(text):
                 for i, line in enumerate(text.split("\n"), 1):
                     if "git merge" in line:
@@ -213,7 +213,7 @@ class Checker:
         text_files = [p for p in root.rglob("*")
                       if p.is_file() and p.suffix in (".md", ".mdc")
                       and ".git" not in p.parts]
-        contents = {str(p.relative_to(root)):
+        contents = {p.relative_to(root).as_posix():
                     p.read_text(encoding="utf-8", errors="replace")
                     for p in text_files}
         for needle in ("REVOKE EXECUTE ON", "NUMERIC(19,4)"):
