@@ -49,7 +49,7 @@ jobs:
 
   e2e:
     name: E2E Smoke + Persona Tests (Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # r225: 10 -> 20 min — the L2 persona suite adds five mobile-device
     # journeys incl. rural-2G emulation; dev-compile dominates first hits.
     timeout-minutes: 20
