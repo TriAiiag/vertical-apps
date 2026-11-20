@@ -1,13 +1,7 @@
 name: Behavioral Evals (Run Code)
 
-# Behavioral evals that run code and verify runtime/contract behavior.
-# Static + contract tests run on every PR (no Docker needed).
-# DB exploit tests activate when JAYEON_DATABASE_URL is provided
-# (e.g. a Postgres service container); otherwise they skip as NOT-RUN.
-#
-# NOT-RUN evals count as FAIL by default (strict). To treat them as pass,
-# set JAYEON_TREAT_NOT_RUN_AS_PASS=1 — but that is explicitly recorded in
-# the run output.
+# The automatic profile runs contract and Postgres cases. Listed HTTP cases
+# are reported as skipped, and every other selected case must pass.
 
 on:
   pull_request:
@@ -16,6 +10,7 @@ on:
       - 'apps/JayeoneOS-Native/**'
       - 'supabase/migrations/**'
       - '.agents/evals/**'
+      - '.github/workflows/behavioral-evals.yml'
   push:
     branches: [main]
   workflow_dispatch:
@@ -68,33 +63,32 @@ jobs:
       - name: Install Python dependencies
         run: python3 -m pip install -r .agents/evals/requirements-behavioral.txt
 
-      - name: Run behavioral evals
-        env:
-          JAYEON_REPO_ROOT: ${{ github.workspace }}
-          JAYEON_DATABASE_URL: postgres://eval:eval@localhost:5432/jayeon_eval
-          JAYEON_SKIP_SERVER: '1'
-        run: |
-          python3 .agents/evals/jayeon_evals_behavioral.py
-          EXIT_CODE=$?
-          if [ $EXIT_CODE -ne 0 ]; then
-            echo "::error::Behavioral evals FAILED — runtime bug or contract drift confirmed."
-            exit 1
-          fi
-          echo "All behavioral evals passed (runtime + contract verified)."
+      - name: Test behavioral report handling
+        run: python3 -m pytest .agents/evals/test_behavioral_adapter.py -q
 
-      - name: Run full 106-eval suite (CI Gate)
+      - name: Run behavioral evals (no HTTP)
+        id: behavioral
         env:
           JAYEON_REPO_ROOT: ${{ github.workspace }}
           JAYEON_DATABASE_URL: postgres://eval:eval@localhost:5432/jayeon_eval
           JAYEON_SKIP_SERVER: '1'
-        run: |
-          python3 .agents/evals/jayeon_evals.py
-          EXIT_CODE=$?
-          if [ $EXIT_CODE -ne 0 ]; then
-            echo "::error::Full eval suite FAILED — merge blocked."
-            exit 1
-          fi
-          echo "All 106 evals passed in CI environment."
+        run: python3 .agents/evals/jayeon_evals_behavioral.py --report "$RUNNER_TEMP/behavioral-results.json"
+
+      - name: Upload behavioral case evidence
+        if: ${{ !cancelled() && steps.behavioral.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: behavioral-results
+          path: ${{ runner.temp }}/behavioral-results.json
+          if-no-files-found: error
+
+      - name: Run full eval suite (CI Gate)
+        if: ${{ !cancelled() && steps.behavioral.outcome != 'skipped' }}
+        env:
+          JAYEON_REPO_ROOT: ${{ github.workspace }}
+          JAYEON_DATABASE_URL: postgres://eval:eval@localhost:5432/jayeon_eval
+          JAYEON_SKIP_SERVER: '1'
+        run: python3 .agents/evals/jayeon_evals.py
 
   behavioral-evals-http:
     name: Behavioral Evals (HTTP — optional, needs running stack)

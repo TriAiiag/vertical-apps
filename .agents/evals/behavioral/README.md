@@ -52,7 +52,7 @@ may gate CI. Tests that cannot fail are conclusions, not tests.
 ```bash
 python3 -m pip install -r .agents/evals/requirements-behavioral.txt
 
-# Static + contract tests (no infrastructure)
+# Diagnose without services (database-dependent cases cannot pass the gate)
 JAYEON_SKIP_DB=1 JAYEON_SKIP_SERVER=1 \
   python3 .agents/evals/jayeon_evals_behavioral.py
 
@@ -70,13 +70,21 @@ JAYEON_INCLUDE_OPEN_FINDINGS=1 python3 .agents/evals/jayeon_evals_behavioral.py
 
 ## Verdict semantics (honesty contract)
 
-- **PASS** — tests ran and the exploit/contract-check held.
-- **FAIL** — a bug or contract break was proven at runtime/source level.
-- **NOT-RUN** — infrastructure (DB/server) unavailable. Counts as FAIL
-  under strict scoring (default) unless `JAYEON_TREAT_NOT_RUN_AS_PASS=1`.
-  The original framework silently scored this as PASS; that hole is closed.
-- **open_finding** — a real, known-open bug (e.g. M-2). Reported, not
-  hidden; deselected from CI via `-m "not open_finding"` until fixed.
+- **PASS** — every selected case passed. The raw score counts only these groups.
+- **FAIL** — pytest reported a case failure, an error, or a collection problem.
+- **NOT-RUN** — selected-case evidence is incomplete or a case skipped. The
+  case report includes the reason. Missing reports and empty selections fail
+  the gate.
+- The automatic CI profile sets `JAYEON_SKIP_SERVER=1`. Only the listed HTTP
+  cases in `pytest_behavioral_report.py` are optional. The profile may accept
+  a group when all required cases pass and excluded HTTP cases stay skipped
+  in the raw results. Database cases remain required.
+- **open_finding** — a known issue deselected with `-m "not open_finding"` by
+  default and reported separately from skips. Select with
+  `JAYEON_INCLUDE_OPEN_FINDINGS=1`.
+
+Use `--report <path>` to write case-level JSON. The automatic workflow uploads
+this report as an Actions artifact even when the behavioral gate fails.
 
 ## Integration
 
