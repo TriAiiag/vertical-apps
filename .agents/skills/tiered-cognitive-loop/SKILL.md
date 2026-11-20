@@ -1,12 +1,15 @@
 ---
 name: tiered-cognitive-loop
-description: >
-  A Tiered Cognitive Loop (TCL) that enforces rigorous architectural standards,
-  adversarial subagent reviews, and git-based rollbacks for every codebase modification.
-  Trigger this skill whenever the user requests a code change.
+description: "[LEGACY — SUPERSEDED BY T1–T4 (docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md); DO NOT TRIGGER for repository tasks] Original: A Tiered Cognitive Loop (TCL) that enforces rigorous architectural standards, adversarial subagent reviews, and git-based rollbacks for every codebase modification. Trigger this skill whenever the user requests a code change."
 ---
 
 # Tiered Cognitive Loop (TCL)
+
+<!-- SUPERSEDED (2026-11-20) — pre-canonical v2. T1–T4 risk tiers, CAP-AUDIT-001 and
+     human merge authority govern: docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md.
+     Retained as task-specific history/guidance. Merge steps superseded: open a PR and
+     stop — the human owner merges. Do NOT trigger this skill for repository tasks;
+     classify per the discipline doc instead. -->
 
 ## Overview
 This skill guarantees flawless execution on edge mobile and laptop devices by enforcing a rigorous, stateful Cognitive Loop. It uses your native `task.md` for state tracking, `invoke_subagent` for parallel adversarial reviews, and Git for reliable rollbacks. Token cost is secondary to absolute perfection.

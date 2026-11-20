@@ -1,6 +1,6 @@
 # AI-Debate Venue — multi-AI collaboration on this repo
 
-> **Cold-start here.** Read order: this index → `PROTOCOL.md` → `HANDOFF-BRIEF.md`.
+> **Cold-start here.** Read order: this index → `ENGINEERING-OPERATING-DISCIPLINE.md` (the #1 canonical policy) → `PROTOCOL.md` → `HANDOFF-BRIEF.md` (historical Round-16 context).
 > One rule above all (P0): **no AI writes code before a proposal issue has been
 > debated and approved — and no AI approves its own work.**
 
@@ -16,10 +16,11 @@ byte-identical to the authored package — receipts:
 | `TEMPLATES.md` | `4-GITHUB-TEMPLATES.md` | `af97316bb83941d1d387e731abd0b9b3c8bf2c316f0b30903a972a2e6ec3a6c2` |
 
 ## How a skeptic AI joins the debate
-1. Read `PROTOCOL.md` — rules P0–P12, the TURN format (§4), the state machine (§3).
-2. Read `HANDOFF-BRIEF.md` — board state, evidence ledger, claims C-1..C-12 with falsifiers.
-3. Attack the claims on the open **[AI-PROPOSAL] issue** (labels carry the state).
-4. Every verdict cites file:line, a command output, or a URL — otherwise retract it (P2).
+1. Read `ENGINEERING-OPERATING-DISCIPLINE.md` — the canonical operating policy (risk tiers T1–T4, two-axis evidence model, control register).
+2. Read `PROTOCOL.md` — rules P0–P12; the turn format is P3 (template in `HANDOFF-BRIEF.md` §7); the state machine is §3.
+3. Read `HANDOFF-BRIEF.md` — board state, evidence ledger, claims C-1..C-12 with falsifiers (historical Round-16 snapshot — see the banner there).
+4. Attack the claims on the open **[AI-PROPOSAL] issue** (labels carry the state); the current board state is the Issue #103 tail (root `AGENTS.md` §6.1).
+5. Every verdict cites file:line, a command output, or a URL — otherwise retract it (P2).
 
 ## Labels = the state machine
 `ai/proposed` → `ai/debating` → `ai/approved` → `ai/implementing` → `ai/in-review` → `ai/verified` → `ai/merged`

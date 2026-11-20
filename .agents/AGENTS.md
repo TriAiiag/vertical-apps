@@ -1,20 +1,25 @@
 # Jayeon OS — Production Verification Protocol
 
 These rules apply to ALL AI agents working on the Jayeon OS codebase
-(`apps/` directory). They are non-negotiable and load automatically.
+(`apps/` directory). They are non-negotiable. Loading is per-seat: auto-loaded
+into Antigravity sessions (observed 2026-11-20, issue #168 comment 7035030608);
+pasted or manually loaded in other runtimes — see root `AGENTS.md` §6 for the
+canonical session bootstrap.
 
 ## Workflow for Any Jayeon OS Session
 
-1. **Read `catch-patterns.md` first.** Understand what domains this session touches.
-2. **Read `NEW_FINDINGS.md`.** Check for [PENDING] entries from prior sessions — these are known issues not yet in the eval suite.
-3. **Run the full eval suite before starting.** Establish the real baseline score:
+1. **Read `.agents/catch-patterns.md` first.** Understand what domains this session touches.
+2. **Read `.agents/NEW_FINDINGS.md`.** Check for [PENDING] entries from prior sessions — these are known issues not yet in the eval suite.
+3. **Run the eval suite before starting when the task is T2+ or touches `apps/` code**
+   (tier-proportional; T1 editorial rounds are exempt). Establish the real baseline score:
    `python .agents/evals/jayeon_evals.py`
 4. **Do not trust prior session claims.** Read the actual file at the claimed line to verify.
-5. **Classify your task tier** using `.agents/skills/tiered-cognitive-loop/SKILL.md` before touching any file.
+5. **Classify your task tier** using `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md` §1 (T1–T4)
+   before touching any file (the legacy tiered-cognitive-loop skill is superseded).
 6. **Execute tasks one at a time.** After each file change, read it back and show the changed lines.
 7. **After every group of changes, run the oracle.** Record the output in `task.md`.
 8. **Only mark `[x]` after the oracle confirms the fix**, not after the edit is made.
-9. **If you find a new issue not covered by evals**, write it to `NEW_FINDINGS.md` immediately using the [TEMPLATE] at the bottom of that file.
+9. **If you find a new issue not covered by evals**, write it to `.agents/NEW_FINDINGS.md` immediately using the [TEMPLATE] at the bottom of that file.
 
 ## Oracles (Machine Ground Truth — Always Correct)
 

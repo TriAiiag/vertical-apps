@@ -15,10 +15,11 @@ Read these files in order. Do not begin any task until all four are read:
 1. `.agents/AGENTS.md`
 2. `.agents/catch-patterns.md`
 3. `.agents/.architecture-tenets.md`
-4. `.agents/skills/tiered-cognitive-loop/SKILL.md`
+4. `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md` (risk tiers T1–T4)
 
-Then establish a baseline — run the eval suite and report the starting score:
-  `python .agents\evals\jayeon_evals.py`
+Then establish a baseline when the session will touch app code (T2+) — run the
+eval suite and report the starting score:
+  `python .agents/evals/jayeon_evals.py`
 
 ---
 
@@ -44,16 +45,20 @@ Run the verification first. Then write the claim with the evidence below it.
 
 ## TIER CLASSIFICATION (Classify Before You Touch Any File)
 
-Read the task. Ask: "Does this touch any of these?"
-- `route-guards.ts`, `middleware.ts` → AUTOMATIC L3
-- Any `tsconfig.json` → AUTOMATIC L3
-- Any `/api/**/route.ts` → AUTOMATIC L3
-- `AGENTS.md`, `catch-patterns.md`, `SKILL.md` → AUTOMATIC L3
-- `supabase` schema, migrations → AUTOMATIC L3
-- `fetchWithRetry`, `getSession`, `Authorization` patterns → AUTOMATIC L3
+Classify the task **T1–T4** using `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md` §1
+(the canonical tier model; the legacy TCL tier model is superseded).
 
-If yes → follow the L3 protocol in `.agents/skills/tiered-cognitive-loop/SKILL.md`.
-If no → classify as L1 or L2 using the tier definitions in that file.
+Risk-elevated scopes — classify **T3 at minimum**, never downgrade:
+- `**/route-guards.ts`, `**/middleware.ts` — auth boundary
+- any `**/tsconfig.json` — compilation contract
+- any `**/api/**/route.ts` — server-side trust boundary
+- `**/AGENTS.md`, `**/catch-patterns.md`, `**/SKILL.md` — protocol files (changing them changes future AI behavior)
+- `supabase` schema, migrations — data contract
+- `fetchWithRetry`, `getSession`, `Authorization` patterns — resilience and security fundamentals
+
+If yes → follow the T3/T4 procedure in the discipline doc (§1–§5).
+If no → classify as T1 or T2 per the discipline doc; T1/T2 rounds stay under the
+zero-ceremony ceiling.
 
 ---
 
@@ -63,7 +68,7 @@ For EVERY file you change, you MUST:
 1. Make the change
 2. Call `view_file` on that file and show the changed lines
 3. Run the relevant oracle:
-   - Security change → `python .agents\evals\jayeon_evals.py`
+   - Security change → `python .agents/evals/jayeon_evals.py`
    - Any change → `npx tsc --noEmit` on the affected app
 4. Only then move to the next file
 
@@ -103,7 +108,7 @@ This prevents knowledge loss between sessions.
 ## DEFINITION OF DONE
 
 You are done with a session ONLY when ALL of the following are true:
-- [ ] `python .agents\evals\jayeon_evals.py` shows the same or higher score than when you started
+- [ ] `python .agents/evals/jayeon_evals.py` shows the same or higher score than when you started
 - [ ] `npx tsc --noEmit` exits 0 on every app you touched
 - [ ] Every changed file has been read back with `view_file`
 - [ ] `task.md` has been updated — tasks marked `[x]` only after oracle confirms

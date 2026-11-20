@@ -1,25 +1,24 @@
-# Jayeon OS — Engineering & Database Protocol for Claude Code
+# Jayeon OS — Claude Code Entry Shim
 
-## 1. Database Engineering & Migration Laws
-Whenever writing, modifying, or reviewing PostgreSQL/Supabase migrations:
+This file is a thin entry shim, not a standalone rulebook. The four binding
+documents, in order of precedence for disputes (root `AGENTS.md` §0):
 
-- **Ground Truth Over Speculation:** Never assume schema columns or tables from memory. Verify with live database catalogs (`pg_proc`, `information_schema.tables`, `pg_views`) or linter outputs.
-- **Dynamic Function Introspection:** Always use dynamic `DO $$` blocks with `pg_get_function_identity_arguments(p.oid)` when altering functions. Never hardcode signatures to prevent `ERROR 42725` (overload collision).
-- **PostgreSQL Privilege Inheritance:** Remember `anon` and `authenticated` inherit EXECUTE from `PUBLIC`. Always run:
-  `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;`
-- **Financial Precision (Zero FLOAT):** Store all money values in `INTEGER` (paise) or `NUMERIC(19,4)`. Never use `FLOAT` or `REAL` for balances, ledgers, or prices.
-- **Foreign Key Companions:** Every foreign key constraint MUST have a corresponding index to avoid full table scans on joins.
-- **Idempotent & Forward-Only:** All migrations must be idempotent (`CREATE TABLE IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Never write rollback-by-DELETE scripts in production.
-- **Views Invoker Rule:** All views exposed in `public` schema must use `WITH (security_invoker = true)` so they respect user RLS.
-- **Client Security Boundary:** Never use `service_role` in client components or export it via `NEXT_PUBLIC_*`.
+1. `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md` — canonical operating policy (risk tiers T1–T4, two-axis evidence model, control register)
+2. `docs/ai-debate/PROTOCOL.md` — the multi-AI debate floor (debate before code, P0)
+3. `.agents/AGENTS.md` — Production Verification Protocol + Database Engineering & Supabase Migration Protocol
+4. Root `AGENTS.md` — governance layer, system of record, non-negotiables
 
-## 2. Verification Protocol (The Oracle)
-An AI must never self-certify completion without executing or providing machine oracle evidence:
-- **Security Oracle:** `python sca_v2.py` (0 High / Critical)
-- **Database Oracle:** `supabase db lint --level error` (0 Errors)
-- **Compilation Oracle:** `npx tsc --noEmit` in all app workspaces (Exit Code 0)
+Classify every task T1–T4 (discipline doc §1) before starting. No
+self-certification: claim → machine evidence in the same response.
 
-## 3. AI-Debate Protocol (multi-AI review)
-Read `docs/ai-debate/PROTOCOL.md` before any work; debate before code (P0).
-Evidence standard: claim -> evidence -> confidence -> falsifier (P2).
-Secrets travel stdin/env only; never echo tokens (P9).
+## Non-negotiables (verbatim bridge; full canonical text: `.agents/AGENTS.md`)
+
+- Dynamic `DO $$` catalog introspection for function changes — never hardcode signatures (Error 42725 prevention).
+- `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated;` when revoking function access.
+- Money is `INTEGER` (paise) or `NUMERIC(19,4)` — never `FLOAT`/`REAL` for balances, ledgers, prices.
+- Views: `SET (security_invoker = true)`; migrations idempotent and forward-only; never `service_role` in client components or `NEXT_PUBLIC_*`.
+
+## Verification oracles (full table: `.agents/AGENTS.md`)
+
+- Security: `python sca_v2.py` (0 HIGH/CRITICAL) · Evals: `python .agents/evals/jayeon_evals.py` (>= session-start baseline) · Compilation: `npx tsc -b --noEmit` per app workspace (exit 0)
+- Debate protocol: read `docs/ai-debate/PROTOCOL.md` before any work (P0); evidence standard claim → evidence → confidence → falsifier (P2); secrets travel stdin/env only, never echoed (P9).

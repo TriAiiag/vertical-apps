@@ -19,8 +19,8 @@ Where domain-specific safety rules conflict, use the stricter rule; escalate unr
 
 ## 2. Board Structure (Self-Organizing Agent Teams)
 
-- Work flow: chair dispatch → implementation seat → chair verification (independent oracle re-run + multi-seat review with adversarial shadows) → merge. No seat merges its own work.
-- Verification seats convention: delivery lead, PostgreSQL/Supabase security, rural-AP commerce + Telugu linguistics, Next.js/frontend — each with a 1:1 adversarial shadow pass. Disagreements are resolved by evidence (byte-level chase, second reproduction), not seniority.
+- Work flow: chair dispatch → implementation seat → chair verification (independent oracle re-run + multi-seat review with adversarial shadows — tier-proportional per §7; T1/T2 rounds run without a shadow panel) → merge. No seat merges its own work; merge authority is reserved to the human owner (AI seats open a PR and stop).
+- Verification seats convention: delivery lead, PostgreSQL/Supabase security, rural-AP commerce + Telugu linguistics, Next.js/frontend — each with a 1:1 adversarial shadow pass on T3/T4 rounds (T1/T2 stay under the §7 zero-ceremony ceiling). Disagreements are resolved by evidence (byte-level chase, second reproduction), not seniority.
 - The chair also errs. Public correction of a chair citation is rewarded, not punished. A seat that retracts its own flag with evidence has done the job correctly.
 
 ## 3. Non-Negotiables
@@ -51,6 +51,7 @@ Where domain-specific safety rules conflict, use the stricter rule; escalate unr
 | Eval suite | `.agents/evals/jayeon_evals.py` |
 | Static code analysis | `sca_v2.py` (repo root) |
 | Catch patterns by domain | `.agents/catch-patterns.md` |
+| Adopted stage/view/safeguard decisions | Issue #103 tail (latest adjudication — §6.1) |
 
 ## 6. Session Bootstrap (every seat, every session — this section replaces re-instruction)
 
