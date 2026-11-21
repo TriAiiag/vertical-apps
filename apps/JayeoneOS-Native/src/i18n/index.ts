@@ -187,6 +187,8 @@ type NativeLocale = keyof typeof nativeLanguageOptions;
 
 const DEFAULT_LOCALE: NativeLocale = 'te-IN';
 const LANGUAGE_KEY = 'jayeone.native.language';
+// Give the local Capacitor bridge a startup window before using bundled Telugu.
+const PREFERENCE_READ_TIMEOUT_MS = 2_000;
 
 function isNativeLocale(value: unknown): value is NativeLocale {
     return typeof value === 'string' && Object.hasOwn(nativeLanguageOptions, value);
@@ -197,11 +199,21 @@ export function nativeLocale(value: unknown): NativeLocale {
 }
 
 async function readLanguage(): Promise<NativeLocale> {
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-        const { value } = await Preferences.get({ key: LANGUAGE_KEY });
+        // Use only the first result. A late read cannot change this session's
+        // locale or replace an explicit selection made after the fallback.
+        const { value } = await Promise.race([
+            Preferences.get({ key: LANGUAGE_KEY }),
+            new Promise<{ value: null }>((resolve) => {
+                deadline = setTimeout(() => resolve({ value: null }), PREFERENCE_READ_TIMEOUT_MS);
+            }),
+        ]);
         return nativeLocale(value);
     } catch {
         return DEFAULT_LOCALE;
+    } finally {
+        if (deadline !== undefined) clearTimeout(deadline);
     }
 }
 

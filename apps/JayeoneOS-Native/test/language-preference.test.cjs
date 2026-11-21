@@ -12,6 +12,12 @@ const jsxRuntime = require('react/jsx-runtime');
 const ts = require('typescript');
 
 const PREFERENCE = 'jayeone.native.language';
+const READ_DEADLINE_MS = 2_000;
+
+async function advanceTimers(context, milliseconds) {
+    context.mock.timers.tick(milliseconds);
+    await new Promise(setImmediate);
+}
 
 // Load the actual Native entry point, locale module, hook, and selector in
 // Node. Replace the WebView, unrelated app startup, and plugin boundaries.
@@ -91,6 +97,7 @@ function coldLaunch(preferences) {
 
     let firstRender;
     let mounted = false;
+    let rootCount = 0;
     const ready = new Promise((resolve) => { firstRender = resolve; });
     const passThrough = ({ children }) => children;
     const noop = () => {};
@@ -104,16 +111,28 @@ function coldLaunch(preferences) {
         './components/shared/error-boundary.tsx': { JayeoneErrorBoundary: passThrough },
         '@jayeone/shared-logic': { setVaultAdapter: noop, createIdbAdapter: noop },
         '@ionic/pwa-elements/loader': { defineCustomElements: noop },
-        'react-dom/client': { createRoot: () => ({ render(element) {
-            renderToStaticMarkup(element);
-            mounted = true;
-            firstRender({ scanLocale, selectedLocale: selector.value, label: i18n.t('settings.language') });
-        } }) },
+        'react-dom/client': {
+            createRoot() {
+                rootCount += 1;
+                return {
+                    render(element) {
+                        renderToStaticMarkup(element);
+                        mounted = true;
+                        firstRender({
+                            scanLocale,
+                            selectedLocale: selector.value,
+                            label: i18n.t('settings.language'),
+                        });
+                    },
+                };
+            },
+        },
     }, { getElementById: () => ({}) });
 
     return {
         i18n, ready, remoteReads,
         hasRendered: () => mounted,
+        rootsCreated: () => rootCount,
         select: (value) => selector.onChange({ target: { value } }),
     };
 }
@@ -150,14 +169,59 @@ test('first install, removed choice, corrupt value, and read failure start in Te
         }).ready, telugu);
     });
 
-test('the first render waits for local preferences, with no Telugu flash',
-    { timeout: 4000 }, async () => {
+test('a delayed preference before the deadline renders Hindi without a Telugu flash',
+    { timeout: 4000 }, async (context) => {
+        context.mock.timers.enable({ apis: ['setTimeout'] });
         let release;
         const waitForPlugin = new Promise((resolve) => { release = resolve; });
         const launch = coldLaunch({ ...preferenceStore(), get: () => waitForPlugin });
+
+        await advanceTimers(context, READ_DEADLINE_MS - 1);
         assert.equal(launch.hasRendered(), false);
         release({ value: 'hi-IN' });
         assert.deepEqual(await launch.ready, { scanLocale: 'hi-IN', selectedLocale: 'hi-IN', label: 'भाषा' });
+
+        await advanceTimers(context, 1);
+        assert.equal(launch.i18n.language, 'hi-IN');
+        assert.equal(launch.rootsCreated(), 1);
+    });
+
+test('a never-settling preference read mounts Telugu at the deadline',
+    { timeout: 4000 }, async (context) => {
+        context.mock.timers.enable({ apis: ['setTimeout'] });
+        const storage = preferenceStore();
+        const launch = coldLaunch({ ...storage, get: () => new Promise(() => {}) });
+
+        await advanceTimers(context, READ_DEADLINE_MS - 1);
+        assert.equal(launch.hasRendered(), false);
+        await advanceTimers(context, 1);
+        assert.equal(launch.hasRendered(), true, 'the first frame must mount at the preference deadline');
+        assert.deepEqual(await launch.ready, { scanLocale: 'te-IN', selectedLocale: 'te-IN', label: 'భాష' });
+        assert.deepEqual(await storage.get({ key: PREFERENCE }), { value: null });
+        assert.equal(launch.rootsCreated(), 1);
+    });
+
+test('a late preference cannot override a newer choice or mount another root',
+    { timeout: 4000 }, async (context) => {
+        context.mock.timers.enable({ apis: ['setTimeout'] });
+        const storage = preferenceStore('hi-IN');
+        let release;
+        const waitForPlugin = new Promise((resolve) => { release = resolve; });
+        const launch = coldLaunch({ ...storage, get: () => waitForPlugin });
+
+        await advanceTimers(context, READ_DEADLINE_MS);
+        assert.equal(launch.hasRendered(), true, 'late storage must leave the UI usable');
+        assert.deepEqual(await launch.ready, { scanLocale: 'te-IN', selectedLocale: 'te-IN', label: 'భాష' });
+        assert.deepEqual(await storage.get({ key: PREFERENCE }), { value: 'hi-IN' });
+
+        await launch.select('en-IN');
+        release({ value: 'hi-IN' });
+        await advanceTimers(context, 1);
+        assert.equal(launch.i18n.language, 'en-IN');
+        assert.equal(launch.rootsCreated(), 1);
+        assert.deepEqual(await coldLaunch(storage).ready, {
+            scanLocale: 'en-IN', selectedLocale: 'en-IN', label: 'Language',
+        });
     });
 
 test('a locale without bundled strings can boot while its remote request is pending',
