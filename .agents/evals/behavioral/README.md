@@ -52,13 +52,11 @@ may gate CI. Tests that cannot fail are conclusions, not tests.
 ```bash
 python3 -m pip install -r .agents/evals/requirements-behavioral.txt
 
-# Static + contract tests (no infrastructure)
-JAYEON_SKIP_DB=1 JAYEON_SKIP_SERVER=1 \
-  python3 .agents/evals/jayeon_evals_behavioral.py
+# Contract cases without a database or HTTP stack (also the local default)
+JAYEON_EVAL_PROFILE=static-only python3 .agents/evals/jayeon_evals_behavioral.py
 
-# With a real Postgres (Docker optional):
-docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=eval postgres:15
-JAYEON_DATABASE_URL=postgres://postgres:eval@localhost:5432/postgres \
+# With an already-provisioned, disposable Postgres 15 database
+JAYEON_EVAL_PROFILE=no-http+PG15 JAYEON_DATABASE_URL="$DISPOSABLE_POSTGRES_URL" \
   python3 .agents/evals/jayeon_evals_behavioral.py
 
 # Single P0:
@@ -70,13 +68,28 @@ JAYEON_INCLUDE_OPEN_FINDINGS=1 python3 .agents/evals/jayeon_evals_behavioral.py
 
 ## Verdict semantics (honesty contract)
 
-- **PASS** — tests ran and the exploit/contract-check held.
-- **FAIL** — a bug or contract break was proven at runtime/source level.
-- **NOT-RUN** — infrastructure (DB/server) unavailable. Counts as FAIL
-  under strict scoring (default) unless `JAYEON_TREAT_NOT_RUN_AS_PASS=1`.
-  The original framework silently scored this as PASS; that hole is closed.
-- **open_finding** — a real, known-open bug (e.g. M-2). Reported, not
-  hidden; deselected from CI via `-m "not open_finding"` until fixed.
+- **PASS** — every selected case passed. The raw score counts only these groups.
+- **FAIL** — pytest reported a case failure, an error, or a collection problem.
+- **NOT-RUN** — selected-case evidence is incomplete or a case skipped. The
+  case report includes the reason. Missing reports and empty selections fail
+  the gate.
+- `static-only` runs the selected contract cases in the full eval workflow.
+  The exact HTTP and DB exclusions in `pytest_behavioral_report.py` remain
+  skipped and outside the raw PASS count. This profile requires no DB or HTTP.
+- `no-http+PG15` uses the existing disposable Postgres 15 service. Only the
+  listed HTTP cases are excluded. Missing DB configuration or unexpected
+  database skips fail the gate.
+- `full-http` is selectable manually and reports NOT-RUN with a nonzero exit
+  until a separately authorized, isolated app and DB are provisioned.
+- In every execution profile, all other selected cases are required. An
+  unexpected skip, error or failed case fails the gate, including the
+  required native language-persistence case.
+- **open_finding** — a known issue deselected with `-m "not open_finding"` by
+  default and reported separately from skips. Select with
+  `JAYEON_INCLUDE_OPEN_FINDINGS=1`.
+
+Use `--report <path>` to write case-level JSON. The automatic workflow uploads
+this report as an Actions artifact even when the behavioral gate fails.
 
 ## Integration
 

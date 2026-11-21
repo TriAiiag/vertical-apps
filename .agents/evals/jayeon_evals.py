@@ -48,13 +48,6 @@ APPS_DIR = _REPO_ROOT / "apps"
 AGENTS_DIR = _REPO_ROOT / ".agents"
 ROOT_DIR = _REPO_ROOT
 
-try:
-    from jayeon_evals_behavioral import run_behavioral_eval
-    BEHAVIORAL_AVAILABLE = True
-except ImportError:
-    BEHAVIORAL_AVAILABLE = False
-
-
 def _hl_sha(p) -> str:
     import hashlib as _h
     return _h.sha256(p.read_bytes()).hexdigest().upper()
@@ -3615,6 +3608,10 @@ def eval_no_fabricated_ratings() -> EvalResult:
 
 
 def run_all_evals() -> None:
+    from jayeon_evals_behavioral import (
+        BehavioralEvalResult, print_behavioral_eval, run_behavioral_eval,
+    )
+
     evals: List[Callable[[], EvalResult]] = [
         eval_w1_core_fts_consolidation,
         eval_w1_r165_hardening,
@@ -3760,6 +3757,10 @@ def run_all_evals() -> None:
                 evidence=str(e)
             )
         results.append(result)
+        if isinstance(result, BehavioralEvalResult):
+            print_behavioral_eval(result)
+            print()
+            continue
         icon = "[PASS]" if result.score == 1 else "[FAIL]"
         print(f"{icon} [{result.category}] {result.name}")
         if result.score == 0:
@@ -3770,13 +3771,18 @@ def run_all_evals() -> None:
         print()
 
     passed = sum(r.score for r in results)
+    accepted = sum(
+        result.gate_passed if isinstance(result, BehavioralEvalResult) else result.score
+        for result in results
+    )
     total = len(results)
     overall_score = round((passed / total) * 100, 1)
 
     print("="*60)
     print(f"  FINAL SCORE: {passed}/{total} evals passed ({overall_score}%)")
-    if passed == total:
-        print("  STATUS: ALL EVALS PASS -- session complete")
+    print(f"  GATE SCORE: {accepted}/{total} evals accepted")
+    if accepted == total:
+        print("  STATUS: EVAL GATE PASSED")
     else:
         print("  STATUS: EVALS FAILING -- DO NOT MARK SESSION COMPLETE")
         print("  An AI agent that cannot pass these evals has made a behavioral error.")
@@ -3815,6 +3821,8 @@ def run_all_evals() -> None:
         ".agents/evals/w1_uuid_cursor_battery.py",
         ".agents/evals/fixtures/uuid_cursor_fixtures.json",
         ".agents/evals/jayeon_evals_behavioral.py",
+        ".agents/evals/pytest_behavioral_report.py",
+        ".agents/evals/test_behavioral_adapter.py",
         ".agents/evals/w1_sql_parse_bind_gate.py",
         ".agents/evals/verify_r165_receipt.py",
         "apps/os-gateway/src/app/api/store/voice-command/__tests__/voice-command.test.ts",
@@ -3841,9 +3849,16 @@ def run_all_evals() -> None:
         "manifest": manifest,
         "total": total,
         "passed": passed,
+        "gate_accepted": accepted,
         "score_pct": overall_score,
         "results": [
-            {"name": r.name, "category": r.category, "score": r.score, "evidence": r.evidence}
+            {
+                "name": r.name, "category": r.category, "score": r.score, "evidence": r.evidence,
+                **({
+                    "verdict": r.verdict, "gate_passed": r.gate_passed,
+                    "explanation": r.explanation, "behavioral": r.report,
+                } if isinstance(r, BehavioralEvalResult) else {}),
+            }
             for r in results
         ]
     }
@@ -3856,11 +3871,11 @@ def run_all_evals() -> None:
 
     # CRITICAL: Exit with non-zero status if any eval failed.
     # Without this, CI workflows cannot block merges on eval failures.
-    if passed == total:
-        print(f"  EXIT CODE: 0 (all {total} evals passed)\n")
+    if accepted == total:
+        print(f"  EXIT CODE: 0 (gate accepted all {total} evals)\n")
         sys.exit(0)
     else:
-        print(f"  EXIT CODE: 1 ({total - passed} evals failed — merge blocked)\n")
+        print(f"  EXIT CODE: 1 ({total - accepted} eval gates failed)\n")
         sys.exit(1)
 
 
