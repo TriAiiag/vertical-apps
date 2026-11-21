@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run behavioral cases and report their evidence separately from gate acceptance.
+"""Run behavioral cases and report raw evidence and profile acceptance.
 
-JAYEON_SKIP_SERVER=1 selects the no-HTTP profile. Its listed HTTP cases
-remain skipped in the report. Every other selected case must pass.
+Local invocations default to static-only. Named CI profiles declare their
+fixtures. Listed exclusions remain skipped in raw results.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from jayeon_evals import EvalResult
-from pytest_behavioral_report import PROFILE_SKIP_REASON
+from pytest_behavioral_report import FULL_HTTP, NO_HTTP_PG15, STATIC_ONLY, exclusion_for
 
 _REPO_ROOT = Path(os.environ.get("JAYEON_REPO_ROOT", Path(__file__).resolve().parents[2])).resolve()
 _BEHAVIORAL_DIR = _REPO_ROOT / ".agents" / "evals" / "behavioral"
@@ -110,7 +110,7 @@ BEHAVIORAL_EVALS = {
 
 @dataclass
 class BehavioralEvalResult(EvalResult):
-    profile: str = "strict"
+    profile: str = STATIC_ONLY
     verdict: str = "NOT-RUN"
     gate_passed: bool = False
     report: dict | None = None
@@ -144,7 +144,7 @@ def _read_report(path, pytest_exit, profile):
     ):
         raise ValueError("collected, selected and reported cases do not match")
 
-    for case in cases.values():
+    for nodeid, case in cases.items():
         if not isinstance(case, dict) or any(
             type(case.get(key)) is not bool for key in ("ran", "excluded")
         ):
@@ -158,11 +158,10 @@ def _read_report(path, pytest_exit, profile):
             not isinstance(reason, str) or not reason
         ):
             raise ValueError("case has no valid outcome and reason")
-        if case["excluded"] and (
-            profile != "no-http" or outcome != "skipped" or case["ran"]
-            or reason != PROFILE_SKIP_REASON
-        ):
-            raise ValueError("inconsistent profile exclusion")
+        if case["excluded"]:
+            rule = exclusion_for(profile, nodeid)
+            if rule is None or outcome != "skipped" or case["ran"] or reason != rule[1]:
+                raise ValueError("inconsistent profile exclusion")
 
     return report
 
@@ -190,18 +189,38 @@ def _describe(report):
     if passed == selected:
         return "PASS", True, "all selected cases passed", evidence
     if passed and passed + excluded == selected:
-        return "NOT-RUN", True, "remaining cases were excluded by the no-HTTP profile", evidence
+        explanation = f"remaining cases were excluded by the {report['profile']} profile"
+        return "NOT-RUN", True, explanation, evidence
     return "NOT-RUN", False, "required case evidence is incomplete or skipped", evidence
 
 
+def _profile_problem(profile: str, env: dict[str, str]) -> str | None:
+    if profile == FULL_HTTP:
+        return "full-http is not provisioned. An isolated app and DB require separate authorization"
+    if profile not in (STATIC_ONLY, NO_HTTP_PG15):
+        return "Invalid JAYEON_EVAL_PROFILE. Select static-only, no-http+PG15, or full-http"
+    if env.get("JAYEON_API_BASE_URL"):
+        return f"{profile} does not use JAYEON_API_BASE_URL"
+    database_url = env.get("JAYEON_DATABASE_URL", "").strip()
+    if profile == STATIC_ONLY and database_url:
+        return "static-only does not use JAYEON_DATABASE_URL"
+    if profile == NO_HTTP_PG15 and (not database_url or env.get("JAYEON_SKIP_DB") == "1"):
+        return "no-http+PG15 requires its disposable database via JAYEON_DATABASE_URL"
+    return None
+
+
 def run_behavioral_eval(eval_key: str) -> BehavioralEvalResult:
-    profile = "no-http" if os.environ.get("JAYEON_SKIP_SERVER") == "1" else "strict"
+    env = dict(os.environ)
+    profile = env.get("JAYEON_EVAL_PROFILE", STATIC_ONLY)
     config = BEHAVIORAL_EVALS.get(eval_key)
     name = f"behavioral_{eval_key}"
     if config is None:
         return BehavioralEvalResult(name, "Error", 0, "Unknown behavioral eval", profile=profile)
 
     category = config["category"]
+    problem = _profile_problem(profile, env)
+    if problem:
+        return BehavioralEvalResult(name, category, 0, problem, profile=profile)
     test_file = _BEHAVIORAL_DIR / "tests" / config["test_file"]
     if not test_file.is_file():
         return BehavioralEvalResult(
@@ -210,12 +229,12 @@ def run_behavioral_eval(eval_key: str) -> BehavioralEvalResult:
 
     # Pytest settings inherited from a developer shell must not silently change
     # which cases are run, or let a third-party plugin override their outcomes.
-    env = dict(os.environ)
     env.pop("PYTEST_ADDOPTS", None)
     env.pop("PYTEST_PLUGINS", None)
     env.update(
         JAYEON_REPO_ROOT=str(_REPO_ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
-        PYTHONIOENCODING="utf-8",
+        PYTHONIOENCODING="utf-8", JAYEON_SKIP_SERVER="1",
+        JAYEON_SKIP_DB="1" if profile == STATIC_ONLY else "0",
     )
     try:
         with tempfile.TemporaryDirectory() as temporary:

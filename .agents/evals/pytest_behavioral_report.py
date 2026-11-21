@@ -5,8 +5,12 @@ import sys
 from pathlib import Path
 
 
-# Match the existing tests and their HTTP fixture. A new or changed case is
-# required until the profile is deliberately updated.
+STATIC_ONLY = "static-only"
+NO_HTTP_PG15 = "no-http+PG15"
+FULL_HTTP = "full-http"
+
+# The exact case suffix includes class names and parameter IDs where present.
+# A renamed, newly parametrized, or rewired case stays required.
 NO_HTTP_CASES = {
     "test_S1_admin_backdoor.py": {
         name: "api_client" for name in (
@@ -31,7 +35,51 @@ NO_HTTP_CASES = {
         "test_telugu_strings_render_in_html": "native_dev_url",
     },
 }
-PROFILE_SKIP_REASON = "no-http profile excludes this HTTP case"
+
+PHASE4_DB_REASON = "Needs JAYEON_DATABASE_URL for live DB verification"
+STATIC_DB_CASES = {
+    "test_C2_negative_quantity.py": {
+        "test_negative_quantity_does_not_inflate_stock",
+        "test_valid_quantity_decrements_stock",
+        *(f"test_invalid_quantity_rejected[qty={qty}]" for qty in (
+            "-1", "-1_000_000", "0", "-0.5", "0.3-not-quarter-multiple",
+            "0.1-not-quarter-multiple", "0.125-not-quarter-multiple",
+        )),
+        *(f"test_valid_fractional_quantity_accepted[qty={qty}]" for qty in (
+            "0.25", "0.5", "0.75", "1.5", "2.25",
+        )),
+    },
+    "test_L6_tcs_calculation.py": {
+        "test_payouts_table_exists_in_db",
+        "test_farmers_pan_column_exists_in_db",
+        "test_payout_cron_calculates_tcs",
+    },
+    "test_DRIFT_checkout_contract.py": {
+        "test_process_checkout_callable_with_app_signature",
+        "test_checkout_idempotency_cache_writable",
+    },
+    "test_phase4_security.py": {"TestS2MissingRLS::test_rls_enabled_on_all_tables_live"},
+    "test_release_escrow.py": {
+        "test_t1_d1_window_multi_farmer_split_and_d2_gate",
+        "test_t2_double_fire_idempotent",
+        "test_t3_dispute_hold_resume_and_housekeeping",
+        "test_t4_threshold_boundary",
+        "test_t4_cod_orders_release_p0_3",
+    },
+}
+
+
+def exclusion_for(profile, nodeid):
+    path, _, name = nodeid.partition("::")
+    file = Path(path).name
+    if profile in (STATIC_ONLY, NO_HTTP_PG15):
+        fixture = NO_HTTP_CASES.get(file, {}).get(name)
+        if fixture:
+            return fixture, "profile excludes this HTTP case"
+    if profile == STATIC_ONLY and name in STATIC_DB_CASES.get(file, ()):
+        fixture = None if file == "test_phase4_security.py" else "real_postgres"
+        return fixture, "static-only profile excludes this DB case"
+    return None
 
 
 def _reason(report):
@@ -42,7 +90,7 @@ def _reason(report):
     )
 
 
-def _case(phases, excluded):
+def _case(phases, exclusion_reason):
     call = phases.get("call")
     ran = call is not None
     for phase in ("setup", "teardown", "call"):
@@ -58,7 +106,7 @@ def _case(phases, excluded):
             )
             return dict(
                 outcome="skipped", ran=ran, reason=reason,
-                excluded=excluded and report.when == "setup" and reason == PROFILE_SKIP_REASON,
+                excluded=report.when == "setup" and reason == exclusion_reason,
             )
     if set(phases) == {"setup", "call", "teardown"} and all(r.passed for r in phases.values()):
         return dict(outcome="passed", ran=True, reason=None, excluded=False)
@@ -73,7 +121,7 @@ class CaseReporter:
         self.deselected = []
         self.collection_issues = []
         self.phases = {}
-        self.excluded = set()
+        self.exclusions = {}
 
     def pytest_itemcollected(self, item):
         self.collected.append(item.nodeid)
@@ -91,14 +139,22 @@ class CaseReporter:
     def pytest_collection_modifyitems(self, items):
         import pytest
 
-        if self.profile != "no-http":
-            return
         for item in items:
-            cases = NO_HTTP_CASES.get(item.path.name, {})
-            fixture = cases.get(getattr(item, "originalname", None))
-            if fixture in getattr(item, "fixturenames", ()):
-                self.excluded.add(item.nodeid)
-                item.add_marker(pytest.mark.skip(reason=PROFILE_SKIP_REASON))
+            rule = exclusion_for(self.profile, item.nodeid)
+            if rule is None:
+                continue
+            fixture, reason = rule
+            if fixture is None:
+                # The exact Phase 4 case checks the environment directly.
+                if not any(mark.kwargs.get("reason") == PHASE4_DB_REASON
+                           for mark in item.iter_markers("skipif")):
+                    continue
+            elif fixture not in getattr(item, "fixturenames", ()):
+                continue
+            self.exclusions[item.nodeid] = reason
+            # Pytest reads skipif before skip. Prepend our reason ahead of the
+            # Phase 4 case's source marker so the report has profile provenance.
+            item.add_marker(pytest.mark.skipif(True, reason=reason), append=False)
 
     def pytest_runtest_logreport(self, report):
         self.phases.setdefault(report.nodeid, {})[report.when] = report
@@ -112,7 +168,7 @@ class CaseReporter:
             "deselected": self.deselected,
             "collection_issues": self.collection_issues,
             "cases": {
-                nodeid: _case(self.phases.get(nodeid, {}), nodeid in self.excluded)
+                nodeid: _case(self.phases.get(nodeid, {}), self.exclusions.get(nodeid))
                 for nodeid in self.selected
             },
         }
