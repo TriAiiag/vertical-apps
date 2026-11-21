@@ -1,11 +1,12 @@
 import './sentry';
 import { StrictMode } from 'react'
+import i18n from 'i18next'
 import { createRoot } from 'react-dom/client'
 import { CSPostHogProvider } from './components/providers/posthog-provider.tsx'
 import { JayeoneErrorBoundary } from './components/shared/error-boundary.tsx'
 import { setVaultAdapter, createIdbAdapter } from '@jayeone/shared-logic'
 import './index.css'
-import { languageReady } from './i18n'
+import './i18n'
 import App from './App.tsx'
 
 import { defineCustomElements } from '@ionic/pwa-elements/loader';
@@ -16,7 +17,8 @@ setVaultAdapter(createIdbAdapter());
 // Register PWA elements for web camera support
 defineCustomElements(window);
 
-void languageReady.then(() => {
+function renderApp() {
+  i18n.off('initialized', renderApp)
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <CSPostHogProvider>
@@ -26,4 +28,10 @@ void languageReady.then(() => {
       </CSPostHogProvider>
     </StrictMode>,
   )
-})
+}
+
+if (i18n.isInitialized) {
+  renderApp()
+} else {
+  i18n.on('initialized', renderApp)
+}

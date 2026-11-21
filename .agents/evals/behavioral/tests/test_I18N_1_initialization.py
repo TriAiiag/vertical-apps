@@ -53,9 +53,6 @@ from typing import Iterator, Optional
 import pytest
 
 
-_I18N_IMPORT = r"""import\s+(?:\{[^}]*\}\s+from\s+)?['"]\./i18n(?:/index(?:\.ts)?|/)?['"]"""
-
-
 # --------------------------------------------------------------------- #
 # 1. Static — main.tsx must import and execute i18n
 # --------------------------------------------------------------------- #
@@ -75,8 +72,13 @@ def test_i18n_import_present_in_main_tsx(native_app_dir: Path) -> None:
     cleaned = re.sub(r"//.*$", "", src, flags=re.MULTILINE)
     cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.DOTALL)
 
-    # The bootstrap may be a side-effect import or a named import.
-    found = re.search(_I18N_IMPORT, cleaned)
+    # Acceptable: import './i18n'; import './i18n/index.ts'; import './i18n/'
+    patterns = [
+        r"import\s+['\"]\./i18n(?:/index\.ts)?/['\"]",
+        r"import\s+['\"]\./i18n['\"]",
+        r"import\s+['\"]\./i18n/index['\"]",
+    ]
+    found = any(re.search(p, cleaned) for p in patterns)
     assert found, (
         "I18N-1 BYPASS: main.tsx does not import './i18n'. The i18n system "
         "is never initialized — useTranslation() returns English fallback "
@@ -94,8 +96,12 @@ def test_i18n_import_not_commented_out(native_app_dir: Path) -> None:
     main = native_app_dir / "src" / "main.tsx"
     src = main.read_text(encoding="utf-8")
 
-    commented_line = re.search(rf"^\s*//\s*{_I18N_IMPORT}", src, re.MULTILINE)
-    commented_block = re.search(rf"/\*[^*]*{_I18N_IMPORT}", src, re.DOTALL)
+    commented_line = re.search(
+        r"^\s*//\s*import\s+['\"]\./i18n", src, re.MULTILINE
+    )
+    commented_block = re.search(
+        r"/\*[^*]*import\s+['\"]\./i18n[^*]*\*/", src, re.DOTALL
+    )
     assert not commented_line, (
         "I18N-1 BYPASS: `import './i18n'` is commented out in main.tsx. "
         "Remove the `//` so the import executes."

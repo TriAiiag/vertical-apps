@@ -95,6 +95,7 @@ function coldLaunch(preferences) {
     const passThrough = ({ children }) => children;
     const noop = () => {};
     loadNative('main.tsx', {
+        i18next: i18n,
         './sentry': {},
         './index.css': {},
         './i18n': localeModule,
@@ -163,7 +164,9 @@ test('a locale without bundled strings can boot while its remote request is pend
     { timeout: 4000 }, async () => {
         const launch = coldLaunch(preferenceStore('kn-IN'));
         assert.deepEqual(await launch.ready, { scanLocale: 'kn-IN', selectedLocale: 'kn-IN', label: 'Language' });
-        assert.deepEqual(launch.remoteReads, ['kn']);
+        await Promise.resolve();
+        await Promise.resolve();
+    assert.deepEqual(launch.remoteReads, ['kn']);
     });
 
 test('rapid choices persist in selection order and a rejected write does not freeze the UI',

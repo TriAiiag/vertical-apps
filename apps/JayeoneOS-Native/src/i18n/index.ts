@@ -213,7 +213,7 @@ function loadRemoteCopy(locale: NativeLocale) {
     }
 }
 
-export const languageReady = readLanguage().then(async (locale) => {
+void readLanguage().then(async (locale) => {
     await i18n
         .use(new SupabaseBackend())
         .use(initReactI18next)
