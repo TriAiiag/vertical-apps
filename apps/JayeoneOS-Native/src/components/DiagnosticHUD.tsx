@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { nativeLanguageOptions } from '../i18n';
 
 interface DiagnosticHUDProps {
     currentCrop: string;
@@ -29,13 +30,7 @@ export const DiagnosticHUD: React.FC<DiagnosticHUDProps> = ({
     isVaultActive,
     isOffline
 }) => {
-    const { t, i18n } = useTranslation();
-
-    const handleLanguageChange = (lang: string) => {
-        setCurrentLanguage(lang);
-        const prefix = lang.split('-')[0];
-        i18n.changeLanguage(prefix);
-    };
+    const { t } = useTranslation();
 
     return (
         <div className="absolute top-0 left-0 w-full p-4 z-20 flex justify-between items-start pointer-events-none">
@@ -64,14 +59,12 @@ export const DiagnosticHUD: React.FC<DiagnosticHUDProps> = ({
                     <select
                         className="bg-transparent text-green-400 font-bold text-sm outline-none text-right appearance-none w-full"
                         value={currentLanguage}
-                        onChange={(e) => handleLanguageChange(e.target.value)}
+                        onChange={(e) => setCurrentLanguage(e.target.value)}
                         aria-label="Select Language"
                     >
-                        <option value="te-IN">Telugu (తెలుగు)</option>
-                        <option value="hi-IN">Hindi (हिंदी)</option>
-                        <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
-                        <option value="ta-IN">Tamil (தமிழ்)</option>
-                        <option value="en-IN">English (US)</option>
+                        {Object.entries(nativeLanguageOptions).map(([locale, label]) => (
+                            <option key={locale} value={locale}>{label}</option>
+                        ))}
                     </select>
                 </div>
 
