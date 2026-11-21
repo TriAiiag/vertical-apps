@@ -278,13 +278,22 @@ describe('Arbiter API Route Characterization', () => {
         // R460-C hermeticity contract + negative control: weather input must
         // come from the spied adapter (called once, with the request's exact
         // coordinates) and no fetch may escape to the live Open-Meteo API.
-        // If the isolation above is removed, fetchWeather falls through to the
-        // real adapter, this records the outbound URL and the test fails.
+        // R460 Seat A correction (Chair finding #185/7070393619): the previous
+        // recorder forwarded unexpected calls to the real fetch, so a removed
+        // weather spy could complete a live Open-Meteo round-trip before the
+        // no-egress assertion failed. The sentinel below is fail-closed and
+        // zero-egress: it records the attempted URL and rejects locally,
+        // never forwarding to an actual fetch, so any escape surfaces as an
+        // immediate local error instead of a silent network round-trip.
         const realFetch = global.fetch;
         const outboundUrls: string[] = [];
-        global.fetch = (async (input: any, init?: any) => {
-            outboundUrls.push(typeof input === 'string' ? input : String(input?.url ?? input));
-            return realFetch(input, init);
+        global.fetch = (async (input: any, _init?: any) => {
+            const url = typeof input === 'string' ? input : String(input?.url ?? input);
+            outboundUrls.push(url);
+            throw new Error(
+                `fail-closed test sentinel: blocked outbound fetch to ${url} ` +
+                '(zero network egress; the request was rejected locally before any socket I/O)'
+            );
         }) as typeof fetch;
 
         try {
