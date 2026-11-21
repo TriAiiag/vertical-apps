@@ -146,14 +146,13 @@ describe('B — authorization boundary (direct server-action entry)', () => {
         expect(upsert).toHaveBeenCalledTimes(1);
     });
 
-    it('b4: Supabase session with profile role "OPERATOR" authorizes (admin-layout parity)', async () => {
+    it('b4: Supabase session with profile role "OPERATOR" is denied — unrepresentable in the canonical profiles.role CHECK; privileged client never obtained', async () => {
         setCookies({});
         mockedVerify.mockResolvedValue(false);
         setSupabaseSession('OPERATOR');
-        const { upsert } = setAdminUpsert({ data: { ok: true }, error: null });
         const result = await burnConfidenceToDB('Rice Blast', 0.97);
-        expect(result).toEqual({ success: true, data: { ok: true } });
-        expect(upsert).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({ success: false, reason: 'Unauthorized.' });
+        expect(mockedAdmin).not.toHaveBeenCalled();
     });
 
     it('b5: Supabase session with non-admin role is denied; privileged client never obtained', async () => {

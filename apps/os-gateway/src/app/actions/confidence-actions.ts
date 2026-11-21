@@ -22,12 +22,17 @@ const ADMIN_SESSION_COOKIE = "jayeone_admin_session";
 const LABEL_MAX_LENGTH = 200;
 
 /**
- * Fail-closed authorization for the burn-in action. Mirrors the /admin
- * layout guard (src/app/admin/layout.tsx) exactly — no weaker fallback:
+ * Fail-closed authorization for the burn-in action. No weaker fallback:
  *   1. Legacy signed cookie `jayeone_admin_session`, verified by
  *      verifyAdminSession (HMAC + role 'admin' + 8h freshness), OR
  *   2. Supabase session (anon-key, RLS-bound SSR client) with
- *      profiles.role === 'admin' | 'OPERATOR'.
+ *      profiles.role === 'admin' ONLY. The canonical profiles.role CHECK
+ *      admits customer|farmer|admin|reviewer
+ *      (supabase/migrations/20260730000000_init_schema.sql:4-8); 'OPERATOR'
+ *      is unrepresentable on a migration-matched database and is not
+ *      accepted here (R459-2). This is deliberately stricter than the
+ *      /admin layout guard, whose pre-existing 'OPERATOR' string is out
+ *      of scope for this action.
  * Any error or missing configuration denies access.
  */
 async function requireOperator(): Promise<boolean> {
@@ -54,7 +59,7 @@ async function requireOperator(): Promise<boolean> {
             .select("role")
             .eq("id", user.id)
             .single();
-        return profile?.role === "admin" || profile?.role === "OPERATOR";
+        return profile?.role === "admin";
     } catch {
         return false;
     }
