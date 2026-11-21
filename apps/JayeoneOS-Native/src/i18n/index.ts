@@ -1,3 +1,4 @@
+import { Preferences } from '@capacitor/preferences';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { SupabaseBackend } from './supabase-backend';
@@ -174,34 +175,93 @@ export const englishShellStrings = {
     'greeting.hello': 'Hello'
 };
 
-i18n
-    .use(new SupabaseBackend())
-    .use(initReactI18next)
-    .init({
-        fallbackLng: 'en-IN',
-        lng: 'te', // Default to Telugu as primary farmer UI
-        debug: false,
-        ns: ['translation'],
-        defaultNS: 'translation',
-        interpolation: {
-            escapeValue: false, // React already escapes values
-        },
-        partialBundledLanguages: true,
-        react: { useSuspense: false },
-        resources: {
-            'en-IN': {
-                translation: englishShellStrings
+export const nativeLanguageOptions = {
+    'te-IN': 'Telugu (తెలుగు)',
+    'hi-IN': 'Hindi (हिंदी)',
+    'kn-IN': 'Kannada (ಕನ್ನಡ)',
+    'ta-IN': 'Tamil (தமிழ்)',
+    'en-IN': 'English (US)',
+} as const;
+
+type NativeLocale = keyof typeof nativeLanguageOptions;
+
+const DEFAULT_LOCALE: NativeLocale = 'te-IN';
+const LANGUAGE_KEY = 'jayeone.native.language';
+
+function isNativeLocale(value: unknown): value is NativeLocale {
+    return typeof value === 'string' && Object.hasOwn(nativeLanguageOptions, value);
+}
+
+export function nativeLocale(value: unknown): NativeLocale {
+    return isNativeLocale(value) ? value : DEFAULT_LOCALE;
+}
+
+async function readLanguage(): Promise<NativeLocale> {
+    try {
+        const { value } = await Preferences.get({ key: LANGUAGE_KEY });
+        return nativeLocale(value);
+    } catch {
+        return DEFAULT_LOCALE;
+    }
+}
+
+function loadRemoteCopy(locale: NativeLocale) {
+    // Only these choices lacked a bundled shell before. Render the existing
+    // fallback immediately while their localized text loads in the background.
+    if (locale === 'kn-IN' || locale === 'ta-IN') {
+        void i18n.reloadResources([locale.split('-')[0]]);
+    }
+}
+
+export const languageReady = readLanguage().then(async (locale) => {
+    await i18n
+        .use(new SupabaseBackend())
+        .use(initReactI18next)
+        .init({
+            fallbackLng: 'en-IN',
+            lng: locale,
+            debug: false,
+            ns: ['translation'],
+            defaultNS: 'translation',
+            interpolation: {
+                escapeValue: false, // React already escapes values
             },
-            en: {
-                translation: englishShellStrings
-            },
-            te: {
-                translation: teluguShellStrings
-            },
-            hi: {
-                translation: hindiShellStrings
+            react: { useSuspense: false, bindI18n: 'languageChanged loaded' },
+            resources: {
+                'en-IN': {
+                    translation: englishShellStrings
+                },
+                en: {
+                    translation: englishShellStrings
+                },
+                te: {
+                    translation: teluguShellStrings
+                },
+                hi: {
+                    translation: hindiShellStrings
+                }
             }
-        }
-    });
+        });
+    loadRemoteCopy(locale);
+});
+
+let preferenceWrite = Promise.resolve();
+
+export async function selectNativeLanguage(locale: string) {
+    if (!isNativeLocale(locale)) return;
+
+    const change = i18n.changeLanguage(locale);
+    // Keep the last selection on disk even when plugin writes overlap.
+    const save = preferenceWrite
+        .then(() => Preferences.set({ key: LANGUAGE_KEY, value: locale }))
+        .catch(() => {
+            // The current session can still use the chosen language.
+        });
+    preferenceWrite = save;
+
+    await change;
+    if (i18n.language === locale) loadRemoteCopy(locale);
+    await save;
+}
 
 export default i18n;

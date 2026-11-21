@@ -9,13 +9,8 @@ P0 ID
     so `useTranslation()` always returned the fallback string (English)
     even when Telugu strings were defined.
 
-    The fix adds `import './i18n'` to main.tsx so i18next initializes at
-    module-load time, before any component renders.
-
-    Residual issue (not blocking): language selection is not persisted
-    across app restarts because `lng: 'te'` is hardcoded and
-    DiagnosticHUD.tsx calls `i18n.changeLanguage(prefix)` without writing
-    to Preferences. This is a UX regression, not a security one.
+    main.tsx waits for the saved locale and bundled i18next resources
+    before the first render. The Scan HUD selection is stored on the device.
 
 Exploit
 -------
@@ -28,8 +23,7 @@ Exploit
 4. Behavioral: render the ResultPanel via the Next.js dev server and
    assert that a Telugu string appears in the rendered HTML (not the
    English fallback).
-5. Language persistence: change language to 'hi', reload, verify 'hi'
-   is still selected (or document the residual UX regression).
+5. Choose Hindi through the Scan HUD and verify it survives a cold restart.
 
 Expected behavior AFTER fix
 ---------------------------
@@ -59,6 +53,9 @@ from typing import Iterator, Optional
 import pytest
 
 
+_I18N_IMPORT = r"""import\s+(?:\{[^}]*\}\s+from\s+)?['"]\./i18n(?:/index(?:\.ts)?|/)?['"]"""
+
+
 # --------------------------------------------------------------------- #
 # 1. Static — main.tsx must import and execute i18n
 # --------------------------------------------------------------------- #
@@ -78,13 +75,8 @@ def test_i18n_import_present_in_main_tsx(native_app_dir: Path) -> None:
     cleaned = re.sub(r"//.*$", "", src, flags=re.MULTILINE)
     cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.DOTALL)
 
-    # Acceptable: import './i18n'; import './i18n/index.ts'; import './i18n/'
-    patterns = [
-        r"import\s+['\"]\./i18n(?:/index\.ts)?/['\"]",
-        r"import\s+['\"]\./i18n['\"]",
-        r"import\s+['\"]\./i18n/index['\"]",
-    ]
-    found = any(re.search(p, cleaned) for p in patterns)
+    # The bootstrap may be a side-effect import or a named import.
+    found = re.search(_I18N_IMPORT, cleaned)
     assert found, (
         "I18N-1 BYPASS: main.tsx does not import './i18n'. The i18n system "
         "is never initialized — useTranslation() returns English fallback "
@@ -102,12 +94,8 @@ def test_i18n_import_not_commented_out(native_app_dir: Path) -> None:
     main = native_app_dir / "src" / "main.tsx"
     src = main.read_text(encoding="utf-8")
 
-    commented_line = re.search(
-        r"^\s*//\s*import\s+['\"]\./i18n", src, re.MULTILINE
-    )
-    commented_block = re.search(
-        r"/\*[^*]*import\s+['\"]\./i18n[^*]*\*/", src, re.DOTALL
-    )
+    commented_line = re.search(rf"^\s*//\s*{_I18N_IMPORT}", src, re.MULTILINE)
+    commented_block = re.search(rf"/\*[^*]*{_I18N_IMPORT}", src, re.DOTALL)
     assert not commented_line, (
         "I18N-1 BYPASS: `import './i18n'` is commented out in main.tsx. "
         "Remove the `//` so the import executes."
@@ -336,35 +324,18 @@ def test_telugu_strings_render_in_html(native_dev_url: str) -> None:
 # --------------------------------------------------------------------- #
 
 def test_language_selection_persisted(native_app_dir: Path) -> None:
-    """I18N-1 residual: The user's selected language must be persisted
-    so that on app restart, the same language is restored.
-
-    The bug: i18n/index.ts hardcodes `lng: 'te'`. DiagnosticHUD.tsx calls
-    `i18n.changeLanguage(prefix)` but does NOT write to Preferences.
-    On next launch, language resets to Telugu.
-
-    This is a UX regression, not a security issue — but it makes Hindi /
-    English users frustrated after every restart.
-    """
-    i18n = native_app_dir / "src" / "i18n" / "index.ts"
-    src = i18n.read_text(encoding="utf-8")
-
-    # If `lng: 'te'` is hardcoded AND there's no Preferences read, the
-    # selection is not persisted.
-    hardcoded = bool(re.search(r"lng:\s*['\"]te['\"]", src))
-    reads_preferences = bool(
-        re.search(r"Preferences\.(get|set)|@capacitor-community/preferences", src)
+    """Exercise the Native startup and Scan HUD using an isolated Preferences store."""
+    test_file = native_app_dir / "test" / "language-preference.test.cjs"
+    result = subprocess.run(
+        ["node", "--test", str(test_file)],
+        cwd=native_app_dir,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=45,
+        check=False,
     )
-
-    if hardcoded and not reads_preferences:
-        pytest.skip(
-            "I18N-1 residual UX regression: language selection is not "
-            "persisted across restarts (lng: 'te' hardcoded, no Preferences "
-            "read). This is a UX issue, not a security issue."
-        )
-
-    assert reads_preferences, (
-        "I18N-1: i18n/index.ts does not read persisted language from "
-        "Preferences. The user's selected language resets to Telugu on "
-        "every app restart."
+    assert result.returncode == 0, (
+        f"Native restart regression failed (exit {result.returncode})\n"
+        f"{result.stdout}\n{result.stderr}"
     )

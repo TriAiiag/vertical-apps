@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { nativeLocale, selectNativeLanguage } from '../i18n';
 
 export function useCameraUI() {
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -10,7 +12,8 @@ export function useCameraUI() {
     const [appMode, setAppMode] = useState<'DIAGNOSTIC' | 'LISTING'>('DIAGNOSTIC');
     const [currentCrop, setCurrentCrop] = useState("Tomato_Sector_A");
     const [selectedAction, setSelectedAction] = useState("📷 Routine Scan");
-    const [currentLanguage, setCurrentLanguage] = useState("te-IN");
+    const { i18n } = useTranslation();
+    const currentLanguage = nativeLocale(i18n.language);
     const [selectedPpe, setSelectedPpe] = useState('basic_gloves');
 
     return {
@@ -23,7 +26,7 @@ export function useCameraUI() {
         appMode, setAppMode,
         currentCrop, setCurrentCrop,
         selectedAction, setSelectedAction,
-        currentLanguage, setCurrentLanguage,
+        currentLanguage, setCurrentLanguage: selectNativeLanguage,
         selectedPpe, setSelectedPpe
     };
 }
