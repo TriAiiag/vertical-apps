@@ -39,6 +39,9 @@ function App() {
     authToken,
     orderHistory,
     ordersLoading,
+    orderHistoryError,
+    accountUnlinked,
+    authLoading,
     showCheckout, setShowCheckout,
     isCheckingOut,
     checkoutData, setCheckoutData,
@@ -86,12 +89,13 @@ function App() {
           <>
             <OrdersTab 
               orderHistory={orderHistory}
-              isLoading={ordersLoading}
+              isLoading={authLoading || ordersLoading}
+              historyError={orderHistoryError}
+              accountUnlinked={accountUnlinked}
               onTrack={(id) => window.open(`${GATEWAY}/track/${id}`, '_blank')}
               onBrowse={() => setActiveTab('market')}
               GATEWAY={GATEWAY}
               authToken={authToken}
-              userPhone={checkoutData.phone}
               fetchOrderHistory={fetchOrderHistory}
             />
             {activeOrder && (

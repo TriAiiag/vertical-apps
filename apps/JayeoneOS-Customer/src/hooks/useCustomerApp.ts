@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import type { ProduceItem } from '../components/ProductCard';
 import type { OrderHistoryItem, CheckoutRequestPayload } from '@jayeone/shared-logic';
@@ -38,6 +38,12 @@ export function useCustomerApp() {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderHistoryError, setOrderHistoryError] = useState(false);
+  const [accountUnlinked, setAccountUnlinked] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const currentBuyer = useRef<string | null>(null);
+  const currentToken = useRef<string | null>(null);
+  const orderRequest = useRef<AbortController | null>(null);
   const [showCheckout, setShowCheckout] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ name: '', phone: '', address: '' });
@@ -55,23 +61,43 @@ export function useCustomerApp() {
   if (!GATEWAY_URL && import.meta.env.PROD) throw new Error('VITE_GATEWAY_URL must be set in production');
   const GATEWAY = GATEWAY_URL || 'http://localhost:3000';
 
-  const fetchOrderHistory = useCallback((phone: string) => {
+  const fetchOrderHistory = useCallback(async () => {
+    if (!authToken || currentToken.current !== authToken) return;
+    orderRequest.current?.abort();
+    const request = new AbortController();
+    orderRequest.current = request;
     setOrdersLoading(true);
-    fetchWithRetry(`${GATEWAY}/api/orders/status`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
-      },
-      body: JSON.stringify({ phone }),
-    })
-      .then(r => r.json())
-      .then(d => {
-        if (d.orders) setOrderHistory(d.orders);
-        else if (d.order) setOrderHistory([d.order]);
-      })
-      .catch(console.error)
-      .finally(() => setOrdersLoading(false));
+    setOrderHistoryError(false);
+    try {
+      const response = await fetchWithRetry(`${GATEWAY}/api/orders/status`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: 'omit',
+        signal: request.signal,
+      });
+      if (!response.ok) throw new Error('Order history unavailable');
+      const data = await response.json();
+      if (request.signal.aborted) return;
+      setOrderHistory(data.orders ?? []);
+      setAccountUnlinked(data.accountLinked === false);
+      const order = data.order as OrderHistoryItem | null;
+      const stages: Record<string, OrderStatus['stage']> = {
+        PENDING_HARVEST: 'harvest',
+        IN_VERIFICATION: 'verification',
+        OUT_FOR_DELIVERY: 'dispatch',
+        COMPLETED: 'delivery',
+      };
+      setActiveOrder(order ? {
+        stage: stages[order.status] || 'verification',
+        label: order.status.replace(/_/g, ' '),
+        timestamp: new Date(order.created_at).toLocaleTimeString(),
+        id: order.id,
+      } : null);
+    } catch {
+      if (!request.signal.aborted) setOrderHistoryError(true);
+    } finally {
+      if (!request.signal.aborted) setOrdersLoading(false);
+    }
   }, [GATEWAY, authToken]);
 
   const fetchProducts = useCallback((query?: string) => {
@@ -98,9 +124,27 @@ export function useCustomerApp() {
   }, [GATEWAY]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setAuthToken(data.session?.access_token ?? null);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const userId = session?.user.id ?? null;
+      const token = session?.access_token ?? null;
+      if (currentToken.current !== token) orderRequest.current?.abort();
+      if (currentBuyer.current !== userId) {
+        setOrderHistory([]);
+        setActiveOrder(null);
+        setOrderHistoryError(false);
+        setAccountUnlinked(false);
+        setDisputeOrder(null);
+      }
+      if (!token) setOrdersLoading(false);
+      currentBuyer.current = userId;
+      currentToken.current = token;
+      setAuthToken(token);
+      setAuthLoading(false);
     });
+    return () => {
+      subscription.unsubscribe();
+      orderRequest.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -111,44 +155,8 @@ export function useCustomerApp() {
   }, [searchQuery, fetchProducts]);
 
   useEffect(() => {
-    const phone = localStorage.getItem('jayeone_customer_phone');
-    if (!phone) return;
-
-    // We wait for the session if it's not yet loaded, but authToken being null 
-    // might mean no session. We'll attempt the fetch with whatever token we have.
-    fetchWithRetry(`${GATEWAY}/api/orders/status`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
-      },
-      body: JSON.stringify({ phone }),
-    })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`Order status request failed: ${r.status}`);
-        return r.json();
-      })
-      .then(d => {
-        if (d.order) {
-          const stageMap: Record<string, OrderStatus['stage']> = {
-            'PENDING_HARVEST': 'harvest',
-            'IN_VERIFICATION': 'verification',
-            'OUT_FOR_DELIVERY': 'dispatch',
-            'COMPLETED': 'delivery'
-          };
-          const stage = stageMap[d.order.status];
-          setActiveOrder({
-            stage: stage || 'verification',
-            label: d.order.status.replace(/_/g, ' '),
-            timestamp: new Date(d.order.created_at).toLocaleTimeString(),
-            id: d.order.id
-          });
-        }
-        if (d.orders) setOrderHistory(d.orders);
-        else if (d.order) setOrderHistory([d.order]);
-      })
-      .catch(console.error);
-  }, [GATEWAY, authToken]);
+    void fetchOrderHistory();
+  }, [fetchOrderHistory]);
 
   const addToCart = (item: ProduceItem) => {
     setCart(prev => {
@@ -270,8 +278,7 @@ export function useCustomerApp() {
                 setOrderSuccess(data.orderId);
                 setCart([]);
                 setShowCheckout(false);
-                localStorage.setItem('jayeone_customer_phone', checkoutData.phone);
-                fetchOrderHistory(checkoutData.phone);
+                void fetchOrderHistory();
               } else {
                 setCheckoutError("Payment verification failed. Please contact support if money was deducted.");
               }
@@ -294,8 +301,7 @@ export function useCustomerApp() {
         setOrderSuccess(data.orderId);
         setCart([]);
         setShowCheckout(false);
-        localStorage.setItem('jayeone_customer_phone', checkoutData.phone);
-        fetchOrderHistory(checkoutData.phone);
+        void fetchOrderHistory();
         setIsCheckingOut(false);
       }
     } catch (err) {
@@ -318,6 +324,9 @@ export function useCustomerApp() {
     authToken,
     orderHistory,
     ordersLoading,
+    orderHistoryError,
+    accountUnlinked,
+    authLoading,
     showCheckout, setShowCheckout,
     isCheckingOut,
     checkoutData, setCheckoutData,

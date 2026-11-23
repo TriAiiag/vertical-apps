@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
 import { Phone, Loader2, Package, Truck, CheckCircle2, Clock, ArrowRight, RotateCcw, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { FARMER_WHATSAPP } from "../../lib/feature-flags";
@@ -37,32 +38,66 @@ export default function TrackOrderPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const [authReady, setAuthReady] = useState(false);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const trackingRequest = useRef<AbortController | null>(null);
+  const currentBuyer = useRef<string | null>(null);
+
+  useEffect(() => {
+    const { data: { subscription } } = getSupabase().auth.onAuthStateChange((_event, session) => {
+      const buyer = session?.user.id ?? null;
+      if (currentBuyer.current !== buyer) {
+        trackingRequest.current?.abort();
+        setOrders(null);
+        setError("");
+        setLoading(false);
+        currentBuyer.current = buyer;
+      }
+      setAccessToken(session?.access_token ?? null);
+      setAuthReady(true);
+    });
+    return () => {
+      subscription.unsubscribe();
+      trackingRequest.current?.abort();
+    };
+  }, []);
+
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!authReady || loading) return;
     setError("");
     setOrders(null);
 
     const digits = phone.replace(/\D/g, "");
-    if (digits.length < 10) {
-      setError("Enter a valid 10-digit phone number");
+    if (!accessToken && digits.length < 10) {
+      setError("సరైన 10 అంకెల నంబర్ నమోదు చేయండి. / Enter a valid 10-digit phone number.");
       return;
     }
 
+    const request = new AbortController();
+    trackingRequest.current = request;
     setLoading(true);
     try {
-      const sessionRes = await fetch('/api/auth/session').catch(() => null);
-      const endpoint = sessionRes?.ok
-          ? `/api/orders/track?phone=${digits}`
-          : `/api/orders/track/public?phone=${digits}`;
-      const res = await fetch(endpoint);
-
+      const endpoint = accessToken ? '/api/orders/track' : `/api/orders/track/public?phone=${digits}`;
+      const res = await fetch(endpoint, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        credentials: accessToken ? 'omit' : 'same-origin',
+        signal: request.signal,
+      });
       const data = await res.json();
-      if (!res.ok) { setError(data.error || "Something went wrong"); return; }
+      if (request.signal.aborted) return;
+      if (!res.ok) {
+        setError("ఆర్డర్‌లను తెరవలేకపోయాం. మళ్లీ ప్రయత్నించండి. / Could not load orders. Please try again.");
+        return;
+      }
+      if (data.accountLinked === false) {
+        setError("ఈ ఖాతాకు ఆర్డర్‌లు లింక్ కాలేదు. సరైన ఖాతాతో సైన్ ఇన్ చేయండి లేదా సహాయం పొందండి. / Sign in to the linked account or contact support.");
+      }
       setOrders(data.orders ?? []);
     } catch {
-      setError("Connection error. Please try again.");
+      if (!request.signal.aborted) setError("కనెక్షన్ సమస్య. మళ్లీ ప్రయత్నించండి. / Connection error. Please try again.");
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
   };
 
@@ -88,12 +123,12 @@ export default function TrackOrderPage() {
             <Truck size={14} /> Live Order Status
           </div>
           <h2 className="text-3xl font-black tracking-tight">Where's my order?</h2>
-          <p className="text-neutral-400 text-sm">Enter the phone number you ordered with.</p>
+          <p className="text-neutral-400 text-sm">{accessToken ? 'Track orders from your account.' : 'Enter the phone number you ordered with.'}</p>
         </div>
 
         {/* Phone Form */}
         <form onSubmit={handleTrack} className="space-y-4">
-          <div className="flex gap-3">
+          {!accessToken && <div className="flex gap-3">
             <div className="flex items-center bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-neutral-400 font-bold text-lg shrink-0">
               +91
             </div>
@@ -105,7 +140,7 @@ export default function TrackOrderPage() {
               className="flex-1 bg-white/[0.05] border border-white/10 text-white rounded-2xl py-3.5 px-4 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-lg tracking-wider placeholder:text-neutral-600"
               autoFocus
             />
-          </div>
+          </div>}
 
           {error && (
             <p className="text-red-400 text-sm text-center bg-red-500/10 border border-red-500/20 rounded-xl py-2 px-4">
@@ -115,7 +150,7 @@ export default function TrackOrderPage() {
 
           <button
             type="submit"
-            disabled={loading || phone.replace(/\D/g, "").length < 10}
+            disabled={!authReady || loading || (!accessToken && phone.length < 10)}
             className="w-full py-4 rounded-full bg-emerald-500 text-black font-black text-base hover:bg-emerald-400 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_0_30px_-5px_rgba(16,185,129,0.3)]"
           >
             {loading ? (
@@ -132,8 +167,8 @@ export default function TrackOrderPage() {
             {orders.length === 0 ? (
               <div className="text-center py-12 bg-white/[0.03] border border-white/10 rounded-3xl">
                 <ShoppingBag size={32} className="text-neutral-700 mx-auto mb-3" />
-                <p className="text-neutral-400 font-semibold">No orders found for this number.</p>
-                <p className="text-neutral-600 text-sm mt-1">Double-check the phone used at checkout.</p>
+                <p className="text-neutral-400 font-semibold">{accessToken ? 'ఆర్డర్‌లు లేవు / No orders found.' : 'No orders found for this number.'}</p>
+                {!accessToken && <p className="text-neutral-600 text-sm mt-1">Double-check the phone used at checkout.</p>}
                 <Link href="/store" className="inline-flex items-center gap-2 mt-5 px-5 py-2.5 bg-emerald-500 text-black rounded-full font-black text-sm hover:bg-emerald-400 transition-all">
                   <ShoppingBag size={14} /> Shop Now
                 </Link>

@@ -107,7 +107,18 @@ export async function requireAdminSession(req: NextRequest): Promise<NextRespons
   return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
 }
 
-export async function requireRole(req: NextRequest, allowedRoles: string[]): Promise<NextResponse | null> {
+interface RoleSession {
+  user: User;
+  client: Awaited<ReturnType<typeof getSupabaseServerClient>>;
+}
+
+export async function requireRole(req: NextRequest, allowedRoles: string[]): Promise<NextResponse | null>;
+export async function requireRole(req: NextRequest, allowedRoles: string[], includeSession: true): Promise<NextResponse | RoleSession>;
+export async function requireRole(
+  req: NextRequest,
+  allowedRoles: string[],
+  includeSession = false,
+): Promise<NextResponse | RoleSession | null> {
   // 🔐 N-3 FIX (audit 2026-08-25): The native app authenticates via a Bearer JWT
   // stored in Capacitor localStorage — there are no gateway cookies in the
   // WebView. The original implementation only read the cookie session via
@@ -121,7 +132,7 @@ export async function requireRole(req: NextRequest, allowedRoles: string[]): Pro
   // either the cookie-bound SSR client (web) or a fresh bearer-authed client
   // (mobile). Used for both getUser() and the profile lookup so RLS allows the
   // user to read their own profile row.
-  let authedClient: any = null;
+  let authedClient: RoleSession['client'] | null = null;
 
   // 1. Cookie session (web flow)
   try {
@@ -149,23 +160,27 @@ export async function requireRole(req: NextRequest, allowedRoles: string[]): Pro
     user = data.user;
   }
 
-  if (!user) {
+  if (!user || !authedClient) {
     return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
   }
 
   // 3. Role lookup — via the authed client (cookie or bearer) so RLS permits
   // the user to read their own profile row.
-  const { data: profile } = await authedClient
+  const { data: profile, error: profileError } = await authedClient
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .single();
 
+  if (includeSession && profileError && profileError.code !== 'PGRST116') {
+    return NextResponse.json({ success: false, error: "Could not verify the account role" }, { status: 500 });
+  }
+
   if (!profile || !allowedRoles.includes(profile.role)) {
     return NextResponse.json({ success: false, error: "Insufficient permissions" }, { status: 403 });
   }
 
-  return null;
+  return includeSession ? { user, client: authedClient } : null;
 }
 
 export async function requireCronSecret(req: NextRequest): Promise<NextResponse | null> {
@@ -263,7 +278,10 @@ export async function requireFarmerSession(req: NextRequest): Promise<NextRespon
   return requireRole(req, ['farmer']);
 }
 
-export async function requireCustomerSession(req: NextRequest): Promise<NextResponse | null> {
+export async function requireCustomerSession(req: NextRequest): Promise<NextResponse | null>;
+export async function requireCustomerSession(req: NextRequest, includeSession: true): Promise<NextResponse | RoleSession>;
+export async function requireCustomerSession(req: NextRequest, includeSession = false) {
+  if (includeSession) return requireRole(req, ['customer'], true);
   return requireRole(req, ['customer']);
 }
 

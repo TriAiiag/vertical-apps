@@ -50,7 +50,7 @@ def _read_require_role_body() -> str:
     """Extract the requireRole function body (up to the next top-level export)."""
     src = ROUTE_GUARDS.read_text(encoding="utf-8")
     m = re.search(
-        r"export\s+async\s+function\s+requireRole\b.*?(?=\nexport\s+async\s+function\s+\w)",
+        r"export\s+async\s+function\s+requireRole\b.*?(?=\nexport\s+async\s+function\s+(?!requireRole\b)\w)",
         src,
         re.DOTALL,
     )

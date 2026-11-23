@@ -1,59 +1,44 @@
-import { NextRequest } from "next/server";
-import { withErrorMonitoring } from "@/lib/sentry/error-monitor";
-import { getSupabaseServerAdmin } from "@/lib/supabase";
-import { apiSuccess, apiError } from "@/lib/api-utils";
-import { checkRateLimit } from "@/lib/security/rate-limit";
-import { getClientIP } from "@/lib/security/ip-utils";
-import { requireCustomerSession, getSupabaseServerClient } from "@/lib/security/route-guards";
+import { NextRequest, NextResponse } from 'next/server';
+import { apiError } from '@/lib/api-utils';
+import { getCustomerOrderAccount, orderReadError, privateOrderResponse } from '@/lib/security/customer-order-account';
+import { getClientIP } from '@/lib/security/ip-utils';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import { requireCustomerSession } from '@/lib/security/route-guards';
 
-/**
- * GET /api/orders/track          → Authenticated (logged-in app users)
- * GET /api/orders/track?phone=X  → Phone-based (COD / unauthenticated)
- * Rate limited: 3 requests/min per IP.
- */
-export const GET = withErrorMonitoring(async (req: NextRequest) => {
-  const ip = getClientIP(req);
-  const isLimited = await checkRateLimit(ip, "order_track", 3, 60 * 1000);
-  if (isLimited) return apiError("Too many requests. Try again in a minute.", 429);
+export const dynamic = 'force-dynamic';
 
-  // ── Path A: Authenticated (JWT session users)
-  const authResult = await requireCustomerSession(req as unknown as NextRequest);
-  if (authResult) return authResult;
+export async function GET(req: NextRequest) {
+    try {
+        const session = await requireCustomerSession(req, true);
+        if (session instanceof NextResponse) return privateOrderResponse(session);
 
-  const supabaseAuth = await getSupabaseServerClient();
-  const { data: { user } } = await supabaseAuth.auth.getUser();
-  const rawPhone = user?.phone?.replace(/\D/g, "") ?? "";
-  if (!rawPhone || rawPhone.length < 10) {
-    return apiError("Please verify your phone number.", 400);
-  }
-  return fetchOrdersByPhone(rawPhone.slice(-10));
-}, { route: '/api/orders/track', method: 'GET' });
+        if (await checkRateLimit(getClientIP(req), 'order_track', 3, 60_000)) {
+            return apiError('కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి. / Too many requests. Please try again.', 429);
+        }
 
-async function fetchOrdersByPhone(phone10: string) {
-  const supabase = getSupabaseServerAdmin();
-  const { data: orders, error } = await supabase
-    .from("orders")
-    .select("id, status, payment_method, payment_status, total_amount, created_at")
-    .or(
-      `customer_phone.eq.${phone10},customer_phone.eq.+91${phone10},customer_phone.eq.91${phone10}`
-    )
-    .order("created_at", { ascending: false })
-    .limit(5);
+        const { client, user } = session;
+        const account = await getCustomerOrderAccount(client, user.id);
+        if (account instanceof NextResponse) return account;
+        if (!account) return privateOrderResponse({ accountLinked: false, orders: [], count: 0 });
 
-  if (error) {
-    console.error("[Track API]", error);
-    return apiError("Unable to fetch orders. Please try again.", 500);
-  }
+        const { data, error } = await client.from('orders')
+            .select('id, status, payment_method, payment_status, total_amount, created_at')
+            .eq('customer_id', account.id)
+            .order('created_at', { ascending: false })
+            .limit(5);
+        if (error) return orderReadError('tracking lookup');
 
-  const safeOrders = (orders || []).map((o: any) => ({
-    id: o.id,
-    shortId: String(o.id).slice(-6).toUpperCase(),
-    status: o.status,
-    paymentMethod: o.payment_method,
-    paymentStatus: o.payment_status,
-    totalAmount: o.total_amount,
-    createdAt: o.created_at,
-  }));
-
-  return apiSuccess({ orders: safeOrders, count: safeOrders.length });
+        const orders = data.map((order) => ({
+            id: order.id,
+            shortId: order.id.slice(-6).toUpperCase(),
+            status: order.status,
+            paymentMethod: order.payment_method,
+            paymentStatus: order.payment_status,
+            totalAmount: order.total_amount,
+            createdAt: order.created_at,
+        }));
+        return privateOrderResponse({ accountLinked: true, orders, count: orders.length });
+    } catch {
+        return orderReadError('tracking request');
+    }
 }
