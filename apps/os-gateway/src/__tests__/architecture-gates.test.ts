@@ -91,6 +91,19 @@ describe('L0-Gate-1: Authorization Matrix', () => {
             content.includes('if (!token || !proof) return orderLinkRecovery()')) {
             guards.push('receipt proof');
         }
+        const trackAlias = routePath === '/api/public/orders/track' || routePath === '/api/orders/track/public';
+        const trackLanding = routePath === '/api/public/order-tracking';
+        if ((trackAlias && content.includes('GET = getGuestTimeline')) ||
+            (trackLanding && content.includes('await readGuestTimeline(request, token)'))) {
+            const tracking = fs.readFileSync(path.join(routesDir, '../../lib/security/guest-order-tracking.ts'), 'utf-8');
+            const proof = tracking.indexOf("verifyOrderProof(token, 'track:')");
+            const failure = tracking.indexOf('if (!proof) return null;', proof);
+            const read = tracking.indexOf('await getSupabaseServerAdmin().from', failure);
+            if (proof >= 0 && failure > proof && read > failure &&
+                (!trackAlias || tracking.includes('await readGuestTimeline(request, token)'))) {
+                guards.push('tracking proof');
+            }
+        }
         for (const guard of [
             'requireAdminSession', 'requireFarmerSession', 'requireCustomerSession',
             'requireReviewerSession', 'requireCronSecret', 'requireRole',
