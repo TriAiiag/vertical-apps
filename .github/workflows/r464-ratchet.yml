@@ -1,0 +1,51 @@
+name: R464 Red-First Ratchet
+
+# R465-A D6 (owner-authorized, #189/7098101870 + #144/7098122767):
+# a separately named CI lane for the R464 Z test-only oracle's red-first
+# MONOTONIC ratchet. This is NOT a registration of the raw known-red
+# pytest files into the blocking BEHAVIORAL_EVALS registry — the raw
+# files stay un-xfailed for humans; this gate is the acceptance ratchet
+# that knows each test's expected verdict (PASS / KNOWN-RED / FAIL /
+# NOT-RUN) and fails on regressions, infra-masked reds, undeclared tests
+# and unexpected greens (which demand a same-commit one-way RED->GREEN
+# manifest move). SQL/HTTP axes stay honestly NOT-RUN here (no
+# disposable DB/gateway registration in this lane).
+
+on:
+  pull_request:
+    paths:
+      - 'apps/os-gateway/**'
+      - 'supabase/migrations/**'
+      - '.agents/evals/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  r464-ratchet:
+    name: R464 red-first monotonic ratchet (Z oracle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: python3 -m pip install -r .agents/evals/requirements-behavioral.txt
+
+      - name: Collectibility proof (pytest must be able to collect the oracle)
+        run: |
+          python3 -m pytest .agents/evals/behavioral/tests/test_r464_oracle_source.py .agents/evals/behavioral/tests/test_r464_negative_controls.py --collect-only -q -p no:cacheprovider
+
+      - name: Run red-first monotonic ratchet gate
+        env:
+          JAYEON_REPO_ROOT: ${{ github.workspace }}
+        run: python3 .agents/evals/r464_ratchet.py

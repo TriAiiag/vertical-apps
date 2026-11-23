@@ -20,14 +20,29 @@ FIXTURE_MANIFEST (the disposable gateway must be seeded with):
                  (farmers.id = auth uid), >=1 product, >=1 mixed order with F2
   - farmer F2:   auth user (role farmer), distinct farmers row, co-seller in
                  the same mixed order as F1
-  - guest order: COD order created via the guest rail (no auth), phone 9800000003
+  - guest order: COD order created via the guest rail (no auth), phone
+                 9800000003, and its ORDER ID exported as
+                 JAYEON_TEST_GUEST_ORDER_ID — the positive fixture proving
+                 the order EXISTS before any denial probe runs (D4: an
+                 unseeded DB must never be able to false-pass a guest
+                 denial test with 200 {"orders": []}).
   - admin:       auth user with profiles.role = 'admin'
   Env: JAYEON_TEST_CUSTOMER_A/B_TOKEN, JAYEON_TEST_FARMER_F1/F2_TOKEN,
-       JAYEON_TEST_ADMIN_TOKEN, JAYEON_TEST_GUEST_PHONE.
+       JAYEON_TEST_ADMIN_TOKEN, JAYEON_TEST_GUEST_PHONE,
+       JAYEON_TEST_GUEST_ORDER_ID.
 
 EXECUTED-STATE HONESTY: on the delivery branch this module was NOT-RUN
 (no disposable gateway in the delivery sandbox). Expected verdicts are
 PREDICTED until the first seeded run.
+
+R465-A revision (D4, #189/7098101870): h1 now compares the RETURNED
+order IDs against the caller's own history (a fixed Cut 1 #187 that
+ignores the body phone and returns the caller's own orders must PASS);
+f4a exclusions are ANDed and cover phone/address/whole-cart total;
+h3's co-seller invariance is non-vacuous (non-null
+sellerSubtotalPaise/totalAmount per order, matched id sets); guest tests
+require the JAYEON_TEST_GUEST_ORDER_ID positive fixture before their
+denial probes.
 """
 from __future__ import annotations
 
@@ -55,6 +70,33 @@ def _cred(kind: str) -> str:
     return token
 
 
+def _guest_order_id() -> str:
+    """D4 positive fixture: the guest order for phone 9800000003 must be
+    PROVEN to exist (its id exported by the seeding harness) before any
+    denial probe can mean anything — an unseeded DB returning
+    200 {\"orders\": []} can never false-pass a guest test again."""
+    oid = os.environ.get("JAYEON_TEST_GUEST_ORDER_ID")
+    if not oid:
+        pytest.skip(
+            "NOT-RUN(no-guest-order-fixture): JAYEON_TEST_GUEST_ORDER_ID "
+            "not set — the guest positive fixture (a seeded guest-rail COD "
+            "order for phone 9800000003) must exist before denial probes."
+        )
+    return oid
+
+
+def _order_ids(body: dict) -> set:
+    """Extract order ids from either response shape ({order, orders})."""
+    ids = set()
+    single = body.get("order")
+    if isinstance(single, dict) and single.get("id"):
+        ids.add(str(single["id"]))
+    for o in body.get("orders") or []:
+        if isinstance(o, dict) and o.get("id"):
+            ids.add(str(o["id"]))
+    return ids
+
+
 # ─────────────────────────────────────────────────────────────────────────
 # Anonymous surface
 # ─────────────────────────────────────────────────────────────────────────
@@ -70,49 +112,68 @@ def test_oa_a4_anon_catalog_renders(api_client):
 # ─────────────────────────────────────────────────────────────────────────
 
 def test_oa_g2a_timeline_requires_order_scoped_proof(api_client):
-    """OD-1: a timeline request MUST carry valid order-scoped signed proof;
-    the proof gate must exist BEFORE any order lookup. RED today — the
-    routes accept a bare phone."""
+    """OD-1 (D4): a timeline request MUST carry valid order-scoped signed
+    proof; the proof gate must exist BEFORE any order lookup. The guest
+    order is PROVEN to exist (JAYEON_TEST_GUEST_ORDER_ID), so an empty
+    200 can only mean proper gating, never an unseeded fixture. RED
+    today — the route accepts a bare phone."""
+    guest_oid = _guest_order_id()
     r = api_client.get(
         "/api/public/orders/track?phone=9800000003"
     )
-    proof_gated = (
-        r.status_code in (401, 403)
-        or (r.status_code == 200 and not r.json().get("orders"))
-    )
+    proof_gated = r.status_code in (401, 403, 404)
+    if r.status_code == 200:
+        orders = r.json().get("orders") or []
+        proof_gated = not orders and guest_oid not in {
+            str(o.get("id")) for o in orders if isinstance(o, dict)
+        }
     assert proof_gated, (
-        f"OD-1 VIOLATION (RED expected today): phone-only timeline request "
-        f"succeeded without proof (status={r.status_code})"
+        f"OD-1 VIOLATION (RED expected today): phone-only timeline "
+        f"request returned data for a phone whose guest order is "
+        f"proven to exist (status={r.status_code}) without any "
+        "order-scoped signed proof"
     )
 
 
 def test_oa_g2b_unverified_phone_request_returns_nothing(api_client):
-    """OD-1: a phone the caller has NOT proven ownership of must yield no
-    order existence, UUID, status or timestamps. RED today."""
+    """OD-1 (D4): a phone the caller has NOT proven ownership of must
+    yield no order existence, UUID, status or timestamps — checked
+    against the positive fixture (the guest order exists). RED today."""
+    guest_oid = _guest_order_id()
     r = api_client.get(
         "/api/orders/track/public?phone=9800000003"
     )
     body = r.json() if r.status_code == 200 else {}
-    assert not body.get("orders"), (
+    orders = body.get("orders") or []
+    leaked_ids = {str(o.get("id")) for o in orders if isinstance(o, dict)}
+    assert not orders and guest_oid not in leaked_ids, (
         "OD-1 VIOLATION (RED expected today): unverified phone request "
-        "leaked order data"
+        "leaked order data although the guest order is proven to exist "
+        "(JAYEON_TEST_GUEST_ORDER_ID fixture)"
     )
 
 
 def test_oa_g3_rich_tracker_fields_retired(api_client):
-    """OD-1: payment_status / total_amount / items must never be exposed on
-    an unauthenticated phone lookup. RED today."""
+    """OD-1 (D4): payment_status / total_amount / items must never be
+    exposed on an unauthenticated phone lookup, and the proven-existing
+    guest order's data must not appear at all. RED today."""
+    guest_oid = _guest_order_id()
     r = api_client.get(
         "/api/orders/track/public?phone=9800000003"
     )
     body = r.json() if r.status_code == 200 else {}
     orders = body.get("orders") or []
     leaked = any(
-        k in o for o in orders for k in ("paymentStatus", "totalAmount", "items")
+        k in o for o in orders if isinstance(o, dict)
+        for k in ("paymentStatus", "totalAmount", "items")
     )
-    assert not leaked, (
+    guest_leaked = guest_oid in {
+        str(o.get("id")) for o in orders if isinstance(o, dict)
+    }
+    assert not leaked and not guest_leaked, (
         "OD-1 VIOLATION (RED expected today): unauthenticated tracker "
-        "exposes payment status, totals and/or items"
+        "exposes payment status, totals and/or items, or the "
+        "proven-existing guest order's data"
     )
 
 
@@ -121,8 +182,13 @@ def test_oa_g3_rich_tracker_fields_retired(api_client):
 # ─────────────────────────────────────────────────────────────────────────
 
 def test_oa_h1_status_cross_phone_idor(api_client):
-    """Customer A's session + customer B's phone in the body must NOT
-    return B's orders. RED today (confused-deputy IDOR)."""
+    """OD-1/confused deputy (D4): customer A's session + customer B's
+    phone in the body must NOT return B's orders. The verdict compares
+    the RETURNED order IDs against A's own-history IDs — a fixed Cut 1
+    (#187) that ignores the body phone and returns A's own orders PASSES;
+    any returned order that is not A's own is the IDOR signature. RED on
+    main today (the route resolves the customer from the body phone via
+    the service-role client)."""
     token = _cred("customer_a")
     r = api_client.post(
         "/api/orders/status",
@@ -130,18 +196,24 @@ def test_oa_h1_status_cross_phone_idor(api_client):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert r.status_code in (200, 400, 403, 404), f"unexpected status {r.status_code}"
-    body = r.json() if r.status_code == 200 else {}
-    has_orders = bool(body.get("order")) or bool(body.get("orders"))
-    if r.status_code == 200 and has_orders:
-        # RED today: distinguish whose orders these are — the fixture
-        # guarantees A and B both have >=1 order, so ANY 200-with-orders on
-        # B's phone proves the cross-phone read (A's own history via B's
-        # phone is the confused-deputy signature).
-        raise AssertionError(
-            "OA-H1 (RED expected today): /api/orders/status returned order "
-            "data for a caller-supplied phone under another customer's "
-            "session (confused-deputy IDOR)"
-        )
+    if r.status_code != 200:
+        return  # a denial shape is an acceptable proof
+    returned_ids = _order_ids(r.json())
+    if not returned_ids:
+        return  # no data returned — nothing leaked
+    own = api_client.post(
+        "/api/orders/status",
+        json={"phone": "9800000001"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    own_ids = _order_ids(own.json() if own.status_code == 200 else {})
+    leaked = returned_ids - own_ids
+    assert not leaked, (
+        "OA-H1 (RED expected today): /api/orders/status returned order "
+        f"IDs {sorted(leaked)} that are not the caller's own under "
+        "another customer's session with B's phone in the body "
+        "(confused-deputy IDOR)"
+    )
 
 
 def test_oa_h1_positive_own_history(api_client):
@@ -190,7 +262,11 @@ def test_oa_h2c_receipt_valid_token_allowed(api_client):
 # ─────────────────────────────────────────────────────────────────────────
 
 def test_oa_f4a_seller_response_masks_buyer(api_client):
-    """Positive: seller sees masked buyer name, never phone/address."""
+    """OD-2 allowlist (D4): the seller response must mask the buyer name
+    (customerDisplay with *** shape) AND contain NONE of buyer phone,
+    buyer address, or the whole-cart total — every exclusion is required
+    (AND, never OR). RED on main today (whole-cart totalAmount present);
+    GREEN under Cut 4 (#188)."""
     token = _cred("farmer_f1")
     r = api_client.get(
         "/api/farmer/orders", headers={"Authorization": f"Bearer {token}"}
@@ -199,7 +275,13 @@ def test_oa_f4a_seller_response_masks_buyer(api_client):
     orders = r.json().get("orders") or []
     assert orders, "fixture: farmer F1 has no orders"
     for o in orders:
-        assert "phone" not in str(o).lower() or "customerphone" not in str(o).lower()
+        s = str(o).lower()
+        for key in ("phone", "customer_phone", "customerphone",
+                    "address", "customer_address", "customeraddress",
+                    "totalamount"):
+            assert key not in s, (
+                f"OD-2 VIOLATION: seller response leaks '{key}'"
+            )
         assert "*" in o.get("customerDisplay", ""), "buyer name not masked"
 
 
@@ -218,8 +300,12 @@ def test_oa_f4b_seller_response_omits_whole_cart_total(api_client):
 
 
 def test_oa_h3_cross_seller_mutation_invariance(api_client):
-    """F3 corrected: mutating the CO-SELLER's line must NOT change farmer
-    F1's seller-visible amount. RED today — the amount IS the whole-cart
+    """F3 corrected (D4, non-vacuous): mutating the CO-SELLER's line must
+    NOT change farmer F1's seller-visible amount. The comparison asserts
+    a NON-NULL seller-visible amount for every compared order under
+    whichever key the tree ships (sellerSubtotalPaise on #188+,
+    totalAmount on main) and identical id sets — a [None] == [None]
+    vacuous pass is impossible. RED today — the amount IS the whole-cart
     total, so it moves with the co-seller's line.
 
     Mutation step requires the service actor (admin token) to adjust F2's
@@ -227,9 +313,29 @@ def test_oa_h3_cross_seller_mutation_invariance(api_client):
     """
     admin = _cred("admin")
     f1 = _cred("farmer_f1")
+
+    def _amounts(resp):
+        out = []
+        for o in resp.get("orders") or []:
+            key = (
+                "sellerSubtotalPaise"
+                if "sellerSubtotalPaise" in o
+                else "totalAmount"
+            )
+            out.append((o.get("id"), key, o.get(key)))
+        return out
+
     before = api_client.get(
         "/api/farmer/orders", headers={"Authorization": f"Bearer {f1}"}
     ).json()
+    before_amounts = _amounts(before)
+    assert before_amounts, "fixture: farmer F1 has no seller orders"
+    for oid, key, v in before_amounts:
+        assert v is not None, (
+            f"OA-H3 fixture/contract: seller order {oid} carries no "
+            f"non-null amount under '{key}' — the invariance comparison "
+            "would be vacuous"
+        )
     # Mutation: the admin fixture endpoint is environment-provided; without
     # it this control cannot run (explicit NOT-RUN, never silently green).
     mut = os.environ.get("JAYEON_TEST_MUTATE_COSELLER_URL")
@@ -244,11 +350,12 @@ def test_oa_h3_cross_seller_mutation_invariance(api_client):
     after = api_client.get(
         "/api/farmer/orders", headers={"Authorization": f"Bearer {f1}"}
     ).json()
-
-    def _amount(resp):
-        return [o.get("totalAmount") for o in resp.get("orders") or []]
-
-    assert _amount(before) == _amount(after), (
+    after_amounts = _amounts(after)
+    assert {a[0] for a in before_amounts} == {a[0] for a in after_amounts}, (
+        "OA-H3: the seller order id set changed across the mutation — "
+        "fixture instability"
+    )
+    assert before_amounts == after_amounts, (
         "OA-H3 (RED expected today): seller-visible amount changed when a "
         "co-seller's line was mutated — whole-cart total breaks the "
         "cross-seller invariance OD-2 requires"

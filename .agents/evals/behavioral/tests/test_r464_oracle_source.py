@@ -35,6 +35,20 @@ xfailed or skipped into green — the dispatch explicitly forbids faking green.
  PostgREST execution occurred in this module's axis; runtime claims live in
  the SQL/HTTP sibling modules behind fail-closed gates.
 
+ R465-A revision (owner-authorized D1-D6 correction, #189/7098101870;
+ Antigravity exact-head register #189/7097335578):
+   D1  s03/s04/s05 rewritten as BEHAVIOR-linked assertions (pagination-
+       complete own-lines fetch, masked customerDisplay via a masking
+       helper, own-lines filter by membership OR relational
+       products.farmer_id) so valid Codex Cut 4 (#188) code passes instead
+       of tripping implementation-signature bans (.limit( / maskName /
+       .in("product_id").
+   D5  s13/s16/s17/s18 now emulate the EFFECTIVE final policy state
+       across the ordered forward-only migration chain (later DROP/
+       CREATE overrides earlier; DB Protocol §7) instead of banning
+       historical SQL — a compliant forward-only hardening migration can
+       now flip them green.
+
  Self-contained by design (mirrors test_phase4_security.py): no conftest
  dependency, no custom pytest marker (avoids shared-file edits; the
  EXPECTED_RED_ON_MAIN manifest below is the machine-readable red-first
@@ -108,6 +122,41 @@ def _all_migrations() -> dict:
 
 def _strip_comments(sql: str) -> str:
     return re.sub(r"--.*$", "", sql, flags=re.MULTILINE)
+
+
+def _effective_policies(on_target: str) -> dict:
+    """D5: emulate the EFFECTIVE final policy state for the table matched
+    by `on_target` (a regex fragment for the CREATE/DROP POLICY ... ON
+    target) across the ordered forward-only migration chain (files sort
+    chronologically by timestamped name). Later files override earlier
+    ones: a policy DROPed in a later file is GONE, and a re-CREATE with
+    the same name overrides the earlier body. A compliant forward-only
+    DB hardening PR (new migration: DROP POLICY + CREATE POLICY) can
+    therefore flip the policy pins green without editing history."""
+    policies: dict = {}
+    for name, sql in _all_migrations().items():
+        code = _strip_comments(sql)
+        events = []
+        for m in re.finditer(
+            r"DROP\s+POLICY\s+(?:IF\s+EXISTS\s+)?\"([^\"]+)\"\s+ON\s+"
+            + on_target,
+            code,
+            re.I,
+        ):
+            events.append((m.start(), "drop", m.group(1), ""))
+        for m in re.finditer(
+            r"CREATE\s+POLICY\s+\"([^\"]+)\"\s+ON\s+" + on_target + r"(.*?);",
+            code,
+            re.I | re.S,
+        ):
+            events.append((m.start(), "create", m.group(1), m.group(2)))
+        events.sort(key=lambda e: e[0])
+        for _pos, kind, pname, body in events:
+            if kind == "drop":
+                policies.pop(pname, None)
+            else:
+                policies[pname] = " ".join(body.split())
+    return policies
 
 
 # Expected RED on unchanged main (the dispatch's "expected red on unchanged
@@ -185,23 +234,53 @@ def test_s02_farmer_orders_provides_seller_scoped_subtotal():
 
 
 def test_s03_farmer_orders_no_silent_own_line_truncation():
-    """OD-2: subtotal must cover ALL own lines including pagination — no
-    silent hard limit on the own-lines query. Today .limit(200) truncates —
-    RED."""
+    """OD-2 (D1 behavior-linked): the seller-scoped subtotal must cover
+    ALL own lines — the own-lines fetch must be pagination-complete. A
+    page-size .limit() is acceptable ONLY inside a cursor-advancing loop
+    that terminates on an empty page (keyset/offset pagination); a single
+    hard-limited batch silently truncates. Today main fetches one
+    .limit(200) batch with no loop — RED. Cut 4 (#188) pages own lines
+    with a while-loop + .gt("id", cursor) keyset — PASS."""
     src = _read(FARMER_ORDERS)
-    assert ".limit(" not in src, (
-        "OD-2 VIOLATION (RED): /api/farmer/orders applies a hard .limit() to "
-        "order-item fetching; a seller-scoped subtotal must be computed over "
-        "ALL own lines (pagination-complete), never a truncated batch."
+    cursor_loop = re.search(r"while\s*\(", src) is not None and (
+        re.search(r"\.gt\(\s*[\"']", src) is not None
+        or re.search(r"\.range\(\s*", src) is not None
+    )
+    item_stmts = re.findall(
+        r"\.from\(\s*[\"']order_items[\"']\s*\)[^;]*;", src, re.S
+    )
+    assert item_stmts, "R464: cannot locate the order_items query"
+    unpaginated = [s for s in item_stmts if ".limit(" in s]
+    assert cursor_loop or not unpaginated, (
+        "OD-2 VIOLATION (RED): /api/farmer/orders fetches the seller's own "
+        "lines in a single hard-limited batch with no cursor-advancing "
+        "pagination loop — the seller-scoped subtotal would silently "
+        "truncate at the batch boundary."
     )
 
 
 def test_s04_farmer_orders_masks_buyer_identity():
-    """OD-2 allowlist: masked buyer first name/initials only; no phone, no
-    full street address. Holds today — must-not-break pin (GREEN)."""
+    """OD-2 allowlist (D1 behavior-linked): the seller response's
+    customerDisplay must be produced by a name-masking helper (first
+    initial + "***"), never a raw name, and the orders select must not
+    include buyer phone/address. The helper's NAME is free to change
+    (main: maskName; Cut 4 #188: maskedBuyer) — the pinned behavior is the
+    masking, not the identifier. GREEN on main and on #188."""
     src = _read(FARMER_ORDERS)
-    assert "maskName" in src and "customerDisplay" in src, (
-        "OD-2 REGRESSION: buyer-name masking removed from seller response."
+    mask_m = re.search(r"customerDisplay\s*[:=]\s*(\w+)\s*\(", src)
+    assert mask_m, (
+        "OD-2 REGRESSION: seller response no longer builds customerDisplay "
+        "through a masking helper."
+    )
+    helper = mask_m.group(1)
+    helper_def = re.search(
+        r"function\s+" + re.escape(helper) + r"\s*\([^)]*\)\s*(?::[^{]*)?\{(.*?)\n\}",
+        src,
+        re.S,
+    )
+    assert helper_def and "***" in helper_def.group(1), (
+        f"OD-2 REGRESSION: the customerDisplay helper '{helper}' does not "
+        "mask the buyer name (no *** shape)."
     )
     select_m = re.search(r'\.from\(\s*["\']orders["\']\s*\)\s*\.select\(([^)]*)\)', src)
     assert select_m, "R464: cannot locate the orders select in farmer/orders route"
@@ -212,11 +291,22 @@ def test_s04_farmer_orders_masks_buyer_identity():
 
 
 def test_s05_farmer_orders_own_lines_only():
-    """OD-2: only the seller's own order_items. Holds today (item filter by
-    own product ids) — must-not-break pin (GREEN)."""
+    """OD-2 (D1 behavior-linked): every seller line must be restricted to
+    the seller's own products — either by product-id membership against
+    the seller's own product ids (main: .in("product_id", ...)) or by a
+    relational filter binding products.farmer_id to the resolved farmer
+    (Cut 4 #188: products!inner + .eq("products.farmer_id", farmer.id)).
+    GREEN on main and on #188."""
     src = _read(FARMER_ORDERS)
-    assert '.in("product_id"' in src or ".in('product_id'" in src, (
-        "OD-2 REGRESSION: seller route no longer filters items to own products."
+    membership = re.search(r'\.in\(\s*["\']product_id["\']', src) is not None
+    relational = (
+        re.search(r"products!inner", src) is not None
+        and re.search(r'\.eq\(\s*["\']products\.farmer_id["\']', src) is not None
+    )
+    assert membership or relational, (
+        "OD-2 REGRESSION: seller route no longer restricts lines to own "
+        "products (neither product-id membership nor a products.farmer_id "
+        "relational filter is present)."
     )
 
 
@@ -346,25 +436,21 @@ def test_s12_farmers_user_id_mutation_guarded():
 
 
 def test_s13_farmers_update_policies_carry_with_check():
-    """Every farmers UPDATE policy must carry an explicit WITH CHECK so a
-    matched row cannot be re-pointed (user_id rebinding). Today 'Farmer
-    updates own record' (20260807100000) has none — RED."""
+    """F5 (D5 state-emulated): every EFFECTIVE farmers UPDATE policy in
+    the ordered forward-only chain must carry an explicit WITH CHECK so a
+    matched row cannot be re-pointed (user_id rebinding). 'Farmer updates
+    own record' (20260807100000) is never superseded and has none — RED.
+    A compliant forward-only fix (new migration: DROP POLICY + CREATE
+    POLICY ... WITH CHECK) flips this green without editing history."""
     offenders = []
-    for name, sql in _all_migrations().items():
-        code = _strip_comments(sql)
-        for m in re.finditer(
-            r'CREATE\s+POLICY\s+"([^"]+)"\s+ON\s+(?:public\.)?farmers\b(.*?);',
-            code,
-            re.I | re.S,
+    for pname, body in _effective_policies(r"(?:public\.)?farmers\b").items():
+        if re.search(r"\bFOR\s+UPDATE\b", body, re.I) and not re.search(
+            r"\bWITH\s+CHECK\b", body, re.I
         ):
-            body = " ".join(m.group(2).split())
-            if re.search(r"\bFOR\s+UPDATE\b", body, re.I) and not re.search(
-                r"\bWITH\s+CHECK\b", body, re.I
-            ):
-                offenders.append(f"{name}:{m.group(1)}")
+            offenders.append(pname)
     assert not offenders, (
-        "F5/RED: farmers UPDATE policies without WITH CHECK (rebind "
-        f"reachable): {offenders}"
+        "F5/RED: effective farmers UPDATE policies without WITH CHECK "
+        f"(rebind reachable): {offenders}"
     )
 
 
@@ -402,34 +488,22 @@ def test_s15_profiles_role_trigger_present():
 
 
 def test_s16_farmers_victim_takeover_denied():
-    """OA-X1b (source leg): every effective farmers UPDATE policy requires
-    an identity match (auth.uid() = id or auth.uid() = user_id), so an
-    unrelated attacker cannot take over a victim row — GREEN pin. The
-    rolled-back permissive-policy sensitivity proof lives in the negative
-    controls module."""
-    policies = []
-    dropped = set()
-    for name, sql in _all_migrations().items():
-        code = _strip_comments(sql)
-        for m in re.finditer(
-            r'DROP\s+POLICY\s+(?:IF\s+EXISTS\s+)?"([^"]+)"\s+ON\s+(?:public\.)?farmers\b',
-            code,
-            re.I,
-        ):
-            dropped.add(m.group(1))
-        for m in re.finditer(
-            r'CREATE\s+POLICY\s+"([^"]+)"\s+ON\s+(?:public\.)?farmers\b(.*?);',
-            code,
-            re.I | re.S,
-        ):
-            if m.group(1) not in dropped:
-                policies.append((m.group(1), " ".join(m.group(2).split())))
-    updates = [(n, b) for n, b in policies if re.search(r"\bFOR\s+UPDATE\b", b, re.I)]
+    """OA-X1b (source leg, D5 state-emulated): every EFFECTIVE farmers
+    UPDATE policy across the ordered chain requires an identity match
+    (auth.uid() = id or auth.uid() = user_id), so an unrelated attacker
+    cannot take over a victim row — GREEN pin. The rolled-back
+    permissive-policy sensitivity proof lives in the negative controls
+    module."""
+    updates = {
+        n: b
+        for n, b in _effective_policies(r"(?:public\.)?farmers\b").items()
+        if re.search(r"\bFOR\s+UPDATE\b", b, re.I)
+    }
     assert updates, "R464: no effective farmers UPDATE policy found (census drift)"
-    for name, body in updates:
+    for name, body in updates.items():
         assert re.search(r"auth\.uid\(\)\s*=\s*(id|user_id)", body), (
-            f"F5 REGRESSION: farmers UPDATE policy '{name}' does not "
-            f"require an identity match: {body}"
+            f"F5 REGRESSION: effective farmers UPDATE policy '{name}' does "
+            f"not require an identity match: {body}"
         )
 
 
@@ -438,37 +512,36 @@ def test_s16_farmers_victim_takeover_denied():
 # ─────────────────────────────────────────────────────────────────────────
 
 def test_s17_storage_public_uploads_least_privilege():
-    """Storage: no FOR ALL policy may admit any role to a whole bucket.
-    Today 'Users access own uploads' (20260814000005) is FOR ALL on
-    bucket_id = 'public-uploads' OR folder match, never replaced — RED."""
-    rebac = _migration(MIG_REBAC)
-    m = re.search(
-        r"CREATE\s+POLICY\s+\"Users access own uploads\"\s+ON\s+storage\.objects(.*?);",
-        rebac,
-        re.I | re.S,
+    """Storage (D5 state-emulated): no EFFECTIVE storage.objects policy
+    may admit any role to a whole bucket. 'Users access own uploads'
+    (20260814000005) is created FOR ALL on bucket_id = 'public-uploads'
+    OR folder match and is never superseded — RED. A forward-only DROP +
+    least-privilege re-CREATE (or retirement) flips this green."""
+    body = _effective_policies(r"storage\.objects\b").get(
+        "Users access own uploads"
     )
-    assert m is None or not re.search(r"\bFOR\s+ALL\b", m.group(1), re.I), (
-        "RED: storage.objects 'Users access own uploads' is FOR ALL on the "
-        "whole public-uploads bucket (bucket_id match OR folder match) — "
-        "dormant blast radius, must become least-privilege."
+    assert body is None or not re.search(r"\bFOR\s+ALL\b", body, re.I), (
+        "RED: the effective storage.objects 'Users access own uploads' "
+        "policy is FOR ALL on the whole public-uploads bucket (bucket_id "
+        "match OR folder match) — dormant blast radius, must become "
+        "least-privilege."
     )
 
 
 def test_s18_scan_reviews_policy_id_space():
-    """scan_reviews farmer-read policy must not compare an farmers.id-space
-    column to auth.uid(). Today it does (arbiter_decisions.farmer_id is an
-    FK to farmers.id) — rightful legacy farmers are locked out — RED."""
-    cons = _migration(MIG_CONS_RLS)
-    m = re.search(
-        r"CREATE\s+POLICY\s+\"Farmers can read their own scan reviews\"(.*?);",
-        cons,
-        re.I | re.S,
+    """scan_reviews (D5 state-emulated): the EFFECTIVE farmer-read policy
+    must not compare an farmers.id-space column to auth.uid(). 'Farmers
+    can read their own scan reviews' (20260818100003) compares
+    arbiter_decisions.farmer_id (an farmers.id-space FK) to auth.uid()
+    and is never superseded — rightful legacy farmers are locked out —
+    RED. A forward-only replacement flips this green."""
+    body = _effective_policies(r"(?:public\.)?scan_reviews\b").get(
+        "Farmers can read their own scan reviews"
     )
-    assert m, "R464: scan_reviews farmer policy not found (census drift)"
-    assert "farmer_id = auth.uid()" not in m.group(1), (
-        "RED: scan_reviews policy compares arbiter_decisions.farmer_id "
-        "(farmers.id space) to auth.uid() (Auth space) — id-space bug locks "
-        "out rightful owners."
+    assert body is None or "farmer_id = auth.uid()" not in body, (
+        "RED: the effective scan_reviews farmer policy compares "
+        "arbiter_decisions.farmer_id (farmers.id space) to auth.uid() "
+        "(Auth space) — id-space bug locks out rightful owners."
     )
 
 

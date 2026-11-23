@@ -18,6 +18,15 @@ including CI without a database.
 
 SQL-dependent controls (OA-N1, OA-N3, OA-N4, OA-N5) require the same
 disposable-DB registration as the SQL axis module.
+
+R465-A revision (D2/D3, #189/7098101870): the r464_db fixture now uses
+this module's OWN unit-tested three-class _gate_decision (the live
+gate and the tested gate can no longer diverge), is strictly
+rollback-only (no conn.commit() on the shared disposable DB;
+roles/grants/policies live inside the rolled-back test transaction),
+grants UPDATE on the UPDATE-probe surfaces so probes exercise
+RLS/triggers instead of erroring with InsufficientPrivilege, and
+mirrors the platform's service_role BYPASSRLS default.
 """
 from __future__ import annotations
 
@@ -131,6 +140,11 @@ def _connect(url: str):
 
 @pytest.fixture()
 def r464_db(real_postgres: str):
+    """D2/D3-revised: own connection + the SAME three-class gate tested
+    above (no divergence between tested and live gate) + strictly
+    rollback-only Supabase-role scaffolding — roles, GRANTs and injected
+    policies live inside the rolled-back test transaction and nothing is
+    ever committed to the shared disposable DB."""
     if os.environ.get("JAYEON_DB_DISPOSABLE") != "1":
         pytest.skip(
             "NOT-RUN(no-disposable-db): JAYEON_DB_DISPOSABLE=1 not set — "
@@ -145,20 +159,26 @@ def r464_db(real_postgres: str):
         "WHERE table_schema = 'public'"
     )
     present = {r[0] for r in cur.fetchall()}
-    missing = set(REQUIRED_TABLES) - present
-    bad = missing - PG15_EXTENSION_ABSENT if ver < 170000 else missing
-    if bad:
+    try:
+        profile, not_run = _gate_decision(present, ver)
+    except GateFailure as e:
         conn.close()
-        pytest.fail(f"R464 GATE FAIL (F6): required tables missing: {sorted(bad)}")
+        pytest.fail(f"R464 GATE FAIL (F6): {e}")
     for role in ("anon", "authenticated", "service_role"):
         cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,))
         if cur.fetchone() is None:
-            cur.execute(f'CREATE ROLE "{role}" NOLOGIN')
-    for t in REQUIRED_TABLES - PG15_EXTENSION_ABSENT:
-        cur.execute(f"GRANT SELECT ON public.{t} TO anon, authenticated")
-    conn.commit()
+            cur.execute(
+                f'CREATE ROLE "{role}" NOLOGIN'
+                + (" BYPASSRLS" if role == "service_role" else "")
+            )
+    for t in REQUIRED_TABLES:
+        cur.execute(
+            f"GRANT SELECT ON public.{t} TO anon, authenticated, service_role"
+        )
+    for t in ("orders", "farmers", "profiles"):
+        cur.execute(f"GRANT UPDATE ON public.{t} TO authenticated")
     try:
-        yield {"conn": conn, "cur": cur}
+        yield {"conn": conn, "cur": cur, "profile": profile, "not_run": not_run}
     finally:
         conn.rollback()
         conn.close()
@@ -191,7 +211,6 @@ def test_oa_n1_permissive_policy_injection_detected(r464_db):
         "(%s, %s, 'Victim', 'v') ",
         (victim, victim_owner),
     )
-    conn.commit()
     # Inject the simulated fossil — rolled back with the transaction.
     cur.execute(
         'CREATE POLICY _r464_probe_permissive ON public.farmers '
@@ -202,7 +221,7 @@ def test_oa_n1_permissive_policy_injection_detected(r464_db):
         "UPDATE farmers SET user_id = %s WHERE id = %s", (attacker, victim)
     )
     took = cur.rowcount
-    conn.rollback()
+    cur.execute("RESET ROLE")
     assert took >= 1, (
         "OA-N1 SENSITIVITY FAILURE: permissive-policy injection did NOT "
         "enable a victim takeover — the probe cannot demonstrate that "
@@ -217,12 +236,10 @@ def test_oa_n3_incorrect_grant_flags_layer1(r464_db):
     ACL assertion — the oracle distinguishes 'denied by RLS' from
     'denied by missing grant' instead of blessing either silently."""
     conn, cur = r464_db["conn"], r464_db["cur"]
-    conn.commit()
     cur.execute("SET LOCAL ROLE anon")
     cur.execute("SELECT has_table_privilege('anon', 'public.orders', 'SELECT')")
     has_grant = cur.fetchone()[0]
     cur.execute("RESET ROLE")
-    conn.rollback()
     # The fixture grants mirror Supabase defaults: the grant IS present, so
     # Layer-1 must observe it and the denial work shifts to Layer-2 (R2b).
     assert has_grant is True, (
@@ -259,7 +276,6 @@ def test_oa_n4_forged_identity_detected(r464_db):
             "'PENDING_HARVEST', 100, 'COD', 'COD_PENDING')",
             (str(uuid.uuid4()), c),
         )
-    conn.commit()
 
     def visible_as(sub: str) -> set:
         _as(cur, sub)
@@ -269,7 +285,6 @@ def test_oa_n4_forged_identity_detected(r464_db):
         return rows
 
     v1, v2 = visible_as(u1), visible_as(u2)
-    conn.rollback()
     assert v1 and v2 and v1.isdisjoint(v2), (
         "OA-N4 SENSITIVITY FAILURE: forged identity did not change the "
         "visible row set — the identity join is not load-bearing in the oracle"
@@ -303,7 +318,6 @@ def test_oa_n5_service_role_phone_lookup_reproduced(r464_db):
         "100, 'COD', 'COD_PENDING')",
         (str(uuid.uuid4()), victim_customer, victim_phone),
     )
-    conn.commit()
     # Privileged (service-role-shaped) reader + caller-supplied phone:
     cur.execute("SET LOCAL ROLE service_role")
     cur.execute(
@@ -312,7 +326,7 @@ def test_oa_n5_service_role_phone_lookup_reproduced(r464_db):
         (victim_phone,),
     )
     rows = cur.fetchall()
-    conn.rollback()
+    cur.execute("RESET ROLE")
     assert rows, (
         "OA-N5 SENSITIVITY FAILURE: the privileged phone-keyed lookup did "
         "not reproduce the cross-customer read — OA-H1's SQL-level parity "
