@@ -26,12 +26,13 @@ async function run() {
     throw new Error(`/api/public/products returned an unexpected shape: ${JSON.stringify(products)}`);
   }
 
-  // F17 fix (part 2): /api/orders/status requires a customer session (route-level
-  // guard), so the unauthenticated monitor must probe the designed-public
-  // tracking endpoint instead.
-  const trackPublic = await expectJson("/api/orders/track/public?phone=9000000000");
-  if (typeof trackPublic.success !== "boolean" || !Array.isArray(trackPublic.orders)) {
-    throw new Error(`/api/orders/track/public returned an unexpected shape: ${JSON.stringify(trackPublic)}`);
+  for (const path of ["/api/orders/track/public", "/api/public/orders/track"]) {
+    const response = await fetch(new URL(path + "?phone=9000000000", baseUrl));
+    const body = await response.json();
+    if (response.status !== 404 || body.success !== false || body.recoveryPath !== "/track" ||
+        "order" in body || "orders" in body) {
+      throw new Error(`${path} did not reject a legacy lookup without disclosing order data`);
+    }
   }
 
   console.log("Live smoke checks passed.");
@@ -41,4 +42,3 @@ run().catch((error) => {
   console.error(error);
   process.exit(1);
 });
-

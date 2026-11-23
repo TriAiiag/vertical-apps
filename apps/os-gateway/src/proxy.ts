@@ -200,9 +200,10 @@ export async function middleware(request: NextRequest) {
   response.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('X-Content-Type-Options', 'nosniff');
-  const isReceiptPage = pathname.startsWith('/store/receipt/') || pathname === '/api/public/order-receipt';
-  response.headers.set('Referrer-Policy', isReceiptPage ? 'no-referrer' : 'strict-origin-when-cross-origin');
-  if (isReceiptPage) response.headers.set('Cache-Control', 'private, no-store');
+  const isPrivateOrderLink = pathname.startsWith('/store/receipt/') || pathname === '/api/public/order-receipt' ||
+    pathname === '/api/public/order-tracking' || pathname === '/api/public/orders/track' || pathname === '/api/orders/track/public';
+  response.headers.set('Referrer-Policy', isPrivateOrderLink ? 'no-referrer' : 'strict-origin-when-cross-origin');
+  if (isPrivateOrderLink) response.headers.set('Cache-Control', 'private, no-store');
   response.headers.set('X-Permitted-Cross-Domain-Policies', 'none');
   
   // Apply CORS headers to actual response

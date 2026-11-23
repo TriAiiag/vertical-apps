@@ -17,6 +17,7 @@
  */
 
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { checkoutOrderLink } from "@/lib/security/checkout-order-link";
 import { sendWhatsAppMessage } from "@/lib/integrations/whatsapp";
 import { getFcmAdmin, isFcmConfigured } from "@/lib/integrations/fcm-admin";
 
@@ -153,10 +154,31 @@ class NotificationSenderImpl {
         whatsappText: string;
         privateLinks?: boolean;
     }): Promise<void> {
+        let text = params.whatsappText;
+        if (params.privateLinks && !params.customerUserId) {
+            try {
+                const { data, error } = await getSupabaseServerAdmin().from('orders')
+                    .select('created_at')
+                    .eq('id', params.orderId)
+                    .eq('customer_phone', params.customerPhone)
+                    .eq('payment_method', 'COD')
+                    .maybeSingle();
+                const link = !error && data
+                    ? checkoutOrderLink('track:', '/api/public/order-tracking', params.orderId, data.created_at)
+                    : null;
+                if (link) text = text.replace(
+                    `ఆర్డర్ ట్రాకింగ్ (Track): ${params.siteUrl}/track/${params.orderId}`,
+                    `ఆర్డర్ ట్రాకింగ్ (Track): ${link}`,
+                );
+            } catch {
+                console.warn('[NotificationSender] Private tracking link unavailable');
+            }
+        }
+
         // 1. Bedrock — always attempted, never gated on FCM state (T5).
         await sendWhatsAppMessage({
             to: params.customerPhone,
-            text: params.whatsappText,
+            text,
             sensitive: params.privateLinks,
         }).catch(() => console.error('[WhatsApp] Order confirmation failed'));
 
