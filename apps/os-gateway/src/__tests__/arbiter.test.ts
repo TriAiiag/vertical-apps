@@ -2,6 +2,7 @@ import { POST } from '../app/api/arbiter/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { sovereignRouter } from '@/lib/ai/sov-stack/ensemble-router';
+import { OpenMeteoWeatherAdapter } from '@/lib/adapters/open-meteo-weather-adapter';
 
 // 🛡️ Mock all external dependencies to isolate the route logic
 jest.mock('next/headers', () => ({
@@ -73,10 +74,21 @@ jest.mock('@/lib/security/route-guards', () => ({
     requireFarmerSession: jest.fn().mockResolvedValue(null)
 }));
 
+// 🛡️ R460-C: Open-Meteo network isolation. InferenceService constructs
+// OpenMeteoWeatherAdapter at module load as its default weather port, so every
+// VISION-flow request below would otherwise perform a live HTTPS call to
+// api.open-meteo.com (probe evidence on pristine main: 4 outbound calls, one
+// per VISION test; observed per-test latency 295-1200 ms). Spying the class
+// prototype replaces fetchWeather for every instance - including the
+// module-load default - with a deterministic fixture and zero network I/O.
+const fetchWeatherSpy = jest.spyOn(OpenMeteoWeatherAdapter.prototype, 'fetchWeather');
+const DETERMINISTIC_WEATHER = { temp: 28, humidity: 70, rainfall_mm_14d: 12.5 };
+
 describe('Arbiter API Route Characterization', () => {
     
     beforeEach(() => {
         jest.clearAllMocks();
+        fetchWeatherSpy.mockResolvedValue(DETERMINISTIC_WEATHER);
         (checkRateLimit as jest.Mock).mockResolvedValue(false);
         jest.spyOn(sovereignRouter, 'routeInference').mockResolvedValue({
             status: 'SOVEREIGN_VERIFIED',
@@ -85,17 +97,23 @@ describe('Arbiter API Route Characterization', () => {
         } as any);
     });
 
-    it('should return 400 for an empty request body', async () => {
+    it('should return 400 with a specific error for an empty request body', async () => {
+        // R460-C: replaced a vacuous `expect(res.status).toBeDefined()` inside
+        // `try { ... } catch (e) {}` - which passed for any status and swallowed
+        // thrown errors - with falsifiable assertions on the actual contract:
+        // the farmer-identity guard (arbiter-service.ts) answers 400 with a
+        // specific error before any inference work starts.
         const req = new NextRequest('http://localhost/api/arbiter', {
             method: 'POST',
             body: JSON.stringify({})
         });
-        
-        try {
-            const res = await POST(req);
-            expect(res.status).toBeDefined();
-        } catch (e) {
-        }
+
+        const res = await POST(req);
+        const data = await res.json();
+
+        expect(res.status).toBe(400);
+        expect(data.error).toBe('Missing farmer_profile.farmer_id');
+        expect(fetchWeatherSpy).not.toHaveBeenCalled();
     });
 
     it('should return 429 when rate limited', async () => {
@@ -254,5 +272,49 @@ describe('Arbiter API Route Characterization', () => {
         
         expect(data.trust_envelope).toBeDefined();
         expect(data.trust_envelope.safe_for_listing).toBe(true);
+    });
+
+    it('must source weather from the isolated Open-Meteo port with request coordinates (no live network)', async () => {
+        // R460-C hermeticity contract + negative control: weather input must
+        // come from the spied adapter (called once, with the request's exact
+        // coordinates) and no fetch may escape to the live Open-Meteo API.
+        // R460 Seat A correction (Chair finding #185/7070393619): the previous
+        // recorder forwarded unexpected calls to the real fetch, so a removed
+        // weather spy could complete a live Open-Meteo round-trip before the
+        // no-egress assertion failed. The sentinel below is fail-closed and
+        // zero-egress: it records the attempted URL and rejects locally,
+        // never forwarding to an actual fetch, so any escape surfaces as an
+        // immediate local error instead of a silent network round-trip.
+        const realFetch = global.fetch;
+        const outboundUrls: string[] = [];
+        global.fetch = (async (input: any, _init?: any) => {
+            const url = typeof input === 'string' ? input : String(input?.url ?? input);
+            outboundUrls.push(url);
+            throw new Error(
+                `fail-closed test sentinel: blocked outbound fetch to ${url} ` +
+                '(zero network egress; the request was rejected locally before any socket I/O)'
+            );
+        }) as typeof fetch;
+
+        try {
+            const req = new NextRequest('http://localhost/api/arbiter', {
+                method: 'POST',
+                body: JSON.stringify({
+                    images: ['img'],
+                    lat: 12.3,
+                    lng: 45.6,
+                    farmer_profile: { farmer_id: 'f1' }
+                })
+            });
+
+            const res = await POST(req);
+
+            expect(res.status).toBe(200);
+            expect(fetchWeatherSpy).toHaveBeenCalledTimes(1);
+            expect(fetchWeatherSpy).toHaveBeenCalledWith(12.3, 45.6);
+            expect(outboundUrls.filter(u => u.includes('open-meteo'))).toEqual([]);
+        } finally {
+            global.fetch = realFetch;
+        }
     });
 });
