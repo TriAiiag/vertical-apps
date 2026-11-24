@@ -10,6 +10,14 @@ const SESSION_COOKIE = "jayeone_admin_session";
  * 🔧 FEATURE v9 #3: Mark Cash Collected (COD)
  * POST /api/admin/orders/[id]/mark-cod-collected
  * Transitions COD_PENDING → COD_PAID. Atomic guard prevents double-flip.
+ *
+ * WO-E F-02 (r242): the flip, the dedicated cod_collected_at stamp and the
+ * capture-time ESCROW_HOLD audit row now commit in ONE database transaction
+ * (mark_cod_collection RPC). The old route wrote the hold in a second,
+ * separate statement and only console.error'd on failure — which is exactly
+ * how COD_PAID orders without a hold row (the ambiguous legacy case the undo
+ * RPC used to paper over) were produced. Refusals are structured reasons;
+ * only a transport-level error 500s.
  */
 export async function POST(
     req: NextRequest,
@@ -21,51 +29,40 @@ export async function POST(
 
     const supabaseAdmin = getSupabaseServerAdmin();
     const { data: order, error: fetchError } = await supabaseAdmin
-        .from('orders').select('payment_method, payment_status, total_amount, razorpay_order_id').eq('id', orderId).single();
+        .from('orders').select('payment_method, payment_status, razorpay_order_id').eq('id', orderId).single();
     if (fetchError || !order) return apiError("Order not found", 404);
 
     const paymentMethod = (order.payment_method || 'RAZORPAY') as PaymentMethod;
     const fromStatus = order.payment_status as PaymentStatus;
     const toStatus: PaymentStatus = 'COD_PAID';
 
+    // Cheap UX pre-check; the RPC rechecks under lock.
     if (!isValidTransition(paymentMethod, fromStatus, toStatus)) {
         return apiError(`Invalid transition: ${paymentMethod} ${fromStatus} → ${toStatus}`, 400);
     }
 
-    const { data: updated, error: updateError } = await supabaseAdmin
-        .from('orders').update({ payment_status: 'COD_PAID' })
-        .eq('id', orderId).eq('payment_status', 'COD_PENDING')
-        .select('id, payment_status, updated_at').single();
-
-    if (updateError || !updated) return apiError("Concurrent update conflict. Refresh and retry.", 409);
-
-    // WO-D P0-3 (r228, issue #103): cash collected = the platform now HOLDS
-    // the farmer's money — write the capture-time ESCROW_HOLD audit row so
-    // the COD rail joins the same escrow chain the Razorpay webhook writes.
-    // release_escrow_for_order flips it PENDING -> RELEASED at settlement;
-    // the unique index uq_escrow_hold_per_order backstops double-writes (the
-    // atomic COD_PENDING->COD_PAID flip above already serializes this route,
-    // so a violation here means a cross-writer bug we WANT to hear about).
-    const { error: holdError } = await supabaseAdmin
-        .from('escrow_ledger')
-        .insert({
-            order_id: orderId,
-            type: 'ESCROW_HOLD',
-            amount: order.total_amount, // cash in hand (paise)
-            status: 'PENDING',
-            metadata: {
-                rail: 'COD',
-                written_by: 'mark-cod-collected',
-                razorpay_order_id: order.razorpay_order_id ?? null,
-            },
-        });
-    if (holdError) {
-        // Fail-loud but non-blocking: the money state is already correct
-        // (COD_PAID); a missing hold row does not block release (the RPC
-        // is self-healing per 20260912000000) — but the audit trail gap
-        // must be visible to operators.
-        console.error('[MarkCODCollected] ESCROW_HOLD audit write failed:', holdError.message);
+    // The single-transaction authority.
+    const { data: result, error: rpcError } = await supabaseAdmin
+        .rpc('mark_cod_collection', { p_order_id: orderId });
+    if (rpcError) {
+        console.error('[MarkCODCollected] mark_cod_collection RPC failed:', rpcError.message);
+        return apiError("Cash collection failed to record. Nothing was changed.", 500);
     }
 
-    return apiSuccess({ order: updated, message: "Marked as cash collected. Undo available for 24h." });
+    const r = (result ?? {}) as {
+        marked?: boolean;
+        reason?: string;
+        payment_status?: string;
+    };
+    if (!r.marked) {
+        return apiError(
+            `Collection refused by the database guard (${r.reason ?? 'unknown'}). Refresh and retry.`,
+            409
+        );
+    }
+
+    return apiSuccess({
+        order: { id: orderId, payment_status: r.payment_status ?? 'COD_PAID' },
+        message: "Marked as cash collected. Undo available for 24h.",
+    });
 }

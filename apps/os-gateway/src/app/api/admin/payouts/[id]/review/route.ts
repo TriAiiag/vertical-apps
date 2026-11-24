@@ -5,6 +5,11 @@
 //
 //   POST { action: "approve" }  HELD_FOR_REVIEW -> PENDING
 //        (the PR #37 drain queue picks it up on its next pass)
+//        WO-E F-01 (r234): approve REFUSES (403) while the farmer's
+//        payout_kyc_status is not VERIFIED — KYC is a use-time gate at
+//        money movement, not a config-time checkbox (the config-time gate
+//        queried a farmers.kyc_status column that never existed and
+//        self-stamped its own pass; both buried in r234).
 //   POST { action: "reject" }   HELD_FOR_REVIEW -> FAILED
 //        (terminal; error_message carries the human decision for the audit
 //        trail — a future re-drive would be a NEW payout row)
@@ -72,6 +77,29 @@ export async function POST(
 
     if (payout.status !== "HELD_FOR_REVIEW") {
       return apiError(`Payout is not HELD_FOR_REVIEW (current: ${payout.status})`, 409);
+    }
+
+    // WO-E F-01 (r234): the use-time KYC gate at money movement. Approving
+    // moves held money into the payable lane — that door opens only for
+    // farmers whose payout_kyc_status is VERIFIED (the canonical column;
+    // set out-of-band by a KYC-verification actor). Reject stays open for
+    // anyone: it moves no money.
+    if (action === "approve") {
+      const { data: farmer, error: farmerError } = await supabaseAdmin
+        .from("farmers")
+        .select("payout_kyc_status")
+        .eq("id", payout.farmer_id)
+        .single();
+
+      if (farmerError || !farmer) {
+        return apiError("Farmer record not found for this payout.", 404);
+      }
+      if (farmer.payout_kyc_status !== "VERIFIED") {
+        return apiError(
+          `Farmer payout KYC is ${farmer.payout_kyc_status ?? "UNVERIFIED"} — complete KYC verification before approving this payout.`,
+          403,
+        );
+      }
     }
 
     // Transition-guarded update: only a row still HELD_FOR_REVIEW moves.

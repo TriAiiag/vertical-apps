@@ -32,9 +32,16 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
+          # WO-E F-04 (r234, issue #103): fail-loud. The old branch exited 0
+          # when the secret was missing — a green checkmark certifying
+          # nothing, the exact false-green class the r226 audit named
+          # "green must mean green". Consequence, intended: the daily 03:00
+          # UTC run stays RED until SUPABASE_DB_URL is set — honest red
+          # beats dishonest green.
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "SUPABASE_DB_URL secret is not set. Skipping live diff."
-            exit 0
+            echo "::error::NOT_VERIFIED — this monitor refuses to certify without live DB credentials."
+            echo "::error::Set the SUPABASE_DB_URL secret (Settings → Secrets and variables → Actions) and re-run this workflow."
+            exit 1
           fi
 
           TIMESTAMP=$(date +'%Y%m%d%H%M%S')

@@ -22,6 +22,10 @@ const PAYOUT_ID = "11111111-1111-1111-1111-111111111111";
 let mockSupabase: any;
 let singleResult: { data: any; error: any };
 let chainResult: { data: any; error: any };
+// WO-E F-01 (r234): approve now performs TWO terminal reads — the payout
+// row, then the farmer's payout_kyc_status (use-time KYC gate). Sequential
+// queue so each read can be scripted independently.
+let singleQueue: Array<{ data: any; error: any }> = [];
 
 const buildReq = (body: any, withCookie = true) => {
     return new NextRequest(`http://localhost:3000/api/admin/payouts/${PAYOUT_ID}/review`, {
@@ -39,16 +43,19 @@ describe("POST /api/admin/payouts/[id]/review (D-2 human gate)", () => {
         (verifyAdminSession as jest.Mock).mockResolvedValue(true);
 
         // Chainable mock where terminal awaits resolve via then():
-        //  - the read path ends in .single() → singleResult
+        //  - the read path ends in .single() → singleResult (or the queue)
         //  - the update path ends in .select(...) on the chain → chainResult
         singleResult = { data: null, error: { message: "not found" } };
         chainResult = { data: [], error: null };
+        singleQueue = [];
         mockSupabase = {
             from: jest.fn().mockReturnThis(),
             select: jest.fn().mockReturnThis(),
             update: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
-            single: jest.fn().mockImplementation(() => Promise.resolve(singleResult)),
+            single: jest.fn().mockImplementation(() =>
+                Promise.resolve(singleQueue.length ? singleQueue.shift()! : singleResult)
+            ),
             then: jest.fn().mockImplementation((resolve: (v: any) => void) => resolve(chainResult)),
         };
         (getSupabaseServerAdmin as jest.Mock).mockReturnValue(mockSupabase);
@@ -86,7 +93,10 @@ describe("POST /api/admin/payouts/[id]/review (D-2 human gate)", () => {
     });
 
     it("approve: HELD_FOR_REVIEW -> PENDING, transition-guarded on the old status", async () => {
-        singleResult = { data: { id: PAYOUT_ID, status: "HELD_FOR_REVIEW", amount: 6700 }, error: null };
+        singleQueue = [
+            { data: { id: PAYOUT_ID, status: "HELD_FOR_REVIEW", amount: 6700, farmer_id: "f-1" }, error: null },
+            { data: { payout_kyc_status: "VERIFIED" }, error: null },
+        ];
         chainResult = { data: [{ id: PAYOUT_ID, status: "PENDING" }], error: null };
 
         const res = await POST(buildReq({ action: "approve" }), routeCtx());
@@ -100,6 +110,20 @@ describe("POST /api/admin/payouts/[id]/review (D-2 human gate)", () => {
             expect.objectContaining({ status: "PENDING", error_message: null })
         );
         expect(mockSupabase.eq).toHaveBeenLastCalledWith("status", "HELD_FOR_REVIEW");
+    });
+
+    it("approve: REFUSES (403) while the farmer payout KYC is unverified (WO-E F-01)", async () => {
+        singleQueue = [
+            { data: { id: PAYOUT_ID, status: "HELD_FOR_REVIEW", amount: 6700, farmer_id: "f-1" }, error: null },
+            { data: { payout_kyc_status: "UNVERIFIED" }, error: null },
+        ];
+
+        const res = await POST(buildReq({ action: "approve" }), routeCtx());
+        expect(res.status).toBe(403);
+        const body = await res.json();
+        expect(body.error).toContain("KYC");
+        // No money moved: the transition update never fired.
+        expect(mockSupabase.update).not.toHaveBeenCalled();
     });
 
     it("reject: HELD_FOR_REVIEW -> FAILED with the admin note in error_message", async () => {
@@ -131,7 +155,10 @@ describe("POST /api/admin/payouts/[id]/review (D-2 human gate)", () => {
     });
 
     it("returns 409 when the status changes concurrently (guarded update matched nothing)", async () => {
-        singleResult = { data: { id: PAYOUT_ID, status: "HELD_FOR_REVIEW" }, error: null };
+        singleQueue = [
+            { data: { id: PAYOUT_ID, status: "HELD_FOR_REVIEW", farmer_id: "f-1" }, error: null },
+            { data: { payout_kyc_status: "VERIFIED" }, error: null },
+        ];
         chainResult = { data: [], error: null }; // empty = guarded no-op
 
         const res = await POST(buildReq({ action: "approve" }), routeCtx());

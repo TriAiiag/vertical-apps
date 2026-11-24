@@ -75,15 +75,30 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
     }
 
     const supabase = getSupabaseServerAdmin();
-    
-    // Domain: Payout UPI Requires KYC Verified
-    const { data: farmerCheck } = await supabase.from("farmers").select("kyc_status, phone").eq("id", session.userId).single();
-    if (!farmerCheck || farmerCheck.kyc_status !== 'verified') {
-        return apiError("KYC must be verified before configuring payout methods.", 403);
+
+    // WO-E F-01 (r234): the config-time KYC gate is REMOVED — it queried
+    // farmers.kyc_status, a column NO migration ever creates (PGRST204 on a
+    // migrations-built DB -> every save 403'd), with a lowercase
+    // 'verified' vocabulary mismatch on top, and then self-stamped
+    // payout_kyc_status='VERIFIED' (the gate certified itself — no KYC
+    // verification ever actually existed).
+    //
+    // Option A (settled r233): the gate moves to USE-time. Stored payout
+    // details are inert (last-mile disbursement is manual per A-⑼); KYC
+    // is enforced where money moves — release_escrow_for_order forces
+    // HELD_FOR_REVIEW for unverified farmers, and the admin payout-review
+    // approve refuses until payout_kyc_status='VERIFIED'. The status below
+    // stays honestly UNVERIFIED until a KYC-verification actor sets it.
+    const { data: farmerCheck, error: farmerCheckError } = await supabase
+        .from("farmers")
+        .select("phone, payout_kyc_status")
+        .eq("id", session.userId)
+        .single();
+    if (farmerCheckError || !farmerCheck) {
+        return apiError("Farmer record not found.", 404);
     }
     const updatePayload: Record<string, unknown> = {
-      payout_kyc_status: "VERIFIED",
-      updated_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
     };
 
     if (body.payout_upi_id !== undefined) {
@@ -131,8 +146,13 @@ export const POST = withErrorMonitoring(withFarmerAuth(async (session, req) => {
       message: body.payout_upi_id 
         ? "UPI change staged. It will be activated after 24 hours for security."
         : "Farmer payout receiving options successfully updated.",
+      // WO-E F-01: honest status — payouts are held for KYC review until a
+      // verification actor sets payout_kyc_status (use-time gate, not this
+      // save). No self-stamp: the requester never certifies themselves.
       payout: {
         ...payoutSafe,
+        payout_kyc_status: (updated as Record<string, unknown>).payout_kyc_status || farmerCheck.payout_kyc_status || "UNVERIFIED",
+        kyc_note: "Payouts are held for review until KYC verification completes.",
         bank_ifsc_masked: bank_ifsc_encrypted ? IfscCrypto.mask(String(bank_ifsc_encrypted)) : null,
       },
     });
