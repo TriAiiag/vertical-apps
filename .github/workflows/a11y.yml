@@ -74,7 +74,8 @@ jobs:
 
   axe-runtime:
     name: "@axe-core/playwright (Runtime, hermetic)"
-    runs-on: ubuntu-latest
+    # Playwright 1.60.0 supports Ubuntu 24.04. ubuntu-latest now selects 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: eslint-a11y
 
