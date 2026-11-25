@@ -37,15 +37,26 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Run TruffleHog (full branch history since fork from main)
+      # T3 CI-security WO (#103 chain: #103/7132892874 -> #103/7149307783
+      # R1-R4 -> #103/7149792972): the pre-WO invocation below scanned 0
+      # chunks and exited 0 on PR lanes because TruffleHog's internal
+      # re-clone cannot resolve the ref origin/main (hosted evidence: job
+      # 138298213360) and the image floated on :latest. The shared wrapper
+      # now pins tag+digest, passes full 40-char SHAs (hash-resolution path),
+      # gates natively on --fail-on-scan-errors, and fails closed on missing
+      # summaries / vacuous scans. Controls: secret-scan-controls.yml.
+      # NOTE: this workflow's paths-ignore above still skips this job on
+      # docs-only changes — recorded residual, owned by the separately
+      # authorized E6 decision (#103/7132892874 §6.3).
+      - name: Run TruffleHog via shared wrapper (range-gated, fail-closed)
         run: |
-          docker run --rm \
-            -v "${{ github.workspace }}:/repo" \
-            trufflesecurity/trufflehog:latest \
-            git file:///repo \
-            --since-commit origin/main \
-            --only-verified \
-            --fail
+          scripts/ci_trufflehog_scan.sh \
+            --workspace "$GITHUB_WORKSPACE" \
+            --event "${{ github.event_name }}" \
+            --head "${{ github.sha }}" \
+            --before "${{ github.event.before }}" \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --pr-head "${{ github.event.pull_request.head.sha }}"
 
   e2e:
     name: E2E Smoke + Persona Tests (Playwright)
