@@ -91,8 +91,22 @@ assert_pin BE     "$BE"     "$PINNED_BE"
 assert_pin SIDE   "$SIDE"   "$PINNED_SIDE"
 assert_pin MERGE  "$MERGE"  "$PINNED_MERGE"
 
-# ---- wrapper workspace (clone; mirrors checkout@v4 full-history fetch) ----
+# ---- wrapper workspace: EXACT checkout@v4 pull_request geometry ----------
+# checkout@v4 on pull_request events checks out refs/remotes/pull/N/merge
+# DETACHED with zero local branches (refs/heads is empty; only
+# refs/remotes/origin/* exist). This exact shape is what breaks the pre-WO
+# `--since-commit origin/main` invocation inside TruffleHog's internal
+# re-clone: executeClone's refspec `+refs/*:refs/remotes/origin/*`
+# double-prefixes the source's refs/remotes, and with no refs/heads nothing
+# maps to refs/remotes/origin/main — hosted evidence job 138298213360
+# ("unable to resolve ref: no base refs succeeded for base: origin/main").
+# The BASELINE-RED lane asserts this defect on this exact workspace, and the
+# wrapper lanes prove the fix (full-SHA hash resolution needs no refs) on
+# the same geometry.
 git clone -q "$DEST/origin" "$DEST/ws"
+git -C "$DEST/ws" checkout -q --detach "$MERGE"
+git -C "$DEST/ws" for-each-ref --format='%(refname)' refs/heads \
+  | while read -r b; do git -C "$DEST/ws" update-ref -d "$b"; done
 
 cat >"$DEST/shas.env" <<EOF
 ROOT=$ROOT
