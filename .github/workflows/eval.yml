@@ -69,11 +69,7 @@ jobs:
       - name: TypeScript Check (whole monorepo, root solution tsc -b)
         run: npx tsc -b --noEmit
 
-      - name: Run Jayeon OS Behavioral Evals
-        run: |
-          python .agents/evals/jayeon_evals.py
-          EXIT=$?
-          if [ $EXIT -ne 0 ]; then
-            echo "ORACLE FAILED: Evals failed. Merge blocked."
-            exit 1
-          fi
+      - name: Run Jayeon OS evals (static-only)
+        env:
+          JAYEON_EVAL_PROFILE: static-only
+        run: python .agents/evals/jayeon_evals.py

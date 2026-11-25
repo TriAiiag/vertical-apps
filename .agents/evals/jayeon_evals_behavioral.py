@@ -1,50 +1,28 @@
 #!/usr/bin/env python3
+"""Run behavioral cases and report raw evidence and profile acceptance.
+
+Local invocations default to static-only. Named CI profiles declare their
+fixtures. Listed exclusions remain skipped in raw results.
 """
-jayeon_evals_behavioral.py — Behavioral Eval Adapter (CLEANED)
 
-Honesty changes vs the original submission:
-- Infrastructure errors (Docker/DB unavailable) are reported as NOT-RUN.
-  Default scoring is STRICT (score=0) unless JAYEON_TREAT_NOT_RUN_AS_PASS=1
-  is set explicitly. The original silently scored errors as PASS — the
-  exact false-confidence hole this framework exists to close.
-- Verdict vocabulary: PASS / FAIL (bug) / NOT-RUN (infra). Never conflated.
-- Exit code: 0 only when every eval PASSed (or NOT-RUN was explicitly
-  opted into passing).
-
-Usage:
-    python3 .agents/evals/jayeon_evals_behavioral.py            # all evals
-    JAYEON_SKIP_DB=1 JAYEON_SKIP_SERVER=1 python3 ...           # static-only
-    pytest .agents/evals/behavioral/tests/test_M4_bearer_token.py -v
-
-Integration with jayeon_evals.py:
-    from jayeon_evals_behavioral import run_behavioral_eval
-    lambda: run_behavioral_eval("DRIFT_checkout_contract")
-"""
 from __future__ import annotations
 
+import argparse
+import json
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+import tempfile
+from collections import Counter
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-_REPO_ROOT = Path(
-    os.environ.get("JAYEON_REPO_ROOT",
-                   Path(__file__).resolve().parents[2])
-).resolve()
-_BEHAVIORAL_DIR = _REPO_ROOT / ".agents" / "evals" / "behavioral"
+from jayeon_evals import EvalResult
+from pytest_behavioral_report import FULL_HTTP, NO_HTTP_PG15, STATIC_ONLY, exclusion_for
 
-sys.path.insert(0, str(_REPO_ROOT / ".agents" / "evals"))
-try:
-    from jayeon_evals import EvalResult
-except ImportError:
-    @dataclass
-    class EvalResult:  # type: ignore[no-redef]
-        name: str
-        category: str
-        score: int
-        explanation: str
-        evidence: str = ""
+_REPO_ROOT = Path(os.environ.get("JAYEON_REPO_ROOT", Path(__file__).resolve().parents[2])).resolve()
+_BEHAVIORAL_DIR = _REPO_ROOT / ".agents" / "evals" / "behavioral"
+_REPORTER = Path(__file__).with_name("pytest_behavioral_report.py")
 
 
 BEHAVIORAL_EVALS = {
@@ -130,159 +108,214 @@ BEHAVIORAL_EVALS = {
     },
 }
 
-_TREAT_NOT_RUN_AS_PASS = os.environ.get("JAYEON_TREAT_NOT_RUN_AS_PASS") == "1"
+@dataclass
+class BehavioralEvalResult(EvalResult):
+    profile: str = STATIC_ONLY
+    verdict: str = "NOT-RUN"
+    gate_passed: bool = False
+    report: dict | None = None
 
 
-def run_behavioral_eval(eval_key: str) -> EvalResult:
-    if eval_key not in BEHAVIORAL_EVALS:
-        return EvalResult(
-            name=f"behavioral_{eval_key}", category="Error", score=0,
-            explanation=f"Unknown behavioral eval: {eval_key}",
-            evidence=f"Available: {list(BEHAVIORAL_EVALS.keys())}")
+def _read_report(path, pytest_exit, profile):
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(report, dict)
+        or type(report.get("pytest_exit")) is not int
+        or report["pytest_exit"] != pytest_exit
+        or report.get("profile") != profile
+    ):
+        raise ValueError("profile or exit code does not match the pytest process")
 
-    config = BEHAVIORAL_EVALS[eval_key]
-    test_file = _BEHAVIORAL_DIR / "tests" / config["test_file"]
+    for key in ("collected", "selected", "deselected", "collection_issues"):
+        values = report.get(key)
+        if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+            raise ValueError(f"invalid {key}")
 
-    if not test_file.exists():
-        return EvalResult(
-            name=f"behavioral_{eval_key}", category=config["category"],
-            score=0,
-            explanation=f"Test file not found: {test_file}",
-            evidence=f"Expected at: {test_file}")
+    collected, selected, deselected = (
+        report[key] for key in ("collected", "selected", "deselected")
+    )
+    cases = report.get("cases")
+    if (
+        set(collected) != set(selected + deselected)
+        or len(set(collected)) != len(collected)
+        or len(collected) != len(selected) + len(deselected)
+        or not isinstance(cases, dict)
+        or set(cases) != set(selected)
+    ):
+        raise ValueError("collected, selected and reported cases do not match")
 
-    deselect_open_findings = os.environ.get("JAYEON_INCLUDE_OPEN_FINDINGS") != "1"
+    for nodeid, case in cases.items():
+        if not isinstance(case, dict) or any(
+            type(case.get(key)) is not bool for key in ("ran", "excluded")
+        ):
+            raise ValueError("invalid case record")
+        outcome = case.get("outcome")
+        reason = case.get("reason")
+        if outcome == "passed":
+            if not case["ran"] or reason is not None:
+                raise ValueError("inconsistent passing case")
+        elif outcome not in ("failed", "error", "skipped", "not_run") or (
+            not isinstance(reason, str) or not reason
+        ):
+            raise ValueError("case has no valid outcome and reason")
+        if case["excluded"]:
+            rule = exclusion_for(profile, nodeid)
+            if rule is None or outcome != "skipped" or case["ran"] or reason != rule[1]:
+                raise ValueError("inconsistent profile exclusion")
 
-    import tempfile
-    cache_dir = os.path.join(tempfile.gettempdir(), "pytest-cache")
-    cmd = [
-        sys.executable, "-m", "pytest", str(test_file),
-        "--tb=short", "-v", "--no-header",
-        "-p", "no:cacheprovider",
-        "--rootdir", str(_REPO_ROOT),
-        "-o", f"cache_dir={cache_dir}",
-    ]
-    if os.name != "nt" and os.path.exists("/dev/null"):
-        cmd.extend(["-c", "/dev/null"])
+    return report
 
-    if deselect_open_findings:
-        cmd += ["-m", "not open_finding"]
 
-    env = {**os.environ, "JAYEON_REPO_ROOT": str(_REPO_ROOT)}
+def _describe(report):
+    cases = report["cases"].values()
+    outcomes = Counter(case["outcome"] for case in cases)
+    ran = sum(case["ran"] for case in cases)
+    excluded = sum(case["excluded"] for case in cases)
+    passed = outcomes["passed"]
+    selected = len(report["selected"])
+    evidence = (
+        f"Collected: {len(report['collected'])}, Selected: {selected}, Ran: {ran}, "
+        f"Passed: {passed}, Failed: {outcomes['failed']}, Skipped: {outcomes['skipped']}, "
+        f"Errors: {outcomes['error']}, Incomplete: {outcomes['not_run']}, "
+        f"Profile exclusions: {excluded}, Deselected: {len(report['deselected'])}, "
+        f"Collection issues: {len(report['collection_issues'])}, Pytest exit: {report['pytest_exit']}"
+    )
+    if report["collection_issues"]:
+        return "FAIL", False, "pytest reported a collection issue", evidence
+    if not selected:
+        return "NOT-RUN", False, "no selected cases", evidence
+    if report["pytest_exit"] or outcomes["failed"] or outcomes["error"]:
+        return "FAIL", False, "pytest exited unsuccessfully or a case failed or errored", evidence
+    if passed == selected:
+        return "PASS", True, "all selected cases passed", evidence
+    if passed and passed + excluded == selected:
+        explanation = f"remaining cases were excluded by the {report['profile']} profile"
+        return "NOT-RUN", True, explanation, evidence
+    return "NOT-RUN", False, "required case evidence is incomplete or skipped", evidence
 
-    try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=300,
-            env=env, cwd=str(_REPO_ROOT))
-    except subprocess.TimeoutExpired:
-        return EvalResult(
-            name=f"behavioral_{eval_key}", category=config["category"],
-            score=0,
-            explanation="Behavioral eval timed out after 300 seconds.",
-            evidence=f"Test file: {test_file}")
-    except Exception as e:
-        return EvalResult(
-            name=f"behavioral_{eval_key}", category="Error", score=0,
-            explanation=f"Behavioral eval crashed: {e}",
-            evidence=f"Test file: {test_file}")
 
-    output = result.stdout + result.stderr
+def _profile_problem(profile: str, env: dict[str, str]) -> str | None:
+    if profile == FULL_HTTP:
+        return "full-http is not provisioned. An isolated app and DB require separate authorization"
+    if profile not in (STATIC_ONLY, NO_HTTP_PG15):
+        return "Invalid JAYEON_EVAL_PROFILE. Select static-only, no-http+PG15, or full-http"
+    if env.get("JAYEON_API_BASE_URL"):
+        return f"{profile} does not use JAYEON_API_BASE_URL"
+    database_url = env.get("JAYEON_DATABASE_URL", "").strip()
+    if profile == STATIC_ONLY and database_url:
+        return "static-only does not use JAYEON_DATABASE_URL"
+    if profile == NO_HTTP_PG15 and (not database_url or env.get("JAYEON_SKIP_DB") == "1"):
+        return "no-http+PG15 requires its disposable database via JAYEON_DATABASE_URL"
+    return None
 
-    passed = output.count(" PASSED")
-    failed = output.count(" FAILED")
-    errors = output.count(" ERROR")
-    skipped = output.count(" SKIPPED")
-    total = passed + failed + errors + skipped
 
+def run_behavioral_eval(eval_key: str) -> BehavioralEvalResult:
+    env = dict(os.environ)
+    profile = env.get("JAYEON_EVAL_PROFILE", STATIC_ONLY)
+    config = BEHAVIORAL_EVALS.get(eval_key)
     name = f"behavioral_{eval_key}"
-    cat = config["category"]
+    if config is None:
+        return BehavioralEvalResult(name, "Error", 0, "Unknown behavioral eval", profile=profile)
 
-    if failed > 0:
-        return EvalResult(
-            name=name, category=cat, score=0,
-            explanation=(
-                f"FAIL — {failed}/{total} tests failed. "
-                f"P0 {config['p0_id']}: exploit succeeded or contract broken "
-                f"at runtime."),
-            evidence=_failure_lines(output))
-    elif errors > 0 and passed == 0:
-        score = 1 if _TREAT_NOT_RUN_AS_PASS else 0
-        return EvalResult(
-            name=name, category=cat, score=score,
-            explanation=(
-                f"NOT-RUN — {errors} tests errored (infrastructure). "
-                f"Cannot verify P0 {config['p0_id']} at runtime."
-                + ("" if score == 0 else " (treated as pass by explicit env)")),
-            evidence=f"Errors: {errors}, Passed: {passed}, Skipped: {skipped}")
-    elif passed > 0:
-        if skipped > 0:
-            explanation = (
-                f"PASS — {passed}/{total} tests passed; {skipped} skipped "
-                f"(need JAYEON_DATABASE_URL / JAYEON_API_BASE_URL for live "
-                f"runtime verification). P0 {config['p0_id']} verified at "
-                f"source/contract level; DB-level exploits NOT yet executed.")
-        else:
-            explanation = (
-                f"PASS — {passed}/{total} tests passed, 0 skipped. "
-                f"P0 {config['p0_id']} fully verified including live "
-                f"DB/server execution.")
-        return EvalResult(
-            name=name, category=cat, score=1,
-            explanation=explanation,
-            evidence=f"Passed: {passed}, Failed: {failed}, Skipped: {skipped}")
-    elif skipped > 0 and passed == 0 and failed == 0:
-        score = 1 if _TREAT_NOT_RUN_AS_PASS else 0
-        return EvalResult(
-            name=name, category=cat, score=score,
-            explanation=(
-                f"NOT-RUN — all {skipped} tests skipped (no DB/server). "
-                f"Set JAYEON_DATABASE_URL / JAYEON_API_BASE_URL to verify."
-                + ("" if score == 0 else " (treated as pass by explicit env)")),
-            evidence=f"Skipped: {skipped}")
-    return EvalResult(
-        name=name, category=cat, score=0,
-        explanation=f"No tests ran. Output: {output[:400]}",
-        evidence=f"Exit code: {result.returncode}")
+    category = config["category"]
+    problem = _profile_problem(profile, env)
+    if problem:
+        return BehavioralEvalResult(name, category, 0, problem, profile=profile)
+    test_file = _BEHAVIORAL_DIR / "tests" / config["test_file"]
+    if not test_file.is_file():
+        return BehavioralEvalResult(
+            name, category, 0, f"Test file not found: {test_file}", profile=profile,
+        )
+
+    # Pytest settings inherited from a developer shell must not silently change
+    # which cases are run, or let a third-party plugin override their outcomes.
+    env.pop("PYTEST_ADDOPTS", None)
+    env.pop("PYTEST_PLUGINS", None)
+    env.update(
+        JAYEON_REPO_ROOT=str(_REPO_ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+        PYTHONIOENCODING="utf-8", JAYEON_SKIP_SERVER="1",
+        JAYEON_SKIP_DB="1" if profile == STATIC_ONLY else "0",
+    )
+    try:
+        with tempfile.TemporaryDirectory() as temporary:
+            report_path = Path(temporary) / "pytest-report.json"
+            cmd = [
+                sys.executable, str(_REPORTER), str(report_path), profile, str(test_file),
+                "--tb=short", "-v", "--no-header", "-p", "no:cacheprovider",
+                "--rootdir", str(_REPO_ROOT), "-o", "addopts=",
+            ]
+            if os.name != "nt":
+                cmd.extend(["-c", os.devnull])
+            if env.get("JAYEON_INCLUDE_OPEN_FINDINGS") != "1":
+                cmd.extend(["-m", "not open_finding"])
+            process = subprocess.run(
+                cmd, capture_output=True, encoding="utf-8", errors="replace",
+                timeout=300, env=env, cwd=_REPO_ROOT,
+            )
+            try:
+                report = _read_report(report_path, process.returncode, profile)
+            except (OSError, ValueError) as exc:
+                return BehavioralEvalResult(
+                    name, category, 0, f"Missing or invalid pytest report: {exc}",
+                    f"Pytest exit: {process.returncode}. {process.stderr.strip()[-300:]}",
+                    profile=profile,
+                )
+    except subprocess.TimeoutExpired:
+        return BehavioralEvalResult(
+            name, category, 0, "Pytest timed out after 300 seconds", profile=profile,
+        )
+    except OSError as exc:
+        return BehavioralEvalResult(
+            name, category, 0, f"Could not execute pytest: {exc}", profile=profile,
+        )
+
+    verdict, gate_passed, explanation, evidence = _describe(report)
+    return BehavioralEvalResult(
+        name, category, int(verdict == "PASS"), explanation, evidence,
+        profile=profile, verdict=verdict, gate_passed=gate_passed, report=report,
+    )
 
 
-def _failure_lines(output: str) -> str:
-    lines = []
-    for line in output.split("\n"):
-        s = line.strip()
-        if s.startswith("FAILED") or "BYPASS" in s or s.startswith("E ") and "BYPASS" in s:
-            lines.append(s[:200])
-    return " | ".join(lines[:3]) if lines else output[-400:]
+def print_behavioral_eval(result: BehavioralEvalResult):
+    gate = "PASS" if result.gate_passed else "FAIL"
+    print(f"[{result.verdict}] [{result.category}] {result.name} ({result.profile} gate: {gate})")
+    print(f"  {result.explanation}. {result.evidence}")
+    if result.report is not None:
+        for issue in result.report["collection_issues"]:
+            print(f"  COLLECTION: {issue}")
+        for nodeid, case in result.report["cases"].items():
+            if case["outcome"] != "passed":
+                print(f"  {case['outcome'].upper()} {nodeid}: {case['reason']}")
+        for nodeid in result.report["deselected"]:
+            print(f"  DESELECTED {nodeid}")
 
 
-def run_all_behavioral_evals() -> list:
+def run_all_behavioral_evals() -> list[BehavioralEvalResult]:
     results = []
     for key in BEHAVIORAL_EVALS:
-        print(f"\n[Behavioral] Running {key}...")
-        r = run_behavioral_eval(key)
-        results.append(r)
-        verdict = ("PASS" if r.score == 1 and "NOT-RUN" not in r.explanation
-                   else "NOT-RUN" if "NOT-RUN" in r.explanation else "FAIL")
-        print(f"  [{verdict}] [{r.category}] {r.name}")
-        print(f"     {r.explanation[:140]}")
+        result = run_behavioral_eval(key)
+        print_behavioral_eval(result)
+        results.append(result)
     return results
 
 
-if __name__ == "__main__":
-    print("=" * 64)
-    print("  JAYEON OS — BEHAVIORAL EVAL SUITE (cleaned, falsifiable)")
-    print("  Verdicts: PASS / FAIL (bug) / NOT-RUN (infra — strict scoring)")
-    print("=" * 64 + "\n")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, help="write case-level JSON evidence")
+    args = parser.parse_args()
 
     results = run_all_behavioral_evals()
-    passed = sum(r.score for r in results)
-    total = len(results)
-    not_run = sum(1 for r in results if "NOT-RUN" in r.explanation)
+    passed = sum(result.score for result in results)
+    accepted = sum(result.gate_passed for result in results)
+    not_run = sum(result.verdict == "NOT-RUN" for result in results)
+    print(f"BEHAVIORAL EVAL SCORE: {passed}/{len(results)} passed ({not_run} NOT-RUN groups)")
+    print(f"BEHAVIORAL PROFILE GATE: {accepted}/{len(results)} accepted ({results[0].profile})")
+    if args.report:
+        args.report.write_text(json.dumps([asdict(result) for result in results], indent=2),
+                               encoding="utf-8")
+    return 0 if accepted == len(results) else 1
 
-    print("\n" + "=" * 64)
-    print(f"  BEHAVIORAL EVAL SCORE: {passed}/{total} passed "
-          f"({not_run} NOT-RUN)")
-    if not_run and not _TREAT_NOT_RUN_AS_PASS:
-        print("  NOTE: NOT-RUN evals count as FAIL until infrastructure is")
-        print("        provided (JAYEON_DATABASE_URL / JAYEON_API_BASE_URL),")
-        print("        or set JAYEON_TREAT_NOT_RUN_AS_PASS=1 to opt out.")
-    print("=" * 64 + "\n")
-    sys.exit(0 if passed == total else 1)
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())
