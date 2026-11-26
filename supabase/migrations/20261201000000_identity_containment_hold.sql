@@ -176,17 +176,33 @@ DROP POLICY IF EXISTS "th_settlement_farmers_update" ON public.farmers;
 CREATE POLICY "th_settlement_farmers_update" ON public.farmers
     FOR UPDATE TO th_settlement_executor USING (true) WITH CHECK (true);
 
--- Transfer ownership of the settlement RPC (signature/body semantics
--- retained exactly; only the definer identity changes).
-ALTER FUNCTION public.settle_payout_tcs(UUID, BIGINT, BIGINT, BIGINT, BIGINT, TEXT, TEXT, NUMERIC, BOOLEAN)
-    OWNER TO th_settlement_executor;
-
--- EXECUTE: only the existing legitimate server settlement caller
+-- EXECUTE surface FIRST (grants on a function are owner-only
+-- operations, so they are settled while the migration role still owns
+-- the function): only the existing legitimate server settlement caller
 -- (service_role — the cron/payout lane). Revoked from everyone else.
 REVOKE EXECUTE ON FUNCTION public.settle_payout_tcs(UUID, BIGINT, BIGINT, BIGINT, BIGINT, TEXT, TEXT, NUMERIC, BOOLEAN)
     FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.settle_payout_tcs(UUID, BIGINT, BIGINT, BIGINT, BIGINT, TEXT, TEXT, NUMERIC, BOOLEAN)
     TO service_role;
+
+-- Transfer ownership of the settlement RPC (signature/body semantics
+-- retained exactly; only the definer identity changes). PostgreSQL
+-- requires the executing role to be a member of the target role to
+-- ALTER ... OWNER TO, so a TEMPORARY membership is granted to the
+-- migration role and revoked in the same transaction — the census in
+-- section 11 asserts zero persistent members afterwards.
+DO $$
+BEGIN
+    EXECUTE format('GRANT th_settlement_executor TO %I', current_user);
+END $$;
+
+ALTER FUNCTION public.settle_payout_tcs(UUID, BIGINT, BIGINT, BIGINT, BIGINT, TEXT, TEXT, NUMERIC, BOOLEAN)
+    OWNER TO th_settlement_executor;
+
+DO $$
+BEGIN
+    EXECUTE format('REVOKE th_settlement_executor FROM %I', current_user);
+END $$;
 
 -- --------------------------------------------------------------------
 -- 5. J2: customer -> farmer promotion via restricted definer only.
@@ -276,11 +292,23 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION public.grant_farmer_role(UUID) OWNER TO th_grant_executor;
-
+-- EXECUTE surface first (owner-only operation), then the ownership
+-- transfer with the same temporary-membership pattern as section 4.
 REVOKE EXECUTE ON FUNCTION public.grant_farmer_role(UUID)
     FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.grant_farmer_role(UUID) TO service_role;
+
+DO $$
+BEGIN
+    EXECUTE format('GRANT th_grant_executor TO %I', current_user);
+END $$;
+
+ALTER FUNCTION public.grant_farmer_role(UUID) OWNER TO th_grant_executor;
+
+DO $$
+BEGIN
+    EXECUTE format('REVOKE th_grant_executor FROM %I', current_user);
+END $$;
 
 -- --------------------------------------------------------------------
 -- 6. M-R: owner-only provenance reclassification. Direct owner session

@@ -95,8 +95,18 @@ describe("W1/W2: provenance columns and containment guards", () => {
         expect(sql).toMatch(/ALTER FUNCTION public\.settle_payout_tcs\([^)]*\)\s+OWNER TO th_settlement_executor/);
         expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.settle_payout_tcs\([^)]*\)\s+TO service_role/);
         expect(sql).toMatch(/REVOKE EXECUTE ON FUNCTION public\.settle_payout_tcs\([^)]*\)\s+FROM PUBLIC, anon, authenticated/);
-        // No membership grant to either executor role anywhere.
-        expect(sql).not.toMatch(/GRANT th_(settlement|grant)_executor TO /i);
+        // No PERSISTENT membership for either executor role: the only
+        // GRANTs are the temporary current_user memberships inside the
+        // ownership-transfer DO blocks, each paired with an immediate
+        // REVOKE in the same transaction (and the census asserts zero
+        // members at the end). No app role ever gains membership.
+        expect(sql).not.toMatch(
+            /GRANT th_(settlement|grant)_executor TO (PUBLIC|anon|authenticated|service_role|authenticator)/i
+        );
+        expect(sql).toMatch(/GRANT th_settlement_executor TO %I/);
+        expect(sql).toMatch(/GRANT th_grant_executor TO %I/);
+        expect(sql).toMatch(/REVOKE th_settlement_executor FROM %I/);
+        expect(sql).toMatch(/REVOKE th_grant_executor FROM %I/);
     });
 
     it("keeps the settle RPC signature and transaction semantics (no money-lane redesign)", () => {
