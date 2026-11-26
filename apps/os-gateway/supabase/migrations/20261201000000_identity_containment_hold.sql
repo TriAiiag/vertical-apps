@@ -754,32 +754,62 @@ BEGIN
         RAISE EXCEPTION 'WO-IC-001 verify: settle_payout_tcs owner is not th_settlement_executor';
     END IF;
 
-    SELECT string_agg(DISTINCT grantee::text, ',') INTO v_bad_exec
-    FROM information_schema.role_privileges
-    WHERE object_name = 'settle_payout_tcs'
-      AND privilege_type = 'EXECUTE'
-      AND grantee::text NOT IN ('th_settlement_executor', 'service_role', 'postgres');
+    -- EXECUTE surface is read from the catalog ACL (aclexplode), not from
+    -- visibility-restricted information_schema views. A NULL proacl means
+    -- the function-default PUBLIC EXECUTE — surfaced here as 'PUBLIC' and
+    -- therefore caught (fail closed).
+    SELECT string_agg(DISTINCT COALESCE(grantee_role.rolname, 'PUBLIC'), ',') INTO v_bad_exec
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl
+    LEFT JOIN pg_roles grantee_role ON grantee_role.oid = acl.grantee
+    WHERE n.nspname = 'public' AND p.proname = 'settle_payout_tcs'
+      AND acl.privilege_type = 'EXECUTE'
+      AND COALESCE(grantee_role.rolname, 'PUBLIC')
+          NOT IN ('th_settlement_executor', 'service_role', 'postgres', 'supabase_admin');
     IF v_bad_exec IS NOT NULL THEN
         RAISE EXCEPTION 'WO-IC-001 verify: unexpected EXECUTE grantees on settle_payout_tcs: %', v_bad_exec;
     END IF;
 
-    IF (SELECT count(*) FROM information_schema.role_privileges
-        WHERE object_name = 'settle_payout_tcs' AND privilege_type = 'EXECUTE'
-          AND grantee::text IN ('PUBLIC', 'anon', 'authenticated')) <> 0 THEN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        CROSS JOIN aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl
+        LEFT JOIN pg_roles grantee_role ON grantee_role.oid = acl.grantee
+        WHERE n.nspname = 'public' AND p.proname = 'settle_payout_tcs'
+          AND acl.privilege_type = 'EXECUTE'
+          AND COALESCE(grantee_role.rolname, 'PUBLIC') IN ('PUBLIC', 'anon', 'authenticated')
+    ) THEN
         RAISE EXCEPTION 'WO-IC-001 verify: settle_payout_tcs EXECUTE still granted to PUBLIC/anon/authenticated';
     END IF;
 
     -- (d) M-R executable by no app role
-    IF (SELECT count(*) FROM information_schema.role_privileges
-        WHERE object_name = 'admin_reclassify_provenance' AND privilege_type = 'EXECUTE'
-          AND grantee::text IN ('PUBLIC', 'anon', 'authenticated', 'service_role')) <> 0 THEN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        CROSS JOIN aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl
+        LEFT JOIN pg_roles grantee_role ON grantee_role.oid = acl.grantee
+        WHERE n.nspname = 'public' AND p.proname = 'admin_reclassify_provenance'
+          AND acl.privilege_type = 'EXECUTE'
+          AND COALESCE(grantee_role.rolname, 'PUBLIC')
+              IN ('PUBLIC', 'anon', 'authenticated', 'service_role')
+    ) THEN
         RAISE EXCEPTION 'WO-IC-001 verify: admin_reclassify_provenance EXECUTE still granted to an app role';
     END IF;
 
     -- (e) grant RPC executable by service_role only (plus owner)
-    IF (SELECT count(*) FROM information_schema.role_privileges
-        WHERE object_name = 'grant_farmer_role' AND privilege_type = 'EXECUTE'
-          AND grantee::text IN ('PUBLIC', 'anon', 'authenticated')) <> 0 THEN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        CROSS JOIN aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl
+        LEFT JOIN pg_roles grantee_role ON grantee_role.oid = acl.grantee
+        WHERE n.nspname = 'public' AND p.proname = 'grant_farmer_role'
+          AND acl.privilege_type = 'EXECUTE'
+          AND COALESCE(grantee_role.rolname, 'PUBLIC') IN ('PUBLIC', 'anon', 'authenticated')
+    ) THEN
         RAISE EXCEPTION 'WO-IC-001 verify: grant_farmer_role EXECUTE still granted to PUBLIC/anon/authenticated';
     END IF;
 END $$;
