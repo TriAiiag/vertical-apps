@@ -630,11 +630,23 @@ DECLARE
 BEGIN
     FOR r IN
         SELECT roleid::regrole::text AS role_name,
-               member::regrole::text AS member_name
+               member::regrole::text AS member_name,
+               grantor::regrole::text AS grantor_name
         FROM pg_auth_members
         WHERE roleid IN ('th_settlement_executor'::regrole, 'th_grant_executor'::regrole)
     LOOP
-        EXECUTE format('REVOKE %I FROM %I', r.role_name, r.member_name);
+        -- Plain revoke (covers rows granted by the current role)...
+        BEGIN
+            EXECUTE format('REVOKE %I FROM %I', r.role_name, r.member_name);
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END;
+        -- ...and a grantor-targeted revoke for any row granted by another
+        -- grantor (available to roles with ADMIN OPTION on the granted role).
+        BEGIN
+            EXECUTE format('REVOKE %I FROM %I GRANTED BY %I',
+                           r.role_name, r.member_name, r.grantor_name);
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END;
     END LOOP;
 END $$;
 
@@ -648,6 +660,7 @@ DECLARE
     v_grant_row RECORD;
     v_bad_exec TEXT;
     v_members INT;
+    v_member_detail TEXT;
 BEGIN
     -- (a) role attributes
     SELECT rolcanlogin, rolsuper, rolbypassrls INTO v_settlement_row
@@ -676,7 +689,16 @@ BEGIN
     WHERE roleid IN (SELECT oid FROM pg_roles
                      WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'));
     IF v_members <> 0 THEN
-        RAISE EXCEPTION 'WO-IC-001 verify: executor roles must have zero members (found %)', v_members;
+        SELECT COALESCE(string_agg(
+            format('%s->%s (grantor %s, admin %s)',
+                   roleid::regrole::text, member::regrole::text,
+                   grantor::regrole::text, admin_option::text), '; '), '?')
+        INTO v_member_detail
+        FROM pg_auth_members
+        WHERE roleid IN (SELECT oid FROM pg_roles
+                         WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'));
+        RAISE EXCEPTION 'WO-IC-001 verify: executor roles must have zero members (found %): %',
+            v_members, v_member_detail;
     END IF;
 
     -- (c) settle_payout_tcs ownership + EXECUTE surface
