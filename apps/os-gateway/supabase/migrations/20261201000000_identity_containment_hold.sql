@@ -618,6 +618,27 @@ CREATE POLICY "farmers_held_containment_restrict" ON public.farmers
     );
 
 -- --------------------------------------------------------------------
+-- 10b. Executor-membership sweep (defense-in-depth). PG16+ implicitly
+--      grants the CREATEROLE role ADMIN membership at CREATE ROLE time;
+--      those implicit rows plus any temporary transfer memberships must
+--      ALL be gone before the census runs. No app role (and no migration
+--      role) may retain a SET ROLE path into either executor.
+-- --------------------------------------------------------------------
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT roleid::regrole::text AS role_name,
+               member::regrole::text AS member_name
+        FROM pg_auth_members
+        WHERE roleid IN ('th_settlement_executor'::regrole, 'th_grant_executor'::regrole)
+    LOOP
+        EXECUTE format('REVOKE %I FROM %I', r.role_name, r.member_name);
+    END LOOP;
+END $$;
+
+-- --------------------------------------------------------------------
 -- 11. Post-migration privilege self-verification (fail closed if the
 --     effective grant matrix is not what this WO mandates).
 -- --------------------------------------------------------------------
