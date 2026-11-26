@@ -627,6 +627,7 @@ CREATE POLICY "farmers_held_containment_restrict" ON public.farmers
 DO $$
 DECLARE
     r RECORD;
+    v_orig TEXT := current_user;
 BEGIN
     FOR r IN
         SELECT roleid::regrole::text AS role_name,
@@ -635,16 +636,36 @@ BEGIN
         FROM pg_auth_members
         WHERE roleid IN ('th_settlement_executor'::regrole, 'th_grant_executor'::regrole)
     LOOP
-        -- Plain revoke (covers rows granted by the current role)...
+        -- Pass 1: plain revoke (covers rows granted by the current role).
         BEGIN
             EXECUTE format('REVOKE %I FROM %I', r.role_name, r.member_name);
         EXCEPTION WHEN OTHERS THEN NULL;
         END;
-        -- ...and a grantor-targeted revoke for any row granted by another
-        -- grantor (available to roles with ADMIN OPTION on the granted role).
+        -- Pass 2: grantor-targeted revoke.
         BEGIN
             EXECUTE format('REVOKE %I FROM %I GRANTED BY %I',
                            r.role_name, r.member_name, r.grantor_name);
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END;
+        -- Pass 3: revoke AS the session login role. Migration runners that
+        -- execute statements under SET ROLE (observed on the hosted local
+        -- Supabase stack: session_user=supabase_admin, current_user=postgres)
+        -- record the runner role as grantor; revoking requires acting as
+        -- that grantor, and SET ROLE session_user is always permitted.
+        BEGIN
+            EXECUTE format('SET ROLE %I', session_user);
+            EXECUTE format('REVOKE %I FROM %I', r.role_name, r.member_name);
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END;
+        -- Pass 4: revoke AS the recorded grantor role (direct grantor path).
+        BEGIN
+            EXECUTE format('SET ROLE %I', r.grantor_name);
+            EXECUTE format('REVOKE %I FROM %I', r.role_name, r.member_name);
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END;
+        -- Always restore the original statement role.
+        BEGIN
+            EXECUTE format('SET ROLE %I', v_orig);
         EXCEPTION WHEN OTHERS THEN NULL;
         END;
     END LOOP;
