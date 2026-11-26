@@ -605,7 +605,8 @@ $$;
 --     any RLS bypass).
 -- --------------------------------------------------------------------
 DROP POLICY IF EXISTS "farmers_held_containment_restrict" ON public.farmers;
-CREATE RESTRICTIVE POLICY "farmers_held_containment_restrict" ON public.farmers
+CREATE POLICY "farmers_held_containment_restrict" ON public.farmers
+    AS RESTRICTIVE
     FOR ALL TO authenticated, anon
     USING (
         user_id = auth.uid()

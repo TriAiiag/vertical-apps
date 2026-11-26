@@ -189,7 +189,7 @@ describe("W4: buyer auto-claim removal", () => {
 
 describe("forward-only, data-preserving, defense-in-depth", () => {
     it("RLS restrictive policy is additive (AND-composed), not permissive OR", () => {
-        expect(sql).toMatch(/CREATE RESTRICTIVE POLICY "farmers_held_containment_restrict" ON public\.farmers/);
+        expect(sql).toMatch(/CREATE POLICY "farmers_held_containment_restrict" ON public\.farmers\s+AS RESTRICTIVE/);
         expect(sql).not.toMatch(/CREATE POLICY "farmers_held_containment_restrict"[^;]*PERMISSIVE/i);
     });
 
