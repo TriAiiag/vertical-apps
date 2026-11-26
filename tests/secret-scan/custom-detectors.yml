@@ -1,0 +1,19 @@
+# Custom detector for the T3 secret-scan controls (issue #103 authority chain:
+# #103/7132892874 §4 / #103/7149307783 R2-R4).
+#
+# The marker is a SYNTHETIC control string: it matches no real provider secret
+# format (no AWS/GitHub/Slack shape), has no verification endpoint, and is
+# never treated as a credential. Production scans do NOT load this config —
+# only the controls workflow does (with --no-verification, so no outbound
+# calls are possible).
+#
+# keyword is lowercase because the engine pre-filters chunks against
+# lowercased data (same convention as built-in detectors, e.g. "akia");
+# the regex matches the original-case text.
+detectors:
+  - name: TruffleHogSyntheticControlMarker
+    description: Synthetic fixture marker for the secret-scan control lane only.
+    keywords:
+      - trufflehog-synthetic-control
+    regex:
+      secret: TRUFFLEHOG-SYNTHETIC-CONTROL-[A-Z0-9]{20}
