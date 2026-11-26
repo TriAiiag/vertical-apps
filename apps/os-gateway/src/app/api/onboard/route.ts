@@ -18,10 +18,28 @@
 //   - 403 "Consent required" if consent_given is false/missing
 //   - 403 "Must be 18 or older" if computed age < 18
 //   - An INSERT into consent_log BEFORE the farmer insert (so a failed
-//     farmer insert still leaves a consent audit trail — fail-open on
-//     audit, fail-closed on consent)
+//      farmer insert still leaves a consent audit trail — fail-open on
+//      audit, fail-closed on consent)
 //   - date_of_birth stored on the farmer row + on the consent_log row
-//     for an auditable "was 18+ at consent time" trail
+//      for an auditable "was 18+ at consent time" trail
+//
+// WO-IC-001 FINAL (T4) containment changes (authority #145/7196510756
+// W5, #145/7198295045):
+//   - Phone writes are canonical India E.164 via the shared normalizer
+//     (src/lib/phone-normalizer.ts); invalid input is rejected 400.
+//   - NO LEGACY BIND: an unbound legacy farmer row (user_id NULL) is
+//     never auto-bound to the caller — recycled-number OTP control
+//     never proves historical ownership. The caller receives 409 and
+//     the row stays held for owner classification.
+//   - New farmer inserts carry NO prefilled provenance/verification/
+//     trust/turnover metadata; the DB containment trigger stamps
+//     provenance_class='post_containment_auth' and zeroes trust fields.
+//   - Trusted re-entry calls the idempotent grant_farmer_role RPC (J2).
+//     If the mapped row is held, the response says so explicitly
+//     (role_pending_classification) — never a silent denial.
+//   - Unique-violation (23505) from the normalized-phone index (the DB
+//     atomic race arbiter, J3/T-C1-RACE) is surfaced as 409 manual
+//     review, never as absence and never auto-repaired.
 //
 // Crypto dependency: none in this file; field-crypto.ts is imported
 // by repositories that touch bank fields (P0-L7). DOB is stored
@@ -34,6 +52,7 @@ import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { headers } from 'next/headers';
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIP } from "@/lib/security/ip-utils";
+import { normalizeIndiaPhone, legacyLookupVariants } from '@/lib/phone-normalizer';
 import {
   validatePolygon,
   simplifyPolygon,
@@ -124,6 +143,20 @@ export async function POST(req: NextRequest) {
     }
 
     // ----------------------------------------------------------------
+    // 🔐 WO-IC-001 (W3): canonical India E.164 phone write. Invalid or
+    // ambiguous input is rejected fail-closed — never guessed, never
+    // stored in a legacy format.
+    // ----------------------------------------------------------------
+    const normalized = normalizeIndiaPhone(phone);
+    if (!normalized.ok) {
+      return NextResponse.json(
+        { error: `Invalid phone number (${normalized.reason}). Supply a 10-digit Indian mobile, optionally with +91 / 91 / leading 0.` },
+        { status: 400 }
+      );
+    }
+    const normalizedPhone = normalized.value;
+
+    // ----------------------------------------------------------------
     // 🔐 SECURITY FIX (P0-L2): Consent gate — fail-closed.
     // If consent_given is not explicitly true, refuse to onboard.
     // ----------------------------------------------------------------
@@ -193,14 +226,6 @@ export async function POST(req: NextRequest) {
     }
     const userId = sessionRes.user.id;
 
-    // Normalize phone string consistently
-    const cleanDigits = phone.replace(/\D/g, '');
-    const normalizedPhone = cleanDigits.length === 10
-      ? `+91${cleanDigits}`
-      : cleanDigits.startsWith('91') && cleanDigits.length === 12
-        ? `+${cleanDigits}`
-        : phone.trim();
-
     // 🔐 PHONE OWNERSHIP CHECK (S-5): Verify phone against authenticated session.
     // 🔐 Round 10 (F4): FAIL-CLOSED. Previously a session with no phone claim
     // skipped the check entirely and could bind any unbound farmer row by
@@ -211,14 +236,8 @@ export async function POST(req: NextRequest) {
       }, { status: 403 });
     }
     {
-      const userCleanDigits = sessionRes.user.phone.replace(/\D/g, '');
-      const normalizedUserPhone = userCleanDigits.length === 10
-        ? `+91${userCleanDigits}`
-        : userCleanDigits.startsWith('91') && userCleanDigits.length === 12
-          ? `+${userCleanDigits}`
-          : sessionRes.user.phone.trim();
-
-      if (normalizedUserPhone !== normalizedPhone) {
+      const sessionPhone = normalizeIndiaPhone(sessionRes.user.phone);
+      if (!sessionPhone.ok || sessionPhone.value !== normalizedPhone) {
         return NextResponse.json({
           error: "Forbidden: You may only onboard the phone number verified on your sovereign session."
         }, { status: 403 });
@@ -262,12 +281,28 @@ export async function POST(req: NextRequest) {
       centroidLng = centroid.lng;
     }
 
-    // 🔐 DEDUPLICATION & IDOR PREVENTION (S-5): Check if farmer already exists
-    const { data: existing } = await supabaseAdmin
+    // 🔐 DEDUPLICATION & IDOR PREVENTION (S-5) + WO-IC-001 (W5):
+    // Check for an existing farmer row using the SAME normalized-phone
+    // equivalence the DB index enforces (legacy digit variants included;
+    // exotic punctuation falls through to the index arbiter → 23505 → 409).
+    const variants = legacyLookupVariants(normalizedPhone);
+    const { data: existing, error: existingError } = await supabaseAdmin
       .from('farmers')
       .select('id, user_id, phone')
-      .eq('phone', normalizedPhone)
+      .or(variants.map(v => `phone.eq.${v}`).join(','))
       .maybeSingle();
+
+    if (existingError) {
+      // Checked read: multiple distinct normalized matches (PGRST116) or a
+      // transport failure is a NAMED failure — never treated as absence.
+      console.error('[Onboard] existing-farmer lookup failed:', existingError.message);
+      if (existingError.code === 'PGRST116') {
+        return NextResponse.json({
+          error: "This phone number matches multiple records. Manual review required."
+        }, { status: 409 });
+      }
+      return NextResponse.json({ error: "Unable to verify phone availability." }, { status: 500 });
+    }
 
     if (existing) {
       // If farmer belongs to another user, prevent account hijacking
@@ -277,20 +312,21 @@ export async function POST(req: NextRequest) {
         }, { status: 403 });
       }
 
-      // If legacy farmer record without user_id, bind it to this authenticated user
+      // 🔐 WO-IC-001 (W5): NO LEGACY BIND. An unbound legacy row is a
+      // held record pending owner classification — it is never auto-bound
+      // to the caller (recycled-number control proves nothing about
+      // historical ownership) and never silently taken over.
       if (!existing.user_id) {
-        await supabaseAdmin
-          .from('farmers')
-          .update({ user_id: userId })
-          .eq('id', existing.id);
+        return NextResponse.json({
+          error: "This phone number matches a held record pending owner classification. Contact support."
+        }, { status: 409 });
       }
 
-      // 🔐 SECURITY FIX (P0-L2): Even on the "already onboarded" path,
-      // record a fresh consent capture so we have an audit trail for
-      // this re-submission. The farmer row is not modified otherwise.
+      // Trusted re-entry on the caller's OWN row: record consent, then
+      // attempt the idempotent J2 grant (customer -> farmer).
       await supabaseAdmin.from('consent_log').insert({
         user_id: userId,
-        consent_type: consentTypeFor(consentVersion), // 🔐 audit fix: derive from version
+        consent_type: consentTypeFor(consentVersion),
         consent_text_version: consentVersion,
         ip_address: ip ?? null,
         user_agent: userAgent,
@@ -298,24 +334,27 @@ export async function POST(req: NextRequest) {
         metadata: { source: 'onboard_reentry', farmer_id: existing.id }
       });
 
+      const grantOutcome = await grantFarmerRoleChecked(supabaseAdmin, userId);
+      if (grantOutcome.kind === 'error') {
+        return NextResponse.json({ error: "Unable to finalize onboarding. Please try again." }, { status: 500 });
+      }
+
       return NextResponse.json({
         success: true,
         farmer_id: existing.id,
+        role_pending_classification: grantOutcome.kind === 'held',
         message: "Sovereign presence recognized."
       });
     }
 
     // ----------------------------------------------------------------
     // 🔐 SECURITY FIX (P0-L2): Insert consent record BEFORE farmer.
-    // Ordering matters: if the farmer insert later fails, we still
-    // have proof that consent was captured at this timestamp from this
-    // IP / user_agent / user_id.
     // ----------------------------------------------------------------
     const { error: consentError } = await supabaseAdmin
       .from('consent_log')
       .insert({
         user_id: userId,
-        consent_type: consentTypeFor(consentVersion), // 🔐 audit fix: derive from version
+        consent_type: consentTypeFor(consentVersion),
         consent_text_version: consentVersion,
         ip_address: ip ?? null,
         user_agent: userAgent,
@@ -339,6 +378,9 @@ export async function POST(req: NextRequest) {
 
     // Insert/Update farmers table with explicit userId ownership (B2 convergence)
     // 🔐 SECURITY FIX (P0-L3): include date_of_birth
+    // 🔐 WO-IC-001 (W5): NO prefilled provenance/verification/trust/turnover
+    // metadata — the DB containment trigger stamps provenance_class =
+    // 'post_containment_auth' and zeroes trust fields for non-owner inserts.
     const { data: farmerData, error: farmerError } = await supabaseAdmin
       .from('farmers')
       .upsert(
@@ -364,6 +406,16 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (farmerError || !farmerData) {
+      // 🔐 WO-IC-001 (T-C1-RACE): the normalized-phone partial unique index
+      // is the DB atomic race arbiter. A concurrent writer (or a legacy row
+      // stored with exotic punctuation the literal lookup missed) surfaces
+      // as 23505 → 409 manual review. Never retried silently, never
+      // overwritten (onConflict is the caller's own id, never a phone key).
+      if (farmerError?.code === '23505') {
+        return NextResponse.json({
+          error: "This phone number is already registered (concurrent or legacy variant). Manual review required."
+        }, { status: 409 });
+      }
       console.error("[Onboard] DB Error:", farmerError?.message);
       return NextResponse.json(
         { error: "Unable to initialize sovereign presence. Please check your data." },
@@ -387,9 +439,26 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // 🔐 WO-IC-001 (W5/J2): idempotent customer -> farmer promotion via the
+    // restricted definer RPC. Checked — a failed grant is a named error.
+    const grantOutcome = await grantFarmerRoleChecked(supabaseAdmin, userId);
+    if (grantOutcome.kind === 'error') {
+      // The farmer row exists; the role grant failed for an unexpected
+      // reason. Surface explicitly — never silent.
+      console.error('[Onboard] grant_farmer_role failed:', grantOutcome.detail);
+      return NextResponse.json({
+        success: true,
+        farmer_id: farmerData.id,
+        role_pending_classification: true,
+        consent_text_version: consentVersion,
+        message: "Sovereign presence initialized; farmer role pending finalization."
+      });
+    }
+
     return NextResponse.json({
       success: true,
       farmer_id: farmerData.id,
+      role_pending_classification: grantOutcome.kind === 'held',
       consent_text_version: consentVersion,
       message: "Sovereign presence initialized."
     });
@@ -397,5 +466,38 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("[Onboard] Critical Error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+// ====================================================================
+// 🔐 WO-IC-001 (J2): checked, idempotent grant_farmer_role call.
+//   granted  — the promotion (or idempotent already-farmer no-op) ran
+//   held     — the mapped row's provenance is held/unlinked; the caller
+//              keeps buyer capability and the response says so
+//   error    — named failure (transport/RPC contract) surfaced upstream
+// ====================================================================
+type GrantOutcome =
+  | { kind: 'granted' }
+  | { kind: 'held' }
+  | { kind: 'error'; detail: string };
+
+async function grantFarmerRoleChecked(
+  supabaseAdmin: { rpc: (fn: string, args?: Record<string, unknown>) => Promise<any> },
+  userId: string
+): Promise<GrantOutcome> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('grant_farmer_role', {
+      p_auth_uid: userId,
+    });
+    if (error) {
+      const msg = String(error.message || '');
+      if (/held|unclassified|no farmer row mapped|no profile/i.test(msg)) {
+        return { kind: 'held' };
+      }
+      return { kind: 'error', detail: msg };
+    }
+    return { kind: 'granted' };
+  } catch (e: any) {
+    return { kind: 'error', detail: e?.message ?? 'rpc transport failure' };
   }
 }

@@ -20,11 +20,16 @@ const VERIFY_ROUTE = read('../app/api/auth/otp/verify/route.ts');
 const WITH_AUTH = read('../lib/security/with-auth.ts');
 const ROUTE_GUARDS = read('../lib/security/route-guards.ts');
 
-describe('Role authority parity contract (F22)', () => {
-    it('otp/verify writes the authority the guards read: profiles.role', () => {
-        // Write side: profiles upsert with role
-        expect(VERIFY_ROUTE).toContain(`from('profiles').upsert`);
-        expect(VERIFY_ROUTE).toMatch(/role:\s*targetRole/);
+describe('Role authority parity contract (F22 + WO-IC-001 T4)', () => {
+    // WO-IC-001 FINAL (#145/7196510756 W3): otp/verify performs ZERO
+    // role/identity writes. profiles.role transitions happen exclusively
+    // through the restricted grant_farmer_role definer (J2); the login
+    // route can no longer mint roles from a caller-supplied body value.
+    it('otp/verify performs no role provisioning of any kind', () => {
+        expect(VERIFY_ROUTE).not.toContain(`from('profiles').upsert`);
+        expect(VERIFY_ROUTE).not.toContain(`from('profiles')`);
+        expect(VERIFY_ROUTE).not.toContain(`from('farmers').upsert`);
+        expect(VERIFY_ROUTE).not.toMatch(/role:\s*targetRole/);
     });
 
     it('otp/verify no longer writes the phantom user_roles table', () => {

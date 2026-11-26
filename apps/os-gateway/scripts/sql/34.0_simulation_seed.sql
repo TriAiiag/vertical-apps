@@ -1,3 +1,21 @@
+-- =====================================================================
+-- 🔐 WO-IC-001 FINAL (T4) — W5 disposable-target fence.
+-- This seed INSERTs synthetic farmers/customers/orders. It must NEVER
+-- run against a live or production database. Fail-closed: the script
+-- aborts unless the operator explicitly sets
+--   SET th.allow_seed_target = 'disposable';
+-- on a DISPOSABLE fixture database only (authority #145/7196510756 W5:
+-- "only disposable-target/held mutation fences, no execution against
+-- actual data").
+-- =====================================================================
+DO $$
+BEGIN
+    IF current_setting('th.allow_seed_target', true) IS DISTINCT FROM 'disposable' THEN
+        RAISE EXCEPTION
+            '34.0_simulation_seed.sql: refuse-to-run fence (WO-IC-001). This script only runs on disposable fixture databases with SET th.allow_seed_target = ''disposable'';';
+    END IF;
+END $$;
+
 -- Jayeone OS: Full Simulation Seed (v34.0)
 -- 30 Farmers · 40 Customers · 20 Crops · 8 Orders
 
