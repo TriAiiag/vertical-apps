@@ -6,7 +6,14 @@
 #   - OD1 D1 anchored-summary parsing: missing / malformed / ambiguous /
 #     unanchored-chunks negatives (parser controls, #103/7183229601)
 #   - every th_postprocess branch (FINDINGS/SCAN-ERROR/MISSING-SCAN-SUMMARY/
-#     ERROR-GATE-MISMATCH/VACUOUS-SCAN/CLEAN)
+#     ERROR-GATE-MISMATCH/VACUOUS-SCAN/PASS) under the OD1-FINAL
+#     subscan_result= namespace — no result=CLEAN and no bare exit= on any
+#     sub-scan line (#103/7187047817 pin (a))
+#   - th_aggregate (OD1-FINAL pins (a)+(b)): result=CLEAN reserved for the
+#     single final aggregate line; mixed history-PASS + merge-FINDINGS
+#     emits CLEAN nowhere and exits 183; skipped sub-scans report the
+#     explicit status `skipped`, never a synthetic 0; findings precedence
+#     over sub-scan errors preserved
 #   - OD1 D1 checked-probe negatives: uint validation, failing git count /
 #     numstat / merge-extraction producers (M2/M3 offline)
 #   - OD1 D1 trap/cleanup control
@@ -16,7 +23,11 @@
 #     (BEFORE-MISSING, BASE-UNRESOLABLE, BASE-NON-ANCESTOR, HEAD-DIVERGENCE,
 #     EVENT-UNSUPPORTED, EMPTY-RANGE, NO-TEXT-DELTA)
 #   - OD1 M2/M3 end-to-end: PATH-shimmed failing git probes exit 1 with
-#     named reasons — never the EMPTY-RANGE / NO-TEXT-DELTA green-lies
+#     named reasons — never the EMPTY-RANGE / NO-TEXT-DELTA green-lies.
+#     OD1-FINAL pin (d): the shim resolves the REAL git executable via
+#     `command -v git` BEFORE any PATH shim is installed (portable across
+#     Ubuntu /usr/bin/git and Windows Git Bash /mingw64/bin/git — the
+#     previously hardcoded /usr/bin/git failed M2/M3/M3b/M2g on Windows)
 #   - the R1 / R2 / R4 pins on the deterministic fixture graph
 # The docker-backed paths are exercised hosted by
 # .github/workflows/secret-scan-controls.yml.
@@ -84,14 +95,15 @@ printf 'trufflehog\tfinished scanning\t{"chunks": 4, "bytes": 100}\n' >"$T/bytes
 printf 'noise {"bytes": 999}\n' >"$T/bytes_unanchored.txt"
 expect_rc 1 "bytes on non-summary line ignored (anchor negative)" th_parse_bytes "$T/bytes_unanchored.txt"
 
-echo "== th_postprocess branches =="
+echo "== th_postprocess branches (OD1-FINAL (a): subscan_result= namespace; result=CLEAN reserved for th_aggregate) =="
 CTX="event=test mode=TEST ctx"
 printf '...finished scanning\t{"chunks": 4, "bytes": 100}\nfound unverified secret\n' >"$T/findings.txt"
 OUT=$( (th_postprocess 183 "$T/findings.txt" 2 "$CTX") 2>&1 ); RC=$?
-[[ $RC -eq 183 && "$OUT" == *FINDINGS* ]] && ok "183 -> FINDINGS rc=183" || bad "183 branch rc=$RC"
+[[ $RC -eq 183 && "$OUT" == *subscan_result=FINDINGS* ]] && ok "183 -> subscan_result=FINDINGS rc=183" || bad "183 branch rc=$RC"
+[[ "$OUT" != *"TH-GATE result="* ]] && ok "sub-scan FINDINGS line carries no process-level result= token" || bad "sub-scan FINDINGS leaked a TH-GATE result= line"
 printf 'docker: pull error\n' >"$T/err.txt"
 OUT=$( (th_postprocess 125 "$T/err.txt" 2 "$CTX") 2>&1 ); RC=$?
-[[ $RC -eq 1 && "$OUT" == *SCAN-ERROR* ]] && ok "125 -> SCAN-ERROR rc=1" || bad "scan-error branch rc=$RC"
+[[ $RC -eq 1 && "$OUT" == *SCAN-ERROR* ]] && ok "125 -> subscan_result=FAIL reason=SCAN-ERROR rc=1" || bad "scan-error branch rc=$RC"
 printf 'truncated output, no summary\n' >"$T/nosum.txt"
 OUT=$( (th_postprocess 0 "$T/nosum.txt" 2 "$CTX") 2>&1 ); RC=$?
 [[ $RC -eq 1 && "$OUT" == *MISSING-SCAN-SUMMARY* ]] && ok "exit0 no summary -> MISSING-SCAN-SUMMARY rc=1 (R4 negative)" || bad "missing-summary branch rc=$RC"
@@ -100,13 +112,35 @@ OUT=$( (th_postprocess 0 "$T/onlynoise.txt" 2 "$CTX") 2>&1 ); RC=$?
 [[ $RC -eq 1 && "$OUT" == *MISSING-SCAN-SUMMARY*summary_state=missing* ]] && ok "exit0 unanchored chunks only -> MISSING-SCAN-SUMMARY summary_state=missing (D1 anchor)" || bad "anchor state branch rc=$RC"
 printf 'finished scanning\t{"chunks": 0, "bytes": 0}\n' >"$T/vac.txt"
 OUT=$( (th_postprocess 0 "$T/vac.txt" 3 "$CTX") 2>&1 ); RC=$?
-[[ $RC -eq 1 && "$OUT" == *VACUOUS-SCAN* ]] && ok "exit0 chunks=0 text_delta>0 -> VACUOUS-SCAN rc=1" || bad "vacuous branch rc=$RC"
+[[ $RC -eq 1 && "$OUT" == *VACUOUS-SCAN* ]] && ok "exit0 chunks=0 delta>0 -> VACUOUS-SCAN rc=1" || bad "vacuous branch rc=$RC"
 printf 'error\ttrufflehog\tencountered errors during scan\t{"job":1}\nfinished scanning\t{"chunks": 3, "bytes": 50}\n' >"$T/mismatch.txt"
 OUT=$( (th_postprocess 0 "$T/mismatch.txt" 2 "$CTX") 2>&1 ); RC=$?
 [[ $RC -eq 1 && "$OUT" == *ERROR-GATE-MISMATCH* ]] && ok "exit0 with logged errors -> ERROR-GATE-MISMATCH rc=1 (S1 defense)" || bad "mismatch branch rc=$RC"
 printf 'finished scanning\t{"chunks": 5, "bytes": 900}\n' >"$T/clean.txt"
 OUT=$( (th_postprocess 0 "$T/clean.txt" 2 "$CTX") 2>&1 ); RC=$?
-[[ $RC -eq 0 && "$OUT" == *result=CLEAN* ]] && ok "exit0 chunks=5 -> CLEAN rc=0" || bad "clean branch rc=$RC"
+[[ $RC -eq 0 && "$OUT" == *subscan_result=PASS* ]] && ok "exit0 chunks=5 -> subscan_result=PASS rc=0" || bad "clean branch rc=$RC"
+[[ "$OUT" != *result=CLEAN* ]] && ok "sub-scan clean line does NOT emit result=CLEAN (reserved for the final aggregate)" || bad "sub-scan leaked result=CLEAN"
+[[ "$OUT" != *exit=0* ]] && ok "sub-scan clean line carries no bare exit=0 (no intermediate exit-0 ambiguity)" || bad "sub-scan leaked a bare exit=0"
+
+echo "== th_aggregate (OD1-FINAL (a)+(b): CLEAN only on the final aggregate; skipped is explicit) =="
+AGG_CTX="event=test mode=TEST range=t text_delta=1 merge_hunks=1"
+OUT=$( (th_aggregate 0 183 "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 183 && "$OUT" == *"TH-GATE result=FINDINGS aggregate exit=183"* ]] && ok "mixed history-PASS + merge-FINDINGS -> aggregate FINDINGS rc=183" || bad "agg mixed rc=$RC"
+[[ "$OUT" != *CLEAN* ]] && ok "mixed PASS+FINDINGS run emits the token CLEAN nowhere" || bad "mixed aggregate leaked CLEAN"
+OUT=$( (th_aggregate 0 0 "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 0 && "$OUT" == *"TH-GATE result=CLEAN aggregate exit=0"* ]] && ok "all-required-passed -> single CLEAN aggregate rc=0" || bad "agg clean rc=$RC"
+OUT=$( (th_aggregate '' 0 "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 0 && "$OUT" == *history_scan_rc=skipped* && "$OUT" == *"result=CLEAN aggregate"* ]] && ok "history skipped -> history_scan_rc=skipped, CLEAN aggregate preserved" || bad "agg hist-skip rc=$RC"
+OUT=$( (th_aggregate 0 '' "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 0 && "$OUT" == *merge_scan_rc=skipped* ]] && ok "merge skipped -> merge_scan_rc=skipped (never a synthetic 0)" || bad "agg merge-skip rc=$RC"
+OUT=$( (th_aggregate '' 183 "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 183 && "$OUT" == *history_scan_rc=skipped* && "$OUT" == *"result=FINDINGS aggregate"* ]] && ok "history-skipped + merge FINDINGS -> 183 with explicit skipped status" || bad "agg skip-find rc=$RC"
+OUT=$( (th_aggregate 1 0 "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 1 && "$OUT" == *SCAN-OUTCOME* ]] && ok "history sub-scan error -> FAIL reason=SCAN-OUTCOME rc=1" || bad "agg err rc=$RC"
+OUT=$( (th_aggregate 183 1 "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 183 && "$OUT" == *"result=FINDINGS aggregate"* ]] && ok "findings precedence preserved (183 beats a sub-scan error 1)" || bad "agg precedence rc=$RC"
+OUT=$( (th_aggregate '' '' "$AGG_CTX") 2>&1 ); RC=$?
+[[ $RC -eq 1 && "$OUT" == *AGGREGATE-NO-SCANS* ]] && ok "zero executed scans is a named failure, never a silent CLEAN" || bad "agg no-scans rc=$RC"
 
 echo "== th_merge_hunk_count (OD1 D2 combined-diff hunk counting) =="
 cat >"$T/evil.patch" <<'EOF'
@@ -197,6 +231,7 @@ OUT=$("${W[@]}" --event push --before "$ADD" --head "$ADD" 2>&1); RC=$?
 OUT=$("${W[@]}" --event push --before "$CLEAN" --head "$BE" 2>&1); RC=$?
 [[ $RC -eq 0 && "$OUT" == *NO-TEXT-DELTA* ]] && ok "binary/empty-only, merge-clean -> NO-TEXT-DELTA rc=0" || bad "no-text-delta rc=$RC"
 [[ "$OUT" == *merge_hunks=0* ]] && ok "NO-TEXT-DELTA receipt records merge_hunks=0 (D2 both-empty gate)" || bad "no-text-delta merge_hunks receipt missing"
+[[ "$OUT" != *subscan_result=* ]] && ok "NO-TEXT-DELTA runs ZERO sub-scans (no subscan_result= line emitted)" || bad "no-text-delta emitted a sub-scan line"
 # bad head
 OUT=$("${W[@]}" --event push --before "$ROOT" --head "$BAD" 2>&1); RC=$?
 [[ $RC -eq 1 && "$OUT" == *HEAD-UNRESOLABLE* ]] && ok "bad head -> HEAD-UNRESOLABLE" || bad "head-unresolvable rc=$RC"
@@ -234,8 +269,18 @@ fi
 
 echo "== OD1 M2/M3 end-to-end: failing git probes exit 1 with named reasons =="
 SHIM=$(mktemp -d)
+# OD1-FINAL pin (d) (#103/7187047817): resolve the REAL git executable via
+# `command -v git` BEFORE any PATH shim is installed. The previously
+# hardcoded /usr/bin/git failed the four shim-based units (M2/M3/M3b/M2g)
+# on Windows Git Bash, where git lives at /mingw64/bin/git; resolving via
+# command -v makes the offline suite portable (Ubuntu /usr/bin/git,
+# Windows Git Bash /mingw64/bin/git).
+REAL_GIT=$(command -v git) || bad "command -v git failed to resolve the real executable"
+[[ -n "$REAL_GIT" && -x "$REAL_GIT" ]] \
+  && ok "REAL_GIT resolved via command -v before any PATH shim: $REAL_GIT" \
+  || bad "REAL_GIT resolution: '${REAL_GIT:-empty}'"
 make_shim() { # make_shim <failure-pattern> — installs $SHIM/git failing that pattern
-  printf '#!/usr/bin/env bash\ncase " $* " in *" %s "*) exit 128;; esac\nexec /usr/bin/git "$@"\n' "$1" >"$SHIM/git"
+  printf '#!/usr/bin/env bash\ncase " $* " in *" %s "*) exit 128;; esac\nexec %q "$@"\n' "$1" "$REAL_GIT" >"$SHIM/git"
   chmod +x "$SHIM/git"
 }
 # M2: rev-list count failure — pre-OD1 this coerced to EMPTY-RANGE exit 0 (F2)

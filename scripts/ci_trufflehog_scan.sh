@@ -7,7 +7,9 @@
 #   ACCEPT + R1–R4 #103/7149307783 -> dispatch #103/7149792972
 #   OD1 ratified   #103/7180070973 -> Antigravity REVISE #192/7179053955
 #   OD1 Chair adjudication ACCEPT-IMPLEMENT #103/7183229601 (D1 + revised
-#   D2/D3 mandatory pins) — this revision implements them.
+#   D2/D3 mandatory pins) — delivered at 06716a88..16c344e1.
+#   OD1-FINAL Owner+Chair correction #103/7187047817 / #192/7187053814
+#   pins (a)–(d) — THIS revision implements them.
 #
 # What this fixes (vs the pre-WO ci.yml job):
 #   - base passed as a FULL 40-char SHA (--since-commit <sha>) so TruffleHog's
@@ -65,7 +67,22 @@
 #   required scan has passed (findings 183, probe/scan errors 1, every
 #   executed clean required scan must show valid positive chunks).
 #
-# Exit codes:
+# OD1-FINAL telemetry contract (#103/7187047817 (a)/(b) — closes Antigravity
+# nits N1/N2 of #192/7185223807):
+#   - `result=CLEAN` is reserved SOLELY for the single final aggregate line
+#     emitted by th_aggregate AFTER every required sub-scan passed. A mixed
+#     run (history PASS + merge-patch FINDINGS) contains the token CLEAN
+#     NOWHERE in its output while still exiting 183.
+#   - Sub-scan outcomes use the `subscan_result=` namespace
+#     (PASS | FINDINGS | FAIL) and NEVER carry a bare `exit=` field; exit
+#     codes live on process-level lines only (`result=… aggregate exit=N`).
+#     This removes the intermediate `result=CLEAN exit=0 … scan=history`
+#     ambiguity a naive log scraper could trip on.
+#   - Skipped sub-scans report the explicit status `skipped` in the
+#     aggregate line (`history_scan_rc=skipped` / `merge_scan_rc=skipped`),
+#     never a synthetic 0.
+#
+# Exit codes (unchanged by the telemetry revision):
 #   0   CLEAN (all required scans chunks > 0, no findings)
 #       | NO-TEXT-DELTA receipt | EMPTY-RANGE
 #   183 FINDINGS (scanner exit preserved untranslated)
@@ -230,20 +247,28 @@ th_cleanup() {
   return 0
 }
 
-# Post-processing of a completed scanner run. Unit-tested offline.
-# th_postprocess <th_exit> <transcript-file> <text_delta> <ctx>
+# Post-processing of ONE completed sub-scan (history or merge-patch).
+# Unit-tested offline.
+#
+# OD1-FINAL (a) (#103/7187047817): sub-scan lines use the `subscan_result=`
+# namespace (PASS | FINDINGS | FAIL) and NEVER emit `result=CLEAN` or a
+# bare `exit=` field — `result=CLEAN` is reserved for th_aggregate alone,
+# so a mixed run (one PASS + one FINDINGS sub-scan) cannot be misread as
+# clean by any log scraper. Exit-code semantics are unchanged: 183
+# findings, 1 errors/fail-closed, 0 clean (rc consumed by th_main).
+# th_postprocess <th_exit> <transcript-file> <delta> <ctx>
 th_postprocess() {
-  local th_exit=$1 transcript=$2 text_delta=$3 ctx=$4
+  local th_exit=$1 transcript=$2 delta=$3 ctx=$4
   local chunks bytes
 
   if (( th_exit == 183 )); then
     chunks=$(th_parse_chunks "$transcript" || printf '?')
-    th_log "result=FINDINGS exit=183 chunks=${chunks} ${ctx}"
+    th_log "subscan_result=FINDINGS chunks=${chunks} ${ctx}"
     cat "$transcript"
     exit 183
   fi
   if (( th_exit != 0 )); then
-    th_log "result=FAIL reason=SCAN-ERROR scanner-exit=${th_exit} ${ctx}"
+    th_log "subscan_result=FAIL reason=SCAN-ERROR scanner-exit=${th_exit} ${ctx}"
     cat "$transcript"
     exit 1
   fi
@@ -251,7 +276,7 @@ th_postprocess() {
   # th_exit == 0 — R4/D1: fail closed unless the single anchored
   # `finished scanning` summary yields a valid integer chunks value.
   chunks=$(th_parse_chunks "$transcript") || {
-    th_log "result=FAIL reason=MISSING-SCAN-SUMMARY summary_state=$(th_summary_state "$transcript") ${ctx}"
+    th_log "subscan_result=FAIL reason=MISSING-SCAN-SUMMARY summary_state=$(th_summary_state "$transcript") ${ctx}"
     cat "$transcript"
     exit 1
   }
@@ -261,19 +286,48 @@ th_postprocess() {
   # logged scan errors into exit 1; an exit-0 transcript that still shows
   # errors is a gate mismatch — fail closed, never green.
   if grep -q 'encountered errors during scan' "$transcript"; then
-    th_log "result=FAIL reason=ERROR-GATE-MISMATCH ${ctx}"
+    th_log "subscan_result=FAIL reason=ERROR-GATE-MISMATCH ${ctx}"
     cat "$transcript"
     exit 1
   fi
 
   # D2: every executed clean REQUIRED scan must have valid positive chunks.
   if (( chunks == 0 )); then
-    th_log "result=FAIL reason=VACUOUS-SCAN chunks=0 text_delta=${text_delta} ${ctx}"
+    th_log "subscan_result=FAIL reason=VACUOUS-SCAN chunks=0 delta=${delta} ${ctx}"
     cat "$transcript"
     exit 1
   fi
 
-  th_log "result=CLEAN exit=0 chunks=${chunks} bytes=${bytes} text_delta=${text_delta} ${ctx}"
+  th_log "subscan_result=PASS chunks=${chunks} bytes=${bytes} ${ctx}"
+  exit 0
+}
+
+# OD1-FINAL (a)/(b) (#103/7187047817): the SINGLE terminal aggregate line.
+# `result=CLEAN` is emitted here and ONLY here, after every required
+# sub-scan has passed; a sub-scan that did not run reports the explicit
+# status `skipped` (never a synthetic 0 — closes Antigravity N2). Findings
+# (183) take precedence over sub-scan errors (1); both dominate CLEAN.
+# Process exit-code behavior is byte-for-byte the pre-revision semantics.
+# th_aggregate <hist_rc|''> <merge_rc|''> [ctx...]  ('' = sub-scan skipped)
+th_aggregate() {
+  local hist_rc=${1:-} merge_rc=${2:-}
+  shift 2
+
+  # Unreachable while the NO-TEXT-DELTA gate stands (at least one required
+  # scan always executes past it) — but fail closed rather than emit CLEAN.
+  if [[ -z "$hist_rc" && -z "$merge_rc" ]]; then
+    th_log "result=FAIL reason=AGGREGATE-NO-SCANS ${*}"
+    exit 1
+  fi
+  if [[ "$hist_rc" == "183" || "$merge_rc" == "183" ]]; then
+    th_log "result=FINDINGS aggregate exit=183 history_scan_rc=${hist_rc:-skipped} merge_scan_rc=${merge_rc:-skipped} ${*}"
+    exit 183
+  fi
+  if [[ ( -n "$hist_rc" && "$hist_rc" != "0" ) || ( -n "$merge_rc" && "$merge_rc" != "0" ) ]]; then
+    th_log "result=FAIL reason=SCAN-OUTCOME aggregate exit=1 history_scan_rc=${hist_rc:-skipped} merge_scan_rc=${merge_rc:-skipped} ${*}"
+    exit 1
+  fi
+  th_log "result=CLEAN aggregate exit=0 history_scan_rc=${hist_rc:-skipped} merge_scan_rc=${merge_rc:-skipped} ${*}"
   exit 0
 }
 
@@ -439,7 +493,9 @@ th_main() {
   (( NO_VERIFY )) && merge_docker_args+=(--no-verification)
   merge_docker_args+=(--results "$RESULTS_MODE")
 
-  local HIST_RC=0 MERGE_RC=0 th_exit
+  # OD1-FINAL (b): a sub-scan that does not execute keeps the EMPTY value —
+  # th_aggregate renders it as the explicit status `skipped`, never 0.
+  local HIST_RC='' MERGE_RC='' th_exit
   if (( TEXT_DELTA > 0 )); then
     docker "${hist_docker_args[@]}" >"$TH_TMPDIR/history.log" 2>&1
     th_exit=$?
@@ -455,17 +511,12 @@ th_main() {
     MERGE_RC=$?
   fi
 
-  # ---- D2 aggregate: no intermediate CLEAN before every required scan passed
-  if (( HIST_RC == 183 || MERGE_RC == 183 )); then
-    th_log "result=FINDINGS aggregate history_scan_rc=${HIST_RC} merge_scan_rc=${MERGE_RC} event=$EVENT mode=$MODE"
-    exit 183
-  fi
-  if (( HIST_RC != 0 || MERGE_RC != 0 )); then
-    th_log "result=FAIL reason=SCAN-OUTCOME aggregate history_scan_rc=${HIST_RC} merge_scan_rc=${MERGE_RC} event=$EVENT mode=$MODE"
-    exit 1
-  fi
-  th_log "result=CLEAN aggregate exit=0 history_scan_rc=${HIST_RC:-skipped} merge_scan_rc=${MERGE_RC:-skipped} ${SCAN_RANGE} text_delta=$TEXT_DELTA merge_hunks=$MERGE_DELTA"
-  exit 0
+  # ---- D2/OD1-FINAL (a)+(b): single terminal aggregate --------------------
+  # result=CLEAN lives ONLY on this line; skipped sub-scans print `skipped`;
+  # any FINDINGS sub-scan forces 183, any errored sub-scan forces 1, and a
+  # mixed PASS+FINDINGS run emits the token CLEAN nowhere.
+  th_aggregate "$HIST_RC" "$MERGE_RC" \
+    "event=$EVENT mode=$MODE ${SCAN_RANGE} text_delta=$TEXT_DELTA merge_hunks=$MERGE_DELTA"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
