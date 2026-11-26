@@ -76,6 +76,29 @@ END;
 $$;
 
 -- --------------------------------------------------------------------
+-- 2b. Direct DB-owner session predicate. The production topology owner
+--     is the literal 'postgres' role; DISPOSABLE replay/eval environments
+--     (e.g. testcontainers postgres:15 with its 'test' superuser) have
+--     their own owner identity. App roles (anon/authenticated/
+--     service_role) never qualify; the platform admin (supabase_admin)
+--     is explicitly excluded.
+-- --------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.th_is_owner_session()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT session_user = 'postgres'
+        OR (
+            session_user <> 'supabase_admin'
+            AND (
+                (SELECT rolsuper FROM pg_roles WHERE rolname = session_user) IS TRUE
+                OR pg_has_role(session_user, 'pg_database_owner', 'USAGE') IS TRUE
+            )
+        );
+$$;
+
+-- --------------------------------------------------------------------
 -- 3. J3 collision census: STOP the migration if any normalized phone
 --    collides. Never modify, merge, or repair rows here.
 -- --------------------------------------------------------------------
@@ -342,9 +365,12 @@ AS $$
 DECLARE
     v_prev TEXT;
 BEGIN
-    -- Owner-only: the actual login identity must be the DB owner
-    -- (postgres under current topology).
-    IF session_user <> 'postgres' THEN
+    -- Owner-only: the actual login identity must be the direct DB owner
+    -- (postgres under the production topology; the actual superuser/DB
+    -- owner on disposable replay environments). Verified via session_user,
+    -- never current_user alone (which inside a definer would be the
+    -- function owner).
+    IF NOT public.th_is_owner_session() THEN
         RAISE EXCEPTION 'admin_reclassify_provenance: owner-only (session_user % is not the authorized DB owner)', session_user;
     END IF;
 
@@ -391,7 +417,7 @@ AS $$
 BEGIN
     IF (NEW.role IS DISTINCT FROM OLD.role) THEN
         -- Direct owner session may administer roles.
-        IF session_user = 'postgres' THEN
+        IF public.th_is_owner_session() THEN
             RETURN NEW;
         END IF;
         -- The single sanctioned transition: customer -> farmer, only
@@ -451,7 +477,7 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
 DECLARE
-    v_is_owner BOOLEAN := (session_user = 'postgres');
+    v_is_owner BOOLEAN := public.th_is_owner_session();
     v_is_settlement BOOLEAN := (current_user = 'th_settlement_executor');
     v_held_old BOOLEAN;
     v_exhaustive_delta BOOLEAN;

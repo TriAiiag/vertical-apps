@@ -64,12 +64,21 @@ describe("W1/W2: provenance columns and containment guards", () => {
         expect(body).toMatch(/SECURITY INVOKER/);
     });
 
-    it("held rows deny non-owner UPDATE and DELETE; owner path is session_user-verified", () => {
+    it("held rows deny non-owner UPDATE and DELETE; owner path is session_user-verified via the owner predicate", () => {
         const fnStart = sql.indexOf("CREATE OR REPLACE FUNCTION public.farmers_identity_containment()");
         const body = sql.slice(fnStart, sql.indexOf("$$;", fnStart));
-        expect(body).toMatch(/session_user = 'postgres'/);
+        expect(body).toMatch(/public\.th_is_owner_session\(\)/);
         expect(body).toMatch(/DELETE denied for non-owner/);
         expect(body).toMatch(/held farmer row/);
+    });
+
+    it("th_is_owner_session: production 'postgres' + disposable-env superuser/DB-owner, supabase_admin excluded, app roles never qualify", () => {
+        const fnStart = sql.indexOf("CREATE OR REPLACE FUNCTION public.th_is_owner_session()");
+        const body = sql.slice(fnStart, sql.indexOf("$$;", fnStart));
+        expect(body).toMatch(/session_user = 'postgres'/);
+        expect(body).toMatch(/rolsuper/);
+        expect(body).toMatch(/pg_database_owner/);
+        expect(body).toMatch(/session_user <> 'supabase_admin'/);
     });
 
     it("J1: exhaustive schema-independent settlement delta predicate (no field enumeration)", () => {
@@ -131,20 +140,20 @@ describe("W1/W2: provenance columns and containment guards", () => {
         expect(body).toMatch(/p_auth_uid IS NULL/); // 3VL fail-closed
     });
 
-    it("J2: the profiles role trigger admits ONLY the owner session or the exact customer->farmer definer transition", () => {
+    it("J2: the profiles role trigger admits ONLY the owner session (predicate) or the exact customer->farmer definer transition", () => {
         const fnStart = sql.indexOf("CREATE OR REPLACE FUNCTION public.preserve_profile_role()");
         const body = sql.slice(fnStart, sql.indexOf("$$;", fnStart));
-        expect(body).toMatch(/session_user = 'postgres'/);
+        expect(body).toMatch(/public\.th_is_owner_session\(\)/);
         expect(body).toMatch(/current_user = 'th_grant_executor'/);
         expect(body).toMatch(/OLD\.role = 'customer'/);
         expect(body).toMatch(/NEW\.role = 'farmer'/);
         expect(body).not.toMatch(/auth\.uid\(\) IS NULL/); // the old service_role hole is gone
     });
 
-    it("M-R: admin_reclassify_provenance is owner-only (session_user) with EXECUTE revoked from every app role", () => {
+    it("M-R: admin_reclassify_provenance is owner-only (session_user predicate) with EXECUTE revoked from every app role", () => {
         const fnStart = sql.indexOf("CREATE OR REPLACE FUNCTION public.admin_reclassify_provenance(");
         const body = sql.slice(fnStart, sql.indexOf("$$;", fnStart));
-        expect(body).toMatch(/session_user <> 'postgres'/);
+        expect(body).toMatch(/IF NOT public\.th_is_owner_session\(\) THEN/);
         expect(sql).toMatch(
             /REVOKE EXECUTE ON FUNCTION public\.admin_reclassify_provenance\(UUID, TEXT, TEXT\)\s+FROM PUBLIC, anon, authenticated, service_role/
         );
