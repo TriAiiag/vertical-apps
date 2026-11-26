@@ -3,11 +3,20 @@
 # test_wrapper_units.sh — offline unit tests for scripts/ci_trufflehog_scan.sh
 # (zero docker, zero network). Covers:
 #   - summary parsing incl. the R4 fail-closed MISSING-SCAN-SUMMARY negative
+#   - OD1 D1 anchored-summary parsing: missing / malformed / ambiguous /
+#     unanchored-chunks negatives (parser controls, #103/7183229601)
 #   - every th_postprocess branch (FINDINGS/SCAN-ERROR/MISSING-SCAN-SUMMARY/
 #     ERROR-GATE-MISMATCH/VACUOUS-SCAN/CLEAN)
+#   - OD1 D1 checked-probe negatives: uint validation, failing git count /
+#     numstat / merge-extraction producers (M2/M3 offline)
+#   - OD1 D1 trap/cleanup control
+#   - OD1 D2 merge-hunk counting: combined (--cc) hunks vs clean merges, on
+#     crafted patches AND the pinned evil-merge fixture
 #   - event-SHA matrix routing that fails or exits BEFORE the docker call
 #     (BEFORE-MISSING, BASE-UNRESOLABLE, BASE-NON-ANCESTOR, HEAD-DIVERGENCE,
 #     EVENT-UNSUPPORTED, EMPTY-RANGE, NO-TEXT-DELTA)
+#   - OD1 M2/M3 end-to-end: PATH-shimmed failing git probes exit 1 with
+#     named reasons — never the EMPTY-RANGE / NO-TEXT-DELTA green-lies
 #   - the R1 / R2 / R4 pins on the deterministic fixture graph
 # The docker-backed paths are exercised hosted by
 # .github/workflows/secret-scan-controls.yml.
@@ -30,7 +39,7 @@ expect_rc() { # expect_rc <want> <desc> <cmd...>
   local want=$1 desc=$2; shift 2
   "$@" >/dev/null 2>&1
   local rc=$?
-  [[ $rc -eq $want ]] && ok "$desc (rc=$rc)" || bad "$desc (want rc=$want got $rc)"
+  [[ $rc -eq $want ]] && ok "$desc (rc=$rc)" || bad "$desc (want rc=$want got rc=$rc)"
 }
 
 echo "== th_is_zero_sha / th_sha40 =="
@@ -41,18 +50,39 @@ check "40-hex is sha40"             th_sha40 f62b8b7319e4300e875459689e87234e96c
 expect_rc 1 "7-char is not sha40"         th_sha40 f62b8b7
 expect_rc 1 "uppercase is not sha40"      th_sha40 F62B8B7319E4300E875459689E87234E96CDD366
 
-echo "== th_parse_chunks (R4 fail-closed parsing) =="
+echo "== th_uint_valid (D1: reject invalid integers BEFORE arithmetic) =="
+check    "0 is a valid uint"        th_uint_valid 0
+check    "42 is a valid uint"       th_uint_valid 42
+check    "3187 is a valid uint"     th_uint_valid 3187
+expect_rc 1 "empty is invalid"            th_uint_valid ""
+expect_rc 1 "letters are invalid"         th_uint_valid "many"
+expect_rc 1 "negative is invalid"         th_uint_valid "-1"
+expect_rc 1 "float is invalid"            th_uint_valid "1.5"
+expect_rc 1 "leading space is invalid"    th_uint_valid " 3"
+expect_rc 1 "hex is invalid"              th_uint_valid "0x10"
+
+echo "== th_parse_chunks (R4 + OD1 D1 ANCHORED fail-closed parsing) =="
 T=$(mktemp -d)
 printf '2026-11-24T07:46:20Z\tinfo-0\ttrufflehog\tfinished scanning\t{"chunks": 3187, "bytes": 7072407, "verified_secrets": 0}\n' >"$T/hosted.txt"
 [ "$(th_parse_chunks "$T/hosted.txt")" = "3187" ] && ok "hosted transcript parses chunks=3187" || bad "hosted transcript parse"
-printf '{"chunks": 0, "bytes": 0}\n' >"$T/zero.txt"
-[ "$(th_parse_chunks "$T/zero.txt")" = "0" ] && ok "chunks=0 parses as 0 (valid integer)" || bad "chunks=0 parse"
+printf '2026-11-24T07:46:20Z\tinfo-0\ttrufflehog\tfinished scanning\t{"chunks": 0, "bytes": 0}\n' >"$T/zero.txt"
+[ "$(th_parse_chunks "$T/zero.txt")" = "0" ] && ok "anchored chunks=0 parses as 0 (valid integer)" || bad "anchored chunks=0 parse"
 printf 'no summary at all\njust log noise\n' >"$T/missing.txt"
 expect_rc 1 "missing summary fails (MISSING-SCAN-SUMMARY negative)" th_parse_chunks "$T/missing.txt"
-printf '{"chunks": "many"}\n' >"$T/garbage.txt"
-expect_rc 1 "non-integer chunks fails" th_parse_chunks "$T/garbage.txt"
-printf 'first {"chunks": 5}\nlast {"chunks": 9}\n' >"$T/two.txt"
-[ "$(th_parse_chunks "$T/two.txt")" = "9" ] && ok "multiple summaries take the last" || bad "last-summary selection"
+printf 'noise {"chunks": 5}\nmore noise {"chunks": 9}\n' >"$T/unanchored.txt"
+expect_rc 1 "chunks on NON-summary lines are ignored (anchor negative; pre-OD1 last-wins withdrawn)" th_parse_chunks "$T/unanchored.txt"
+printf 'trufflehog\tfinished scanning\t{"chunks": "many"}\n' >"$T/garbage.txt"
+expect_rc 1 "non-integer chunks on the summary line fails (malformed)" th_parse_chunks "$T/garbage.txt"
+printf 'trufflehog\tfinished scanning\t{"job": 1}\n' >"$T/nokey.txt"
+expect_rc 1 "summary line without a chunks key fails (malformed)" th_parse_chunks "$T/nokey.txt"
+printf 'first\tfinished scanning\t{"chunks": 5}\nsecond\tfinished scanning\t{"chunks": 9}\n' >"$T/two.txt"
+expect_rc 1 "two summary lines fail (ambiguous)" th_parse_chunks "$T/two.txt"
+
+echo "== th_parse_bytes (same anchor) =="
+printf 'trufflehog\tfinished scanning\t{"chunks": 4, "bytes": 100}\n' >"$T/bytes.txt"
+[ "$(th_parse_bytes "$T/bytes.txt")" = "100" ] && ok "anchored bytes=100 parses" || bad "anchored bytes parse"
+printf 'noise {"bytes": 999}\n' >"$T/bytes_unanchored.txt"
+expect_rc 1 "bytes on non-summary line ignored (anchor negative)" th_parse_bytes "$T/bytes_unanchored.txt"
 
 echo "== th_postprocess branches =="
 CTX="event=test mode=TEST ctx"
@@ -65,6 +95,9 @@ OUT=$( (th_postprocess 125 "$T/err.txt" 2 "$CTX") 2>&1 ); RC=$?
 printf 'truncated output, no summary\n' >"$T/nosum.txt"
 OUT=$( (th_postprocess 0 "$T/nosum.txt" 2 "$CTX") 2>&1 ); RC=$?
 [[ $RC -eq 1 && "$OUT" == *MISSING-SCAN-SUMMARY* ]] && ok "exit0 no summary -> MISSING-SCAN-SUMMARY rc=1 (R4 negative)" || bad "missing-summary branch rc=$RC"
+printf 'noise {"chunks": 7}\n' >"$T/onlynoise.txt"
+OUT=$( (th_postprocess 0 "$T/onlynoise.txt" 2 "$CTX") 2>&1 ); RC=$?
+[[ $RC -eq 1 && "$OUT" == *MISSING-SCAN-SUMMARY*summary_state=missing* ]] && ok "exit0 unanchored chunks only -> MISSING-SCAN-SUMMARY summary_state=missing (D1 anchor)" || bad "anchor state branch rc=$RC"
 printf 'finished scanning\t{"chunks": 0, "bytes": 0}\n' >"$T/vac.txt"
 OUT=$( (th_postprocess 0 "$T/vac.txt" 3 "$CTX") 2>&1 ); RC=$?
 [[ $RC -eq 1 && "$OUT" == *VACUOUS-SCAN* ]] && ok "exit0 chunks=0 text_delta>0 -> VACUOUS-SCAN rc=1" || bad "vacuous branch rc=$RC"
@@ -74,6 +107,62 @@ OUT=$( (th_postprocess 0 "$T/mismatch.txt" 2 "$CTX") 2>&1 ); RC=$?
 printf 'finished scanning\t{"chunks": 5, "bytes": 900}\n' >"$T/clean.txt"
 OUT=$( (th_postprocess 0 "$T/clean.txt" 2 "$CTX") 2>&1 ); RC=$?
 [[ $RC -eq 0 && "$OUT" == *result=CLEAN* ]] && ok "exit0 chunks=5 -> CLEAN rc=0" || bad "clean branch rc=$RC"
+
+echo "== th_merge_hunk_count (OD1 D2 combined-diff hunk counting) =="
+cat >"$T/evil.patch" <<'EOF'
+diff --cc clean.txt
+index 293a1f7,293a1f7..e391433
+--- a/clean.txt
++++ b/clean.txt
+@@@ -1,1 -1,1 +1,2 @@@
+  benign clean text for the out-of-range control
+++TRUFFLEHOG-SYNTHETIC-CONTROL-EVILMERGEMARKER00001
+EOF
+[ "$(th_merge_hunk_count "$T/evil.patch")" = "1" ] && ok "combined '++' hunk line counted" || bad "evil patch hunk count"
+cat >"$T/clean.patch" <<'EOF'
+diff --cc benign2.txt
+index 1234567,1234567..89abcde
+--- a/benign2.txt
++++ b/benign2.txt
+@@@ -1,1 -1,1 +1,2 @@@
+  benign side text
+++headers are not hunks
+EOF
+# (crafted: a clean merge emits NOTHING at all — headers-only must count 0)
+cat >"$T/headers.patch" <<'EOF'
+diff --cc benign2.txt
+index 1234567,1234567..89abcde
+--- a/benign2.txt
++++ b/benign2.txt
+EOF
+[ "$(th_merge_hunk_count "$T/headers.patch")" = "0" ] && ok "headers-only patch counts 0 (no @@ hunk seen)" || bad "headers-only hunk count"
+: >"$T/empty.patch"
+[ "$(th_merge_hunk_count "$T/empty.patch")" = "0" ] && ok "empty patch (clean merge) counts 0" || bad "empty patch hunk count"
+cat >"$T/mixed.patch" <<'EOF'
+diff --cc f.txt
+index 111,222..333
+--- a/f.txt
++++ b/f.txt
+@@@ -1,2 -1,2 +1,3 @@@
+  context line
+ +added vs parent2 only
+- removed vs parent1 only
+++added vs both parents
+EOF
+[ "$(th_merge_hunk_count "$T/mixed.patch")" = "3" ] && ok "mixed ' +', '- ', '++' content lines all counted; context excluded" || bad "mixed patch hunk count"
+
+echo "== OD1 D1 checked-probe negatives (M2/M3 offline: failing git producers) =="
+expect_rc 1 "th_range_commits on broken repo fails (COUNT-FAILURE class, F2)" th_range_commits /nonexistent-repo-xyz HEAD
+expect_rc 1 "th_text_delta on broken repo fails (NUMSTAT-PROBE-FAILURE class, F3)" th_text_delta /nonexistent-repo-xyz HEAD
+expect_rc 1 "th_extract_merge_patch on broken repo fails (MERGE-PATCH-PROBE-FAILURE class)" th_extract_merge_patch /nonexistent-repo-xyz "$T/np.patch" HEAD
+
+echo "== OD1 D1 trap/cleanup control =="
+TRAPDIR=$(mktemp -d)
+TH_TMPDIR="$TRAPDIR"
+th_cleanup
+[[ ! -e "$TRAPDIR" ]] && ok "th_cleanup removes TH_TMPDIR (trap target)" || bad "th_cleanup did not remove TH_TMPDIR"
+unset TH_TMPDIR
+th_cleanup && ok "th_cleanup is a safe no-op with TH_TMPDIR unset" || bad "th_cleanup no-op failed"
 
 echo "== fixture + matrix routing (guards run BEFORE any docker call) =="
 FIX=$(mktemp -d)
@@ -104,12 +193,68 @@ OUT=$("${W[@]}" --event schedule --head "$ADD" 2>&1); RC=$?
 # EMPTY-RANGE: before == head
 OUT=$("${W[@]}" --event push --before "$ADD" --head "$ADD" 2>&1); RC=$?
 [[ $RC -eq 0 && "$OUT" == *EMPTY-RANGE* ]] && ok "before==head -> EMPTY-RANGE rc=0" || bad "empty-range rc=$RC"
-# NO-TEXT-DELTA: binary+empty-only range (exits before docker)
+# NO-TEXT-DELTA: binary+empty-only range with NO merge hunks (exits before docker)
 OUT=$("${W[@]}" --event push --before "$CLEAN" --head "$BE" 2>&1); RC=$?
-[[ $RC -eq 0 && "$OUT" == *NO-TEXT-DELTA* ]] && ok "binary/empty-only -> NO-TEXT-DELTA rc=0" || bad "no-text-delta rc=$RC"
+[[ $RC -eq 0 && "$OUT" == *NO-TEXT-DELTA* ]] && ok "binary/empty-only, merge-clean -> NO-TEXT-DELTA rc=0" || bad "no-text-delta rc=$RC"
+[[ "$OUT" == *merge_hunks=0* ]] && ok "NO-TEXT-DELTA receipt records merge_hunks=0 (D2 both-empty gate)" || bad "no-text-delta merge_hunks receipt missing"
 # bad head
 OUT=$("${W[@]}" --event push --before "$ROOT" --head "$BAD" 2>&1); RC=$?
 [[ $RC -eq 1 && "$OUT" == *HEAD-UNRESOLABLE* ]] && ok "bad head -> HEAD-UNRESOLABLE" || bad "head-unresolvable rc=$RC"
+
+echo "== OD1 D2 merge-hunk pins on the pinned fixture graph =="
+th_extract_merge_patch "$WS" "$T/fix_evil.patch" "${MERGE}..${EVILM}" \
+  && ok "merge-patch extraction on evil range succeeds (checked)" || bad "evil-range extraction"
+[ "$(th_merge_hunk_count "$T/fix_evil.patch")" -gt 0 ] \
+  && ok "EVILM range: combined merge hunks > 0 (marker visible to D2)" || bad "EVILM hunk count"
+th_extract_merge_patch "$WS" "$T/fix_cleanm.patch" "${EVDEL}..${CLEANM}" \
+  && ok "merge-patch extraction on clean-merge range succeeds" || bad "cleanm extraction"
+[ "$(th_merge_hunk_count "$T/fix_cleanm.patch")" -eq 0 ] \
+  && ok "CLEANM range: clean merge has ZERO combined hunks (no merge scan)" || bad "CLEANM hunk count"
+th_extract_merge_patch "$WS" "$T/fix_bemerge.patch" "${BE}..${MERGE}" \
+  && [ "$(th_merge_hunk_count "$T/fix_bemerge.patch")" -eq 0 ] \
+  && ok "pre-existing MERGE (clean --no-ff) has ZERO combined hunks (old lanes unaffected)" || bad "old MERGE hunk count"
+th_extract_merge_patch "$WS" "$T/fix_full.patch" "$EVDEL" \
+  && [ "$(th_merge_hunk_count "$T/fix_full.patch")" -gt 0 ] \
+  && ok "FULL_HISTORY rev (plain HEAD): evil merge hunks still extracted (R1-form pin)" || bad "full-history hunk count"
+TD_EVIL=$(th_text_delta "$WS" "${MERGE}..${EVILM}")
+TD_EVILB=$(th_text_delta "$WS" "${MERGE}..${EVILB}")
+[[ "$TD_EVIL" -eq 0 && "$TD_EVILB" -eq 1 ]] \
+  && ok "F1 blind spot pinned: text_delta(evil-only)=0 but text_delta(+benign)=1" || bad "F1 pins evil=$TD_EVIL evilb=$TD_EVILB"
+# D2 gate receipt: the evil-only range must NOT be NO-TEXT-DELTA — it must
+# reach the scanner stage. docker is unavailable/fake here, so the expected
+# outcome is a SCAN-ERROR (docker missing) or a real scan (docker present);
+# NEVER result=NO-TEXT-DELTA. Assert the negative only.
+OUT=$("${W[@]}" --event push --before "$MERGE" --head "$EVILM" 2>&1); RC=$?
+if [[ "$OUT" != *NO-TEXT-DELTA* ]]; then
+  ok "evil-merge-only range is NOT skipped as NO-TEXT-DELTA (reaches scanner stage; rc=$RC)"
+else
+  bad "evil-merge-only range was skipped as NO-TEXT-DELTA (D2 gate violated)"
+fi
+[[ "$OUT" == *merge_hunks=1* ]] && ok "gate line reports merge_hunks=1 on the evil range" || bad "gate line merge_hunks missing"
+
+echo "== OD1 M2/M3 end-to-end: failing git probes exit 1 with named reasons =="
+SHIM=$(mktemp -d)
+make_shim() { # make_shim <failure-pattern> — installs $SHIM/git failing that pattern
+  printf '#!/usr/bin/env bash\ncase " $* " in *" %s "*) exit 128;; esac\nexec /usr/bin/git "$@"\n' "$1" >"$SHIM/git"
+  chmod +x "$SHIM/git"
+}
+# M2: rev-list count failure — pre-OD1 this coerced to EMPTY-RANGE exit 0 (F2)
+make_shim 'rev-list'
+OUT=$(PATH="$SHIM:$PATH" "${W[@]}" --event push --before "$ROOT" --head "$ADD" 2>&1); RC=$?
+[[ $RC -eq 1 && "$OUT" == *COUNT-FAILURE* ]] && ok "M2 failing rev-list -> exit 1 COUNT-FAILURE (was EMPTY-RANGE green-lie)" || bad "M2 rc=$RC out=$OUT"
+# M3: failing numstat producer — pre-OD1 this coerced to NO-TEXT-DELTA exit 0 (F3)
+make_shim '--numstat'
+OUT=$(PATH="$SHIM:$PATH" "${W[@]}" --event push --before "$ROOT" --head "$ADD" 2>&1); RC=$?
+[[ $RC -eq 1 && "$OUT" == *NUMSTAT-PROBE-FAILURE* ]] && ok "M3 failing log producer -> exit 1 NUMSTAT-PROBE-FAILURE (was NO-TEXT-DELTA green-lie)" || bad "M3 rc=$RC out=$OUT"
+# M3b: failing merge-patch producer
+make_shim '--merges'
+OUT=$(PATH="$SHIM:$PATH" "${W[@]}" --event push --before "$ROOT" --head "$ADD" 2>&1); RC=$?
+[[ $RC -eq 1 && "$OUT" == *MERGE-PATCH-PROBE-FAILURE* ]] && ok "M3b failing merge-patch producer -> exit 1 MERGE-PATCH-PROBE-FAILURE" || bad "M3b rc=$RC out=$OUT"
+# Geometry probe failure (M2 class): rev-list --parents fails on the PR lane
+make_shim '--parents'
+OUT=$(PATH="$SHIM:$PATH" "${W[@]}" --event pull_request --base "$BE" --pr-head "$SIDE" --head "$MERGE" 2>&1); RC=$?
+[[ $RC -eq 1 && "$OUT" == *GEOMETRY-PROBE-FAILURE* ]] && ok "M2-geometry failing rev-list --parents -> exit 1 GEOMETRY-PROBE-FAILURE" || bad "M2g rc=$RC out=$OUT"
+rm -rf "$SHIM"
 
 echo "== R1 / R2 / R4 pins on the pinned fixture =="
 # R1: the buggy empty-base two-dot form must count 0 (documenting the pin),

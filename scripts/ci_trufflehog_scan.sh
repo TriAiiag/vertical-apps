@@ -5,8 +5,9 @@
 # Authority chain (issue #103):
 #   S1–S6 REVISE  #103/7130468614  -> revised proposal #103/7132892874
 #   ACCEPT + R1–R4 #103/7149307783 -> dispatch #103/7149792972
-#   Owner authorization: post-merge security & release-readiness review
-#   (2026-11-25) — "P0 Implement and verify the TruffleHog scanner repair".
+#   OD1 ratified   #103/7180070973 -> Antigravity REVISE #192/7179053955
+#   OD1 Chair adjudication ACCEPT-IMPLEMENT #103/7183229601 (D1 + revised
+#   D2/D3 mandatory pins) — this revision implements them.
 #
 # What this fixes (vs the pre-WO ci.yml job):
 #   - base passed as a FULL 40-char SHA (--since-commit <sha>) so TruffleHog's
@@ -31,11 +32,47 @@
 #     chunks==0 despite text_delta>0; :ro mounts; --no-verification only on
 #     control runs
 #
+# OD1 D1 (checked probes — #103/7183229601, falsifiers F2/F3):
+#   - EVERY Git probe is exit-code checked and its integer output validated
+#     (^[0-9]+$) BEFORE arithmetic: rev-list counts (COUNT-FAILURE), the
+#     numstat text delta (NUMSTAT-PROBE-FAILURE), merge geometry/second
+#     parent (GEOMETRY-PROBE-FAILURE), and the merge-patch extraction
+#     (MERGE-PATCH-PROBE-FAILURE). A failed probe exits 1 with a named
+#     reason — never an empty string coerced to 0 (the old EMPTY-RANGE /
+#     NO-TEXT-DELTA green-lies).
+#   - th_parse_chunks/th_parse_bytes are anchored to the ACTUAL single
+#     `finished scanning` summary line: zero such lines (missing), a summary
+#     without a valid uint (malformed), or more than one (ambiguous) all
+#     fail closed.
+#   - All temp artifacts live under one TH_TMPDIR removed by an EXIT/INT/TERM
+#     trap on every path, failure included.
+#
+# OD1 D2 (merge-content coverage — Antigravity #192/7179053955):
+#   trufflehog@v3.100.1's git source runs `git log --full-history --patch`
+#   WITHOUT -m/-c/--cc, so it NEVER reads merge-commit diffs while still
+#   emitting one metadata chunk per commit — an evil merge (or conflict
+#   resolution) carrying a secret exits 0 CLEAN. Fix: extract the actual
+#   combined merge diffs with checked `git log --merges --cc --patch
+#   --format=""` (RANGED "${BASE_SHA}..${HEAD_SHA}", FULL_HISTORY
+#   "$HEAD_SHA" — never an endpoint diff, which is blind to
+#   merge-then-delete); when the extracted patch has real text hunks, scan
+#   it via `trufflehog filesystem` inside the SAME pinned container with the
+#   SAME --no-update --fail --fail-on-scan-errors / config / verification /
+#   results policy, mounted :ro. NO-TEXT-DELTA is gated only after BOTH the
+#     checked ordinary delta and the merge-hunk extraction are empty; the
+#   ordinary history scan still runs whenever text_delta>0; required scan
+#   results are AGGREGATED — no intermediate CLEAN/exit 0 before every
+#   required scan has passed (findings 183, probe/scan errors 1, every
+#   executed clean required scan must show valid positive chunks).
+#
 # Exit codes:
-#   0   CLEAN (chunks > 0, no findings) | NO-TEXT-DELTA receipt | EMPTY-RANGE
+#   0   CLEAN (all required scans chunks > 0, no findings)
+#       | NO-TEXT-DELTA receipt | EMPTY-RANGE
 #   183 FINDINGS (scanner exit preserved untranslated)
 #   1   every guard failure (BEFORE-MISSING, BASE-UNRESOLABLE,
-#       BASE-NON-ANCESTOR, HEAD-DIVERGENCE, ...), SCAN-ERROR,
+#       BASE-NON-ANCESTOR, HEAD-DIVERGENCE, COUNT-FAILURE,
+#       NUMSTAT-PROBE-FAILURE, MERGE-PATCH-PROBE-FAILURE,
+#       MERGE-HUNK-COUNT-FAILURE, GEOMETRY-PROBE-FAILURE, ...), SCAN-ERROR,
 #       MISSING-SCAN-SUMMARY, VACUOUS-SCAN, ERROR-GATE-MISMATCH, ARG errors
 #
 # Production caller: .github/workflows/ci.yml job "Secret Scan (TruffleHog)"
@@ -61,6 +98,9 @@ th_is_zero_sha() { [[ "$1" =~ ^0{40}$ ]]; }
 
 th_sha40() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
 
+# D1: reject empty/non-decimal/invalid integers BEFORE any arithmetic.
+th_uint_valid() { [[ "$1" =~ ^[0-9]+$ ]]; }
+
 th_resolve() { # th_resolve <repo> <sha> — commit exists?
   git -C "$1" cat-file -e "${2}^{commit}" 2>/dev/null
 }
@@ -69,34 +109,125 @@ th_is_ancestor() { # th_is_ancestor <repo> <ancestor> <descendant>
   git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null
 }
 
+# D1-checked rev-list --count: git failure or non-uint output => rc 1
+# (the pre-OD1 form captured an empty string and (( == 0 )) coerced it into
+# the EMPTY-RANGE green-lie — falsifier F2).
 th_range_commits() { # th_range_commits <repo> <revspec...>
   local repo=$1; shift
-  git -C "$repo" rev-list --count "$@"
+  local out
+  out=$(git -C "$repo" rev-list --count "$@" 2>/dev/null) || return 1
+  th_uint_valid "$out" || return 1
+  printf '%s' "$out"
 }
 
-# S2 guard: per-commit numstat over the range; counts commits whose
-# (additions + deletions) > 0 in TEXT files. Binary entries ('-') count 0.
+# S2 guard (D1-checked): per-commit numstat over the range; counts commits
+# whose (additions + deletions) > 0 in TEXT files. Binary entries ('-')
+# count 0. git runs into a temp file (no pipe), its exit code is checked,
+# and the awk count must be a uint — a failing `git log` producer can no
+# longer masquerade as text_delta=0 through awk's exit 0 (falsifier F3).
 # This is the form that sees add-then-delete history (endpoint diff cannot).
 th_text_delta() { # th_text_delta <repo> <revspec...>
   local repo=$1; shift
-  git -C "$repo" log --numstat --format="" "$@" \
-    | awk -F'\t' '($1+0)+($2+0)>0 {c++} END {print c+0}'
+  local tmp out
+  tmp=$(mktemp) || return 1
+  if ! git -C "$repo" log --numstat --format="" "$@" >"$tmp" 2>/dev/null; then
+    rm -f "$tmp"; return 1
+  fi
+  out=$(awk -F'\t' '($1+0)+($2+0)>0 {c++} END {print c+0}' "$tmp")
+  local rc=$?
+  rm -f "$tmp"
+  (( rc == 0 )) || return 1
+  th_uint_valid "$out" || return 1
+  printf '%s' "$out"
 }
 
-# R4 fail-closed summary parsing: last '"chunks": N' in the transcript must
-# yield a non-negative integer, else rc 1 (MISSING-SCAN-SUMMARY upstream).
+# OD1 D2: extract the ACTUAL combined merge diffs. `--cc --patch` emits real
+# hunks for evil merges / conflict resolutions and NOTHING for clean merges
+# (Antigravity A-Exec, #192/7179053955 §2.2; `--cc --numstat` was falsified —
+# it falls back to first-parent diff and fires on clean merges). Any git
+# failure returns 1 (MERGE-PATCH-PROBE-FAILURE upstream).
+th_extract_merge_patch() { # th_extract_merge_patch <repo> <outfile> <revspec...>
+  local repo=$1 out=$2; shift 2
+  if ! git -C "$repo" log --merges --cc --patch --format="" "$@" >"$out" 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
+# OD1 D2: count actual text-hunk lines in a COMBINED (--cc) merge patch.
+# Combined-diff content lines carry a TWO-character parent column prefix
+# ('++' added vs both parents, ' +', '+ ', '- '... ); '  ' is context.
+# File headers ('diff --cc', 'index', '--- a/', '+++ b/') never appear inside
+# hunk bodies, so counting is gated on having seen a '@@' hunk header.
+# Clean merges yield a completely empty patch (0 hunks).
+th_merge_hunk_count() { # th_merge_hunk_count <patchfile>
+  local out
+  out=$(awk '
+    /^diff / { inhunk = 0; next }
+    /^@@/    { inhunk = 1; next }
+    inhunk && /^[-+ ][-+ ]/ && ! /^  / { c++ }
+    END { print c + 0 }
+  ' "$1") || return 1
+  th_uint_valid "$out" || return 1
+  printf '%s' "$out"
+}
+
+# D1 parser state for named failure detail. Computed WITHOUT command
+# substitution in th_postprocess (a $(...) subshell would not propagate the
+# global back), so this is a pure function of the transcript.
+th_summary_state() { # th_summary_state <transcript-file> -> missing|ambiguous|malformed|ok
+  local f=$1 nsumm m
+  nsumm=$(grep -cF 'finished scanning' "$f" 2>/dev/null)
+  th_uint_valid "$nsumm" || { printf 'missing'; return; }
+  (( nsumm == 0 )) && { printf 'missing'; return; }
+  (( nsumm > 1 )) && { printf 'ambiguous'; return; }
+  m=$(grep -F 'finished scanning' "$f" | grep -oE '"chunks": *[0-9]+')
+  if [[ -z "$m" ]]; then printf 'malformed'; return; fi
+  m=${m##*:}
+  m=${m//[[:space:]]/}
+  th_uint_valid "$m" || { printf 'malformed'; return; }
+  printf 'ok'
+}
+
+# R4/D1 fail-closed summary parsing, ANCHORED to the actual
+# `finished scanning` summary line. Rejects:
+#   - zero `finished scanning` lines            (missing)
+#   - a summary without a valid uint chunks key (malformed)
+#   - more than one `finished scanning` line    (ambiguous)
+# chunks appearing on any other line are ignored (the pre-OD1 parser's
+# last-wins scan of the whole transcript is withdrawn).
 th_parse_chunks() { # th_parse_chunks <transcript-file>
-  local m
-  m=$(grep -oE '"chunks": *[0-9]+' "$1" 2>/dev/null | tail -1 | grep -oE '[0-9]+$')
-  [[ "$m" =~ ^[0-9]+$ ]] || return 1
+  local f=$1 m
+  m=$(grep -F 'finished scanning' "$f" 2>/dev/null | grep -oE '"chunks": *[0-9]+' | head -1)
+  [[ -n "$m" ]] || return 1
+  local nsumm
+  nsumm=$(grep -cF 'finished scanning' "$f" 2>/dev/null)
+  th_uint_valid "$nsumm" && (( nsumm == 1 )) || return 1
+  m=${m##*:}
+  m=${m//[[:space:]]/}
+  th_uint_valid "$m" || return 1
   printf '%s' "$m"
 }
 
+# Same anchor for the bytes field (informational; caller tolerates '?').
 th_parse_bytes() { # th_parse_bytes <transcript-file>
-  local m
-  m=$(grep -oE '"bytes": *[0-9]+' "$1" 2>/dev/null | tail -1 | grep -oE '[0-9]+$')
-  [[ "$m" =~ ^[0-9]+$ ]] || return 1
+  local f=$1 m
+  grep -cF 'finished scanning' "$f" 2>/dev/null | grep -qx '1' || return 1
+  m=$(grep -F 'finished scanning' "$f" | grep -oE '"bytes": *[0-9]+')
+  [[ -n "$m" ]] || return 1
+  m=${m##*:}
+  m=${m//[[:space:]]/}
+  th_uint_valid "$m" || return 1
   printf '%s' "$m"
+}
+
+# Trap target for th_main temp cleanup (all failure paths included). Safe
+# no-op when TH_TMPDIR is unset (sourced unit-test use).
+th_cleanup() {
+  if [[ -n "${TH_TMPDIR:-}" && -d "${TH_TMPDIR:-}" ]]; then
+    rm -rf "$TH_TMPDIR"
+  fi
+  return 0
 }
 
 # Post-processing of a completed scanner run. Unit-tested offline.
@@ -117,9 +248,10 @@ th_postprocess() {
     exit 1
   fi
 
-  # th_exit == 0 — R4: fail closed unless an integer chunks summary exists.
+  # th_exit == 0 — R4/D1: fail closed unless the single anchored
+  # `finished scanning` summary yields a valid integer chunks value.
   chunks=$(th_parse_chunks "$transcript") || {
-    th_log "result=FAIL reason=MISSING-SCAN-SUMMARY ${ctx}"
+    th_log "result=FAIL reason=MISSING-SCAN-SUMMARY summary_state=$(th_summary_state "$transcript") ${ctx}"
     cat "$transcript"
     exit 1
   }
@@ -134,6 +266,7 @@ th_postprocess() {
     exit 1
   fi
 
+  # D2: every executed clean REQUIRED scan must have valid positive chunks.
   if (( chunks == 0 )); then
     th_log "result=FAIL reason=VACUOUS-SCAN chunks=0 text_delta=${text_delta} ${ctx}"
     cat "$transcript"
@@ -169,6 +302,10 @@ th_main() {
   [[ -z "$CFG" || ( -f "$CFG" && "$CFG" = /* ) ]] || th_fail ARG-ERROR "config-must-be-existing-absolute-file"
   [[ -z "$RESULTS_MODE" ]] && RESULTS_MODE="$TH_RESULTS_PROD"
 
+  # ---- temp workspace + trap cleanup on every path (D1) -------------------
+  TH_TMPDIR=$(mktemp -d) || th_fail TMP-CREATE-FAILURE
+  trap 'th_cleanup' EXIT INT TERM
+
   # ---- event-SHA matrix (rev2 §3) -----------------------------------------
   local MODE BASE_SHA=''
   case "$EVENT" in
@@ -191,7 +328,7 @@ th_main() {
 
   th_resolve "$WS" "$HEAD_SHA" || th_fail HEAD-UNRESOLABLE "head=$HEAD_SHA"
 
-  local RANGE_COMMITS TEXT_DELTA SCAN_RANGE SINCE_SPEC
+  local RANGE_COMMITS TEXT_DELTA SCAN_RANGE SINCE_SPEC MERGE_REV
   if [[ "$MODE" == RANGED ]]; then
     th_sha40 "$BASE_SHA" || th_fail BASE-UNRESOLABLE "base=$BASE_SHA not-40-hex"
     th_resolve "$WS" "$BASE_SHA" || th_fail BASE-UNRESOLABLE "base=$BASE_SHA"
@@ -204,43 +341,79 @@ th_main() {
       th_resolve "$WS" "$PR_HEAD" || th_fail HEAD-DIVERGENCE "pr-head=$PR_HEAD"
       th_is_ancestor "$WS" "$PR_HEAD" "$HEAD_SHA" || \
         th_fail HEAD-DIVERGENCE "pr-head=$PR_HEAD not-ancestor-of head=$HEAD_SHA"
-      local nparents p2
-      nparents=$(git -C "$WS" rev-list --parents -n1 "$HEAD_SHA" | wc -w)
-      if (( nparents == 3 )); then   # 2-parent merge commit
-        p2=$(git -C "$WS" rev-parse "${HEAD_SHA}^2")
+      # D1: checked parent-geometry probe. rev-list --parents output must be
+      # 2 words (plain commit) or 3 (two-parent merge) of 40-hex SHAs; a
+      # failed/odd-shaped probe is GEOMETRY-PROBE-FAILURE, never a coerced 0
+      # (falsifier F2 nparents class).
+      local pout parr nparents p2
+      pout=$(git -C "$WS" rev-list --parents -n1 "$HEAD_SHA" 2>/dev/null) || \
+        th_fail GEOMETRY-PROBE-FAILURE "head=$HEAD_SHA rev-list-parents-failed"
+      read -r -a parr <<<"$pout"
+      nparents=${#parr[@]}
+      (( nparents == 2 || nparents == 3 )) || \
+        th_fail GEOMETRY-PROBE-FAILURE "head=$HEAD_SHA unexpected-parent-count=$nparents"
+      for p2 in "${parr[@]}"; do
+        th_sha40 "$p2" || th_fail GEOMETRY-PROBE-FAILURE "head=$HEAD_SHA malformed-parent=$p2"
+      done
+      if (( nparents == 3 )); then   # two-parent merge commit: ^2 must be the PR head
+        p2=${parr[2]}
         [[ "$p2" == "$PR_HEAD" ]] || \
           th_fail HEAD-DIVERGENCE "head^2=$p2 != pr-head=$PR_HEAD"
       fi
     fi
-    RANGE_COMMITS=$(th_range_commits "$WS" "${BASE_SHA}..${HEAD_SHA}")
+    # D1: checked range count — a failing rev-list is COUNT-FAILURE, never
+    # an empty string read as 0 commits (EMPTY-RANGE green-lie).
+    RANGE_COMMITS=$(th_range_commits "$WS" "${BASE_SHA}..${HEAD_SHA}") || \
+      th_fail COUNT-FAILURE "mode=RANGED rev=${BASE_SHA}..${HEAD_SHA}"
     if (( RANGE_COMMITS == 0 )); then
       th_log "result=EMPTY-RANGE base=$BASE_SHA head=$HEAD_SHA range_commits=0 scan=skipped"
       exit 0
     fi
-    TEXT_DELTA=$(th_text_delta "$WS" "${BASE_SHA}..${HEAD_SHA}")
+    TEXT_DELTA=$(th_text_delta "$WS" "${BASE_SHA}..${HEAD_SHA}") || \
+      th_fail NUMSTAT-PROBE-FAILURE "mode=RANGED rev=${BASE_SHA}..${HEAD_SHA}"
     SCAN_RANGE="range=${BASE_SHA}..${HEAD_SHA}"
     SINCE_SPEC=(--since-commit "$BASE_SHA")
+    MERGE_REV="${BASE_SHA}..${HEAD_SHA}"
   else
     # R1 (mandatory pin): FULL_HISTORY must count plain "$HEAD_SHA".
     # "${BASE_SHA}..$HEAD_SHA" with an empty base evaluates to HEAD..HEAD
     # (0 commits) and would misroute initial pushes to EMPTY-RANGE.
-    RANGE_COMMITS=$(th_range_commits "$WS" "$HEAD_SHA")
-    TEXT_DELTA=$(th_text_delta "$WS" "$HEAD_SHA")
+    RANGE_COMMITS=$(th_range_commits "$WS" "$HEAD_SHA") || \
+      th_fail COUNT-FAILURE "mode=FULL_HISTORY rev=$HEAD_SHA"
+    TEXT_DELTA=$(th_text_delta "$WS" "$HEAD_SHA") || \
+      th_fail NUMSTAT-PROBE-FAILURE "mode=FULL_HISTORY rev=$HEAD_SHA"
     SCAN_RANGE="range=full-history..${HEAD_SHA}"
     SINCE_SPEC=()
+    MERGE_REV="$HEAD_SHA"
   fi
 
-  th_log "gate event=$EVENT mode=$MODE base=${BASE_SHA:-none} head=$HEAD_SHA range_commits=$RANGE_COMMITS text_delta=$TEXT_DELTA image-pinned=yes"
+  # ---- OD1 D2: checked merge-hunk extraction (both modes) -----------------
+  local MERGE_PATCH="$TH_TMPDIR/merge.patch" MERGE_DELTA
+  th_extract_merge_patch "$WS" "$MERGE_PATCH" "$MERGE_REV" || \
+    th_fail MERGE-PATCH-PROBE-FAILURE "rev=$MERGE_REV"
+  MERGE_DELTA=$(th_merge_hunk_count "$MERGE_PATCH") || \
+    th_fail MERGE-HUNK-COUNT-FAILURE "rev=$MERGE_REV"
 
-  if (( TEXT_DELTA == 0 )); then
-    th_log "result=NO-TEXT-DELTA ${SCAN_RANGE} range_commits=$RANGE_COMMITS text_delta=0 scan=skipped receipt=binary-or-empty-only"
+  th_log "gate event=$EVENT mode=$MODE base=${BASE_SHA:-none} head=$HEAD_SHA range_commits=$RANGE_COMMITS text_delta=$TEXT_DELTA merge_hunks=$MERGE_DELTA merge_scan=$(( MERGE_DELTA > 0 ? 1 : 0 )) image-pinned=yes"
+
+  # D2: NO-TEXT-DELTA is granted ONLY after the checked ordinary delta AND
+  # the checked merge-hunk extraction are BOTH empty.
+  if (( TEXT_DELTA == 0 && MERGE_DELTA == 0 )); then
+    th_log "result=NO-TEXT-DELTA ${SCAN_RANGE} range_commits=$RANGE_COMMITS text_delta=0 merge_hunks=0 scan=skipped receipt=binary-empty-mergeclean-only"
     exit 0
   fi
 
-  # ---- scanner invocation (E1/E2/E3/S5) -----------------------------------
-  local -a docker_args=(run --rm -v "${WS}:/repo:ro")
-  [[ -n "$CFG" ]] && docker_args+=(-v "${CFG}:/config.yml:ro")
-  docker_args+=(
+  # ---- scanner invocation (E1/E2/E3/S5 + OD1 D2) --------------------------
+  # Two REQUIRED scans, aggregated with NO intermediate CLEAN/exit 0:
+  #   history    — trufflehog git over the range/full history (unchanged;
+  #                required whenever the checked ordinary text delta > 0)
+  #   merge-patch — trufflehog filesystem over the extracted combined merge
+  #                patch in the SAME pinned image and policy (required
+  #                whenever the checked merge-hunk count > 0)
+  local -a base_docker_args=(run --rm)
+  local -a hist_docker_args=("${base_docker_args[@]}" -v "${WS}:/repo:ro")
+  [[ -n "$CFG" ]] && hist_docker_args+=(-v "${CFG}:/config.yml:ro")
+  hist_docker_args+=(
     "$TH_IMAGE"
     git file:///repo
     --branch "$HEAD_SHA"
@@ -249,17 +422,50 @@ th_main() {
     --fail
     --fail-on-scan-errors
   )
-  [[ -n "$CFG" ]] && docker_args+=(--config /config.yml)
-  (( NO_VERIFY )) && docker_args+=(--no-verification)
-  docker_args+=(--results "$RESULTS_MODE")
+  [[ -n "$CFG" ]] && hist_docker_args+=(--config /config.yml)
+  (( NO_VERIFY )) && hist_docker_args+=(--no-verification)
+  hist_docker_args+=(--results "$RESULTS_MODE")
 
-  local transcript
-  transcript=$(mktemp)
-  docker "${docker_args[@]}" >"$transcript" 2>&1
-  local th_exit=$?
+  local -a merge_docker_args=("${base_docker_args[@]}" -v "${TH_TMPDIR}:/scan:ro")
+  [[ -n "$CFG" ]] && merge_docker_args+=(-v "${CFG}:/config.yml:ro")
+  merge_docker_args+=(
+    "$TH_IMAGE"
+    filesystem /scan/merge.patch
+    --no-update
+    --fail
+    --fail-on-scan-errors
+  )
+  [[ -n "$CFG" ]] && merge_docker_args+=(--config /config.yml)
+  (( NO_VERIFY )) && merge_docker_args+=(--no-verification)
+  merge_docker_args+=(--results "$RESULTS_MODE")
 
-  th_postprocess "$th_exit" "$transcript" "$TEXT_DELTA" \
-    "event=$EVENT mode=$MODE ${SCAN_RANGE} range_commits=$RANGE_COMMITS"
+  local HIST_RC=0 MERGE_RC=0 th_exit
+  if (( TEXT_DELTA > 0 )); then
+    docker "${hist_docker_args[@]}" >"$TH_TMPDIR/history.log" 2>&1
+    th_exit=$?
+    ( th_postprocess "$th_exit" "$TH_TMPDIR/history.log" "$TEXT_DELTA" \
+        "scan=history event=$EVENT mode=$MODE ${SCAN_RANGE} range_commits=$RANGE_COMMITS" )
+    HIST_RC=$?
+  fi
+  if (( MERGE_DELTA > 0 )); then
+    docker "${merge_docker_args[@]}" >"$TH_TMPDIR/merge.log" 2>&1
+    th_exit=$?
+    ( th_postprocess "$th_exit" "$TH_TMPDIR/merge.log" "$MERGE_DELTA" \
+        "scan=merge-patch event=$EVENT mode=$MODE ${SCAN_RANGE} merge_hunks=$MERGE_DELTA" )
+    MERGE_RC=$?
+  fi
+
+  # ---- D2 aggregate: no intermediate CLEAN before every required scan passed
+  if (( HIST_RC == 183 || MERGE_RC == 183 )); then
+    th_log "result=FINDINGS aggregate history_scan_rc=${HIST_RC} merge_scan_rc=${MERGE_RC} event=$EVENT mode=$MODE"
+    exit 183
+  fi
+  if (( HIST_RC != 0 || MERGE_RC != 0 )); then
+    th_log "result=FAIL reason=SCAN-OUTCOME aggregate history_scan_rc=${HIST_RC} merge_scan_rc=${MERGE_RC} event=$EVENT mode=$MODE"
+    exit 1
+  fi
+  th_log "result=CLEAN aggregate exit=0 history_scan_rc=${HIST_RC:-skipped} merge_scan_rc=${MERGE_RC:-skipped} ${SCAN_RANGE} text_delta=$TEXT_DELTA merge_hunks=$MERGE_DELTA"
+  exit 0
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
