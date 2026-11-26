@@ -207,7 +207,12 @@ describe("forward-only, data-preserving, defense-in-depth", () => {
 
     it("post-migration privilege self-verification block exists (fail-closed grant matrix check)", () => {
         expect(sql).toMatch(/WO-IC-001 verify/);
-        expect(sql).toMatch(/zero members/);
+        // PG16+ implicit creation-admin rows (holder: DB-owner roles) are
+        // allowed; every NON-OWNER member fails the census, and app roles
+        // get their own loud assertion.
+        expect(sql).toMatch(/zero NON-OWNER members/);
+        expect(sql).toMatch(/APP ROLE holds executor membership/);
+        expect(sql).toMatch(/anon', 'authenticated', 'service_role', 'authenticator/);
         expect(sql).toMatch(/still granted to PUBLIC\/anon\/authenticated/);
     });
 

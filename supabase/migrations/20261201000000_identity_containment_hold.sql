@@ -705,21 +705,45 @@ BEGIN
         RAISE EXCEPTION 'WO-IC-001 verify: th_grant_executor must hold USAGE-only on public';
     END IF;
 
-    -- (b) no membership path to either executor role
-    SELECT count(*) INTO v_members FROM pg_auth_members
-    WHERE roleid IN (SELECT oid FROM pg_roles
-                     WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'));
+    -- (b) membership: PG16+ auto-grants the CREATEROLE creator the new
+    --     role WITH ADMIN OPTION at CREATE ROLE time (grantor = bootstrap
+    --     role; the row is protected as the role's last admin and cannot
+    --     be revoked). The spec's prohibition is on membership/SET ROLE
+    --     paths for PUBLIC/anon/authenticated/service_role/authenticator —
+    --     so the census allows ONLY the direct DB-owner/migration roles
+    --     (postgres / supabase_admin under current topology, which are
+    --     owner-trusted exactly like M-R) and fails on ANY other member.
+    SELECT count(*) INTO v_members
+    FROM pg_auth_members m
+    JOIN pg_roles gr ON gr.oid = m.member
+    WHERE m.roleid IN (SELECT oid FROM pg_roles
+                       WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'))
+      AND gr.rolname NOT IN ('postgres', 'supabase_admin');
     IF v_members <> 0 THEN
         SELECT COALESCE(string_agg(
             format('%s->%s (grantor %s, admin %s)',
                    roleid::regrole::text, member::regrole::text,
                    grantor::regrole::text, admin_option::text), '; '), '?')
         INTO v_member_detail
-        FROM pg_auth_members
-        WHERE roleid IN (SELECT oid FROM pg_roles
-                         WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'));
-        RAISE EXCEPTION 'WO-IC-001 verify: executor roles must have zero members (found %): %',
+        FROM pg_auth_members m
+        JOIN pg_roles gr ON gr.oid = m.member
+        WHERE m.roleid IN (SELECT oid FROM pg_roles
+                           WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'))
+          AND gr.rolname NOT IN ('postgres', 'supabase_admin');
+        RAISE EXCEPTION 'WO-IC-001 verify: executor roles must have zero NON-OWNER members (found %): %',
             v_members, v_member_detail;
+    END IF;
+
+    -- (b2) explicit app-role assertion: no member of either executor role
+    -- may be an app principal (SET ROLE path into the settlement context).
+    IF EXISTS (
+        SELECT 1 FROM pg_auth_members m
+        JOIN pg_roles gr ON gr.oid = m.member
+        WHERE m.roleid IN (SELECT oid FROM pg_roles
+                           WHERE rolname IN ('th_settlement_executor', 'th_grant_executor'))
+          AND gr.rolname IN ('anon', 'authenticated', 'service_role', 'authenticator')
+    ) THEN
+        RAISE EXCEPTION 'WO-IC-001 verify: APP ROLE holds executor membership (SET ROLE path into the settlement boundary)';
     END IF;
 
     -- (c) settle_payout_tcs ownership + EXECUTE surface
