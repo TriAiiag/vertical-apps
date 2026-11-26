@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient } from '@/utils/supabase/client';
-import { Github, Code2 } from 'lucide-react';
+import { Github } from 'lucide-react';
 import { useState } from 'react';
 
 export default function Login() {
@@ -19,30 +19,26 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md border border-border rounded-2xl p-8 bg-[#0a0a0a] shadow-2xl relative overflow-hidden">
-        {/* Glow effect */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-32 bg-primary/20 blur-[100px] rounded-full pointer-events-none"></div>
-        
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
+      <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-8 shadow-sm">
         <div className="flex flex-col items-center mb-8">
-          <Code2 className="w-12 h-12 text-primary mb-4" />
-          <h1 className="text-3xl font-bold mb-2">Developer Login</h1>
-          <p className="text-muted-foreground text-center text-sm">
-            Authenticate to access your API keys and token quotas.
+          <h1 className="font-serif text-2xl font-bold text-foreground">Internal sign-in</h1>
+          <p className="mt-2 text-center text-sm text-muted-foreground">
+            Authenticate to access internal tooling.
           </p>
         </div>
 
         <button
           onClick={handleGithubLogin}
           disabled={loading}
-          className="w-full bg-foreground text-background flex items-center justify-center gap-3 py-3 rounded-md font-semibold hover:bg-foreground/90 transition-all disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-3 rounded-md bg-primary px-4 py-3 font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
         >
-          <Github className="w-5 h-5" />
+          <Github className="h-5 w-5" aria-hidden="true" />
           {loading ? 'Connecting...' : 'Continue with GitHub'}
         </button>
 
-        <p className="text-xs text-muted-foreground text-center mt-6">
-          By continuing, you agree to the TriAiiag Terms of Service and Privacy Policy.
+        <p className="mt-6 text-center text-xs text-muted-foreground">
+          Internal tool. Access is limited to authorised team members.
         </p>
       </div>
     </div>

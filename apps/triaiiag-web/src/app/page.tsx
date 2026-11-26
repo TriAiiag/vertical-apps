@@ -1,149 +1,227 @@
-import { Terminal, Code2, ShieldAlert, Cpu, Zap, Activity } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
+import { ContourMotif } from "@/components/contour-motif";
+import { WorkflowDiagram } from "@/components/workflow-diagram";
+
+export const metadata: Metadata = {
+  title: "TriAiiag — Applied AI for agriculture and the physical world",
+  description:
+    "India-based venture building Jayeone OS and applied research in agriculture, geospatial intelligence and AI engineering.",
+};
 
 export default function Home() {
   return (
-    <div className="min-h-screen">
-      {/* Navigation */}
-      <nav className="fixed top-0 w-full z-50 border-b border-border/50 bg-background/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Cpu className="w-6 h-6 text-primary" />
-            <span className="font-bold text-xl tracking-tight">TriAiiag</span>
+    <>
+      <SiteHeader />
+      <main id="main">
+        {/* Hero */}
+        <section className="relative overflow-hidden border-b border-border">
+          <ContourMotif />
+          <div className="relative mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary">
+              Applied AI · Agriculture
+            </p>
+            <h1 className="mt-4 max-w-3xl font-serif text-4xl font-bold leading-[1.15] text-foreground sm:text-5xl">
+              Engineering practical AI for agriculture and the physical world.
+            </h1>
+            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground">
+              TriAiiag is an India-based technology venture developing
+              agricultural systems, geospatial intelligence and applied AI
+              engineering, with Jayeone OS as its flagship initiative.
+            </p>
+            <div className="mt-8">
+              <Link
+                href="#jayeone-os"
+                className="inline-flex min-h-[44px] items-center rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+              >
+                Explore our work
+              </Link>
+            </div>
+            <ul className="mt-8 flex flex-wrap gap-3" aria-label="Status">
+              <li className="pill pill--development">Jayeone OS — in development</li>
+              <li className="pill pill--research">Research programmes — ongoing</li>
+            </ul>
           </div>
-          <div className="flex gap-6 text-sm font-medium">
-            <a href="#features" className="hover:text-primary transition-colors hidden sm:block">Architecture</a>
-            <a href="#pricing" className="hover:text-primary transition-colors hidden sm:block">Pricing</a>
-            <a href="/docs" className="hover:text-primary transition-colors">Docs</a>
-            <a href="/login" className="bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 transition-all shadow-[0_0_15px_-3px_rgba(59,130,246,0.5)]">
-              Get API Key
-            </a>
-          </div>
-        </div>
-      </nav>
+        </section>
 
-      <main className="pt-24 pb-16">
-        {/* Hero Section */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-24 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-8 border border-primary/20">
-            <Zap className="w-4 h-4" />
-            Tripartite Engine v2.0 is live
-          </div>
-          <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 bg-clip-text text-transparent bg-gradient-to-b from-white to-white/60">
-            The Enterprise <br className="hidden md:block"/> AI Orchestrator
-          </h1>
-          <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10">
-            Route, secure, and scale your LLM infrastructure. Built for developers who need mathematically secure agent loops and instant multi-model fallbacks.
-          </p>
-          
-          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-16">
-            <a href="/login" className="w-full sm:w-auto bg-primary text-primary-foreground px-8 py-3 rounded-md font-semibold hover:bg-primary/90 transition-all glow-effect text-center">
-              Start Building for Free
-            </a>
-            <a href="/docs" className="w-full sm:w-auto bg-muted text-foreground px-8 py-3 rounded-md font-semibold hover:bg-muted/80 transition-all flex items-center justify-center gap-2 border border-border">
-              <Terminal className="w-4 h-4" /> Read the Docs
-            </a>
-          </div>
-
-          {/* Code Snippet */}
-          <div className="max-w-3xl mx-auto text-left rounded-xl overflow-hidden border border-border bg-[#0d1117] shadow-2xl">
-            <div className="flex items-center px-4 py-3 bg-[#161b22] border-b border-border">
-              <div className="flex gap-2">
-                <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
-                <div className="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-                <div className="w-3 h-3 rounded-full bg-green-500/80"></div>
+        {/* Flagship — Jayeone OS */}
+        <section
+          id="jayeone-os"
+          aria-labelledby="flagship-heading"
+          className="border-b border-border bg-surface"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2
+                id="flagship-heading"
+                className="font-serif text-2xl font-bold text-foreground sm:text-3xl"
+              >
+                Flagship — Jayeone OS
+              </h2>
+              <span className="pill pill--development">In development</span>
+            </div>
+            <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted-foreground">
+              Jayeone OS is our flagship software initiative: one system
+              connecting farmers and customers through three cooperating parts
+              — a farmer app, a customer app, and a web gateway. Farmers
+              document crops and listings, AI assistance helps structure and
+              review them, and customers browse and order through a governed
+              store. It is in active engineering, designed India-first for
+              Telugu-first interfaces, cash-on-delivery money handling, and
+              low-bandwidth resilience.
+            </p>
+            <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
+              <WorkflowDiagram caption="Design direction — the intended workflow of Jayeone OS." />
+              <div>
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  The workflow, in words
+                </h3>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-foreground">
+                  <li>Farmer documentation — farmers record crops and produce.</li>
+                  <li>AI assistance — entries are structured and reviewed with AI support.</li>
+                  <li>Governed listing — listings pass checks before publication.</li>
+                  <li>Customer commerce — customers browse and order.</li>
+                  <li>Fulfilment — orders are delivered and settled.</li>
+                </ol>
               </div>
-              <span className="ml-4 text-xs font-mono text-muted-foreground">terminal</span>
             </div>
-            <div className="p-4 overflow-x-auto">
-              <pre className="text-sm font-mono leading-relaxed text-gray-300">
-                <span className="text-pink-400">curl</span> -X POST https://api.triaiiag.com/v1/orchestrate \<br/>
-                {"  "}-H <span className="text-green-300">"Authorization: Bearer YOUR_API_KEY"</span> \<br/>
-                {"  "}-H <span className="text-green-300">"Content-Type: application/json"</span> \<br/>
-                {"  "}-d <span className="text-yellow-300">{'\'{"messages": [{"role": "user", "content": "Write a secure python script"}]}\''}</span>
-              </pre>
+            <p className="mt-8">
+              <Link
+                href="/jayeone-os"
+                className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Read more about Jayeone OS →
+              </Link>
+            </p>
+          </div>
+        </section>
+
+        {/* Research */}
+        <section
+          aria-labelledby="research-heading"
+          className="border-b border-border bg-background"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <h2
+              id="research-heading"
+              className="font-serif text-2xl font-bold text-foreground sm:text-3xl"
+            >
+              Research
+            </h2>
+            <p className="mt-3 max-w-2xl text-base text-muted-foreground">
+              Applied research in agriculture and geospatial intelligence —
+              each with its limits stated up front.
+            </p>
+            <div className="mt-8 grid gap-6 md:grid-cols-2">
+              <article className="flex flex-col rounded-xl border border-border bg-surface p-6">
+                <span className="pill pill--research self-start">Research</span>
+                <h3 className="mt-4 font-serif text-lg font-bold text-foreground">
+                  Multilayer farming intelligence
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                  A reference testbed for farming decisions under uncertain
+                  soil and water conditions — provenance-aware knowledge,
+                  process-based simulation primitives, and decision analysis
+                  under uncertainty. Field calibration and agronomic validation
+                  are not yet established.
+                </p>
+                <p className="mt-4">
+                  <Link
+                    href="/research"
+                    className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Read more →
+                  </Link>
+                </p>
+              </article>
+              <article className="flex flex-col rounded-xl border border-border bg-surface p-6">
+                <span className="pill pill--research self-start">Research</span>
+                <h3 className="mt-4 font-serif text-lg font-bold text-foreground">
+                  Geospatial aquaculture pond identification
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                  A reproducible, CI-backed pipeline for identifying aquaculture
+                  ponds from satellite imagery, documented with an explicit
+                  limitations register. Not a production service; commercial
+                  imagery licensing unresolved.
+                </p>
+                <p className="mt-4">
+                  <Link
+                    href="/research"
+                    className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Read more →
+                  </Link>
+                </p>
+              </article>
             </div>
           </div>
         </section>
 
-        {/* Features / Bento */}
-        <section id="features" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-          <div className="mb-16">
-            <h2 className="text-3xl font-bold mb-4">FAANG-Grade Architecture</h2>
-            <p className="text-muted-foreground">The Tripartite Loop catches bugs human developers miss.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="col-span-1 md:col-span-2 bg-muted/30 border border-border rounded-2xl p-8 hover:border-primary/50 transition-colors">
-              <Activity className="w-8 h-8 text-primary mb-4" />
-              <h3 className="text-xl font-bold mb-2">The Tripartite Loop</h3>
-              <p className="text-muted-foreground">Planner generates. Reviewer audits. Red Team attacks. Skeptic finds blind spots.</p>
-            </div>
-            <div className="col-span-1 bg-muted/30 border border-border rounded-2xl p-8 hover:border-primary/50 transition-colors">
-              <ShieldAlert className="w-8 h-8 text-red-400 mb-4" />
-              <h3 className="text-xl font-bold mb-2">E2B Sandboxing</h3>
-              <p className="text-muted-foreground">Ephemeral microVMs with strict AST-parsing and egress isolation.</p>
-            </div>
-            <div className="col-span-1 bg-muted/30 border border-border rounded-2xl p-8 hover:border-primary/50 transition-colors">
-              <Cpu className="w-8 h-8 text-blue-400 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Model Routing</h3>
-              <p className="text-muted-foreground">Unified fallback abstraction. Routes requests to Gemini, Claude, or DeepSeek transparently.</p>
-            </div>
-            <div className="col-span-1 md:col-span-2 bg-muted/30 border border-border rounded-2xl p-8 hover:border-primary/50 transition-colors">
-              <Code2 className="w-8 h-8 text-green-400 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Supabase JWT & Semantic Caching</h3>
-              <p className="text-muted-foreground">Tenant-isolated Row Level Security combined with semantic dead-lock detection.</p>
-            </div>
+        {/* AI engineering */}
+        <section
+          aria-labelledby="engineering-heading"
+          className="border-b border-border bg-surface"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <h2
+              id="engineering-heading"
+              className="font-serif text-2xl font-bold text-foreground sm:text-3xl"
+            >
+              AI engineering
+            </h2>
+            <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted-foreground">
+              Inside the systems we are building, we have implemented tiered
+              model routing — a semantic cache, then provider models including
+              Gemini and Claude — provider clients, an ensemble router, and a
+              Fastify API gateway with checkpoint-based usage accounting and
+              concurrency control. These are the internal engines behind the
+              Jayeone OS build and our research programmes.
+            </p>
+            <p className="mt-6">
+              <Link
+                href="/ai-engineering"
+                className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Read more →
+              </Link>
+            </p>
           </div>
         </section>
 
-        {/* Pricing */}
-        <section id="pricing" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl font-bold mb-4">Simple, Scalable Pricing</h2>
-            <p className="text-muted-foreground">Start building immediately. Scale when you hit production.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-background border border-border rounded-2xl p-8 flex flex-col">
-              <h3 className="text-xl font-bold mb-2">Developer</h3>
-              <div className="text-4xl font-extrabold mb-2">$0<span className="text-lg text-muted-foreground font-normal">/mo</span></div>
-              <p className="text-sm text-muted-foreground mb-6">Perfect for side projects and evaluating the API.</p>
-              <ul className="space-y-3 mb-8 flex-1 text-sm text-gray-300">
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary"></div> 100 requests / month</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary"></div> Standard models</li>
-              </ul>
-              <a href="/login" className="w-full bg-muted text-foreground py-2 rounded-md hover:bg-muted/80 transition-colors border border-border text-center block">
-                Get API Key
-              </a>
-            </div>
-
-            <div className="bg-muted/20 border border-primary/50 rounded-2xl p-8 flex flex-col relative glow-effect">
-              <div className="absolute top-0 right-8 transform -translate-y-1/2 bg-primary text-primary-foreground text-xs font-bold px-3 py-1 rounded-full">COMING SOON</div>
-              <h3 className="text-xl font-bold mb-2 text-primary">Pro</h3>
-              <div className="text-4xl font-extrabold mb-2">$99<span className="text-lg text-muted-foreground font-normal">/mo</span></div>
-              <p className="text-sm text-muted-foreground mb-6">For startups and production-ready applications.</p>
-              <ul className="space-y-3 mb-8 flex-1 text-sm text-gray-300">
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary"></div> 50,000 requests / month</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary"></div> Priority Model Routing (Claude 3.5)</li>
-              </ul>
-              <button className="w-full bg-primary text-primary-foreground py-2 rounded-md hover:bg-primary/90 transition-colors">
-                Join Waitlist
-              </button>
-            </div>
-
-            <div className="bg-background border border-border rounded-2xl p-8 flex flex-col">
-              <h3 className="text-xl font-bold mb-2">Enterprise</h3>
-              <div className="text-4xl font-extrabold mb-2">Custom</div>
-              <p className="text-sm text-muted-foreground mb-6">For large teams requiring on-premise deployments.</p>
-              <ul className="space-y-3 mb-8 flex-1 text-sm text-gray-300">
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary"></div> Unlimited requests</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary"></div> VPC & On-Prem Deployment</li>
-              </ul>
-              <button className="w-full bg-muted text-foreground py-2 rounded-md hover:bg-muted/80 transition-colors border border-border">
-                Contact Sales
-              </button>
-            </div>
+        {/* About strip */}
+        <section
+          aria-labelledby="about-heading"
+          className="bg-background"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <h2
+              id="about-heading"
+              className="font-serif text-2xl font-bold text-foreground sm:text-3xl"
+            >
+              About TriAiiag
+            </h2>
+            <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">
+              TriAiiag is an early-stage, India-based applied-AI technology
+              venture. We build practical systems for agriculture and the
+              physical world — one flagship software initiative, a set of
+              research programmes, and the internal AI engineering that
+              supports both.
+            </p>
+            <p className="mt-6">
+              <Link
+                href="/about"
+                className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                About TriAiiag →
+              </Link>
+            </p>
           </div>
         </section>
       </main>
-    </div>
+      <SiteFooter />
+    </>
   );
 }
