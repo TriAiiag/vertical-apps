@@ -17,8 +17,8 @@
 --  punctuation that th_normalize_phone still canonicalizes.)
 INSERT INTO public.farmers (id, user_id, name, phone, provenance_class)
 VALUES
-  ('aaaaaaaa-0000-0000-0000-000000000001', NULL, 'Drift Punct A', '94410 00011', 'unknown'),
-  ('aaaaaaaa-0000-0000-0000-000000000002', NULL, 'Drift Punct B', '+91-94410-00012', NULL);
+('aaaaaaaa-0000-0000-0000-000000000001', NULL, 'Drift Punct A', '94410 00011', 'unknown'),
+('aaaaaaaa-0000-0000-0000-000000000002', NULL, 'Drift Punct B', '+91-94410-00012', NULL);
 
 -- ─── J3: a NEW canonical write colliding with a drift-stored variant
 -- hits the normalized index (23505), never a silent duplicate. ────────
