@@ -141,7 +141,12 @@ BEGIN
     END IF;
 END $$;
 
-GRANT USAGE ON SCHEMA public TO th_settlement_executor;
+-- USAGE is the permanent end-state; CREATE is granted TRANSIENTLY for
+-- the ownership transfer below (PostgreSQL requires the new function
+-- owner to hold CREATE on the containing schema at transfer time) and
+-- revoked immediately after — the census in section 11 asserts the
+-- end-state is USAGE-only.
+GRANT USAGE, CREATE ON SCHEMA public TO th_settlement_executor;
 
 -- Least-privilege, column-scoped grants for the settlement RPC body only.
 GRANT SELECT ON public.payouts TO th_settlement_executor;
@@ -204,6 +209,9 @@ BEGIN
     EXECUTE format('REVOKE th_settlement_executor FROM %I', current_user);
 END $$;
 
+-- End-state schema privilege: USAGE only (CREATE was transient).
+REVOKE CREATE ON SCHEMA public FROM th_settlement_executor;
+
 -- --------------------------------------------------------------------
 -- 5. J2: customer -> farmer promotion via restricted definer only.
 --
@@ -219,7 +227,9 @@ BEGIN
     END IF;
 END $$;
 
-GRANT USAGE ON SCHEMA public TO th_grant_executor;
+-- USAGE permanent; CREATE transient for the ownership transfer below
+-- (revoked immediately after; census asserts USAGE-only end-state).
+GRANT USAGE, CREATE ON SCHEMA public TO th_grant_executor;
 GRANT SELECT ON public.profiles TO th_grant_executor;
 GRANT UPDATE (role, updated_at) ON public.profiles TO th_grant_executor;
 GRANT SELECT (id, user_id, provenance_class) ON public.farmers TO th_grant_executor;
@@ -309,6 +319,9 @@ DO $$
 BEGIN
     EXECUTE format('REVOKE th_grant_executor FROM %I', current_user);
 END $$;
+
+-- End-state schema privilege: USAGE only (CREATE was transient).
+REVOKE CREATE ON SCHEMA public FROM th_grant_executor;
 
 -- --------------------------------------------------------------------
 -- 6. M-R: owner-only provenance reclassification. Direct owner session
@@ -624,6 +637,16 @@ BEGIN
     FROM pg_roles WHERE rolname = 'th_grant_executor';
     IF v_grant_row.rolcanlogin OR v_grant_row.rolsuper OR v_grant_row.rolbypassrls THEN
         RAISE EXCEPTION 'WO-IC-001 verify: th_grant_executor must be NOLOGIN/NOSUPERUSER/NOBYPASSRLS';
+    END IF;
+
+    -- (a2) end-state schema privileges: USAGE but never CREATE on public
+    IF has_schema_privilege('th_settlement_executor', 'public', 'USAGE') IS NOT TRUE
+       OR has_schema_privilege('th_settlement_executor', 'public', 'CREATE') IS NOT FALSE THEN
+        RAISE EXCEPTION 'WO-IC-001 verify: th_settlement_executor must hold USAGE-only on public';
+    END IF;
+    IF has_schema_privilege('th_grant_executor', 'public', 'USAGE') IS NOT TRUE
+       OR has_schema_privilege('th_grant_executor', 'public', 'CREATE') IS NOT FALSE THEN
+        RAISE EXCEPTION 'WO-IC-001 verify: th_grant_executor must hold USAGE-only on public';
     END IF;
 
     -- (b) no membership path to either executor role
