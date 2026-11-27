@@ -17,11 +17,12 @@ interface OrdersTabProps {
   onBrowse: () => void;
   GATEWAY: string;
   authToken: string | null;
-  userPhone: string;
-  fetchOrderHistory: (phone: string) => void;
+  historyError: boolean;
+  accountUnlinked: boolean;
+  fetchOrderHistory: () => void;
 }
 
-export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, onTrack, onBrowse, GATEWAY, authToken, userPhone, fetchOrderHistory }) => {
+export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, onTrack, onBrowse, GATEWAY, authToken, historyError, accountUnlinked, fetchOrderHistory }) => {
   return (
     <section className="space-y-4 animate-fade-in">
       <h2 className="text-lg font-bold flex items-center gap-2">
@@ -34,6 +35,23 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, o
             <div className="h-4 w-1/3 skeleton rounded-md opacity-60" />
           </div>
         ))
+      ) : !authToken || accountUnlinked ? (
+        <div className="premium-card space-y-2">
+          <p>{authToken
+            ? 'ఈ ఖాతాకు ఆర్డర్‌లు లింక్ కాలేదు. / No orders are linked to this account.'
+            : 'ఆర్డర్‌లను చూడటానికి OTPతో సైన్ ఇన్ చేయండి. / Sign in with OTP to see your orders.'}</p>
+          <a href={`${GATEWAY}/login?redirectTo=/account`} className="font-semibold text-emerald-700">
+            స్టోర్ ఖాతాను తెరవండి / Open storefront account
+          </a>
+          {authToken && <p>పాత గెస్ట్ ఆర్డర్ కోసం సహాయం పొందండి. / <a href="mailto:hello@triaiiag.com" className="underline">Contact support</a> for an earlier guest order.</p>}
+        </div>
+      ) : historyError ? (
+        <div className="premium-card space-y-2" role="status">
+          <p>ఆర్డర్‌లను తెరవలేకపోయాం. / Could not load orders.</p>
+          <button type="button" onClick={fetchOrderHistory} className="font-semibold text-emerald-700">
+            మళ్లీ ప్రయత్నించండి / Retry
+          </button>
+        </div>
       ) : orderHistory.length === 0 ? (
         <div className="py-20 text-center space-y-4 bg-stone-50 rounded-[2rem] border border-stone-100">
           <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm">
@@ -80,7 +98,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ orderHistory, isLoading, o
                                 const data = await res.json();
                                 if (data.success) {
                                     alert('Order cancelled.');
-                                    fetchOrderHistory(userPhone);
+                                    fetchOrderHistory();
                                 } else {
                                     alert(data.error || 'Could not cancel order.');
                                 }

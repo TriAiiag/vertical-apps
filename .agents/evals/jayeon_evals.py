@@ -1743,21 +1743,28 @@ def eval_sprint_d_cancel_order_idor_fixed() -> EvalResult:
 
 def eval_sprint_d_order_track_idor_fixed() -> EvalResult:
     """
-    PROBE: Does track route require auth instead of unauthenticated phone param?
-    PASS:  It uses user.phone and requireCustomerSession, not searchParams.get('phone') directly to fetch orders.
-    WHY:   An unauthenticated track endpoint leaks order history for any phone number.
+    Source tripwire for signed-in tracking ownership.
+    The gateway route tests exercise cookie and bearer behavior.
     """
     content = read_file("apps/os-gateway/src/app/api/orders/track/route.ts")
     if not content:
         return EvalResult("Sprint D — Order Track IDOR", "Security", 0, "File not found", "")
     no_comments = _strip_comments(content)
-    passed = "searchParams.get('phone')" not in no_comments and "requireCustomerSession" in no_comments
+    account = _strip_comments(read_file("apps/os-gateway/src/lib/security/customer-order-account.ts"))
+    passed = (
+        "requireCustomerSession(req, true)" in no_comments
+        and "getCustomerOrderAccount(client, user.id)" in no_comments
+        and ".eq('customer_id', account.id)" in no_comments
+        and ".eq('user_id', userId)" in account
+        and "getSupabaseServerAdmin" not in no_comments + account
+        and "customer_phone" not in no_comments
+    )
     return EvalResult(
         name="Sprint D — Order Track IDOR",
         category="Security",
         score=1 if passed else 0,
-        explanation="Order track must require session auth.",
-        evidence="Found." if passed else "Not found."
+        explanation="Order tracking must bind the verified session to its linked customer row.",
+        evidence="Ownership chain present in source." if passed else "Ownership chain missing in source."
     )
 
 def eval_sprint_d_rate_limit_l1_cache() -> EvalResult:

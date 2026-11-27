@@ -187,7 +187,13 @@ export async function middleware(request: NextRequest) {
       }
     }
 
-    if (!isBearerValid && !hasCookie) {
+    // Forward the two buyer routes' SSR cookie transport to their own role
+    // guard. Cookie presence only selects that transport, never an identity.
+    const isBuyerOrderRoute = pathname === '/api/orders/status' || pathname === '/api/orders/track';
+    const hasBuyerSessionCookie = isBuyerOrderRoute && request.cookies.getAll()
+      .some(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name));
+
+    if (!isBearerValid && !hasCookie && !hasBuyerSessionCookie) {
       return NextResponse.json(
         { error: "Unauthorized Access Blocked by Zero-Trust Proxy" }, 
         { status: 401 }

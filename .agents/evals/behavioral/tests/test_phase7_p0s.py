@@ -140,14 +140,15 @@ class TestNewS1CustomersPhoneDrift:
             )
         assert found, "backfill migration missing in every tree"
 
-    def test_orders_status_queries_phone_number(self):
-        code = strip_comments(read("apps/os-gateway/src/app/api/orders/status/route.ts"))
-        assert code, "orders/status route missing"
-        assert ".eq('phone_number'" in code, (
-            "orders/status must look customers up by phone_number — "
-            ".eq('phone',…) has always matched only NULLs (customer-facing "
-            "feature silently broken since 2026-08-18)"
-        )
+    def test_orders_status_uses_session_bound_customer(self):
+        route = strip_comments(read("apps/os-gateway/src/app/api/orders/status/route.ts"))
+        account = strip_comments(read("apps/os-gateway/src/lib/security/customer-order-account.ts"))
+        assert "requireCustomerSession(req, true)" in route
+        assert "getCustomerOrderAccount(client, user.id)" in route
+        assert ".eq('user_id', userId)" in account
+        assert ".eq('customer_id', account.id)" in route
+        assert "getSupabaseServerAdmin" not in route + account
+        assert "phone_number" not in route + account
 
     def test_admin_customers_uses_real_columns(self):
         code = strip_comments(read("apps/os-gateway/src/app/api/admin/customers/route.ts"))
