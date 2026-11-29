@@ -1,0 +1,59 @@
+name: R465 isolated PG17
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Separately authorized stage
+        type: choice
+        options: [inert, c1]
+        required: true
+      approved_workflow_sha:
+        description: Exact landed main SHA on the owner GO receipt (equality check only)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: r465-pg17-single
+  cancel-in-progress: false
+jobs:
+  assess:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.phase == 'inert' && 5 || 20 }}
+    steps:
+      - name: Bind dispatch to the reviewed landing
+        shell: bash
+        env:
+          APPROVED: ${{ inputs.approved_workflow_sha }}
+          WF_SHA: ${{ github.workflow_sha }}
+          WF_REF: ${{ github.workflow_ref }}
+          PHASE: ${{ inputs.phase }}
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$GITHUB_REPOSITORY" == TriAiiag/vertical-apps && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$WF_REF" == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/main' ]]
+          [[ "$APPROVED" =~ ^[0-9a-f]{40}$ && "$APPROVED" == "$WF_SHA" && "$WF_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_ACTOR" == SKJNR && "$GITHUB_TRIGGERING_ACTOR" == SKJNR ]]
+          [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 && "$HOST_KIND" == github-hosted ]]
+          [[ "$PHASE" == inert || "$PHASE" == c1 ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: control
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1feaae374b82a4caff4aef65b8a04b9f0af5376d
+          persist-credentials: false
+          path: baseline
+      - name: Execute bounded stage
+        shell: bash
+        env:
+          PHASE: ${{ inputs.phase }}
+        run: |
+          set -euo pipefail
+          test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C baseline rev-parse HEAD)" = 1feaae374b82a4caff4aef65b8a04b9f0af5376d
+          python3 -I control/ops/r465/host.py "$PHASE"
