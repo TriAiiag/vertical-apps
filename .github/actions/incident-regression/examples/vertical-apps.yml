@@ -1,0 +1,16 @@
+# Add these steps after npm ci in the existing Vertical Apps test job.
+# Keep the job's normal Jest test step.
+steps:
+  - name: List the suites selected by the gateway CI command
+    working-directory: apps/os-gateway
+    shell: bash
+    env:
+      NODE_ENV: test
+      DISCOVERY_FILE: ${{ runner.temp }}/gateway-discovery.json
+    run: npx --no-install jest --silent --maxWorkers=2 --listTests --json > "$DISCOVERY_FILE"
+  - name: Require a known gateway test to remain discoverable
+    uses: ./.github/actions/incident-regression
+    with:
+      mode: discovery
+      test-file: apps/os-gateway/src/__tests__/lib/resilience-logic.test.ts
+      discovery-file: ${{ runner.temp }}/gateway-discovery.json
