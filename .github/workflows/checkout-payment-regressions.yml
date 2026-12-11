@@ -1,0 +1,56 @@
+name: Checkout and payment regression proof
+
+on:
+  push:
+    branches: [main, 'tcl-*-checkout-payment-regressions']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checkout-payment-regressions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    name: Checkout and COD regression proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked verification dependencies
+        working-directory: .github/regression-proof/runtime
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: List suites with the gateway Jest configuration
+        run: node .github/regression-proof/run.cjs discover
+      - name: Verify checkout pricing test discovery
+        uses: ./.github/actions/incident-regression
+        with:
+          mode: discovery
+          test-file: apps/os-gateway/src/__tests__/checkout/canonical-price-regression.test.ts
+          discovery-file: ${{ runner.temp }}/gateway-discovery.json
+      - name: Verify guest COD test discovery
+        uses: ./.github/actions/incident-regression
+        with:
+          mode: discovery
+          test-file: apps/os-gateway/src/__tests__/checkout/cod-persistence-regression.test.ts
+          discovery-file: ${{ runner.temp }}/gateway-discovery.json
+      - name: Prove both tests against their historical bugs with PatchProof
+        run: node .github/regression-proof/run.cjs prove
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: checkout-payment-regression-evidence
+          path: |
+            ${{ runner.temp }}/patchproof-*-report.json
+            ${{ runner.temp }}/gateway-discovery.json
+          if-no-files-found: ignore
+          retention-days: 7

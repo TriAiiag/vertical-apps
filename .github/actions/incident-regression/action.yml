@@ -1,0 +1,26 @@
+name: Incident regression check
+description: Prove a named Node regression test with testdelta and check CI test-file discovery.
+inputs:
+  test-file:
+    description: Exact repository-relative path to the incident regression test.
+    required: true
+  discovery-file:
+    description: Path to the JSON array of test file paths emitted by the normal CI runner.
+    required: true
+  mode:
+    description: Use prove for historical proof and discovery or discovery for ongoing file discovery alone.
+    default: prove
+  base:
+    description: Full SHA of the old commit for proof mode.
+  test-name:
+    description: Exact name of the single top-level node:test case in proof mode.
+  assertion:
+    description: Exact one-line assertion message expected on old code.
+  setup-command:
+    description: Optional trusted workflow command to set up each historical worktree.
+outputs:
+  result:
+    description: PROVEN, DISCOVERED, or a failure code such as CI_NOT_DISCOVERED.
+runs:
+  using: node24
+  main: index.mjs
