@@ -1,0 +1,37 @@
+name: Checkout and payment regression pilot
+
+on:
+  push:
+    branches: [tcl-2026-12-11-incident-proof-pilot]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: incident-proof-pilot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked pilot dependencies
+        working-directory: .github/pilots/incident-proof/runtime
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run PatchProof and TCL on the same checkout and payment scenarios
+        run: node .github/pilots/incident-proof/pilot.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: incident-proof-results
+          path: incident-proof-results.json
+          if-no-files-found: error
+          retention-days: 7
