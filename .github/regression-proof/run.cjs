@@ -24,13 +24,9 @@ const fixtures = [
         key: 'cod-persistence',
         base: 'dc55e6f6b05d6268ff44ef299c2303276a15b0ce',
         file: 'apps/os-gateway/src/__tests__/checkout/cod-persistence-regression.test.ts',
-        expectedMatcher: 'toMatchObject',
-        expected: {
-            p_payment_method: 'COD',
-            p_payment_status: 'COD_PENDING',
-            p_idempotency_key: 'fixture-retry-key',
-            p_razorpay_order_id: null,
-        },
+        expectedMatcher: 'toEqual',
+        expected: ['COD', 'COD_PENDING', 'fixture-retry-key'],
+        old: [null, null, null],
     },
 ];
 

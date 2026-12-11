@@ -41,13 +41,11 @@ it('persists guest COD status and the retry key in the same checkout RPC', async
     });
 
     expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc.mock.calls[0][1]).toMatchObject({
-        p_payment_method: 'COD',
-        p_payment_status: 'COD_PENDING',
-        p_idempotency_key: 'fixture-retry-key',
-        p_razorpay_order_id: null,
-    });
-    expect(rpc.mock.calls[0][0]).toBe('process_guest_checkout');
+    const [rpcName, payload] = rpc.mock.calls[0];
+    expect([payload.p_payment_method, payload.p_payment_status, payload.p_idempotency_key])
+        .toEqual(['COD', 'COD_PENDING', 'fixture-retry-key']);
+    expect(payload.p_razorpay_order_id).toBeNull();
+    expect(rpcName).toBe('process_guest_checkout');
     expect(from).not.toHaveBeenCalled();
     expect(orderId).toBe('fixture-order');
 });
