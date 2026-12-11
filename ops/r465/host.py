@@ -31,13 +31,43 @@ def need(ok, message):
 def proc(args, data=None, env=None, timeout=120):
     return subprocess.run(args, input=data, env=env, capture_output=True, timeout=timeout)
 
-def out(args, **kw):
-    p = proc(args, **kw)
-    need(p.returncode == 0, f"{Path(args[0]).name} rc={p.returncode}")
+def failure_reason(result):
+    # Classify a bounded tail. Never emit raw argv, stdout, stderr or environment.
+    tail = result.stderr[-2048:].lower() + b"\n" + result.stdout[-2048:].lower()
+    for line in tail.splitlines():
+        match = re.fullmatch(rb"block (egress-af_inet6?|socket-af_inet6?|loopback|probe os error) errno=(-?[0-9]{1,5}|none)", line)
+        if match:
+            return line.removeprefix(b"block ").decode("ascii")
+        if line in (
+            b"block probe namespace identity", b"block probe identity", b"block probe privilege drop",
+            b"block unexpected network interface", b"block ipv4 route table unreadable",
+            b"block non-loopback ipv4 route", b"block non-loopback ipv6 route",
+            b"block unexpected external connection af_inet",
+            b"block unexpected external connection af_inet6",
+        ):
+            return line.removeprefix(b"block ").decode("ascii")
+    if result.returncode == 127 or b"executable file not found" in tail:
+        return "executable-not-found"
+    if b"permission denied" in tail or b"operation not permitted" in tail:
+        return "permission-denied"
+    return "command-failed"
+
+
+def out(args, *, step=None, **kw):
+    step = step or Path(args[0]).name
+    try:
+        p = proc(args, **kw)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"BLOCK {step} reason=timeout") from None
+    except OSError as exc:
+        raise SystemExit(f"BLOCK {step} reason=process-start errno={exc.errno}") from None
+    if p.returncode:
+        raise SystemExit(f"BLOCK {step} rc={p.returncode} reason={failure_reason(p)}")
     return p.stdout
 
-def docker(*args, **kw):
-    return out(D + list(args), **kw)
+
+def docker(command, *args, step=None, **kw):
+    return out(D + [command, *args], step=step or f"docker {command}", **kw)
 
 def git(*args):
     return out(["git", "-C", str(BASE), *args])
@@ -103,6 +133,42 @@ def owned(name, label):
         need(obj["Name"]=="/"+name and obj["Image"]==CONFIG and obj["Config"]["Labels"].get("r465.owner")==label.split("=",1)[1],"cleanup identity")
     return ids
 
+PROBE_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+
+
+def namespace_id(pid, step):
+    path = f"/proc/{pid}/ns/net"
+    identity = out(["sudo", "-n", "/usr/bin/stat", "--dereference", "--format=%d:%i", "--", path],
+                   step=step, env=PROBE_ENV, timeout=5).strip()
+    need(re.fullmatch(rb"[0-9]+:[0-9]+", identity), f"{step} invalid namespace identity")
+    return identity.decode("ascii")
+
+
+def run_network_probe(mode, pid):
+    need(mode in ("inert", "postgres"), "probe phase")
+    need(type(pid) is int and pid > 1, "invalid guest PID")
+    host_namespace = namespace_id("self", f"{mode} runner network namespace")
+    guest_namespace = namespace_id(pid, f"{mode} guest network namespace")
+    need(guest_namespace != host_namespace, "guest network namespace equals host")
+    # Only enter the network namespace. Run the trusted host script with no
+    # supplemental groups or capabilities, and send it over stdin.
+    args = [
+        "sudo", "-n", "/usr/bin/nsenter", f"--net=/proc/{pid}/ns/net", "--",
+        "/usr/bin/setpriv", "--reuid=65534", "--regid=65534", "--clear-groups",
+        "--bounding-set=-all", "--inh-caps=-all", "--ambient-caps=-all", "--no-new-privs",
+        "/usr/bin/python3", "-I", "-S", "-", mode, guest_namespace,
+    ]
+    proof = out(args, step=f"{mode} network probe", env=PROBE_ENV,
+                data=(HERE/"net.py").read_bytes(), timeout=10).splitlines()
+    need(namespace_id(pid, f"{mode} guest network namespace recheck") == guest_namespace,
+         "guest network namespace changed")
+    # Linux errno values for ENETUNREACH and EHOSTUNREACH.
+    need(len(proof) == 4 and proof[:2] == [b"namespace identity verified", b"loopback control OK"]
+         and re.fullmatch(rb"numeric egress denied family=AF_INET errno=(101|113)", proof[2])
+         and re.fullmatch(rb"numeric egress denied family=AF_INET6 errno=(101|113)", proof[3]), "probe receipt")
+    return proof
+
+
 def start_and_test(mode):
     preflight()
     nonce=secrets.token_hex(16)
@@ -121,10 +187,10 @@ def start_and_test(mode):
             opts += ["--tmpfs",path+":"+spec]
         opts += ["-e","POSTGRES_PASSWORD",IMAGE,"postgres","-D","/etc/postgresql","-c","cron.database_name=postgres"]
     try:
-        cid=docker(*opts,env=env).decode().strip()
+        cid=docker(*opts, env=env, step=f"{mode} docker launch").decode().strip()
         need(re.fullmatch("[0-9a-f]{64}",cid) and owned(name,label)==[cid],"launch identity")
         def inspect():
-            obj=json.loads(docker("inspect",cid))[0]
+            obj=json.loads(docker("inspect",cid,step=f"{mode} container inspect"))[0]
             h=obj["HostConfig"]
             need(obj["State"]["Running"] and obj["RestartCount"]==0 and obj["Image"]==CONFIG,"guest status")
             need(h["NetworkMode"]=="none" and not h["Privileged"] and not h["PortBindings"] and not h["Binds"] and not h["CapAdd"],"guest isolation")
@@ -138,9 +204,13 @@ def start_and_test(mode):
             if inert:
                 cfg=obj["Config"]
                 need(h["ReadonlyRootfs"] and set(h["CapDrop"])=={"ALL"} and cfg["User"]=="65534:65534" and cfg["Healthcheck"]["Test"]==["NONE"] and cfg["Entrypoint"]==["/bin/sh"],"inert process")
+            pid = obj["State"]["Pid"]
+            need(type(pid) is int and pid > 1, f"{mode} invalid guest PID")
+            return pid
         inspect()
         missing=proc(D+["exec",cid,"/__r465_missing_binary__"])
-        need(missing.returncode in (126,127) and b"/__r465_missing_binary__" in missing.stderr+missing.stdout and any(s in missing.stderr+missing.stdout for s in (b"no such file",b"not found")),"missing executable control")
+        need(missing.returncode in (126,127) and b"/__r465_missing_binary__" in missing.stderr+missing.stdout and any(s in missing.stderr+missing.stdout for s in (b"no such file",b"not found")), f"{mode} missing executable control rc={missing.returncode}")
+        print("missing executable control OK", mode, flush=True)
         if not inert:
             end=time.monotonic()+90
             while True:
@@ -150,10 +220,10 @@ def start_and_test(mode):
                 need(p.returncode in (1,2) and time.monotonic()<end,"PG17 readiness")
                 time.sleep(2)
         def network():
-            inspect()
-            proof=docker("exec","-i",cid,"python3","-","inert" if inert else "postgres",data=(HERE/"net.py").read_bytes()).decode().splitlines()
-            need(len(proof)==3 and proof[0]=="loopback control OK" and all(re.fullmatch(r"numeric egress denied family=AF_INET6? errno=[0-9]+",line) for line in proof[1:]),"probe receipt")
-            print(*proof,sep="\n",flush=True)
+            pid = inspect()
+            proof = run_network_probe("inert" if inert else "postgres", pid)
+            need(inspect() == pid, f"{mode} guest PID changed")
+            print(*(line.decode("ascii") for line in proof), sep="\n", flush=True)
             print("loopback + IPv4/IPv6 isolation proved",mode,flush=True)
         network()
         if not inert:
@@ -173,7 +243,7 @@ def start_and_test(mode):
                     diag=proc(D+["logs","--tail","200",ids[0]],timeout=10)
                     print("last 200 log lines: rc",diag.returncode,"ERROR count",(diag.stderr+diag.stdout).count(b"ERROR:"),"FATAL count",(diag.stderr+diag.stdout).count(b"FATAL:"),flush=True)
             finally:
-                docker("rm","-f",ids[0])
+                docker("rm","-f",ids[0],step=f"{mode} owned container removal")
         need(not owned(name,label),"owned container remains")
         print("verified cleanup",mode,flush=True)
 
