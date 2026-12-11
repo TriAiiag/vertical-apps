@@ -1,0 +1,285 @@
+import hashlib
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BASE = Path("baseline").resolve()
+SHA = "1feaae374b82a4caff4aef65b8a04b9f0af5376d"
+TREE = "0b59795952508894a989d78359c8334c9e2ba8b5"
+MANIFEST = "9165e88af5f6857330bea5b254ee8bab3b9a96fd63880582b46c674aa5b02414"
+INDEX = "sha256:7bd84e6a1d5322c7b864b9751873a0ac50f48df3f20a776e88114eadb2948fc0"
+CHILD = "sha256:5a213ad5fa0885bade074ce9c2835970a5ed59a813fb9019550041736d1bb85b"
+CONFIG = "sha256:e92d5bc95e29359dfec4a9d2ed6002b5c85240f0155b9a7d9264fa0b31d33aef"
+IMAGE = "docker.io/supabase/postgres:17.11.0.011@" + INDEX
+DATA = "/var/lib/postgresql/data"
+D = ["docker", "--context", "default"]
+TMP = {DATA: "rw,size=1g", "/tmp": "rw,size=256m", "/var/run/postgresql": "rw,size=64m"}
+GIB = 1024**3
+
+def need(ok, message):
+    if not ok:
+        raise SystemExit("BLOCK " + message)
+
+def proc(args, data=None, env=None, timeout=120):
+    return subprocess.run(args, input=data, env=env, capture_output=True, timeout=timeout)
+
+def out(args, **kw):
+    p = proc(args, **kw)
+    need(p.returncode == 0, f"{Path(args[0]).name} rc={p.returncode}")
+    return p.stdout
+
+def docker(*args, **kw):
+    return out(D + list(args), **kw)
+
+def git(*args):
+    return out(["git", "-C", str(BASE), *args])
+
+def preflight():
+    os_release=Path("/etc/os-release").read_text().splitlines()
+    need("ID=ubuntu" in os_release and 'VERSION_ID="24.04"' in os_release and os.uname().machine=="x86_64","runner image")
+    need(not any(k in os.environ for k in ("DOCKER_HOST","DOCKER_CONTEXT","DOCKER_TLS_VERIFY","DOCKER_CERT_PATH","DOCKER_API_VERSION","POSTGRES_PASSWORD")), "ambient override")
+    need(json.loads(docker("context","inspect","default"))[0]["Endpoints"]["docker"]["Host"] == "unix:///var/run/docker.sock", "local socket")
+    info = json.loads(docker("info","--format","{{json .}}"))
+    need(info["OSType"] == "linux" and info["Architecture"] in ("x86_64","amd64") and info["MemTotal"] >= 3*GIB, "daemon")
+    avail = int(re.search(r"^MemAvailable:\s+(\d+) kB",Path("/proc/meminfo").read_text(),re.M)[1])*1024
+    need(avail >= 3*GIB, "MemAvailable")
+    # Only accept demonstrably native, non-quota-limited overlay2 on a block filesystem.
+    root = info["DockerRootDir"]
+    need(root.startswith("/") and info["Driver"] == "overlay2", "unreviewed image store")
+    fs = json.loads(out(["sudo","-n","findmnt","--json","-T",root,"-o","SOURCE,FSTYPE,OPTIONS"]))["filesystems"][0]
+    need(fs["source"].startswith("/dev/") and fs["fstype"] in ("ext4","xfs"), "image backing")
+    need(not any("quota" in x and x != "noquota" for x in fs["options"].split(",")), "backing quota")
+    free = int(out(["sudo","-n","df","-B1","--output=avail",root]).splitlines()[-1])
+    need(free >= 5*GIB and free >= 2*GIB, "native shared backing/image headroom")
+    print(f"preflight host_available={avail} daemon_total={info['MemTotal']} native_store_available={free}", flush=True)
+
+def registry_manifest(digest, token):
+    req = urllib.request.Request("https://registry-1.docker.io/v2/supabase/postgres/manifests/"+digest,
+        headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json,application/vnd.docker.distribution.manifest.list.v2+json"})
+    with urllib.request.urlopen(req,timeout=15) as resp:
+        data = resp.read(2_000_001)
+    need(len(data)<=2_000_000 and "sha256:"+hashlib.sha256(data).hexdigest()==digest,"registry digest")
+    return json.loads(data)
+
+def acquire():
+    with urllib.request.urlopen("https://auth.docker.io/token?service=registry.docker.io&scope=repository:supabase/postgres:pull",timeout=15) as resp:
+        token = json.load(resp)["token"]
+    index = registry_manifest(INDEX, token)
+    descriptors = index.get("manifests")
+    need(isinstance(descriptors, list), "manifest index")
+    children = []
+    for descriptor in descriptors:
+        need(isinstance(descriptor, dict), "manifest descriptor")
+        annotations = descriptor.get("annotations", {})
+        platform = descriptor.get("platform", {})
+        need(isinstance(annotations, dict) and isinstance(platform, dict), "manifest metadata")
+        if annotations.get("vnd.docker.reference.type") == "attestation-manifest":
+            continue
+        if platform.get("os") == "linux" and platform.get("architecture") == "amd64":
+            children.append(descriptor.get("digest"))
+    need(children == [CHILD], "unique pinned linux/amd64 child")
+    need(registry_manifest(CHILD, token)["config"]["digest"] == CONFIG, "pinned config")
+    docker("pull","--platform","linux/amd64",IMAGE)
+    img = json.loads(docker("image","inspect",IMAGE))[0]
+    cfg = img["Config"]
+    need(img["Id"]==CONFIG and img["Os"]=="linux" and img["Architecture"]=="amd64","image identity")
+    need(cfg["Entrypoint"]==["docker-entrypoint.sh"] and cfg["Cmd"]==["postgres","-D","/etc/postgresql"] and not cfg.get("Volumes"),"image defaults")
+    need([x for x in cfg["Env"] if x.startswith("PGDATA=")]==["PGDATA="+DATA],"PGDATA")
+
+def owned(name, label):
+    ids = docker("ps","-aq","--no-trunc","--filter","name=^/"+name+"$").decode().split()
+    tagged = docker("ps","-aq","--no-trunc","--filter","label="+label).decode().split()
+    need(ids==tagged and len(ids)<=1,"ownership collision")
+    if ids:
+        obj=json.loads(docker("inspect",ids[0]))[0]
+        need(obj["Name"]=="/"+name and obj["Image"]==CONFIG and obj["Config"]["Labels"].get("r465.owner")==label.split("=",1)[1],"cleanup identity")
+    return ids
+
+def start_and_test(mode):
+    preflight()
+    nonce=secrets.token_hex(16)
+    name="r465-"+mode+"-"+nonce
+    label="r465.owner="+nonce
+    need(not owned(name,label),"name in use")
+    inert=mode=="inert"
+    opts=["run","-d","--name",name,"--label",label,"--platform","linux/amd64","--pull=never","--network","none","--security-opt","no-new-privileges:true"]
+    env=os.environ.copy()
+    if inert:
+        opts += ["--no-healthcheck","--read-only","--user","65534:65534","--cap-drop","ALL","--cpus=1","--memory=128m","--entrypoint","/bin/sh",IMAGE,"-ec","sleep 180"]
+    else:
+        env["POSTGRES_PASSWORD"]=secrets.token_hex(32)
+        opts += ["--cpus=2","--memory=2g","--shm-size=256m"]
+        for path, spec in TMP.items():
+            opts += ["--tmpfs",path+":"+spec]
+        opts += ["-e","POSTGRES_PASSWORD",IMAGE,"postgres","-D","/etc/postgresql","-c","cron.database_name=postgres"]
+    try:
+        cid=docker(*opts,env=env).decode().strip()
+        need(re.fullmatch("[0-9a-f]{64}",cid) and owned(name,label)==[cid],"launch identity")
+        def inspect():
+            obj=json.loads(docker("inspect",cid))[0]
+            h=obj["HostConfig"]
+            need(obj["State"]["Running"] and obj["RestartCount"]==0 and obj["Image"]==CONFIG,"guest status")
+            need(h["NetworkMode"]=="none" and not h["Privileged"] and not h["PortBindings"] and not h["Binds"] and not h["CapAdd"],"guest isolation")
+            need(set(obj["NetworkSettings"]["Networks"])=={"none"} and not any((obj["NetworkSettings"]["Ports"] or {}).values()),"network attachment")
+            need("no-new-privileges:true" in h["SecurityOpt"] and h["Memory"]==(128*1024**2 if inert else 2*GIB),"caps")
+            need((h["Tmpfs"] if h.get("Tmpfs") else {})==({} if inert else TMP),"tmpfs limits")
+            need(all(m["Type"]=="tmpfs" and not inert and m["Destination"] in TMP for m in obj["Mounts"]),"unexpected mount")
+            need(h["NanoCpus"]==(1 if inert else 2)*10**9 and not h["PublishAllPorts"] and not h["Devices"] and not h.get("DeviceRequests"),"resource/device controls")
+            if not inert:
+                need(h["ShmSize"]==256*1024**2,"shm size")
+            if inert:
+                cfg=obj["Config"]
+                need(h["ReadonlyRootfs"] and set(h["CapDrop"])=={"ALL"} and cfg["User"]=="65534:65534" and cfg["Healthcheck"]["Test"]==["NONE"] and cfg["Entrypoint"]==["/bin/sh"],"inert process")
+        inspect()
+        missing=proc(D+["exec",cid,"/__r465_missing_binary__"])
+        need(missing.returncode in (126,127) and b"/__r465_missing_binary__" in missing.stderr+missing.stdout and any(s in missing.stderr+missing.stdout for s in (b"no such file",b"not found")),"missing executable control")
+        if not inert:
+            end=time.monotonic()+90
+            while True:
+                p=proc(D+["exec",cid,"pg_isready","-h","127.0.0.1","-p","5432","-U","postgres","-d","postgres"],timeout=5)
+                if p.returncode==0:
+                    break
+                need(p.returncode in (1,2) and time.monotonic()<end,"PG17 readiness")
+                time.sleep(2)
+        def network():
+            inspect()
+            proof=docker("exec","-i",cid,"python3","-","inert" if inert else "postgres",data=(HERE/"net.py").read_bytes()).decode().splitlines()
+            need(len(proof)==3 and proof[0]=="loopback control OK" and all(re.fullmatch(r"numeric egress denied family=AF_INET6? errno=[0-9]+",line) for line in proof[1:]),"probe receipt")
+            print(*proof,sep="\n",flush=True)
+            print("loopback + IPv4/IPv6 isolation proved",mode,flush=True)
+        network()
+        if not inert:
+            run_c1(cid,network)
+            network()
+            logs=proc(D+["logs",cid])
+            need(logs.returncode==0,"daemon logs unavailable")
+            print("log bytes",len(logs.stdout)+len(logs.stderr),"PANIC count",(logs.stdout+logs.stderr).count(b"PANIC:"))
+            need(b"PANIC:" not in logs.stdout+logs.stderr,"database panic")
+    finally:
+        ids=owned(name,label)
+        if ids:
+            try:
+                if not inert:
+                    state=json.loads(docker("inspect","--format","{{json .State}}",ids[0]))
+                    print("final state",state["Status"],"oom",state["OOMKilled"],flush=True)
+                    diag=proc(D+["logs","--tail","200",ids[0]],timeout=10)
+                    print("last 200 log lines: rc",diag.returncode,"ERROR count",(diag.stderr+diag.stdout).count(b"ERROR:"),"FATAL count",(diag.stderr+diag.stdout).count(b"FATAL:"),flush=True)
+            finally:
+                docker("rm","-f",ids[0])
+        need(not owned(name,label),"owned container remains")
+        print("verified cleanup",mode,flush=True)
+
+def session(cid, login, sql):
+    need(login in {"postgres","supabase_admin","r465_a","r465_b","r465_anon","r465_svc"},"login")
+    args=D+["exec","-i",cid,"/bin/sh","-ec",
+        'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql -X -w -Aqt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -P pager=off -h 127.0.0.1 -d postgres -U "$1" -f -',"psql",login]
+    return proc(args,data=sql if isinstance(sql,bytes) else sql.encode(),timeout=180)
+
+def states(p):
+    return re.findall(rb"(?:ERROR|FATAL|PANIC):\s+([A-Z0-9]{5}):",p.stderr)
+
+def query(cid,sql,login="postgres"):
+    p=session(cid,login,sql)
+    need(p.returncode==0 and not states(p),f"SQL rc={p.returncode} states={states(p)}")
+    return p.stdout.decode().strip()
+
+def scalar(cid,expr,login="postgres"):
+    return query(cid,"SELECT "+expr+";",login)
+
+def absent_safe(cid,relation,column):
+    # Only constant relation names and projection strings from this module.
+    if scalar(cid,"to_regclass('"+relation+"') IS NULL")=="t":
+        return "absent"
+    return query(cid,"SELECT "+column+" FROM "+relation+";")
+
+def topology(cid):
+    for login in ("postgres","supabase_admin"):
+        need(scalar(cid,"session_user||'/'||current_user||'/'||current_database()",login)==login+"/"+login+"/postgres","direct login "+login)
+    roles=query(cid,"SELECT rolname,rolsuper,rolcreaterole,rolcanlogin,rolbypassrls,rolinherit FROM pg_roles WHERE rolname IN ('postgres','supabase_admin','authenticator','authenticated','anon','service_role','pg_database_owner') ORDER BY 1;")
+    need(len(roles.splitlines())==7,"role catalog count")
+    print("direct identities postgres/postgres; supabase_admin/supabase_admin; migration runner postgres; database postgres",flush=True)
+    print("K2 roles",roles,"owner",scalar(cid,"pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()"))
+    print("K2 grants",query(cid,"SELECT pg_get_userbyid(member), pg_get_userbyid(roleid),pg_get_userbyid(grantor),admin_option,inherit_option,set_option FROM pg_auth_members WHERE member IN ('postgres'::regrole,'supabase_admin'::regrole,'authenticator'::regrole) ORDER BY 1,2,3;"))
+    need(scalar(cid,"rolbypassrls FROM pg_roles WHERE rolname='service_role'")=="t","service_role boundary")
+
+def ledger(cid):
+    return absent_safe(cid,"supabase_migrations.schema_migrations","coalesce(string_agg(version::text,',' ORDER BY version),'empty')")
+
+def check_catalog(cid, before):
+    topology(cid)
+    need(scalar(cid,"current_setting('server_version_num')::int / 10000")== "17","major")
+    need(scalar(cid,"current_setting('cron.database_name')")=="postgres","cron database")
+    print("shared_preload_libraries",scalar(cid,"current_setting('shared_preload_libraries')"))
+    need(scalar(cid,"count(*) FROM pg_namespace WHERE nspname IN ('auth','extensions','public')")=="3","schemas")
+    need(scalar(cid,"to_regclass('auth.users') IS NOT NULL AND to_regprocedure('auth.uid()') IS NOT NULL AND to_regprocedure('auth.role()') IS NOT NULL")=="t","auth native bootstrap")
+    need(scalar(cid,"coalesce(current_setting('app.cron_secret',true),'')=''")=="t","cron GUC")
+    names="('postgis','vector','pg_cron','pg_net')"
+    need(scalar(cid,"count(*) FROM pg_available_extensions WHERE name IN "+names)=="4","available extensions")
+    if before:
+        need(absent_safe(cid,"cron.job","count(*)") in ("absent","0") and scalar(cid,"to_regclass('public.app_secrets') IS NULL")=="t","pristine catalog")
+        return
+    installed=query(cid,"SELECT extname,extversion,extnamespace::regnamespace FROM pg_extension WHERE extname IN "+names+" ORDER BY 1;")
+    need(len(installed.splitlines())==4,"installed extensions")
+    print("installed",installed)
+    need(scalar(cid,"count(*) FROM public.app_secrets WHERE key='cron_secret'")=="0","secret rows")
+    names_expected={"money-fast-payment-expiry","money-fast-process-refunds","money-mid-release-escrow","money-mid-payout-drain","money-slow-payout-reconciliation","money-slow-ledger-assert","money-slow-dlq-monitor","money-slow-activate-payout-upi","money-digest-payout-digest"}
+    jobs=query(cid,"SELECT jobname FROM cron.job WHERE active ORDER BY 1;").splitlines()
+    need(len(jobs)==9 and set(jobs)==names_expected,"cron job inventory")
+    sig="public.cron_get_lane(text)"
+    need(scalar(cid,"prosecdef AND (proconfig @> ARRAY['search_path=\"\"']) FROM pg_proc WHERE oid='"+sig+"'::regprocedure")=="t","definer/path")
+    acl=query(cid,"SELECT DISTINCT CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(proacl,acldefault('f',proowner))) a WHERE p.oid='"+sig+"'::regprocedure AND privilege_type='EXECUTE' ORDER BY 1;").splitlines()
+    need(set(acl)=={"postgres","service_role"},"cron EXECUTE allowlist")
+    need(scalar(cid,"has_function_privilege('service_role','"+sig+"','EXECUTE') AND NOT has_function_privilege('anon','"+sig+"','EXECUTE') AND NOT has_function_privilege('authenticated','"+sig+"','EXECUTE')")=="t","effective cron privilege")
+    need(scalar(cid,"bool_and(relrowsecurity) FROM pg_class WHERE oid IN ('public.farmers'::regclass,'public.customers'::regclass)")=="t","RLS setup")
+    def net_counts():
+        return [absent_safe(cid,r,"count(*)") for r in ("net.http_request_queue","net._http_response")]
+    prior=net_counts()
+    need("absent" not in prior,"net catalog")
+    p=session(cid,"postgres","SELECT public.cron_get_lane('payment-expiry');")
+    need(p.returncode==3 and states(p)==[b"55000"] and net_counts()==prior,"missing-secret control")
+    print("cron active",len(jobs),"net queue/responses",prior,"cron run status counts",query(cid,"SELECT status,count(*) FROM cron.job_run_details GROUP BY status ORDER BY status;"))
+
+def run_c1(cid,network):
+    roots=[git("rev-parse",SHA+":"+p).decode().strip() for p in ("supabase/migrations","apps/os-gateway/supabase/migrations")]
+    need(roots==[TREE,TREE],"mirror trees")
+    rows=[]
+    for line in git("ls-tree",TREE).decode("ascii").splitlines():
+        m=re.fullmatch(r"100644 blob ([0-9a-f]{40})\t(\d{14}_[\w-]+\.sql)",line,re.ASCII)
+        need(m is not None,"tree entry")
+        rows.append(m.groups())
+    need(len(rows)==87 and hashlib.sha256("".join(f"{b}  {n}\n" for b,n in rows).encode()).hexdigest()==MANIFEST,"manifest")
+    subset=[row for row in rows if "20261014000000"<=row[1][:14]<="20261103000001"]
+    need(len(subset)==23,"subset")
+    check_catalog(cid,True)
+    initial=ledger(cid)
+    for stage,selection in (("R1",rows),("R2",subset)):
+        network()
+        for i,(blob,name) in enumerate(selection,1):
+            print(stage,i,"START",blob,name,flush=True)
+            p=session(cid,"postgres",git("cat-file","blob",blob))
+            print(stage,i,"END",name,"rc",p.returncode,"SQLSTATE",states(p),flush=True)
+            need(p.returncode==0 and not states(p),"first migration failure; downstream unrun")
+        check_catalog(cid,False)
+        after=ledger(cid)
+        need(after==initial,"ledger drift")
+        print(stage,"ledger",after,"out-of-band applied",len(selection),flush=True)
+
+if __name__=="__main__":
+    need(len(sys.argv)==2 and sys.argv[1] in ("inert","c1"),"phase")
+    def interrupt(signum, frame):
+        raise SystemExit("interrupted "+str(signum))
+    signal.signal(signal.SIGTERM,interrupt)
+    signal.signal(signal.SIGINT,interrupt)
+    preflight()
+    acquire()
+    start_and_test("inert")
+    if sys.argv[1]=="c1":
+        start_and_test("c1")
