@@ -5,6 +5,37 @@ import { toast } from "react-hot-toast";
 import { FileText, Video, MapPin, ShieldCheck, CheckCircle, Clock, Users, ArrowRight, FileBadge, Upload, Loader2 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
+// =====================================================================
+// WO-IC-001 FINAL (T4) — W5: the four farmer-table browser writes
+// (referral_code_used | passbook_url | geofence_waypoints+geofence_set_at |
+// kyf_status/agristack_id/submitted_at) now go exclusively through the
+// admin-gated, validated, CSRF-checked server lane:
+//   POST /api/admin/farmers/[id]/verification
+// Storage uploads remain client-side (they write no farmer-table rows).
+// Authority: #145/7196510756 (W5), #145/7198295045.
+// =====================================================================
+
+async function postVerificationAction(
+    farmerId: string,
+    body: Record<string, unknown>
+): Promise<{ ok: boolean; error?: string }> {
+    try {
+        const res = await fetch(`/api/admin/farmers/${farmerId}/verification`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            return { ok: false, error: data?.error || `Request failed (${res.status})` };
+        }
+        return { ok: true };
+    } catch (err: any) {
+        return { ok: false, error: err?.message || "Network error" };
+    }
+}
+
 export function FarmerVerificationForm({ farmerId }: { farmerId?: string }) {
     const [status, setStatus] = useState<'none' | 'pending' | 'verified'>('none');
     const [referralInput, setReferralInput] = useState('');
@@ -52,19 +83,17 @@ export function FarmerVerificationForm({ farmerId }: { farmerId?: string }) {
     // Handle referral ID submission
     const handleReferralSubmit = async () => {
         if (!referralInput.trim()) return;
-        try {
-            if (farmerId) {
-                await supabase
-                    .from('farmers')
-                    .update({ referral_code_used: referralInput.trim() })
-                    .eq('id', farmerId);
-            }
-            toast.success(`Referral code "${referralInput}" saved. If the referring farmer is verified, your application will be fast-tracked.`);
-            setShowReferralInput(false);
-        } catch (err) {
-            console.error('Referral save failed:', err);
-            toast.error('Could not save referral code. Please try again.');
+        if (!farmerId) return;
+        const result = await postVerificationAction(farmerId, {
+            action: "referral",
+            referral_code_used: referralInput.trim(),
+        });
+        if (!result.ok) {
+            toast.error(result.error || "Could not save referral code. Please try again.");
+            return;
         }
+        toast.success(`Referral code "${referralInput}" saved. If the referring farmer is verified, your application will be fast-tracked.`);
+        setShowReferralInput(false);
     };
 
     // Handle passbook upload
@@ -81,10 +110,15 @@ export function FarmerVerificationForm({ farmerId }: { farmerId?: string }) {
             const { data: urlData } = supabase.storage.from('farm-media').getPublicUrl(data.path);
             setUploadedPassbook(urlData.publicUrl);
             if (farmerId) {
-                await supabase
-                    .from('farmers')
-                    .update({ passbook_url: urlData.publicUrl })
-                    .eq('id', farmerId);
+                // 🔐 WO-IC-001 (W5): server-side checked write (admin lane).
+                const result = await postVerificationAction(farmerId, {
+                    action: "passbook",
+                    passbook_url: urlData.publicUrl,
+                });
+                if (!result.ok) {
+                    toast.error(result.error || 'Passbook record could not be saved.');
+                    return;
+                }
             }
             toast.success('Passbook uploaded successfully!');
         } catch (err) {
@@ -139,10 +173,15 @@ export function FarmerVerificationForm({ farmerId }: { farmerId?: string }) {
         }
         try {
             if (farmerId) {
-                await supabase
-                    .from('farmers')
-                    .update({ geofence_waypoints: waypoints, geofence_set_at: new Date().toISOString() })
-                    .eq('id', farmerId);
+                // 🔐 WO-IC-001 (W5): server-side checked write (admin lane).
+                const result = await postVerificationAction(farmerId, {
+                    action: "geofence",
+                    waypoints,
+                });
+                if (!result.ok) {
+                    toast.error(result.error || 'Could not save your farm boundary.');
+                    return;
+                }
             }
             toast.success(`Perimeter walk complete! ${waypoints.length} GPS points saved as your farm boundary.`);
         } catch (err) {
@@ -156,14 +195,16 @@ export function FarmerVerificationForm({ farmerId }: { farmerId?: string }) {
         setIsSubmitting(true);
         try {
             if (farmerId) {
-                await supabase
-                    .from('farmers')
-                    .update({
-                        kyf_status: 'pending_review',
-                        agristack_id: agristackId || null,
-                        submitted_at: new Date().toISOString(),
-                    })
-                    .eq('id', farmerId);
+                // 🔐 WO-IC-001 (W5): server-side checked write (admin lane);
+                // submitted_at is stamped server-side, never client-supplied.
+                const result = await postVerificationAction(farmerId, {
+                    action: "submit",
+                    agristack_id: agristackId || "",
+                });
+                if (!result.ok) {
+                    toast.error(result.error || 'Submission failed. Please try again.');
+                    return;
+                }
             }
             setStatus('pending');
         } catch (err) {

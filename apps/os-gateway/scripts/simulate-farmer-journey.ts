@@ -1,3 +1,17 @@
+
+// 🔐 WO-IC-001 FINAL (T4) — W5 disposable-target fence (#145/7196510756).
+// This script mutates farmer/order data with the service role. It must
+// NEVER run against a live or production database. Fail-closed: it exits
+// unless the operator explicitly sets TH_DISPOSABLE_TARGET=disposable,
+// which must only ever be done for a disposable fixture database.
+if (process.env.TH_DISPOSABLE_TARGET !== 'disposable') {
+    console.error(
+        '[fence] refuse-to-run (WO-IC-001): TH_DISPOSABLE_TARGET is not "disposable". ' +
+        'This script may only run against a disposable fixture database.'
+    );
+    process.exit(1);
+}
+
 import * as dotenv from 'dotenv';
 import path from 'path';
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
