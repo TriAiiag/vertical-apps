@@ -84,6 +84,72 @@ export const Money = {
   },
 
   /**
+   * Exact-decimal percentage discount (GPT r256 residual 2).
+   *
+   * Computes ROUND(amount * percent / 100) in EXACT decimal arithmetic,
+   * bit-for-bit matching the SQL re-derivation
+   * `ROUND(subtotal * discount_value / 100)` in PostgreSQL NUMERIC
+   * (half away from zero; inputs are non-negative here, so half-up).
+   *
+   * WHY: `Math.round(amount * percent / 100)` multiplies integer paise by a
+   * binary float64 percentage first. 1.15 is stored below its decimal value,
+   * so 3000p * 1.15 = 3449.9999999999995 → 34p, while NUMERIC derives
+   * 3450 / 100 = 34.5 → ROUND = 35p. The database then rejects the
+   * mismatched re-derivation (PRICE_MISMATCH): fail-closed, but a legitimate
+   * checkout is refused. Integer-first arithmetic (F-3) closed this only for
+   * INTEGER percentages; fractional coupon rates need full decimal exactness.
+   *
+   * HOW: the percent is re-parsed from its shortest round-trip decimal
+   * string ("1.15" stays "1.15" — a PostgREST JSON number round-trips to
+   * the same digits for every realistic coupon rate), scaled to an integer
+   * numerator/denominator, and divided in BigInt with half-up rounding.
+   * Percentages needing more than 12 decimal places, negative values,
+   * non-finite values, or scientific notation (>1e21 magnitude) fail LOUD
+   * (misconfigured coupon data must not silently misprice checkout).
+   *
+   * Example: percentageDiscount(3000p, 1.15) = 35p (float math said 34p)
+   */
+  percentageDiscount: (amount: Paise, percent: number): Paise => {
+    assertPaise(amount, "amount");
+    if (typeof percent !== "number" || !Number.isFinite(percent)) {
+      throw new RangeError(
+        `[Money] percentageDiscount: percent must be a finite number, got ${percent}`
+      );
+    }
+    if (percent < 0) {
+      throw new RangeError(
+        `[Money] percentageDiscount: percent cannot be negative, got ${percent}`
+      );
+    }
+    if (percent === 0) {
+      return 0 as Paise;
+    }
+    const s = String(percent);
+    const m = /^(\d+)(?:\.(\d{1,12}))?$/.exec(s);
+    if (!m) {
+      throw new RangeError(
+        `[Money] percentageDiscount: unsupported percent notation "${s}" (scientific notation or >12 decimals — misconfigured coupon)`
+      );
+    }
+    const frac = m[2] ?? "";
+    // BigInt() constructor calls, not literals: the app targets ES2017 for
+    // the browser bundle (TS2737 forbids `100n` below ES2020) — this
+    // primitive is SERVER-ONLY (checkout-service + coupons/apply API route
+    // on Node 20), where BigInt has existed since Node 10.4.
+    const numerator = BigInt(m[1] + frac);
+    const denominator = BigInt(100) * BigInt(10) ** BigInt(frac.length); // always even: 100 | den
+    // Half-up for non-negative values: add half the denominator, then floor.
+    const quotient = (BigInt(amount) * numerator + denominator / BigInt(2)) / denominator;
+    const result = Number(quotient);
+    if (!Number.isSafeInteger(result)) {
+      throw new RangeError(
+        `[Money] percentageDiscount: result exceeded safe integer limits.`
+      );
+    }
+    return result as Paise;
+  },
+
+  /**
    * Largest-share-first allocation — splits an amount across multiple
    * recipients using integer arithmetic. No paise is ever lost.
    *

@@ -1,0 +1,1101 @@
+/tmp/pgdata-parent/sock:55432 - accepting connections
+DROP DATABASE
+CREATE DATABASE
+DO
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+CREATE SCHEMA
+GRANT
+CREATE TABLE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+GRANT
+CREATE SCHEMA
+GRANT
+CREATE TABLE
+CREATE FUNCTION
+GRANT
+CREATE TABLE
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:30: NOTICE:  trigger "on_auth_user_created" for relation "auth.users" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:36: NOTICE:  policy "Own profile" for relation "profiles" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:38: NOTICE:  policy "Service role" for relation "profiles" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:71: NOTICE:  policy "Farmer owns record" for relation "farmers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:73: NOTICE:  policy "Service role farmers" for relation "farmers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:153: NOTICE:  trigger "on_customer_profile_created" for relation "profiles" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260730000000_init_schema.sql:208: NOTICE:  trigger "orders_set_week_start" for relation "orders" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE FUNCTION
+CREATE TABLE
+CREATE VIEW
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+OK   1  20260730000000_init_schema.sql
+CREATE TABLE
+ALTER TABLE
+CREATE POLICY
+CREATE POLICY
+CREATE POLICY
+OK   2  20260805000001_wishlist.sql
+CREATE TABLE
+ALTER TABLE
+CREATE POLICY
+CREATE POLICY
+CREATE POLICY
+CREATE POLICY
+OK   3  20260805000002_address_book.sql
+CREATE TABLE
+ALTER TABLE
+CREATE POLICY
+OK   4  20260805000003_coupons.sql
+ALTER TABLE
+UPDATE 0
+ALTER TABLE
+ALTER TABLE
+UPDATE 0
+ALTER TABLE
+OK   5  20260805000004_identity_migration.sql
+DROP POLICY
+DROP POLICY
+DROP POLICY
+DROP POLICY
+ALTER TABLE
+CREATE POLICY
+OK   6  20260805000005_address_book_rls.sql
+psql:/home/z/my-project/repo/supabase/migrations/20260805000006_products_unit_rename.sql:4: NOTICE:  column "unit" of relation "products" already exists, skipping
+ALTER TABLE
+DO
+UPDATE 0
+ALTER TABLE
+CREATE FUNCTION
+OK   7  20260805000006_products_unit_rename.sql
+CREATE TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260805000007_escrow_refund_queue.sql:19: NOTICE:  column "retry_count" of relation "escrow_ledger" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260805000007_escrow_refund_queue.sql:19: NOTICE:  column "error_log" of relation "escrow_ledger" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260805000007_escrow_refund_queue.sql:19: NOTICE:  column "processed_at" of relation "escrow_ledger" already exists, skipping
+ALTER TABLE
+CREATE INDEX
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   8  20260805000007_escrow_refund_queue.sql
+CREATE TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260805000008_voice_signatures_crypto_keys.sql:21: NOTICE:  column "updated_at" of relation "voice_signatures" already exists, skipping
+ALTER TABLE
+COMMENT
+COMMENT
+COMMENT
+OK   9  20260805000008_voice_signatures_crypto_keys.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+OK   10  20260807000000_coupon_reservations.sql
+DROP POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:6: NOTICE:  policy "Owner reads own profile" for relation "public.profiles" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:11: NOTICE:  policy "Owner updates own profile" for relation "public.profiles" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+DROP POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:18: NOTICE:  policy "Farmer reads own record" for relation "public.farmers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:23: NOTICE:  policy "Farmer updates own record" for relation "public.farmers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:37: NOTICE:  policy "address_book_service_role" for relation "public.address_book" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:37: NOTICE:  policy "User owns addresses" for relation "public.address_book" does not exist, skipping
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:48: NOTICE:  policy "wishlists_service_role" for relation "public.wishlists" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260807100000_harden_rls_policies.sql:48: NOTICE:  policy "User owns wishlist" for relation "public.wishlists" does not exist, skipping
+DO
+OK   11  20260807100000_harden_rls_policies.sql
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   12  20260810000000_cancel_order_rpc.sql
+CREATE TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260810000001_family_members.sql:18: NOTICE:  policy "Farmers manage own family members" for relation "public.family_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+OK   13  20260810000001_family_members.sql
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260811000000_wallet_ledgers.sql:37: NOTICE:  policy "Farmers read own wallet" for relation "public.wallets" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260811000000_wallet_ledgers.sql:40: NOTICE:  policy "Farmers read own transactions" for relation "public.wallet_transactions" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260811000000_wallet_ledgers.sql:44: NOTICE:  policy "Ledger admin only" for relation "public.wallet_ledgers" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+OK   14  20260811000000_wallet_ledgers.sql
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   15  20260812000000_ledger_imbalance_rpc.sql
+ALTER TABLE
+CREATE INDEX
+COMMENT
+COMMENT
+OK   16  20260812100004_payout_upi_cooling.sql
+CREATE TABLE
+ALTER TABLE
+CREATE INDEX
+OK   17  20260812100005_media_moderation.sql
+CREATE TABLE
+ALTER TABLE
+CREATE POLICY
+CREATE POLICY
+CREATE FUNCTION
+OK   18  20260812100006_support_tickets_escalation.sql
+CREATE TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260814000001_ui_strings.sql:17: NOTICE:  policy "Public read ui_strings" for relation "public.ui_strings" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+OK   19  20260814000001_ui_strings.sql
+CREATE TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260814000002_tcs_tax.sql:18: NOTICE:  policy "Admins access tcs log" for relation "public.tcs_remittance_log" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+OK   20  20260814000002_tcs_tax.sql
+CREATE TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260814000003_trust_signals_rpc.sql:14: NOTICE:  policy "Anyone can read reviews" for relation "public.reviews" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260814000003_trust_signals_rpc.sql:28: NOTICE:  policy "Enable read for self farm plots" for relation "public.farm_plots" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   21  20260814000003_trust_signals_rpc.sql
+CREATE INDEX
+CREATE INDEX
+OK   22  20260814000004_add_indexes.sql
+ALTER TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260814000005_rebac_and_storage_rls.sql:5: NOTICE:  policy "Farmer reads orders" for relation "orders" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260814000005_rebac_and_storage_rls.sql:29: NOTICE:  policy "Users access own uploads" for relation "storage.objects" does not exist, skipping
+DO
+OK   23  20260814000005_rebac_and_storage_rls.sql
+REVOKE
+REVOKE
+REVOKE
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+GRANT
+ALTER DEFAULT PRIVILEGES
+DO
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:68: NOTICE:  relation "distillation_pairs" does not exist, skipping
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:69: NOTICE:  relation "execution_runs" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:86: NOTICE:  policy "platform_expenses_svc_all" for relation "public.platform_expenses" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:86: NOTICE:  policy "biological_formulas_svc_all" for relation "public.biological_formulas" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:86: NOTICE:  policy "scouting_logs_svc_all" for relation "public.scouting_logs" does not exist, skipping
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "Enable insert for all" for relation "public.farmers" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "Enable update for self" for relation "public.farmers" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "System full transaction access" for relation "public.wallet_transactions" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "System full access" for relation "public.wallets" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "Allow authed insert kb" for relation "public.knowledge_vault" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "Enable all for service key" for relation "public.disease_detections" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260817000000_security_advisor_hardening.sql:160: NOTICE:  policy "Enable insert for all" for relation "public.disease_detections" does not exist, skipping
+DO
+OK   24  20260817000000_security_advisor_hardening.sql
+psql:/home/z/my-project/repo/supabase/migrations/20260818000000_fulltext_search.sql:36: NOTICE:  trigger "trg_products_search_vector" for relation "public.products" does not exist, skipping
+DO
+OK   25  20260818000000_fulltext_search.sql
+DO
+DO
+DO
+ALTER TABLE
+CREATE TABLE
+INSERT 0 1
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:58: NOTICE:  column "is_verified" of relation "farmers" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:58: NOTICE:  column "updated_at" of relation "farmers" already exists, skipping
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:67: NOTICE:  column "market_grade" of relation "products" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:67: NOTICE:  column "unit_type" of relation "products" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:67: NOTICE:  column "updated_at" of relation "products" already exists, skipping
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:75: NOTICE:  column "cluster_id" of relation "orders" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:75: NOTICE:  column "payment_method" of relation "orders" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:75: NOTICE:  column "payment_status" of relation "orders" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:75: NOTICE:  column "updated_at" of relation "orders" already exists, skipping
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:86: NOTICE:  column "metadata" of relation "arbiter_decisions" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100000_consolidated_core_entities.sql:86: NOTICE:  column "created_at" of relation "arbiter_decisions" already exists, skipping
+ALTER TABLE
+CREATE TABLE
+INSERT 0 4
+CREATE TABLE
+CREATE TABLE
+ALTER TABLE
+OK   26  20260818100000_consolidated_core_entities.sql
+CREATE INDEX
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:10: NOTICE:  relation "idx_products_farmer_id" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:12: NOTICE:  relation "idx_orders_customer_id" already exists, skipping
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:13: NOTICE:  relation "idx_order_items_order_id" already exists, skipping
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:14: NOTICE:  relation "idx_order_items_product_id" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:31: NOTICE:  column "ip" of relation "rate_limits" already exists, skipping
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:32: NOTICE:  column "endpoint" of relation "rate_limits" already exists, skipping
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:38: NOTICE:  column "status" of relation "products" already exists, skipping
+ALTER TABLE
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100001_consolidated_indexes.sql:40: NOTICE:  relation "idx_products_is_active" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+OK   27  20260818100001_consolidated_indexes.sql
+ALTER TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20260818100002_consolidated_financial_ledgers.sql:63: NOTICE:  column "retry_count" of relation "escrow_ledger" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100002_consolidated_financial_ledgers.sql:63: NOTICE:  column "error_log" of relation "escrow_ledger" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100002_consolidated_financial_ledgers.sql:63: NOTICE:  column "processed_at" of relation "escrow_ledger" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100002_consolidated_financial_ledgers.sql:63: NOTICE:  relation "idx_escrow_refund_queue" already exists, skipping
+DO
+OK   28  20260818100002_consolidated_financial_ledgers.sql
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:9: NOTICE:  policy "Public can view active clusters" for relation "public.clusters" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:13: NOTICE:  policy "Admins can manage clusters" for relation "public.clusters" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:20: NOTICE:  policy "Members can view their own cluster membership" for relation "public.cluster_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:27: NOTICE:  policy "Admins and reviewers can manage scan reviews" for relation "public.scan_reviews" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:33: NOTICE:  policy "Farmers can read their own scan reviews" for relation "public.scan_reviews" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:40: NOTICE:  policy "Users can view relevant disputes" for relation "public.disputes" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:49: NOTICE:  policy "Users can insert own disputes" for relation "public.disputes" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:54: NOTICE:  policy "Admins and reviewers can update disputes" for relation "public.disputes" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:70: NOTICE:  policy "Enable write for self farm plots" for relation "public.farm_plots" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:78: NOTICE:  policy "family_own" for relation "public.family_members" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:109: NOTICE:  policy "Public Read Access" for relation "storage.objects" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:109: NOTICE:  policy "Authenticated users can upload" for relation "storage.objects" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:109: NOTICE:  policy "Users can update own files" for relation "storage.objects" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260818100003_consolidated_rls_policies.sql:109: NOTICE:  policy "Users can delete own files" for relation "storage.objects" does not exist, skipping
+DO
+OK   29  20260818100003_consolidated_rls_policies.sql
+DO
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260818100004_consolidated_rpc_functions.sql:247: NOTICE:  column "phone_number" of relation "customers" already exists, skipping
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+OK   30  20260818100004_consolidated_rpc_functions.sql
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:17: NOTICE:  trigger "trg_farmers_updated_at" for relation "public.farmers" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:20: NOTICE:  trigger "trg_products_updated_at" for relation "public.products" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:23: NOTICE:  trigger "trg_orders_updated_at" for relation "public.orders" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:26: NOTICE:  trigger "trg_clusters_updated_at" for relation "public.clusters" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:29: NOTICE:  trigger "trg_farm_plots_updated_at" for relation "public.farm_plots" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:32: NOTICE:  trigger "trg_disputes_updated_at" for relation "public.disputes" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE TABLE
+CREATE INDEX
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:58: NOTICE:  trigger "trg_audit_order_status" for relation "public.orders" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260818100005_consolidated_triggers.sql:86: NOTICE:  trigger "ensure_profile_role_unchanged" for relation "public.profiles" does not exist, skipping
+DO
+OK   31  20260818100005_consolidated_triggers.sql
+CREATE EXTENSION
+CREATE EXTENSION
+CREATE TABLE
+UPDATE 0
+CREATE INDEX
+DO
+CREATE FUNCTION
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+OK   32  20260818100006_consolidated_search_and_vault.sql
+ALTER TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260823000000_payouts_and_tax_compliance.sql:58: NOTICE:  policy "Farmers view own payouts" for relation "public.payouts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260823000000_payouts_and_tax_compliance.sql:67: NOTICE:  policy "Service role manages payouts" for relation "public.payouts" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260823000000_payouts_and_tax_compliance.sql:73: NOTICE:  policy "Service role manages proxy_audit_log" for relation "public.proxy_audit_log" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+GRANT
+GRANT
+GRANT
+OK   33  20260823000000_payouts_and_tax_compliance.sql
+psql:/home/z/my-project/repo/supabase/migrations/20260824000000_fix_process_checkout_contract_and_idempotency_columns.sql:72: NOTICE:  Renamed checkout_idempotency.response -> response_body
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20260824000000_fix_process_checkout_contract_and_idempotency_columns.sql:98: NOTICE:  Dropped process_checkout(p_customer_id uuid, p_customer_name text, p_customer_phone text, p_product_id uuid, p_quantity integer, p_unit_price numeric, p_payment_method text, p_delivery_address text, p_notes text, p_discount_code text, p_tip_amount integer)
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   34  20260824000000_fix_process_checkout_contract_and_idempotency_columns.sql
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: discount_codes
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: discount_code_uses
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: escrow_ledger
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: farm_expenses
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: geo_cache
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: harvest_logs
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: intelligence_vault_partitioned
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: iv_2026_06
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: iv_2026_07
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: iv_2026_08
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: listing_readiness_rules
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: order_status_history
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: processed_webhooks
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: voice_signatures
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: advisory_logs
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: arbiter_decisions
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: checkout_idempotency
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: coupon_reservations
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: customers
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: disease_detections
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: farmer_notifications
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: knowledge_vault
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: order_items
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: products
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: scan_sessions
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: simulation_state
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:70: NOTICE:  Enabled RLS on: sovereign_plots
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:160: NOTICE:  Added service_role policy for: intelligence_vault_partitioned
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:160: NOTICE:  Added service_role policy for: iv_2026_06
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:160: NOTICE:  Added service_role policy for: iv_2026_07
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:160: NOTICE:  Added service_role policy for: iv_2026_08
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20260825000000_add_missing_rls.sql:419: NOTICE:  All listed tables now have RLS enabled
+DO
+OK   35  20260825000000_add_missing_rls.sql
+psql:/home/z/my-project/repo/supabase/migrations/20260825000001_fix_process_checkout_idor.sql:93: NOTICE:  Dropped process_checkout(p_customer_name text, p_customer_phone text, p_customer_address text, p_total_amount integer, p_farmer_tip integer, p_razorpay_order_id text, p_request_ip text, p_cluster_id uuid, p_payment_method text, p_payment_status text, p_idempotency_key text, p_discount_code text, p_items jsonb)
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   36  20260825000001_fix_process_checkout_idor.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260825000002_api_keys_table.sql:130: NOTICE:  policy "owner_manages_api_keys" for relation "api_keys" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+COMMENT
+COMMENT
+COMMENT
+OK   37  20260825000002_api_keys_table.sql
+CREATE INDEX
+OK   38  20260825000003_escrow_unique.sql
+CREATE INDEX
+OK   39  20260825000004_hnsw_vector_index.sql
+BEGIN
+ALTER TABLE
+COMMENT
+COMMENT
+ALTER TABLE
+COMMENT
+COMMIT
+OK   40  20260825000005_encrypt_bank_fields.sql
+BEGIN
+ALTER TABLE
+COMMENT
+ALTER TABLE
+COMMENT
+COMMIT
+OK   41  20260825000006_encrypt_voice_keys.sql
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260825000007_consent_log.sql:68: NOTICE:  policy "owner_reads_consent" for relation "public.consent_log" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260825000007_consent_log.sql:78: NOTICE:  policy "service_role_all_consent" for relation "public.consent_log" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+ALTER TABLE
+ALTER TABLE
+COMMENT
+COMMIT
+OK   42  20260825000007_consent_log.sql
+BEGIN
+ALTER TABLE
+COMMENT
+psql:/home/z/my-project/repo/supabase/migrations/20260825000008_farmers_dob.sql:49: NOTICE:  constraint "chk_farmer_min_age_18" of relation "farmers" does not exist, skipping
+DO
+ALTER TABLE
+CREATE INDEX
+COMMIT
+OK   43  20260825000008_farmers_dob.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260825000009_cron_runs.sql:61: NOTICE:  policy "service_role_all_cron_runs" for relation "public.cron_runs" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260825000009_cron_runs.sql:70: NOTICE:  policy "admin_reads_cron_runs" for relation "public.cron_runs" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260825000009_cron_runs.sql:85: NOTICE:  policy "anon_nothing_cron_runs" for relation "public.cron_runs" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+GRANT
+OK   44  20260825000009_cron_runs.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260825000010_llm_usage_events.sql:56: NOTICE:  policy "owner_reads_llm_usage" for relation "public.llm_usage_events" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20260825000010_llm_usage_events.sql:66: NOTICE:  policy "service_role_all_llm_usage" for relation "public.llm_usage_events" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE VIEW
+ALTER TABLE
+GRANT
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260825000010_llm_usage_events.sql:150: NOTICE:  trigger "trg_llm_usage_free_tier_cap" for relation "public.llm_usage_events" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+GRANT
+CREATE FUNCTION
+GRANT
+OK   45  20260825000010_llm_usage_events.sql
+ALTER TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+OK   46  20260825000011_arbiter_aggregate_rpcs.sql
+UPDATE 0
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260825000012_backfill_customers_phone.sql:63: NOTICE:  trigger "trg_customers_phone_sync" for relation "public.customers" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+OK   47  20260825000012_backfill_customers_phone.sql
+DO
+ALTER TABLE
+DO
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20260826000000_cancel_refund_state_contract.sql:87: NOTICE:  column "cancelled_at" of relation "orders" already exists, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20260826000000_cancel_refund_state_contract.sql:87: NOTICE:  column "coupon_code" of relation "orders" already exists, skipping
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   48  20260826000000_cancel_refund_state_contract.sql
+CREATE FUNCTION
+REVOKE
+GRANT
+DO
+ALTER TABLE
+OK   49  20260827000001_recreate_claim_pending_refund.sql
+ALTER TABLE
+DO
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE INDEX
+CREATE INDEX
+OK   50  20260911000000_async_payout_queue.sql
+ALTER TABLE
+UPDATE 0
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20260912000000_release_escrow_to_payout.sql:66: NOTICE:  trigger "trg_orders_completed_at" for relation "public.orders" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+DO
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   51  20260912000000_release_escrow_to_payout.sql
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT
+OK   52  20260913000000_expire_unpaid_orders.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+CREATE POLICY
+CREATE POLICY
+CREATE POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   53  20260914000000_create_fcm_tokens.sql
+CREATE TABLE
+ALTER TABLE
+REVOKE
+GRANT
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   54  20260915000000_payout_digest_log.sql
+CREATE INDEX
+OK   55  20260915000001_payout_digest_indexes.sql
+ALTER TABLE
+CREATE FUNCTION
+DO
+OK   56  20260915000002_payout_digest_claim_lease.sql
+ALTER TABLE
+OK   57  20260929000000_chain_schema_reconciliation.sql
+CREATE TABLE
+DO
+OK   58  20261001000000_paise_unification.sql
+CREATE INDEX
+OK   59  20261008000000_escrow_hold_unique_index.sql
+CREATE TABLE
+DO
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20261009000000_webhook_hardening.sql:76: NOTICE:  column "coupon_reservation_id" of relation "orders" already exists, skipping
+ALTER TABLE
+CREATE INDEX
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+REVOKE
+REVOKE
+GRANT
+GRANT
+OK   60  20261009000000_webhook_hardening.sql
+BEGIN
+ALTER TABLE
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+DELETE 0
+DELETE 0
+UPDATE 0
+UPDATE 0
+DELETE 0
+COMMIT
+OK   61  20261010000001_truth_pass_batch_a.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261010000002_truth_pass_customer_rls.sql:24: NOTICE:  policy "Customers read own orders" for relation "public.orders" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+OK   62  20261010000002_truth_pass_customer_rls.sql
+CREATE EXTENSION
+CREATE EXTENSION
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT
+ schedule 
+----------
+        1
+(1 row)
+
+ schedule 
+----------
+        2
+(1 row)
+
+ schedule 
+----------
+        3
+(1 row)
+
+ schedule 
+----------
+        4
+(1 row)
+
+ schedule 
+----------
+        5
+(1 row)
+
+ schedule 
+----------
+        6
+(1 row)
+
+ schedule 
+----------
+        7
+(1 row)
+
+ schedule 
+----------
+        8
+(1 row)
+
+ schedule 
+----------
+        9
+(1 row)
+
+OK   63  20261012000000_pg_cron_money_lanes.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+OK   64  20261013000000_scout_feedback.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261014000000_cron_secret_app_secrets.sql:90: NOTICE:  extension "pg_net" already exists, skipping
+CREATE EXTENSION
+CREATE TABLE
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT
+OK   65  20261014000000_cron_secret_app_secrets.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261014000001_ui_strings_provision.sql:41: NOTICE:  relation "ui_strings" already exists, skipping
+CREATE TABLE
+ALTER TABLE
+DROP POLICY
+CREATE POLICY
+INSERT 0 139
+OK   66  20261014000001_ui_strings_provision.sql
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   67  20261014010000_fix_settle_payout_tcs_zero_amount.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261014020000_harden_cron_get_lane.sql:28: NOTICE:  extension "pg_net" already exists, skipping
+CREATE EXTENSION
+DO
+CREATE FUNCTION
+DO
+COMMENT
+OK   68  20261014020000_harden_cron_get_lane.sql
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+UPDATE 0
+CREATE INDEX
+DO
+OK   69  20261014030000_backfill_produce_name_telugu.sql
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+UPDATE 0
+ALTER TABLE
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   70  20261015000000_harden_settle_payout_tcs_fast_follow.sql
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   71  20261016000000_fix_search_products_v2_type_cast.sql
+DO
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql:52: NOTICE:  trigger "trg_products_search_vector" for relation "public.products" does not exist, skipping
+DROP TRIGGER
+psql:/home/z/my-project/repo/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql:53: NOTICE:  function public.products_search_vector_trigger() does not exist, skipping
+DROP FUNCTION
+DROP FUNCTION
+DO
+CREATE INDEX
+psql:/home/z/my-project/repo/supabase/migrations/20261017000000_w1_core_fts_consolidation.sql:74: NOTICE:  relation "idx_products_search_vector" already exists, skipping
+CREATE INDEX
+DO
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT
+OK   72  20261017000000_w1_core_fts_consolidation.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261017000001_products_created_at_not_null.sql:31: NOTICE:  W1-D5 audit: 0 products rows with NULL created_at — backfill no-op
+DO
+UPDATE 0
+ALTER TABLE
+ALTER TABLE
+OK   73  20261017000001_products_created_at_not_null.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+COMMENT
+OK   74  20261017000002_search_analytics.sql
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20261019000000_products_stock_flag_coherence.sql:68: NOTICE:  trigger "trg_products_stock_flag" for relation "public.products" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+OK   75  20261019000000_products_stock_flag_coherence.sql
+UPDATE 0
+OK   76  20261020000000_products_stock_flag_backfill.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  policy "public_read_active_coupons" for relation "public.coupons" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  policy "Allow anon read active coupons" for relation "public.coupons" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  policy "service_role_manage_coupons" for relation "public.coupons" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  AM-1: coupons table secured with strict RLS and service_role policy.
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  policy "Allow anon read active discount codes" for relation "public.discount_codes" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  policy "Public can view active discount codes" for relation "public.discount_codes" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  policy "service_role_manage_discount_codes" for relation "public.discount_codes" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:58: NOTICE:  AM-1: discount_codes table secured with strict RLS and service_role policy.
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:78: NOTICE:  AM-2: Revoked EXECUTE on public.validate_discount(p_code text, p_order_total numeric) from PUBLIC, anon, authenticated
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:98: NOTICE:  AM-3: Revoked EXECUTE on public.release_inventory(p_product_id uuid, p_quantity integer) from PUBLIC, anon, authenticated
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:98: NOTICE:  AM-3: Revoked EXECUTE on public.reserve_inventory(p_product_id uuid, p_quantity integer) from PUBLIC, anon, authenticated
+DO
+psql:/home/z/my-project/repo/supabase/migrations/20261021000000_r188_security_integrity.sql:120: NOTICE:  AM-4: Residual 9 produce name_telugu backfilled successfully.
+DO
+OK   77  20261021000000_r188_security_integrity.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261021100000_chair_iv_partition_rls.sql:80: NOTICE:  policy "service_role_manage_iv_partition" for relation "public.intelligence_vault_partitioned" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021100000_chair_iv_partition_rls.sql:80: NOTICE:  chair r192: RLS enabled on intelligence_vault_partitioned.
+psql:/home/z/my-project/repo/supabase/migrations/20261021100000_chair_iv_partition_rls.sql:80: NOTICE:  policy "service_role_manage_partition" for relation "public.iv_2026_06" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021100000_chair_iv_partition_rls.sql:80: NOTICE:  policy "service_role_manage_partition" for relation "public.iv_2026_07" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021100000_chair_iv_partition_rls.sql:80: NOTICE:  policy "service_role_manage_partition" for relation "public.iv_2026_08" does not exist, skipping
+psql:/home/z/my-project/repo/supabase/migrations/20261021100000_chair_iv_partition_rls.sql:80: NOTICE:  policy "service_role_manage_paise_audit" for relation "public._paise_migration_audit_20261001" does not exist, skipping
+DO
+OK   78  20261021100000_chair_iv_partition_rls.sql
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   79  20261021200000_p0_1_fractional_quantity_and_escrow_rounding.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+DO
+CREATE INDEX
+DO
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20261023000000_step2_variant_primitives.sql:112: NOTICE:  policy "public_read_active_variants" for relation "public.product_variants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20261023000000_step2_variant_primitives.sql:119: NOTICE:  policy "service_role_all_variants" for relation "public.product_variants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20261023000000_step2_variant_primitives.sql:127: NOTICE:  policy "farmers_manage_own_variants" for relation "public.product_variants" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+INSERT 0 0
+OK   80  20261023000000_step2_variant_primitives.sql
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   81  20261024000000_fix_farmer_trust_signals_rating.sql
+UPDATE 0
+OK   82  20261024000001_retitle_variant_sentinels.sql
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+psql:/home/z/my-project/repo/supabase/migrations/20261024000002_notification_failures.sql:20: NOTICE:  policy "Service role manages notification failures" for relation "public.notification_failures" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+psql:/home/z/my-project/repo/supabase/migrations/20261024000002_notification_failures.sql:27: NOTICE:  policy "Authenticated admins read notification failures" for relation "public.notification_failures" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+OK   83  20261024000002_notification_failures.sql
+CREATE FUNCTION
+DO
+OK   84  20261026000000_fix_cron_get_lane_btrim.sql
+psql:/home/z/my-project/repo/supabase/migrations/20261026010000_escrow_refund_unique_index.sql:7: NOTICE:  relation "uniq_order_refund" already exists, skipping
+CREATE INDEX
+OK   85  20261026010000_escrow_refund_unique_index.sql
+DO
+ALTER TABLE
+OK   86  20261103000000_wo_d_partially_refunded_state.sql
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+OK   87  20261103000001_wo_d_cod_release_lane.sql
+DROP FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+psql:/home/z/my-project/repo/supabase/migrations/20261106000000_wo_f14_checkout_money_trust.sql:578: NOTICE:  trigger "trg_coupon_reservation_capacity" for relation "public.coupon_reservations" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT
+DROP FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT
+CREATE FUNCTION
+REVOKE
+GRANT
+REVOKE
+GRANT
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+REVOKE
+GRANT
+OK   88  20261106000000_wo_f14_checkout_money_trust.sql
+replay complete: 88 migrations, 0 failures on db=wof14_fix

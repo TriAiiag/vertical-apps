@@ -26,6 +26,7 @@ on:
       - 'apps/triaiiag-web/**'
       - 'apps/simu/**'
       - 'supabase/migrations/**'
+      - 'supabase/tests/wo-f14/**'
       - '.agents/evals/**'
       - '.github/workflows/w1-gate.yml'
       - 'package.json'
@@ -160,3 +161,38 @@ jobs:
             uv run --no-project \
               --with 'pglast>=6,<9' --with 'psycopg[binary]>=3,<4' \
               python .agents/evals/w1_sql_parse_bind_gate.py
+
+  # ─── J5: wo-f14 deterministic suite (PGDG PostgreSQL 17 + PostGIS) ────────
+  # Review round 6 (GPT finding 4): the committed WO-F14 evidence must be a
+  # REQUIRED gate, not an archive — every PR touching the money path replays
+  # the full forward-only migration chain on a throwaway cluster and runs the
+  # deterministic suite (65 verdicts), failing closed on any failure, missing
+  # verdict or barrier timeout (the barriers raise since round 6).
+  wo-f14-suite:
+    name: J5 · wo-f14 deterministic suite (PG17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL 17 + PostGIS + pgvector (PGDG)
+        run: |
+          sudo install -d /usr/share/postgresql/17 /usr/share/keyrings
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-17 postgresql-17-postgis-3 postgresql-17-pgvector
+      - name: Run the deterministic suite (throwaway cluster, fail closed)
+        run: |
+          # PGDG cluster tools on PATH for ci_run.sh (initdb/pg_ctl/psql), and
+          # the Supabase-only extension stubs installed into the cluster's
+          # (root-owned) extension directory beforehand.
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          sudo cp supabase/tests/wo-f14/harness/pg_net.control \
+                  supabase/tests/wo-f14/harness/pg_net--1.0.sql \
+                  supabase/tests/wo-f14/harness/pg_cron.control \
+                  supabase/tests/wo-f14/harness/pg_cron--1.0.sql \
+                  /usr/share/postgresql/17/extension/
+          bash supabase/tests/wo-f14/harness/ci_run.sh

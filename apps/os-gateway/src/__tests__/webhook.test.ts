@@ -137,6 +137,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
                     entity: {
                         id: PAYMENT_ID,
                         order_id: ORDER_ID,
+                        amount: 10000,
                     }
                 }
             }
@@ -158,7 +159,7 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         //    S1 discrimination select)
         mockSupabase.single
             .mockImplementationOnce(() => Promise.resolve({
-                data: { payment_status: "PENDING", status: "AWAITING_PAYMENT", razorpay_payment_id: null },
+                data: { id: "order_uuid", payment_status: "PENDING", status: "AWAITING_PAYMENT", razorpay_payment_id: null, total_amount: 10000 },
                 error: null,
             }))
             // 4. Order details fetch for ensureEscrowHold (needs the S1
@@ -181,15 +182,13 @@ describe("Razorpay Webhook Route Unit Tests", () => {
                 error: null,
             }));
 
-        // B-6 (skeptic review 5978400774): the PAID transition is now a
-        // guarded UPDATE (.eq payment_status PENDING) + .select(id) whose
-        // result gates fulfillment. In this test insert() is mocked to
-        // resolve directly (bypassing the thenable), so the FIRST direct
-        // chainable await is the guarded transition itself — it must
-        // resolve one transitioned row so fulfillment proceeds. The count
-        // query later in the flow falls back to the default empty result.
-        mockSupabase.then.mockImplementationOnce((resolve: any) =>
-            resolve({ data: [{ id: "order_uuid" }], error: null }));
+        // WO-F14 F-6 (chair review round 3): the PAID flip + coupon commit
+        // are ONE atomic RPC (capture_razorpay_payment). The route performs
+        // NO direct order UPDATE anymore.
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { success: true, outcome: "captured", coupon: "committed" },
+            error: null,
+        });
 
 
 
@@ -209,11 +208,16 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         // Verify webhook events tracked
         expect(mockSupabase.from).toHaveBeenCalledWith("webhook_events");
 
-        // Verify order status updated to PAID
-        expect(mockSupabase.update).toHaveBeenCalledWith({
-            payment_status: "PAID",
-            razorpay_payment_id: PAYMENT_ID,
-        });
+        // Verify the atomic capture RPC ran with the captured amount
+        expect(mockSupabase.update).not.toHaveBeenCalled();
+        expect(mockSupabase.rpc).toHaveBeenCalledWith(
+            "capture_razorpay_payment",
+            {
+                p_order_id: "order_uuid",
+                p_razorpay_payment_id: PAYMENT_ID,
+                p_captured_amount: 10000,
+            }
+        );
 
         // F-1 fix (issue #32 comment 5641607859): the hold is recorded in
         // escrow_ledger — the OLD wallet_ledgers target had no such columns
@@ -267,17 +271,12 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         // 3. Orders fetch: still PENDING on read (race window)
         mockSupabase.single.mockImplementationOnce(() => Promise.resolve({
             data: {
+                id: "order-uuid",
                 payment_status: "PENDING",
                 status: "AWAITING_PAYMENT",
                 razorpay_payment_id: null,
                 total_amount: 10000,
             },
-            error: null,
-        }));
-        // S1 discrimination refetch: the concurrent winner left it PAID and
-        // not CANCELLED → the audit-repair path runs.
-        mockSupabase.single.mockImplementationOnce(() => Promise.resolve({
-            data: { payment_status: "PAID", status: "PENDING_HARVEST" },
             error: null,
         }));
         // Mock for ensureEscrowHold (called during the concurrent transition
@@ -305,14 +304,13 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         }));
         mockSupabase.in.mockResolvedValueOnce({ count: 0, error: null });
 
-        // 4. The guarded transition resolves ZERO rows: a concurrent
-        // webhook already moved the order out of PENDING between our read
-        // and our UPDATE. Fulfillment (escrow hold, ledgers) must be
-        // skipped entirely and the event acknowledged (idempotent).
-        // insert() resolves directly in this test, so the transition is the
-        // first thenable await — the mock default already resolves
-        // { data: [], error: null }, which is exactly the race outcome.
-        // (No explicit override needed.)
+        // 4. The atomic capture RPC reports the concurrent winner: outcome
+        // 'already_paid' (the RPC's already-PAID path still retries/verifies
+        // the coupon leg — F-6 — and the route audit-repairs the hold).
+        mockSupabase.rpc.mockResolvedValueOnce({
+            data: { success: true, outcome: "already_paid", coupon: "already_committed" },
+            error: null,
+        });
 
         const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
             method: "POST",
@@ -327,11 +325,17 @@ describe("Razorpay Webhook Route Unit Tests", () => {
         const data = await res.json();
         expect(data.success).toBe(true);
 
-        // The guarded UPDATE was attempted (with the state-machine predicate)...
-        expect(mockSupabase.update).toHaveBeenCalledWith({
-            payment_status: "PAID",
-            razorpay_payment_id: PAYMENT_ID,
-        });
+        // No direct UPDATE — the concurrent-winner outcome arrives from the
+        // atomic capture RPC, whose coupon leg still ran on the replay.
+        expect(mockSupabase.update).not.toHaveBeenCalled();
+        expect(mockSupabase.rpc).toHaveBeenCalledWith(
+            "capture_razorpay_payment",
+            {
+                p_order_id: "order-uuid",
+                p_razorpay_payment_id: PAYMENT_ID,
+                p_captured_amount: 10000,
+            }
+        );
         // ...and although fulfillment was skipped, the RC-1 audit-repair path
         // must have written the ESCROW_HOLD row: this assertion inspects the
         // INSERT payload (amount = Σ qty×price_locked, per-farmer breakdown),
@@ -804,12 +808,11 @@ describe("Razorpay Webhook Route Unit Tests", () => {
                 data: { payment_status: "PENDING", status: "CANCELLED", razorpay_payment_id: null, total_amount: 10000 },
                 error: null,
             }));
-            // S1 discrimination refetch: still CANCELLED
-            mockSupabase.single.mockImplementationOnce(() => Promise.resolve({
-                data: { payment_status: "PENDING", status: "CANCELLED" },
+            // The atomic capture RPC refuses the dead order explicitly.
+            mockSupabase.rpc.mockResolvedValueOnce({
+                data: { success: false, reason: "order_cancelled" },
                 error: null,
-            }));
-            // The guarded transition resolves ZERO rows (mock default then)
+            });
 
             const req = new NextRequest("http://localhost:3000/api/orders/webhook", {
                 method: "POST",

@@ -69,8 +69,10 @@ export const POST = withErrorMonitoring(async (
         if (rpcError || (rpcData && rpcData.success === false)) {
             console.error('[Cancel Order] RPC Failed:', rpcError || rpcData?.reason);
             const reason = rpcData?.reason || 'Failed to cancel order';
-            const statusCode = reason === 'order_not_cancellable' ? 409 : 400;
-            return NextResponse.json({ error: reason }, { status: statusCode });
+            // WO-F14 F-7 (chair review round 3): a collected-cash order needs
+            // the explicit refund lane — surface the refusal as a conflict.
+            const statusCode = ['order_not_cancellable', 'cod_cash_already_collected', 'farmer_already_paid'].includes(reason) ? 409 : 400;
+            return NextResponse.json({ error: reason, hint: rpcData?.hint }, { status: statusCode });
         }
 
         // Dispatch cancellation notification (A2: bilingual, WhatsApp for all; FCM for authenticated users)

@@ -1,0 +1,32 @@
+== review round 5 (r254 battery NF-1/NF-2/NF-3/NF-6: existing-customer lock leg, uuid sort keys, capacity predicate, sorted restores) ==
+red  (pre-fix migration @ 16b9f87 — the round-4 head — suite adds T23):
+summary: 61 PASS / 1 FAIL — T23a FAIL: existing-customer<->guest lock
+       inversion observed: deadlocks=1 order=none rpc_ok=1 stock_delta=0.00
+       (deadlock 40P01 inside the REAL process_checkout at the orders INSERT
+       / counters UPDATE; the victim is the authenticated session — in
+       production terms the authenticated checkout dies mid-checkout while
+       the guest path holds the customer row. T22 covered only the
+       FIRST-checkout branch; the existing-customer branch read the row
+       with a plain SELECT and took its first customers lock after the
+       product loop).
+green (fix applied: customer row locked FOR UPDATE before the product loop;
+       all four product-lock/persist loops sort by the uuid-typed key;
+       auth capacity pre-check counts linked reservations like the trigger
+       and guest path; fail_order_and_release_inventory and
+       expire_unpaid_orders restored with sorted per-row loops via
+       pg_proc-driven forward-only overlays):
+summary: 62 PASS / 0 FAIL (log: run_all_r255_green.log)
+green rerun (rerun-safety, fresh nonce):
+summary: 62 PASS / 0 FAIL (log: run_all_r255_green_rerun.log)
+
+pg_proc identity counts on the fixed replay (expect exactly one each):
+  cancel_order_and_restore_stock|1 / expire_unpaid_orders|1 /
+  fail_order_and_release_inventory|1 / process_checkout|1 /
+  process_guest_checkout|1
+
+T23b mechanism note: 'B1B1...' (uppercase hex, same UUID as 'b1b1...')
+text-sorts BEFORE 'a1a1...' while canonical lowercase sorts after it — two
+payloads differing only in case therefore lock the same two products in
+opposite orders and deadlock (inv_dl=1); the shared uuid-keyed order
+completes (shared_dl=0). The migration's four product loops now sort by
+(je.value->>'product_id')::UUID, making the order case-invariant.
