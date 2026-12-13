@@ -1,23 +1,85 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #3b82f6;
+  /* Grounded Editorial — light editorial surfaces, deep forest accents */
+  --color-background: #faf8f4; /* warm paper */
+  --color-surface: #ffffff;
+  --color-foreground: #20302a; /* ink — ~13:1 on paper (AAA) */
+  --color-muted: #f1ede3;
+  --color-muted-foreground: #5c6862; /* ~5.5:1 on paper (AA body) */
+  --color-primary: #1e4b3c; /* deep forest — ~9:1 on paper */
+  --color-primary-hover: #2a6350;
   --color-primary-foreground: #ffffff;
-  --color-background: #030712;
-  --color-foreground: #f9fafb;
-  --color-muted: #1f2937;
-  --color-muted-foreground: #9ca3af;
-  --color-border: #374151;
+  --color-secondary: #2f6d62; /* teal — research accents */
+  --color-clay: #9c4a2f; /* data accent */
+  --color-border: #e4e0d6;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-serif: var(--font-source-serif), Georgia, "Times New Roman", serif;
 }
 
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
-  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-.glow-effect {
-  box-shadow: 0 0 40px -10px rgba(59, 130, 246, 0.5);
+/* Visible focus for keyboard users (WCAG 2.2 — 2.4.7, 1.4.11) */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Skip-to-content link — first focusable element on every page */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  padding: 0.75rem 1.25rem;
+  border-radius: 0 0 0.375rem 0;
+  font-weight: 500;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+/* Status pills — tinted background + darker text; status is never colour-only */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.pill--development {
+  background: rgba(30, 75, 60, 0.08);
+  color: #1e4b3c;
+}
+.pill--research {
+  background: rgba(47, 109, 98, 0.08);
+  color: #2f6d62;
+}
+.pill--engineering {
+  background: rgba(156, 74, 47, 0.08);
+  color: #9c4a2f;
+}
+
+/* Motion discipline: colour/fade transitions only, honour reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
