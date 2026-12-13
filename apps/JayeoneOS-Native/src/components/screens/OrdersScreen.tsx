@@ -2,19 +2,6 @@ import { useState, useCallback, useEffect } from 'react';
 import { Package, RefreshCw, AlertCircle, IndianRupee, Calendar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthenticatedFetch } from '../../hooks/useAuthenticatedFetch';
-import { PAYMENT_STATUS_LABELS, PaymentStatus } from '@jayeone/shared-logic';
-
-// r133 (#103): /api/farmer/orders has been live in the gateway for months —
-// privacy-safe (masked customer names, no address/phone) — but no screen
-// ever consumed it. This is that screen. Payment labels come from the new
-// shared payment contract (@jayeone/shared-logic payment.ts).
-//
-// Panel-F r133 revisions: Telugu-first labels (app convention), 401 gets a
-// session-expired message instead of a retry loop that can never succeed,
-// the money figure is THIS farmer's subtotal (not the whole-order total a
-// multi-farmer order would misleadingly show), and payment pills are
-// colored by state instead of always-green.
-
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL;
 if (!GATEWAY_URL && import.meta.env.PROD)
     throw new Error('VITE_GATEWAY_URL must be set in production');
@@ -30,9 +17,7 @@ interface FarmerOrder {
     id: string;
     customerDisplay: string; // masked, e.g. "R***"
     status: string;
-    paymentMethod: string;
-    paymentStatus: string;
-    totalAmount: number; // paise (WHOLE order — may include other farmers' items + tip)
+    sellerSubtotalPaise?: number; // absent on older gateways
     createdAt: string;
     items: FarmerOrderItem[];
 }
@@ -45,25 +30,6 @@ const ORDER_STATUS_BADGES: Record<string, string> = {
     COMPLETED: 'bg-emerald-100 text-emerald-800',
     CANCELLED: 'bg-red-100 text-red-800'
 };
-
-// Money-state coloring: only genuinely-good states are green.
-const PAYMENT_PILL_GOOD = new Set([PaymentStatus.PAID, PaymentStatus.COD_PAID]);
-const PAYMENT_PILL_BAD = new Set([PaymentStatus.FAILED, PaymentStatus.REFUNDED, PaymentStatus.REFUND_INITIATED]);
-
-function paymentPillClass(status: string): string {
-    if (PAYMENT_PILL_GOOD.has(status as PaymentStatus)) return 'bg-emerald-50 text-emerald-700';
-    if (PAYMENT_PILL_BAD.has(status as PaymentStatus)) return 'bg-red-50 text-red-600';
-    return 'bg-amber-50 text-amber-700';
-}
-
-function paymentLabel(status: string): string {
-    return PAYMENT_STATUS_LABELS[status as PaymentStatus] || status;
-}
-
-/** This farmer's earnings for the order — the route returns ONLY their items. */
-function farmerSubtotalPaise(o: FarmerOrder): number {
-    return o.items.reduce((sum, it) => sum + it.priceLocked * it.quantity, 0);
-}
 
 export function OrdersScreen() {
     const { t } = useTranslation();
@@ -153,7 +119,7 @@ export function OrdersScreen() {
             )}
 
             {orders.map((o) => {
-                const subtotal = farmerSubtotalPaise(o);
+                const subtotal = o.sellerSubtotalPaise;
                 return (
                 <div key={o.id} className="rounded-2xl bg-white border border-black/5 p-4 space-y-3">
                     <div className="flex items-center justify-between">
@@ -179,14 +145,11 @@ export function OrdersScreen() {
                             <Calendar size={11} />
                             {new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${paymentPillClass(o.paymentStatus)}`}>
-                                {paymentLabel(o.paymentStatus)}
-                            </span>
+                        {subtotal !== undefined && (
                             <span className="flex items-center font-black text-ink text-sm" title={t('orders.yourItems', 'మీ పంట విలువ')}>
-                                <IndianRupee size={13} />{(subtotal / 100).toFixed(0)}
+                                <IndianRupee size={13} />{(subtotal / 100).toFixed(2)}
                             </span>
-                        </div>
+                        )}
                     </div>
                 </div>
                 );
@@ -196,5 +159,5 @@ export function OrdersScreen() {
 }
 
 function rupees(paise: number): string {
-    return `\u20B9${(paise / 100).toFixed(0)}`;
+    return `\u20B9${(paise / 100).toFixed(2)}`;
 }
