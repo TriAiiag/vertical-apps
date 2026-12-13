@@ -1,5 +1,10 @@
 # AI HANDOFF BRIEF — JayeonOS Production-Readiness Audit (Round 16)
 
+> **HISTORICAL SNAPSHOT (Round 16, authored 2026-09-10; preserved as evidence).**
+> The board figures below are NOT current. Current operating policy:
+> `docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md`. Current board state: the
+> tail of GitHub Issue #103 (root `AGENTS.md` §6.1).
+
 > **What this is:** a self-contained context package for an independent AI system
 > (Claude, Antigravity/Gemini, GPT, Codex, a local model — any of them). It contains
 > everything needed to become productive on this repository **without** access to our

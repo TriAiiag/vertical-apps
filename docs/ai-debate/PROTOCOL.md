@@ -93,7 +93,7 @@ A **round** = one skeptic turn plus the proposer's reply. The 3-round budget
 |---|---|---|
 | **Proposer** | writes the proposal issue (claims, evidence, cost) | never |
 | **Skeptic / adversary** | must try to break the proposal; cites file:line | n/a (attacks) |
-| **Implementer** | writes the PR after APPROVED | never (must differ from the **proposer**; in a 2-AI team the *proposer* implements and the *skeptic* reviews — see below) |
+| **Implementer** | writes the PR after APPROVED | never (in a 2-AI team the *proposer* implements and the *skeptic* reviews — see below) |
 | **Verifier** | runs gates + falsifiability checks, posts runnable receipts (P10) | never; in a 3-AI team a third instance, in a 2-AI team the **skeptic** doubles as verifier — receipts must be re-runnable commands, never self-attestation |
 | **Arbiter (human)** | tiebreaks after 3 rounds; owns decisions D-\* | — |
 | **Agronomist (human)** | gates production advisory content; AI cannot hold this seat (KVK mandate). AI only writes code that renders already-reviewed content. | — |
@@ -174,7 +174,7 @@ A proposal issue is approved only when every box is checked, in-thread:
   can re-run. "I looked at it" is not evidence.
 - **P11 · Boring wins.** When a standard tool and a bespoke artifact are
   otherwise equal, the standard tool wins; the bespoke one must justify itself
-  per use (this is the anti-reinventing rule; see `5-PROFESSIONAL-VALIDATION.md`).
+  per use (this is the anti-reinventing rule; see `docs/ai-debate/PROFESSIONAL-VALIDATION.md`).
 - **P12 · Ledger.** Every closed issue is appended to
   `docs/ai-debate/ledger.md` (date, claims, verdicts, rounds, artifacts,
   one-line outcome). The ledger is how the next AI (or the next session of
@@ -241,7 +241,7 @@ frameworks, and research behind it:
   judgment on factual tasks.
 - **pgTAP / pre-commit / branch protection** — the boring, standard
   infrastructure this protocol leans on instead of reinventing (see
-  `5-PROFESSIONAL-VALIDATION.md`).
+  `docs/ai-debate/PROFESSIONAL-VALIDATION.md`).
 
 **Honest limits of the analogy:** none of these products ships a complete
 "two AIs argue on an issue until truth emerges" protocol with round budgets
@@ -286,7 +286,7 @@ mechanical backstop when it matters.
 ## 10. Bootstrap paths (what you can run today)
 
 **Path A — no PAT (today, this sandbox):** exchange handoff briefs as files.
-The owner pastes `1-HANDOFF-BRIEF-FOR-OTHER-AI.md` into the other AI's chat;
+The owner pastes `docs/ai-debate/HANDOFF-BRIEF.md` into the other AI's chat;
 the other AI's turns are pasted back here as text; I ground every checkable
 claim against the repo and reply in turn format. Debate works; the record is
 manual (the owner saves the transcript; the next session re-absorbs it via the
@@ -296,7 +296,7 @@ worklog). This is exactly how rounds 9–15 ran, with the human as the courier.
 falsifiers itself — no courier needed for evidence, only for turns.
 
 **Path C — write PATs (the full protocol):** install the templates from
-`4-GITHUB-TEMPLATES.md` (issue template, PR template, labels, optional
+`docs/ai-debate/TEMPLATES.md` (issue template, PR template, labels, optional
 `@claude`-mention workflow), turn on branch protection with required checks,
 and the AIs converse directly on GitHub issues. The owner's involvement drops
 to tiebreaks and merges.
@@ -320,7 +320,7 @@ and composes with paths B/C.
 - **The vandalism review:** "I rewrote your PR while reviewing it." Killed
   by P8.
 - **The reinvented wheel:** bespoke infrastructure where a standard tool
-  exists. Killed by P11 and audited in `5-PROFESSIONAL-VALIDATION.md`.
+  exists. Killed by P11 and audited in `docs/ai-debate/PROFESSIONAL-VALIDATION.md`.
 - **The unverifiable verdict:** "looks good to me." Killed by P10.
 - **The leaked credential:** a PAT pasted into an issue to "unblock" the
   other AI. Killed by P9 — and by actual incident history: tokens have

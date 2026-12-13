@@ -1,9 +1,15 @@
 ---
 name: multi-hat-review
-description: Systematic 4-hat adversarial review protocol (Attacker, Pessimist, Archeologist, QA Auditor) required before marking any L3 production change complete.
+description: "[LEGACY — SUPERSEDED BY T1–T4; hats are review lenses, not worker invocations (CAP-AUDIT-001); DO NOT TRIGGER] Original: Systematic 4-hat adversarial review protocol (Attacker, Pessimist, Archeologist, QA Auditor) required before marking any L3 production change complete."
 ---
 
 # Multi-Hat Code Review Protocol
+
+<!-- SUPERSEDED (2026-11-20) — pre-canonical v2. T1–T4 risk tiers, CAP-AUDIT-001 and
+     human merge authority govern: docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md.
+     The four hats remain useful as review LENSES applied by the reviewing seat —
+     they are not worker/subagent invocations and are not mandatory for every tier.
+     Retained as task-specific history/guidance. -->
 
 Use this skill whenever completing or reviewing Tier L3 (Production / Security / Core Architecture) code modifications.
 Do NOT trust that code is correct simply because it compiles or passes basic grep checks.

@@ -1,9 +1,15 @@
 ---
 name: neurogolf-solver
-description: "Systematic methodology for solving ARC-AGI NeuroGolf 2026 Kaggle competition tasks. Use when working on the NeuroGolf2026 project, adding new rules, debugging score drops, or expanding the solver."
+description: "[OFF-DOMAIN — scoped to the NeuroGolf2026 Kaggle competition; do not trigger for Jayeon OS / vertical-apps repository tasks] Systematic methodology for solving ARC-AGI NeuroGolf 2026 Kaggle competition tasks. Use when working on the NeuroGolf2026 project, adding new rules, debugging score drops, or expanding the solver."
 ---
 
 # NeuroGolf ARC-AGI Solver — Complete Autonomous Playbook
+
+<!-- OFF-DOMAIN GUARD (2026-11-20): this skill is a legitimate task-specific
+     capability for the NeuroGolf2026 Kaggle project. It is NOT superseded, but its
+     instructions must not be applied to Jayeon OS / vertical-apps repository work
+     (the rule_solver.py / batch_router.py references below belong to the separate
+     NeuroGolf project checkout, not this repository). -->
 
 ## The One Rule That Never Changes
 **NEVER replace `detect_and_solve_rule()`. NEVER hardcode colors or positions.**  

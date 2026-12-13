@@ -9,6 +9,13 @@
 #   codebase in a broken state with no recovery path.
 #   This protocol ensures every L3 task is atomic — either fully applied or fully reverted.
 
+<!-- SUPERSEDED (2026-11-20): this protocol predates canonical v2. T1–T4 risk tiers,
+     CAP-AUDIT-001 (lead-only sensitive repository work; review hats are lenses, not
+     worker invocations) and human merge authority govern — see
+     docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md and root AGENTS.md §8. The
+     merge steps below are superseded: open a PR and STOP — the human owner merges.
+     Retained as historical/task-specific guidance. -->
+
 ---
 
 ## Step 1: Before Any L3 Work — Branch and Stash

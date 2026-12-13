@@ -6,26 +6,16 @@ alwaysApply: true
 
 # PostgreSQL & Supabase Database Engineering Standards
 
-1. DYNAMIC CATALOG INTROSPECTION
-   - For all FUNCTION modifications: Use dynamic `DO $$` blocks querying `pg_proc` with `pg_get_function_identity_arguments(p.oid)`. Never hardcode static function signatures (prevents Error 42725).
-   - For all TABLE/POLICY modifications: Wrap in `IF EXISTS` and query `information_schema.tables`.
+Canonical full text: `.agents/AGENTS.md` → "Database Engineering & Supabase
+Migration Protocol". Loading status: Cursor rule (glob-configured); actual
+runtime injection is configured/unobserved — not independently verified as of
+2026-11-20.
 
-2. POSTGRES PRIVILEGE INHERITANCE
-   - Remember `anon` and `authenticated` inherit EXECUTE permissions from `PUBLIC`.
-   - When revoking function access, always execute:
-     `REVOKE EXECUTE ON ... FROM PUBLIC, anon, authenticated;`
+SQL non-negotiables (bounded duplicate, kept because this rule auto-applies
+exactly on SQL edits; performance/concurrency guidance lives in the canonical text):
 
-3. FINANCIAL INTEGRITY
-   - Never use `FLOAT` or `REAL` for financial balances, ledger entries, or amounts.
-   - Always use `INTEGER` (in paise/cents) or `NUMERIC(19,4)`.
-
-4. PERFORMANCE & CONCURRENCY
-   - Every Foreign Key must have an accompanying index (`CREATE INDEX idx_<table>_<fk>`).
-   - Use `CREATE INDEX CONCURRENTLY` in live environments where supported.
-   - For large tables, add constraints with `NOT VALID` followed by `VALIDATE CONSTRAINT`.
-
-5. SECURITY INVOKER ON VIEWS
-   - All public schema views must be created/altered with `SET (security_invoker = true)`.
-
-6. FORWARD-ONLY MIGRATIONS
-   - Always write idempotent, forward-fixing migrations. Never write data-destroying rollbacks.
+1. DYNAMIC CATALOG INTROSPECTION — dynamic `DO $$` blocks querying `pg_proc` with `pg_get_function_identity_arguments(p.oid)`; never hardcode static function signatures (Error 42725).
+2. PRIVILEGE INHERITANCE — `anon`/`authenticated` inherit EXECUTE from `PUBLIC`; when revoking: `REVOKE EXECUTE ON ... FROM PUBLIC, anon, authenticated;`
+3. FINANCIAL INTEGRITY — `INTEGER` (paise) or `NUMERIC(19,4)`; never `FLOAT`/`REAL` for money.
+4. SECURITY INVOKER — public-schema views use `SET (security_invoker = true)`.
+5. FORWARD-ONLY — idempotent migrations; never data-destroying rollbacks.

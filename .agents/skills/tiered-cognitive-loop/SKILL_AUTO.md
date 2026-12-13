@@ -1,12 +1,14 @@
 ---
 name: tiered-cognitive-loop-auto
-description: >
-  An Autonomous Tiered Cognitive Loop (TCL-Auto) that enforces rigorous architectural standards,
-  machine-verifiable alignment & integration audits, and self-correction WITHOUT human pause gates.
-  Trigger this skill for autonomous, overnight, or zero-intervention code modifications.
+description: "[LEGACY — SUPERSEDED; autonomous overnight modification conflicts with human merge authority; DO NOT TRIGGER] Original: An Autonomous Tiered Cognitive Loop (TCL-Auto) that enforces rigorous architectural standards, machine-verifiable alignment & integration audits, and self-correction WITHOUT human pause gates. Trigger this skill for autonomous, overnight, or zero-intervention code modifications."
 ---
 
 # Autonomous Tiered Cognitive Loop (TCL-Auto)
+
+<!-- SUPERSEDED (2026-11-20) — pre-canonical v2. T1–T4 risk tiers, CAP-AUDIT-001 and
+     human merge authority govern: docs/ai-debate/ENGINEERING-OPERATING-DISCIPLINE.md.
+     Retained as task-specific history/guidance. Merge steps superseded: open a PR and
+     stop — the human owner merges. Do NOT trigger this skill for repository tasks. -->
 
 ## Overview
 This skill executes a 100% machine-verifiable, self-correcting cognitive loop for codebase modifications. Unlike standard TCL, **there are NO human pause gates**. It relies on automated Alignment Auditing (Plan vs. Diff), Integration Auditing (Upstream/Downstream tracing), Domain Triage, and Git rollbacks.
