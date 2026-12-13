@@ -1,4 +1,5 @@
 import { getSupabaseServerAdmin } from "@/lib/supabase";
+import { checkoutReceiptLink } from "@/lib/security/checkout-order-link";
 import { getSupabaseServerClient } from "@/lib/security/route-guards";
 import { isFcmConfigured } from "@/lib/integrations/fcm-admin";
 import { NotificationSender } from "@/lib/services/notification-sender";
@@ -112,23 +113,27 @@ export class OrderPersister {
             throw err;
         }
 
-        // 🔐 Notification routing: re-read server-stored order for authenticated users
+        // Bind private links to the saved order's destination and creation time.
         let customerPhone = params.customerPhone;
         let customerName = params.customerName;
-        if (user && orderId) {
+        let receiptLink: string | null = null;
+        if (user || paymentMethod === 'COD') {
             try {
                 const supabaseAdmin = getSupabaseServerAdmin();
                 const { data: order, error: orderReadErr } = await supabaseAdmin
                     .from('orders')
-                    .select('customer_phone, customer_name')
+                    .select('customer_phone, customer_name, created_at, payment_method')
                     .eq('id', orderId)
                     .single();
                 if (!orderReadErr && order) {
                     if (order.customer_phone) customerPhone = order.customer_phone;
                     if (order.customer_name) customerName = order.customer_name;
+                    if (!user && order.customer_phone && order.payment_method === 'COD') {
+                        receiptLink = checkoutReceiptLink(orderId, order.created_at);
+                    }
                 }
-            } catch (readErr) {
-                console.warn('[OrderPersister] Order re-read threw (non-fatal for notifications):', readErr);
+            } catch {
+                console.warn('[OrderPersister] Order re-read failed for notifications');
             }
         }
 
@@ -168,7 +173,8 @@ export class OrderPersister {
         const whatsappText = `✅ మీ ఆర్డర్ #${shortId} నిర్ధారించబడింది! (Order #${shortId} confirmed!)\n\n` +
               `వస్తువులు (Items): ${itemsSummaryTelugu}\n` +
               `మొత్తం (Total): ₹${(params.totalAmount / 100).toFixed(2)}\n` +
-              `ఆర్డర్ ట్రాకింగ్ (Track): ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}`;
+              `ఆర్డర్ ట్రాకింగ్ (Track): ${process.env.NEXT_PUBLIC_SITE_URL}/track/${orderId}` +
+              (receiptLink ? `\nరసీదు (Receipt): ${receiptLink}` : '');
 
         await NotificationSender.orderConfirmed({
             customerPhone,
@@ -180,7 +186,8 @@ export class OrderPersister {
             orderId,
             siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? '',
             whatsappText,
-        }).catch(err => console.error('[NotificationSender] orderConfirmed failed:', err));
+            privateLinks: Boolean(receiptLink),
+        }).catch(() => console.error('[NotificationSender] Order confirmation failed'));
 
         const LARGE_ORDER_ALERT_PAISE = 500000;
         if (params.totalAmount >= LARGE_ORDER_ALERT_PAISE && process.env.RESEND_API_KEY) {

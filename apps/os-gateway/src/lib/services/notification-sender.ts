@@ -151,12 +151,14 @@ class NotificationSenderImpl {
         orderId: string;
         siteUrl: string;
         whatsappText: string;
+        privateLinks?: boolean;
     }): Promise<void> {
         // 1. Bedrock — always attempted, never gated on FCM state (T5).
         await sendWhatsAppMessage({
             to: params.customerPhone,
             text: params.whatsappText,
-        }).catch(err => console.error('[WhatsApp] Order confirm failed:', err));
+            sensitive: params.privateLinks,
+        }).catch(() => console.error('[WhatsApp] Order confirmation failed'));
 
         // 2. FCM overlay — customer (registered users only; guests get
         //    WhatsApp above and nothing here, by NEW-1 design).

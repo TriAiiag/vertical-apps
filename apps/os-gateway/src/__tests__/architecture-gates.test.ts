@@ -86,6 +86,11 @@ describe('L0-Gate-1: Authorization Matrix', () => {
         if (!fs.existsSync(filePath)) return [];
         const content = fs.readFileSync(filePath, 'utf-8');
         const guards: string[] = [];
+        if (routePath === '/api/public/order-receipt' &&
+            content.includes("verifyOrderProof(token, 'receipt:')") &&
+            content.includes('if (!token || !proof) return orderLinkRecovery()')) {
+            guards.push('receipt proof');
+        }
         for (const guard of [
             'requireAdminSession', 'requireFarmerSession', 'requireCustomerSession',
             'requireReviewerSession', 'requireCronSecret', 'requireRole',
