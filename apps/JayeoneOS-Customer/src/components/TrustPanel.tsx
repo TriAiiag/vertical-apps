@@ -1,22 +1,38 @@
 import React from 'react';
-import { MapPin, ShieldCheck, Clock, Award, Info } from 'lucide-react';
+import { ShieldCheck, Clock, Package, Award, Info } from 'lucide-react';
+
+/**
+ * R346 Batch A (T4 trust pass, R345 D1–D5) — TrustPanel.
+ *
+ * The panel previously fabricated its entire contents (R345 D1–D5):
+ * hardcoded source-farm / verification-source / freshness strings, a grade
+ * derived from the LOGISTICS stage (delivery → 'A', else 'B'), and
+ * order-creation time relabeled as a verification timestamp. The
+ * /api/orders/status contract carries no provenance data (id, status,
+ * total_amount, created_at only), so per Chair R346 §2D this is now a
+ * NEUTRAL, evidence-grounded order-status panel:
+ *
+ * - Real order id, real status label, order-creation time labeled
+ *   "Order Placed" (what it actually records).
+ * - No grade at all — stage changes cannot create grades.
+ * - Farmer rating preserved (honest "New Farmer" state when absent).
+ * - The AI non-lab disclaimer is preserved.
+ * - Props that no verified data path can supply are gone rather than
+ *   defaulted.
+ */
 
 interface TrustPanelProps {
-    sourceFarm: string;
-    lastVerified: string;
-    grade: 'A' | 'B' | 'C' | null;
-    verificationSource: string;
-    freshness: string;
+    orderId?: string;
+    statusLabel: string;
+    placedAt: string;
     rating?: number | null;
     reviewCount?: number;
 }
 
 export const TrustPanel: React.FC<TrustPanelProps> = ({
-    sourceFarm,
-    lastVerified,
-    grade,
-    verificationSource,
-    freshness,
+    orderId,
+    statusLabel,
+    placedAt,
     rating,
     reviewCount,
 }) => {
@@ -24,15 +40,14 @@ export const TrustPanel: React.FC<TrustPanelProps> = ({
         <div className="bg-stone-50 rounded-3xl p-6 border border-stone-100 space-y-6">
             <div className="flex justify-between items-start">
                 <div className="space-y-1">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">Provenance Verified</p>
-                    <h3 className="text-xl font-bold text-stone-900">{sourceFarm}</h3>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">Order Status</p>
+                    <h3 className="text-xl font-bold text-stone-900">{statusLabel}</h3>
+                    {orderId && (
+                        <p className="text-xs text-stone-400 font-mono">Order #{orderId.slice(0, 8).toUpperCase()}</p>
+                    )}
                 </div>
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shadow-sm ${
-                    grade === 'A' ? 'bg-emerald-100 text-emerald-700' :
-                    grade === 'B' ? 'bg-blue-100 text-blue-700' :
-                    'bg-amber-100 text-amber-700'
-                }`}>
-                    {grade || '-'}
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-emerald-50 text-emerald-600 shadow-sm">
+                    <Package size={20} />
                 </div>
             </div>
 
@@ -40,30 +55,16 @@ export const TrustPanel: React.FC<TrustPanelProps> = ({
                 <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-stone-400">
                         <Clock size={12} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">Last Verified</span>
+                        <span className="text-[9px] font-black uppercase tracking-widest">Order Placed</span>
                     </div>
-                    <p className="text-xs font-bold">{lastVerified}</p>
+                    <p className="text-xs font-bold">{placedAt}</p>
                 </div>
                 <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-stone-400">
                         <Award size={12} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">Trust Source</span>
+                        <span className="text-[9px] font-black uppercase tracking-widest">Current Stage</span>
                     </div>
-                    <p className="text-xs font-bold">{verificationSource}</p>
-                </div>
-                <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 text-stone-400">
-                        <MapPin size={12} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">Location</span>
-                    </div>
-                    <p className="text-xs font-bold text-stone-600">Approximate area</p>
-                </div>
-                <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 text-stone-400">
-                        <Info size={12} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">Freshness</span>
-                    </div>
-                    <p className="text-xs font-bold">{freshness}</p>
+                    <p className="text-xs font-bold">{statusLabel}</p>
                 </div>
                 <div className="space-y-1 col-span-2 pt-2 border-t border-stone-200/60">
                     <div className="flex items-center justify-between">
@@ -86,6 +87,13 @@ export const TrustPanel: React.FC<TrustPanelProps> = ({
                 <p className="text-[10px] text-stone-500 leading-relaxed font-medium">
                     This batch was reviewed by the Jayeone AI arbiter using the farmer&apos;s submitted photos and field logs. It is an AI assessment — not a laboratory test or a certification.
                 </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-stone-300">
+                <Info size={10} />
+                <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">
+                    Product scan details available on the tracking page
+                </span>
             </div>
         </div>
     );

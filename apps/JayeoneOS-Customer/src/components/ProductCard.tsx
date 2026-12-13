@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { MapPin, MessageCircle, ShoppingBag } from 'lucide-react';
 import { TrustBadge } from './TrustBadge';
+import type { TrustStatus } from './TrustBadge';
 
 export interface ProduceItem {
   id: string;
@@ -9,8 +10,8 @@ export interface ProduceItem {
   source: string;
   price: number;
   unit: string;
-  status: 'Verified Clean' | 'In Harvest' | 'Limited';
-  verifyScore: number;
+  status: TrustStatus;
+  aiConfidence: number | null;
   image?: string;
   imageAlt: string;
   acousticNote?: string;
@@ -40,7 +41,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, idx, onAddToCart
             </div>
         )}
         <div className="absolute top-2 left-2 flex flex-col gap-1">
-          <TrustBadge status={item.status} score={item.verifyScore} />
+          <TrustBadge status={item.status} score={item.aiConfidence} />
         </div>
         {item.isOutOfStock && (
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">

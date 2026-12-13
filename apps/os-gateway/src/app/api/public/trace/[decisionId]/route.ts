@@ -45,22 +45,29 @@ export async function GET(
             return NextResponse.json({ error: "Trace not found" }, { status: 404 });
         }
 
-        // Return only safe fields for public viewing
+        // Return only safe fields for public viewing.
+        // R346 Batch A (T4 trust pass, R345 C5/A3): accurate field names and
+        // honest nulls — classifier confidence is exposed as `aiConfidence`
+        // (never a purity name), absent farmer/area stay null (no invented
+        // identity fallbacks), grade comes ONLY from the decision's own
+        // trust envelope (no confidence-threshold synthesis), and coordinate
+        // PRESENCE is described as `hasCoordinates` — it is not GPS
+        // verification.
         return NextResponse.json({
             success: true,
             trace: {
                 id: decision.id,
                 crop: decision.crop_name,
                 diagnosis: decision.disease,
-                purityScore: decision.confidence,
+                aiConfidence: decision.confidence,
                 status: decision.final_status,
                 images: decision.scouting_images,
                 timestamp: decision.created_at,
-                grade: decision.full_response?.trust_envelope?.market_grade || (decision.confidence > 90 ? 'A' : 'B'),
-                farmer: (decision.farmers as any)?.name || "Sovereign Farmer",
-                location: (decision.farmers as any)?.area || "Narpala Cluster",
-                acousticNote: decision.full_response?.acoustic_note || decision.whisper_note,
-                isGpsVerified: !!(decision.lat && decision.lng)
+                grade: decision.full_response?.trust_envelope?.market_grade ?? null,
+                farmer: (decision.farmers as any)?.name ?? null,
+                location: (decision.farmers as any)?.area ?? null,
+                acousticNote: decision.full_response?.acoustic_note || decision.whisper_note || null,
+                hasCoordinates: !!(decision.lat && decision.lng)
             }
         });
 
