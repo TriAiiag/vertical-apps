@@ -466,12 +466,128 @@ def storage_rls_checks(cid):
     for row in rows:
         table = row["table"]
         need(row.get("exists") is True, f"Storage {table} table missing")
-        need(row.get("owner") in owners[:-1], f"Storage {table} unexpected owner")
+        need(row.get("owner") == "supabase_storage_admin", f"Storage {table} unexpected owner")
         need(all(type(row.get(field)) is bool for field in fields),
              f"Storage {table} null or invalid catalog attributes")
         need(row["rls"], f"Storage {table} RLS disabled")
-        # Replay uses postgres directly. SET or DML grants do not establish inherited ownership.
-        need(row["owner_usage"], f"Storage {table} migration role lacks inherited ownership")
+        need(not any(row[key] for key in (
+            "owner_usage", "owner_set", "owner_member", "migration_superuser"
+        )), f"Storage {table} replay role elevated")
+
+
+def storage_security_snapshot(cid):
+    # Compare the catalog locally and emit no grant or membership contents.
+    return query(cid, """SELECT jsonb_build_array(
+        (SELECT jsonb_agg(to_jsonb(c) ORDER BY c.oid) FROM (
+            SELECT oid, relowner, relacl, relrowsecurity, relforcerowsecurity
+            FROM pg_catalog.pg_class WHERE oid IN (
+                'storage.objects'::regclass, 'storage.buckets'::regclass,
+                'auth.schema_migrations'::regclass)
+        ) AS c),
+        (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.oid) FROM pg_catalog.pg_policy AS p
+         WHERE polrelid IN ('storage.objects'::regclass, 'storage.buckets'::regclass,
+                            'auth.schema_migrations'::regclass)),
+        (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.oid) FROM pg_catalog.pg_auth_members AS m),
+        (SELECT count(*) FROM storage.buckets WHERE id = 'r465-private-probe'),
+        (SELECT count(*) FROM storage.objects WHERE bucket_id = 'r465-private-probe')
+    );""", login="supabase_admin")
+
+
+def storage_ddl_controls(cid):
+    config = scalar(cid, """setting FROM pg_catalog.pg_settings
+        WHERE name = 'supautils.policy_grants' AND source = 'configuration file'""")
+    try:
+        grants = json.loads(config)
+    except ValueError:
+        raise SystemExit("BLOCK Storage delegation configuration") from None
+    canonical = json.dumps(grants, sort_keys=True, separators=(",", ":")).encode()
+    need(hashlib.sha256(canonical).hexdigest() == "a441e15ba2259f8bd916ee4347b0080e877dbe2e72feabe61fa9937c819ac049",
+         "Storage full delegation allowlist")
+    need(scalar(cid, """EXISTS (
+        SELECT FROM pg_catalog.pg_class
+        WHERE oid = 'auth.schema_migrations'::regclass
+          AND NOT pg_has_role(current_user, relowner, 'USAGE')
+    )""") == "t", "unlisted relation negative control precondition")
+
+    before = storage_security_snapshot(cid)
+    for relation in ("storage.buckets", "storage.objects"):
+        predicate = f"""SELECT pg_catalog.pg_get_expr(polqual, polrelid)
+            FROM pg_catalog.pg_policy
+            WHERE polrelid = '{relation}'::regclass AND polname = 'r465_ddl_probe'"""
+        sql = f"""
+            BEGIN;
+            SELECT ({predicate}) IS NULL;
+            CREATE POLICY r465_ddl_probe ON {relation} FOR SELECT USING (false);
+            SELECT ({predicate}) = 'false';
+            ALTER POLICY r465_ddl_probe ON {relation} USING (true);
+            SELECT ({predicate}) = 'true';
+            DROP POLICY r465_ddl_probe ON {relation};
+            SELECT ({predicate}) IS NULL;
+            CREATE POLICY r465_ddl_probe ON {relation} FOR SELECT USING (false);
+            SELECT ({predicate}) = 'false';
+            ROLLBACK;
+        """
+        need(query(cid, sql).splitlines() == ["t"] * 5,
+             "Storage delegated CREATE/ALTER/DROP or rollback preimage " + relation)
+    abort = session(cid, "postgres", """BEGIN;
+        CREATE POLICY r465_abort_probe ON storage.objects USING (false);
+        SELECT 1 / 0;
+    """)
+    need(abort.returncode == 3 and states(abort) == [b"22012"],
+         "Storage aborted policy transaction " + diagnostic(abort))
+    denied = (
+        "CREATE POLICY r465_ddl_probe ON auth.schema_migrations USING (false);",
+        "ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;",
+        "DROP TABLE storage.buckets;",
+        "DROP TABLE storage.objects;",
+    )
+    for index, statement in enumerate(denied, 1):
+        result = session(cid, "postgres", "BEGIN; " + statement + " ROLLBACK;")
+        need(result.returncode == 3 and states(result) == [b"42501"],
+             f"Storage denied DDL control {index} {diagnostic(result)}")
+    need(storage_security_snapshot(cid) == before, "Storage DDL probe changed catalog")
+    storage_rls_checks(cid)
+    print("Storage delegation allowlist, policy DDL, denials and rollback passed", flush=True)
+
+
+def storage_customer_controls(cid, *, use_fixture_policy=False):
+    before = storage_security_snapshot(cid)
+    fixture = """
+        CREATE POLICY r465_customer_probe ON storage.objects FOR SELECT TO authenticated
+        USING (auth.uid()::text = (storage.foldername(name))[1]);
+    """ if use_fixture_policy else ""
+    sql = """
+        BEGIN;
+        INSERT INTO storage.buckets (id, name) VALUES ('r465-private-probe', 'r465-private-probe');
+        INSERT INTO storage.objects (bucket_id, name, owner) VALUES
+          ('r465-private-probe', '00000000-0000-4000-8000-000000000001/a', '00000000-0000-4000-8000-000000000001'),
+          ('r465-private-probe', '00000000-0000-4000-8000-000000000002/b', '00000000-0000-4000-8000-000000000002');
+    """ + fixture
+    for role, subject, expected in (
+        ("anon", "", ""),
+        ("authenticated", "00000000-0000-4000-8000-000000000001", "a"),
+        ("authenticated", "00000000-0000-4000-8000-000000000002", "b"),
+    ):
+        claims = json.dumps({"role": role, **({"sub": subject} if subject else {})})
+        claim_check = f"auth.uid()::text = '{subject}'" if subject else "auth.uid() IS NULL"
+        sql += f"""
+            SET LOCAL ROLE {role};
+            SET LOCAL request.jwt.claim.sub = '{subject}';
+            SET LOCAL request.jwt.claims = '{claims}';
+            SELECT current_user = '{role}'
+                   AND NOT (SELECT rolsuper OR rolbypassrls FROM pg_catalog.pg_roles
+                            WHERE rolname = current_user)
+                   AND pg_catalog.row_security_active('storage.objects')
+                   AND ({claim_check})
+                   AND (SELECT coalesce(string_agg(split_part(name, '/', 2), ',' ORDER BY name), '')
+                        FROM storage.objects WHERE bucket_id = 'r465-private-probe') = '{expected}';
+            RESET ROLE;
+        """
+    need(query(cid, sql + "ROLLBACK;", login="supabase_admin").splitlines() == ["t"] * 3,
+         "Storage anonymous or cross-user isolation")
+    need(storage_security_snapshot(cid) == before, "Storage customer probe changed catalog or fixtures")
+    print("Storage anonymous denial, distinct own-row access and rollback passed", flush=True)
 
 
 def storage_policy_checks(cid, consolidated):
@@ -509,10 +625,22 @@ def storage_policy_checks(cid, consolidated):
             (SELECT json_agg(json_build_array(polname, definition)) FROM definitions WHERE NOT is_reference),
             (SELECT json_agg(json_build_array(polname, definition)) FROM definitions WHERE is_reference));
         ROLLBACK;""")
-    recorded_rows, expected_rows = json.loads(catalog)
+    try:
+        parsed = json.loads(catalog)
+    except ValueError:
+        raise SystemExit("BLOCK Storage policy catalog JSON") from None
+    need(isinstance(parsed, list) and len(parsed) == 2, "Storage policy catalog shape")
+    recorded_rows, expected_rows = parsed
+    need(scalar(cid, """NOT EXISTS (
+        SELECT FROM pg_catalog.pg_policy WHERE polrelid = 'storage.buckets'::regclass
+    )""") == "t", "Storage buckets exact empty policy set")
     catalogs = []
     for source, rows in (("recorded", recorded_rows), ("reference", expected_rows)):
-        rows = rows or []
+        rows = [] if rows is None else rows
+        need(isinstance(rows, list) and all(
+            isinstance(row, list) and len(row) == 2 and isinstance(row[0], str)
+            and isinstance(row[1], list) and len(row[1]) == 5 for row in rows
+        ), f"Storage {source} policy catalog shape")
         definitions = dict(rows)
         need(len(definitions) == len(rows) and definitions.keys() == policies.keys(),
              f"Storage {source} policy names")
@@ -565,20 +693,27 @@ def run_c1(cid,network, storage_diagnostic_only=False):
     if storage_diagnostic_only:
         print("Storage diagnostic complete. Application migration replay NOT RUN.", flush=True)
         return
+    storage_ddl_controls(cid)
+    storage_customer_controls(cid, use_fixture_policy=True)
+    affected_versions = {"20260814000005", "20260818100003"}
     for stage,selection in (("R1",rows),("R2",subset)):
         network()
         for i,(blob,name) in enumerate(selection,1):
             print(stage,i,"START",blob,name,flush=True)
+            if name[:14] in affected_versions:
+                storage_rls_checks(cid)
             p=session(cid,"postgres",git("cat-file","blob",blob))
             print(stage,i,"END",name,"rc",p.returncode,"SQLSTATE",states(p),flush=True)
             need(p.returncode==0 and not states(p),"first migration failure; downstream unrun " + diagnostic(p))
             if name.startswith("20260814000005_"):
                 storage_policy_checks(cid, False)
+                storage_customer_controls(cid)
                 need(scalar(cid, """EXISTS (SELECT FROM pg_policy WHERE polrelid='public.orders'::regclass
                   AND polname='Farmer reads orders' AND polcmd='r'
                   AND strpos(pg_get_expr(polqual,polrelid),'auth.jwt()')>0)""") == "t", "ReBAC order policy")
             elif name.startswith("20260818100003_"):
                 storage_policy_checks(cid, True)
+                storage_customer_controls(cid)
             elif name.startswith("20260817000000_"):
                 need(scalar(cid, """NOT EXISTS (SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace
                   AND prokind='f' AND NOT coalesce(proconfig @> ARRAY['search_path=public, pg_temp'],false))""") == "t",

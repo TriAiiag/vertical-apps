@@ -8,7 +8,7 @@ on:
         options: [c1]
         required: true
       approved_workflow_sha:
-        description: Exact public readback commit SHA on the owner GO receipt
+        description: Exact public replay commit SHA on the owner GO receipt
         type: string
         required: true
 permissions:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Bind dispatch to the public readback
+      - name: Bind dispatch to the public replay
         shell: bash
         env:
           APPROVED: ${{ inputs.approved_workflow_sha }}
@@ -32,8 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 ]]
-          [[ "$GITHUB_REPOSITORY" == TriAiiag/vertical-apps && "$GITHUB_REF" == refs/heads/codex/r465-a3-storage-readback ]]
-          [[ "$WF_REF" == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-a3-storage-readback' ]]
+          [[ "$GITHUB_REPOSITORY" == TriAiiag/vertical-apps && "$GITHUB_REF" == refs/heads/codex/r465-a3-storage-replay ]]
+          [[ "$WF_REF" == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-a3-storage-replay' ]]
           [[ "$APPROVED" =~ ^[0-9a-f]{40}$ && "$APPROVED" == "$WF_SHA" && "$WF_SHA" == "$GITHUB_SHA" ]]
           [[ "$GITHUB_ACTOR" == SKJNR && "$GITHUB_TRIGGERING_ACTOR" == SKJNR ]]
           [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 && "$HOST_KIND" == github-hosted ]]
@@ -44,11 +44,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
           path: control
-      - name: Read effective Storage policy delegation
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1feaae374b82a4caff4aef65b8a04b9f0af5376d
+          persist-credentials: false
+          path: baseline
+      - name: Verify delegation and replay frozen migrations
         shell: bash
         run: |
           set -euo pipefail
           test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C control rev-parse HEAD^1)" = 9ac80cdb013235b2682624c37e163b7ab1d1834f
-          diff -u <(printf '%s\n' .github/workflows/r465-pg17.yml ops/r465/host.py ops/r465/storage-delegation-readback.sql) <(git -C control diff --name-only HEAD^1 HEAD)
-          python3 -I control/ops/r465/host.py c1-storage-readback
+          test "$(git -C control rev-parse HEAD^1)" = 7440370828aaeda1f9bd2be389c6a7c748bc67cc
+          diff -u <(printf '%s\n' .github/workflows/r465-pg17.yml ops/r465/host.py) <(git -C control diff --name-only HEAD^1 HEAD)
+          test "$(git -C baseline rev-parse HEAD)" = 1feaae374b82a4caff4aef65b8a04b9f0af5376d
+          python3 -I control/ops/r465/host.py c1
