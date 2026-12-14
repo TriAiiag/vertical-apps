@@ -169,7 +169,7 @@ def run_network_probe(mode, pid):
     return proof
 
 
-def start_and_test(mode, storage_diagnostic_only=False):
+def start_and_test(mode, storage_diagnostic_only=False, *, readback_only=False):
     preflight()
     nonce=secrets.token_hex(16)
     name="r465-"+mode+"-"+nonce
@@ -227,7 +227,10 @@ def start_and_test(mode, storage_diagnostic_only=False):
             print("loopback + IPv4/IPv6 isolation proved",mode,flush=True)
         network()
         if not inert:
-            run_c1(cid,network, storage_diagnostic_only=storage_diagnostic_only)
+            if readback_only:
+                storage_delegation_readback(cid)
+            else:
+                run_c1(cid,network, storage_diagnostic_only=storage_diagnostic_only)
             network()
             logs=proc(D+["logs",cid])
             need(logs.returncode==0,"daemon logs unavailable")
@@ -519,6 +522,30 @@ def storage_policy_checks(cid, consolidated):
         need(recorded[name] == expected[name], "Storage policy postcondition " + name)
 
 
+def storage_delegation_readback(cid):
+    sql = (HERE / "storage-delegation-readback.sql").read_bytes()
+    need(hashlib.sha256(sql).hexdigest() ==
+         "bf5ad25bc9b45e29af97bda4663d6081a6545da0c51647bf47b2f45fdc277b39",
+         "readback query hash")
+    row = query(cid, sql, login="postgres").split("|")
+    allowed_sources = {
+        "", "default", "configuration file", "command line", "database",
+        "user", "database user", "client", "override", "session",
+        "environment variable", "global",
+    }
+    need(len(row) == 6 and row[3] in allowed_sources
+         and row[0] == "t" and all(row[i] in {"t", "f"} for i in (1, 2))
+         and all(row[i] in {"t", "f", ""} for i in (4, 5)), "readback response")
+    keys = (
+        "replay_identity", "configured_preload", "delegation_setting_registered",
+        "delegation_setting_source", "postgres_storage_objects", "postgres_storage_buckets",
+    )
+    flags = {"t": True, "f": False, "": None}
+    result = {key: (value or None) if index == 3 else flags[value]
+              for index, (key, value) in enumerate(zip(keys, row))}
+    print("Storage delegation readback", json.dumps(result, sort_keys=True), flush=True)
+
+
 def run_c1(cid,network, storage_diagnostic_only=False):
     roots=[git("rev-parse",SHA+":"+p).decode().strip() for p in ("supabase/migrations","apps/os-gateway/supabase/migrations")]
     need(roots==[TREE,TREE],"mirror trees")
@@ -569,7 +596,7 @@ def run_c1(cid,network, storage_diagnostic_only=False):
         print(stage,"ledger",after,"out-of-band applied",len(selection),flush=True)
 
 if __name__=="__main__":
-    need(len(sys.argv)==2 and sys.argv[1] in ("inert","c1","c1-storage-diagnostic"),"phase")
+    need(len(sys.argv)==2 and sys.argv[1] in ("inert","c1","c1-storage-diagnostic","c1-storage-readback"),"phase")
     def interrupt(signum, frame):
         raise SystemExit("interrupted "+str(signum))
     signal.signal(signal.SIGTERM,interrupt)
@@ -578,4 +605,5 @@ if __name__=="__main__":
     acquire()
     start_and_test("inert")
     if sys.argv[1] != "inert":
-        start_and_test("c1", storage_diagnostic_only=sys.argv[1] == "c1-storage-diagnostic")
+        start_and_test("c1", storage_diagnostic_only=sys.argv[1] == "c1-storage-diagnostic",
+                       readback_only=sys.argv[1] == "c1-storage-readback")
