@@ -135,6 +135,33 @@ DO $$ BEGIN
 END $$;
 
 -- 6. harvest_logs — owner read/write
+-- r241 repair: prod harvest_logs is android_id-keyed (android_id, crop_tag,
+-- latitude, longitude, telugu_notes, image_url, captured_at) with no farmer_id.
+-- The owner policy below requires farmer_id; add it (nullable — the 13 legacy
+-- rows stay NULL and simply don't match until backfilled).
+-- r242 repair (review P2): every FK gets its index (AGENTS.md §5) — the
+-- owner policy filters on farmer_id and farmer deletes cascade-scan the
+-- child table without it. The 13 legacy NULL-owner rows are deliberately
+-- left unmatched by the owner policy: they were captured against an
+-- android_id identity that predates farmer accounts, no farmer has ever
+-- seen them through the app, and inventing ownership would be worse than
+-- the gap. service_role (RLS-bypassing, the platform's own surface)
+-- retains full access for the eventual explicit backfill or archival.
+ALTER TABLE public.harvest_logs ADD COLUMN IF NOT EXISTS farmer_id UUID REFERENCES public.farmers(id);
+CREATE INDEX IF NOT EXISTS idx_harvest_logs_farmer_id ON public.harvest_logs(farmer_id);
+-- r241 repair: scan_sessions.farmer_id is TEXT in prod (0 rows) while the policy
+-- below compares it to farmers.id (uuid). Same conversion as arbiter_decisions.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = 'public.scan_sessions'::regclass
+          AND a.attname = 'farmer_id' AND a.atttypid = 'text'::regtype
+    ) THEN
+        ALTER TABLE public.scan_sessions
+            ALTER COLUMN farmer_id TYPE uuid USING farmer_id::uuid;
+    END IF;
+END $$;
+
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'harvest_logs' AND policyname = 'owner_manages_harvest_logs') THEN
         CREATE POLICY owner_manages_harvest_logs ON public.harvest_logs
@@ -331,6 +358,19 @@ DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'advisory_logs' AND policyname = 'service_role_all_advisory_logs') THEN
         CREATE POLICY service_role_all_advisory_logs ON public.advisory_logs
             FOR ALL TO service_role USING (true) WITH CHECK (true);
+    END IF;
+END $$;
+
+-- r241 repair: farmer_notifications.farmer_id is TEXT in prod (0 rows) — third
+-- text-twin after arbiter_decisions and scan_sessions; same uuid conversion.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = 'public.farmer_notifications'::regclass
+          AND a.attname = 'farmer_id' AND a.atttypid = 'text'::regtype
+    ) THEN
+        ALTER TABLE public.farmer_notifications
+            ALTER COLUMN farmer_id TYPE uuid USING farmer_id::uuid;
     END IF;
 END $$;
 

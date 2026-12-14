@@ -2,23 +2,26 @@
 -- Creates support tickets table and adds an auto-escalation trigger/cron for S4-D
 
 CREATE TABLE IF NOT EXISTS support_tickets (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    customer_id UUID REFERENCES customers(id) ON DELETE CASCADE,
-    subject TEXT NOT NULL,
-    description TEXT,
-    status TEXT DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED')),
-    priority TEXT DEFAULT 'LOW' CHECK (priority IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id UUID REFERENCES customers (id) ON DELETE CASCADE,
+  subject TEXT NOT NULL,
+  description TEXT,
+  status TEXT DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED')),
+  priority TEXT DEFAULT 'LOW' CHECK (priority IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Enable RLS
 ALTER TABLE support_tickets ENABLE ROW LEVEL SECURITY;
 
+-- r241 repair: guard for re-runs (idempotency — policy names exist after first apply)
+DROP POLICY IF EXISTS "Customers view own tickets" ON support_tickets;
 CREATE POLICY "Customers view own tickets"
 ON support_tickets FOR SELECT
 USING (auth.uid() = customer_id);
 
+DROP POLICY IF EXISTS "Customers create tickets" ON support_tickets;
 CREATE POLICY "Customers create tickets"
 ON support_tickets FOR INSERT
 WITH CHECK (auth.uid() = customer_id);

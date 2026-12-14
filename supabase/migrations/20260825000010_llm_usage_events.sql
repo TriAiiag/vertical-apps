@@ -26,6 +26,32 @@
 -- 1. llm_usage_events — per-call LLM token + cost telemetry
 -- --------------------------------------------------------------------
 
+-- r241 repair: prod carries an OFF-BOOK llm_usage_events (tenant_id, agent_name,
+-- model_used, prompt_tokens, completion_tokens, cost_usd, run_id, latency_ms,
+-- redacted_pii_fields — 0 rows, 0 policies, no view/function dependents) that
+-- contradicts BOTH this migration and the repo's own writer
+-- (apps/os-gateway/src/lib/observability/llm-usage.ts inserts model/input_tokens/
+-- output_tokens/user_id/cost_in_paise/request_id). Converge to the repo contract:
+-- drop the empty off-book twin so the canonical CREATE below wins. Guarded so a
+-- non-empty unexpected table halts the migration for human reconciliation
+-- instead of silently destroying data.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.tables
+               WHERE table_schema = 'public' AND table_name = 'llm_usage_events')
+       AND EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'llm_usage_events'
+                     AND column_name = 'tenant_id')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'public' AND table_name = 'llm_usage_events'
+                         AND column_name = 'user_id') THEN
+        IF (SELECT count(*) FROM public.llm_usage_events) = 0 THEN
+            DROP TABLE public.llm_usage_events;
+        ELSE
+            RAISE EXCEPTION 'llm_usage_events: off-book tenant-shaped table is not empty — manual reconciliation required';
+        END IF;
+    END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.llm_usage_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES auth.users (id) ON DELETE CASCADE,
