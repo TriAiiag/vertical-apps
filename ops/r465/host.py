@@ -169,7 +169,7 @@ def run_network_probe(mode, pid):
     return proof
 
 
-def start_and_test(mode):
+def start_and_test(mode, storage_diagnostic_only=False):
     preflight()
     nonce=secrets.token_hex(16)
     name="r465-"+mode+"-"+nonce
@@ -227,7 +227,7 @@ def start_and_test(mode):
             print("loopback + IPv4/IPv6 isolation proved",mode,flush=True)
         network()
         if not inert:
-            run_c1(cid,network)
+            run_c1(cid,network, storage_diagnostic_only=storage_diagnostic_only)
             network()
             logs=proc(D+["logs",cid])
             need(logs.returncode==0,"daemon logs unavailable")
@@ -256,9 +256,29 @@ def session(cid, login, sql):
 def states(p):
     return re.findall(rb"(?:ERROR|FATAL|PANIC):\s+([A-Z0-9]{5}):",p.stderr)
 
+def diagnostic(p):
+    # Emit fixed labels only. PostgreSQL can embed arbitrary data in diagnostics.
+    messages = []
+    for line in p.stderr.splitlines():
+        match = re.fullmatch(
+            rb"(?:psql:<stdin>:([0-9]{1,7}): )?(?:ERROR|FATAL|PANIC): +([A-Z0-9]{5}): +(.*)", line
+        )
+        if not match:
+            continue
+        number, state, message = match.groups()
+        label = "message-withheld"
+        if state == b"42883" and message == b"function auth.jwt() does not exist":
+            label = "missing-auth.jwt()"
+        elif state == b"42883" and message.startswith(b"operator does not exist: "):
+            label = "undefined-operator"
+        line_number = number.decode() if number else "-"
+        messages.append(f"{state.decode()} line={line_number} {label}")
+    return ", ".join(messages[:4]) or "no-primary-diagnostic"
+
+
 def query(cid,sql,login="postgres"):
     p=session(cid,login,sql)
-    need(p.returncode==0 and not states(p),f"SQL rc={p.returncode} states={states(p)}")
+    need(p.returncode==0 and not states(p),f"SQL rc={p.returncode} {diagnostic(p)}")
     return p.stdout.decode().strip()
 
 def scalar(cid,expr,login="postgres"):
@@ -288,7 +308,7 @@ def check_catalog(cid, before):
     need(scalar(cid,"current_setting('server_version_num')::int / 10000")== "17","major")
     need(scalar(cid,"current_setting('cron.database_name')")=="postgres","cron database")
     print("shared_preload_libraries",scalar(cid,"current_setting('shared_preload_libraries')"))
-    need(scalar(cid,"count(*) FROM pg_namespace WHERE nspname IN ('auth','extensions','public')")=="3","schemas")
+    need(scalar(cid,"count(*) FROM pg_namespace WHERE nspname IN ('auth','extensions','public','storage')")=="4","schemas")
     need(scalar(cid,"to_regclass('auth.users') IS NOT NULL AND to_regprocedure('auth.uid()') IS NOT NULL AND to_regprocedure('auth.role()') IS NOT NULL")=="t","auth native bootstrap")
     need(scalar(cid,"coalesce(current_setting('app.cron_secret',true),'')=''")=="t","cron GUC")
     names="('postgis','vector','pg_cron','pg_net')"
@@ -317,7 +337,189 @@ def check_catalog(cid, before):
     need(p.returncode==3 and states(p)==[b"55000"] and net_counts()==prior,"missing-secret control")
     print("cron active",len(jobs),"net queue/responses",prior,"cron run status counts",query(cid,"SELECT status,count(*) FROM cron.job_run_details GROUP BY status ORDER BY status;"))
 
-def run_c1(cid,network):
+def native_platform(cid):
+    # This is the exact policy's native function/operator expression, before replay.
+    probe = session(cid, "postgres", "SELECT auth.jwt()->>'phone';")
+    print("native JWT probe", probe.returncode, diagnostic(probe), flush=True)
+    if probe.returncode:
+        need(
+            probe.returncode == 3 and states(probe) == [b"42883"]
+            and re.search(rb"(?m)^psql:<stdin>:1: ERROR: +42883: +function auth\.jwt\(\) does not exist$", probe.stderr),
+            "native JWT preflight failure",
+        )
+        need(scalar(cid, "to_regprocedure('auth.jwt()') IS NULL") == "t", "JWT catalog disagreement")
+        apply_platform(
+            cid, "auth-platform.sql",
+            "e2c49855bc4201f89b502fafa3f5009fe18b4770437d525e90cba4fda629f77c",
+            "SET LOCAL ROLE supabase_auth_admin;",
+        )
+    need(scalar(cid, """EXISTS (
+        SELECT FROM pg_proc WHERE oid = to_regprocedure('auth.jwt()')
+        AND prorettype = 'jsonb'::regtype AND provolatile = 's' AND NOT prosecdef
+    )""") == "t", "JWT signature or privilege mode")
+    for role in ("anon", "authenticated", "service_role"):
+        checks = query(cid, """BEGIN;
+          SET LOCAL ROLE """ + role + """;
+          SELECT auth.jwt() IS NULL;
+          SET LOCAL request.jwt.claim = '';
+          SET LOCAL request.jwt.claims = '';
+          SELECT auth.jwt() IS NULL AND (auth.jwt()->>'phone' = 'synthetic-phone') IS NULL;
+          SET LOCAL request.jwt.claims = '{"phone":"synthetic-phone"}';
+          SELECT auth.jwt()->>'phone' = 'synthetic-phone';
+          SET LOCAL request.jwt.claim = '{"phone":"legacy-phone"}';
+          SELECT auth.jwt()->>'phone' = 'legacy-phone';
+          ROLLBACK;""")
+        need(checks.splitlines() == ["t"] * 4, "JWT missing/empty/valid/precedence " + role)
+        bad = session(cid, "postgres", """BEGIN; SET LOCAL ROLE """ + role + """;
+          SET LOCAL request.jwt.claims = 'not-json'; SELECT auth.jwt();""")
+        need(bad.returncode == 3 and states(bad) == [b"22P02"], "malformed claims must fail " + role)
+    print("native JWT signature and claims controls passed", flush=True)
+
+    counts = scalar(cid, """count(*) FROM pg_class WHERE oid IN
+                           (to_regclass('storage.objects'),to_regclass('storage.buckets'))""")
+    need(counts in ("0", "1", "2"), "Storage table count")
+    print("Storage tables before bootstrap", counts, flush=True)
+    if counts == "0":
+        need(scalar(cid, "to_regprocedure('storage.foldername(text)') IS NULL") == "t", "partial Storage bootstrap")
+        # Disable the legacy install_roles branch. The image already owns the role topology.
+        apply_platform(
+            cid, "storage-platform.sql",
+            "c638dbaccf8829122fc2e05148bcb82596baf288cd497bed7a2cdaa5a4d99e09",
+            "SET LOCAL ROLE supabase_storage_admin; SET LOCAL storage.install_roles = 'false';",
+            # Native Storage 0007 enables bucket RLS before the 0046/0073 DML projection.
+            "ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY; "
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON storage.buckets, storage.objects "
+            "TO anon, authenticated, service_role;",
+        )
+    storage_rls_checks(cid)
+    need(scalar(cid, """to_regclass('storage.objects') IS NOT NULL
+      AND to_regclass('storage.buckets') IS NOT NULL
+      AND to_regprocedure('storage.foldername(text)') IS NOT NULL""") == "t", "Storage native catalog")
+    need(scalar(cid, """storage.foldername('r465-synthetic/example.txt') = ARRAY['r465-synthetic']
+      AND EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'storage.objects'::regclass
+         AND attname = 'owner' AND atttypid = 'uuid'::regtype AND NOT attisdropped)""") == "t", "Storage function/column contract")
+    for role in ("anon", "authenticated", "service_role"):
+        need(scalar(cid, f"""has_schema_privilege('{role}','storage','USAGE')
+          AND has_function_privilege('{role}','storage.foldername(text)','EXECUTE')
+          AND NOT EXISTS (
+             SELECT FROM unnest(ARRAY['storage.objects','storage.buckets']) AS t(name)
+             CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p(privilege)
+             WHERE NOT has_table_privilege('{role}',t.name,p.privilege)
+          )""") == "t", "Storage effective grants " + role)
+    need(scalar(cid, """NOT EXISTS (SELECT FROM storage.objects)
+      AND NOT EXISTS (SELECT FROM storage.buckets)""") == "t", "Storage baseline not empty")
+
+
+def apply_platform(cid, name, expected, setup, finish=""):
+    sql = (HERE / name).read_bytes()
+    need(hashlib.sha256(sql).hexdigest() == expected, "native platform payload " + name)
+    p = session(cid, "supabase_admin", b"BEGIN;\n" + setup.encode() + b"\n" + sql + b"\n" + finish.encode() + b"\nCOMMIT;")
+    need(p.returncode == 0 and not states(p), f"native platform {name} {diagnostic(p)}")
+
+
+def storage_rls_checks(cid):
+    result = query(cid, """SELECT json_build_object(
+        'session_ok', session_user = 'postgres' AND current_user = 'postgres',
+        'tables', json_agg(json_build_object(
+            'table', target.name,
+            'exists', c.oid IS NOT NULL,
+            'owner', CASE WHEN owner.rolname IN ('postgres', 'supabase_admin', 'supabase_storage_admin')
+                          THEN owner.rolname WHEN owner.oid IS NOT NULL THEN 'other' END,
+            'rls', c.relrowsecurity, 'force_rls', c.relforcerowsecurity,
+            'owner_usage', pg_has_role('postgres', c.relowner, 'USAGE'),
+            'owner_set', pg_has_role('postgres', c.relowner, 'SET'),
+            'owner_member', pg_has_role('postgres', c.relowner, 'MEMBER'),
+            'migration_inherit', migration.rolinherit,
+            'migration_superuser', migration.rolsuper,
+            'migration_bypassrls', migration.rolbypassrls)
+            ORDER BY target.name))
+        FROM (VALUES ('buckets'), ('objects')) AS target(name)
+        LEFT JOIN pg_class c ON c.oid = to_regclass('storage.' || target.name)
+                             AND c.relkind = 'r'
+        LEFT JOIN pg_roles owner ON owner.oid = c.relowner
+        LEFT JOIN pg_roles migration ON migration.rolname = 'postgres';""", login="postgres")
+    try:
+        report = json.loads(result)
+    except ValueError:
+        raise SystemExit("BLOCK Storage diagnostic response") from None
+    fields = (
+        "exists", "rls", "force_rls", "owner_usage", "owner_set", "owner_member",
+        "migration_inherit", "migration_superuser", "migration_bypassrls",
+    )
+    need(isinstance(report, dict) and type(report.get("session_ok")) is bool,
+         "Storage diagnostic response")
+    rows = report.get("tables")
+    need(isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+         and [row.get("table") for row in rows] == ["buckets", "objects"],
+         "Storage diagnostic table inventory")
+    owners = ("postgres", "supabase_admin", "supabase_storage_admin", "other")
+    for row in rows:
+        # Print only fixed names and typed synthetic catalog metadata.
+        flags = {field: row[field] if type(row.get(field)) is bool else None for field in fields}
+        owner = row.get("owner")
+        print("Storage catalog", row["table"],
+              json.dumps({"owner": owner if owner in owners else None, **flags}), flush=True)
+    need(report["session_ok"], "Storage migration session/current role")
+    for row in rows:
+        table = row["table"]
+        need(row.get("exists") is True, f"Storage {table} table missing")
+        need(row.get("owner") in owners[:-1], f"Storage {table} unexpected owner")
+        need(all(type(row.get(field)) is bool for field in fields),
+             f"Storage {table} null or invalid catalog attributes")
+        need(row["rls"], f"Storage {table} RLS disabled")
+        # Replay uses postgres directly. SET or DML grants do not establish inherited ownership.
+        need(row["owner_usage"], f"Storage {table} migration role lacks inherited ownership")
+
+
+def storage_policy_checks(cid, consolidated):
+    storage_rls_checks(cid)
+    policies = {
+        "Users access own uploads": """FOR ALL USING (
+            bucket_id = 'public-uploads' OR auth.uid()::text = (storage.foldername(name))[1])""",
+    }
+    if consolidated:
+        policies.update({
+            "Public Read Access": """FOR SELECT USING (
+                bucket_id IN ('product_images', 'avatars', 'public_assets'))""",
+            "Authenticated users can upload": """FOR INSERT TO authenticated WITH CHECK (
+                bucket_id IN ('farmer_scans', 'product_images', 'media', 'avatars') AND auth.uid() = owner)""",
+            "Users can update own files": "FOR UPDATE TO authenticated USING (auth.uid() = owner)",
+            "Users can delete own files": "FOR DELETE TO authenticated USING (auth.uid() = owner)",
+        })
+    reference = "\n".join(
+        f'CREATE POLICY "{name}" ON pg_temp.r465_policy_reference {definition};'
+        for name, definition in policies.items()
+    )
+    # Deparse both bound predicate trees with PostgreSQL under the same search path.
+    catalog = query(cid, """BEGIN;
+        SET LOCAL search_path = pg_catalog, public;
+        CREATE TEMP TABLE r465_policy_reference (LIKE storage.objects) ON COMMIT DROP;
+        """ + reference + """
+        WITH definitions AS (
+            SELECT polname, polrelid = 'pg_temp.r465_policy_reference'::regclass AS is_reference,
+                   json_build_array(polcmd, polroles, polpermissive,
+                       pg_get_expr(polqual, polrelid), pg_get_expr(polwithcheck, polrelid)) AS definition
+            FROM pg_policy
+            WHERE polrelid IN ('storage.objects'::regclass, 'pg_temp.r465_policy_reference'::regclass)
+        )
+        SELECT json_build_array(
+            (SELECT json_agg(json_build_array(polname, definition)) FROM definitions WHERE NOT is_reference),
+            (SELECT json_agg(json_build_array(polname, definition)) FROM definitions WHERE is_reference));
+        ROLLBACK;""")
+    recorded_rows, expected_rows = json.loads(catalog)
+    catalogs = []
+    for source, rows in (("recorded", recorded_rows), ("reference", expected_rows)):
+        rows = rows or []
+        definitions = dict(rows)
+        need(len(definitions) == len(rows) and definitions.keys() == policies.keys(),
+             f"Storage {source} policy names")
+        catalogs.append(definitions)
+    recorded, expected = catalogs
+    for name in policies:
+        need(recorded[name] == expected[name], "Storage policy postcondition " + name)
+
+
+def run_c1(cid,network, storage_diagnostic_only=False):
     roots=[git("rev-parse",SHA+":"+p).decode().strip() for p in ("supabase/migrations","apps/os-gateway/supabase/migrations")]
     need(roots==[TREE,TREE],"mirror trees")
     rows=[]
@@ -329,21 +531,45 @@ def run_c1(cid,network):
     subset=[row for row in rows if "20261014000000"<=row[1][:14]<="20261103000001"]
     need(len(subset)==23,"subset")
     check_catalog(cid,True)
+    network()
     initial=ledger(cid)
+    native_platform(cid)
+    need(ledger(cid)==initial,"platform bootstrap changed app migration ledger")
+    if storage_diagnostic_only:
+        print("Storage diagnostic complete. Application migration replay NOT RUN.", flush=True)
+        return
     for stage,selection in (("R1",rows),("R2",subset)):
         network()
         for i,(blob,name) in enumerate(selection,1):
             print(stage,i,"START",blob,name,flush=True)
             p=session(cid,"postgres",git("cat-file","blob",blob))
             print(stage,i,"END",name,"rc",p.returncode,"SQLSTATE",states(p),flush=True)
-            need(p.returncode==0 and not states(p),"first migration failure; downstream unrun")
+            need(p.returncode==0 and not states(p),"first migration failure; downstream unrun " + diagnostic(p))
+            if name.startswith("20260814000005_"):
+                storage_policy_checks(cid, False)
+                need(scalar(cid, """EXISTS (SELECT FROM pg_policy WHERE polrelid='public.orders'::regclass
+                  AND polname='Farmer reads orders' AND polcmd='r'
+                  AND strpos(pg_get_expr(polqual,polrelid),'auth.jwt()')>0)""") == "t", "ReBAC order policy")
+            elif name.startswith("20260818100003_"):
+                storage_policy_checks(cid, True)
+            elif name.startswith("20260817000000_"):
+                need(scalar(cid, """NOT EXISTS (SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace
+                  AND prokind='f' AND NOT coalesce(proconfig @> ARRAY['search_path=public, pg_temp'],false))""") == "t",
+                  "guarded public function path sweep")
+            elif name.startswith("20260825000008_"):
+                need(scalar(cid, """EXISTS (SELECT FROM pg_constraint WHERE conrelid='public.farmers'::regclass
+                  AND conname='chk_farmer_min_age_18' AND contype='c' AND convalidated)""") == "t", "age constraint")
+        storage_policy_checks(cid, True)
+        need(scalar(cid, """count(*) FROM pg_index WHERE indexrelid IN
+          (to_regclass('public.idx_vault_embedding_hnsw'),to_regclass('public.idx_payouts_status_created'))
+          AND indisready AND indisvalid""") == "2", "concurrent index readiness")
         check_catalog(cid,False)
         after=ledger(cid)
         need(after==initial,"ledger drift")
         print(stage,"ledger",after,"out-of-band applied",len(selection),flush=True)
 
 if __name__=="__main__":
-    need(len(sys.argv)==2 and sys.argv[1] in ("inert","c1"),"phase")
+    need(len(sys.argv)==2 and sys.argv[1] in ("inert","c1","c1-storage-diagnostic"),"phase")
     def interrupt(signum, frame):
         raise SystemExit("interrupted "+str(signum))
     signal.signal(signal.SIGTERM,interrupt)
@@ -351,5 +577,5 @@ if __name__=="__main__":
     preflight()
     acquire()
     start_and_test("inert")
-    if sys.argv[1]=="c1":
-        start_and_test("c1")
+    if sys.argv[1] != "inert":
+        start_and_test("c1", storage_diagnostic_only=sys.argv[1] == "c1-storage-diagnostic")
