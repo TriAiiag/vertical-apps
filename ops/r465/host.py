@@ -169,7 +169,7 @@ def run_network_probe(mode, pid):
     return proof
 
 
-def start_and_test(mode, storage_diagnostic_only=False, *, readback_only=False):
+def start_and_test(mode, storage_diagnostic_only=False, *, readback_only=False, disposable_check=None):
     preflight()
     nonce=secrets.token_hex(16)
     name="r465-"+mode+"-"+nonce
@@ -227,11 +227,16 @@ def start_and_test(mode, storage_diagnostic_only=False, *, readback_only=False):
             print("loopback + IPv4/IPv6 isolation proved",mode,flush=True)
         network()
         if not inert:
-            if readback_only:
+            if disposable_check is not None:
+                disposable_check(cid, network)
+            elif readback_only:
                 storage_delegation_readback(cid)
             else:
                 run_c1(cid,network, storage_diagnostic_only=storage_diagnostic_only)
             network()
+            if disposable_check is not None:
+                state = json.loads(docker("inspect", "--format", "{{json .State}}", cid))
+                need(state["Running"] and not state["OOMKilled"], "Phase B final guest state")
             logs=proc(D+["logs",cid])
             need(logs.returncode==0,"daemon logs unavailable")
             print("log bytes",len(logs.stdout)+len(logs.stderr),"PANIC count",(logs.stdout+logs.stderr).count(b"PANIC:"))
@@ -674,7 +679,7 @@ def storage_delegation_readback(cid):
     print("Storage delegation readback", json.dumps(result, sort_keys=True), flush=True)
 
 
-def run_c1(cid,network, storage_diagnostic_only=False):
+def run_c1(cid,network, storage_diagnostic_only=False, *, baseline_only=False):
     roots=[git("rev-parse",SHA+":"+p).decode().strip() for p in ("supabase/migrations","apps/os-gateway/supabase/migrations")]
     need(roots==[TREE,TREE],"mirror trees")
     rows=[]
@@ -696,7 +701,10 @@ def run_c1(cid,network, storage_diagnostic_only=False):
     storage_ddl_controls(cid)
     storage_customer_controls(cid, use_fixture_policy=True)
     affected_versions = {"20260814000005", "20260818100003"}
-    for stage,selection in (("R1",rows),("R2",subset)):
+    stages = [("R1", rows)]
+    if not baseline_only:
+        stages.append(("R2", subset))
+    for stage,selection in stages:
         network()
         for i,(blob,name) in enumerate(selection,1):
             print(stage,i,"START",blob,name,flush=True)
