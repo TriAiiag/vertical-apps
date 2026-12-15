@@ -17,7 +17,7 @@ import time
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ARCHIVE = "e4c3385edc450a74032c85fff85ad1a5101a055b50e55b823795668e728201bc"
+ARCHIVE = "4fe690667dfc9dbfe859086fb7b18f8539afadabb268bc99719b9279a11a8d49"
 RPC_IMAGE = "docker.io/postgrest/postgrest:v16.8@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337"
 RPC_CONFIG = "sha256:471ab3e35906f71ebb52d4c36a68269a16e203571b9ea87d7f2261edf605aebe"
 
