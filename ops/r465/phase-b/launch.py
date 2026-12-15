@@ -1,5 +1,6 @@
 """Run the sealed combined rehearsal in a new disposable PostgreSQL guest."""
 import base64
+from collections import Counter
 import hashlib
 import hmac
 import importlib.util
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -74,39 +76,152 @@ def run_suites(cid, root):
     workdir = pg.docker("exec", cid, "mktemp", "-d", "/tmp/r465-suite.XXXXXXXX").decode().strip()
     pg.need(re.fullmatch(r"/tmp/r465-suite\.[A-Za-z0-9]{8}", workdir), "guest suite directory")
     pg.docker("exec", "-i", cid, "tar", "-xf", "-", "-C", workdir, data=bundle.getvalue())
-    # Every psql session is pinned to the guest loopback. Captured output stays
-    # private; only vetted counts and phase labels reach the public job log.
-    script = """
-        export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=postgres PGUSER=postgres
-        export PGPASSWORD="$POSTGRES_PASSWORD"
-        cd "$1"
-        bash wo-f14/t27_preflight.sh
-        bash s7/run_all.sh --self-test
-        S8_WRAP_WOF14=1 bash s7/run_all.sh
-    """
-    # Standalone B1/T27a uses the exact accepted test bytes before I-4.
+    # Standalone B1/T27a uses the exact accepted SQL bytes before I-4.
     pg.docker("exec", "-i", cid, "/bin/sh", "-ec", 'cat > "$1/wo-f14/t27_preflight.sh"',
               "phase-b", workdir, data=T27_SCRIPT.encode())
-    pg.docker("exec", cid, "/bin/bash", "-ec", script, "phase-b", workdir, timeout=600,
-              step="T27a and integrated WO-F14/S8 suites")
-    log = pg.docker("exec", cid, "/bin/bash", "-ec",
-                    'cd "$1/s7"; shopt -s nullglob; logs=(run_s8_*.log); '
-                    'test "${#logs[@]}" -eq 1; cat "${logs[0]}"',
-                    "phase-b", workdir, step="read sole S8 evidence")
-    log_path = root / "s8.private.log"
-    log_path.write_bytes(log)
-    pg.out([sys.executable, "-I", str(root / "verify-phase-b.py"), "--s8-log", str(log_path)],
-           step="strict 44-verdict receipt")
-    pg.need(b"S8-I4-WRAP wo-f14 suite PASS\n" in log
-            and b"S8-I4-WRAP wo-f14 postlude restored" in log, "I-4 wrap receipt")
+    run_suite_commands(cid, workdir, root)
     pg.need(pg.scalar(cid, "cod_only AND NOT allow_guest FROM public.th_checkout_pilot_policy WHERE id=1")
             == "t", "I-4 pilot policy restored")
     print("PASS: post-#92 T27a/ACL, 83 WO-F14 verdicts, 44 S8 verdicts and I-4 restore", flush=True)
 
 
+SUITE_ENV = """
+    export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=postgres PGUSER=postgres
+    export PGPASSWORD="$POSTGRES_PASSWORD"
+    cd "$1"
+"""
+SUITE_COMMANDS = (
+    ("T27-preflight", "bash wo-f14/t27_preflight.sh"),
+    ("S8-self-test", "bash s7/run_all.sh --self-test"),
+    ("WO-F14-S8", "S8_WRAP_WOF14=1 bash s7/run_all.sh"),
+)
+T27_EXPECTED = (b"T27a", b"T27a", b"T27b", b"T27c", b"T27d", b"T27e")
+SELF_TEST_RECEIPT = (
+    b"===== S8 REV-1 verifier red control =====",
+    b"self-test 1/5 PASS (green log accepted)",
+    b"self-test 2/5 PASS (unexpected ERROR rejected)",
+    b"self-test 3/5 PASS (missing ID rejected)",
+    b"self-test 4/5 PASS (duplicate ID rejected)",
+    b"self-test 5/5 PASS (FAIL verdict rejected)",
+    b"PASS: 5/5 self-test scenarios.",
+)
+MAX_SUITE_LOG = 1024 * 1024
+SQL_DIAGNOSTIC = re.compile(
+    rb"^(?:psql:[^\r\n]+?:[0-9]+: )?(?:ERROR|FATAL|PANIC):[ \t]*"
+    rb"(?:([0-9A-Z]{5}):)?"
+)
+# Emit known codes from verbose primary diagnostic headers only.
+REPORTABLE_STATES = {
+    b"08001", b"08006", b"0A000", b"21000", b"22003", b"22023", b"22P02",
+    b"23502", b"23503", b"23505", b"23514", b"28000", b"28P01", b"40001",
+    b"40P01", b"42501", b"42601", b"42703", b"42704", b"42725", b"42804",
+    b"42883", b"42P01", b"55P03", b"57014", b"57P01", b"P0001", b"P0002",
+}
+
+
+def verdict_receipt(label, data, expected):
+    """Emit only fixed labels, approved IDs/codes and bounded counts."""
+    if data is None or len(data) > MAX_SUITE_LOG:
+        print(f"SUITE {label} evidence=unavailable", flush=True)
+        return False
+    wanted = Counter(expected)
+    passed, failed, states = Counter(), set(), set()
+    malformed = False
+    errors = 0
+    for line in data.splitlines():
+        diagnostic = SQL_DIAGNOSTIC.match(line)
+        if diagnostic:
+            errors += 1
+            if diagnostic[1] in REPORTABLE_STATES:
+                states.add(diagnostic[1])
+        if b"VERDICT|" not in line:
+            continue
+        match = re.fullmatch(rb"VERDICT\|([A-Za-z0-9]+)\|(PASS|FAIL)\|.+",
+                             line[line.index(b"VERDICT|"):])
+        if not match or match[1] not in wanted or line.count(b"VERDICT|") != 1:
+            malformed = True
+        elif match[2] == b"PASS":
+            passed[match[1]] += 1
+        else:
+            failed.add(match[1])
+    fail_ids = ",".join(key.decode("ascii") for key in sorted(failed)) or "-"
+    sqlstates = ",".join(code.decode("ascii") for code in sorted(states)) or "-"
+    print(f"SUITE {label} pass={sum(passed.values())}/{len(expected)} "
+          f"fail_ids={fail_ids} malformed={int(malformed)} "
+          f"sql_errors={errors} SQLSTATE={sqlstates}", flush=True)
+    return passed == wanted and not (malformed or failed or errors)
+
+
+def run_suite_commands(cid, workdir, root):
+    deadline = time.monotonic() + 600
+
+    def guest(script, *args):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None, "timeout"
+        try:
+            result = pg.proc(pg.D + ["exec", cid, "/bin/bash", "-ec", script,
+                                     "phase-b", workdir, *args], timeout=remaining)
+        except subprocess.TimeoutExpired:
+            return None, "timeout"
+        except OSError:
+            return None, "process-start"
+        return result, "command-failed"
+
+    def private_log(folder, pattern):
+        # A missing or ambiguous file gives no evidence. No raw bytes are printed.
+        result, _ = guest(
+            'cd "$1/$2"; shopt -s nullglob; logs=($3); '
+            'test "${#logs[@]}" -eq 1; head -c "$4" -- "${logs[0]}"',
+            folder, pattern, str(MAX_SUITE_LOG + 1))
+        if result is not None and result.returncode == 0 and len(result.stdout) <= MAX_SUITE_LOG:
+            return result.stdout
+        return None
+
+    for label, command in SUITE_COMMANDS:
+        print(f"SUITE {label} START", flush=True)
+        result, reason = guest(SUITE_ENV + command)
+        if result is None:
+            print(f"SUITE {label} END rc=unavailable reason={reason}", flush=True)
+            pg.need(False, f"{label} {reason}")
+        if label == "T27-preflight":
+            evidence = verdict_receipt(label, result.stdout, T27_EXPECTED)
+        elif label == "S8-self-test":
+            evidence = tuple(result.stdout.splitlines()) == SELF_TEST_RECEIPT and not result.stderr
+            print(f"SUITE {label} receipt={'5/5' if evidence else 'unverified'}", flush=True)
+        else:
+            wo_log = private_log("wo-f14", "run_all_*.log")
+            s8_log = private_log("s7", "run_s8_*.log")
+            wo_ids = (root / "candidate/supabase/tests/wo-f14/expected.ids").read_bytes().splitlines()
+            s8_ids = (root / "verdicts.list").read_bytes().splitlines()
+            wo_ok = verdict_receipt("WO-F14", wo_log, wo_ids)
+            s8_ok = verdict_receipt("S8", s8_log, s8_ids)
+            wrapper_pass = s8_log is not None and b"S8-I4-WRAP wo-f14 suite PASS\n" in s8_log
+            restored = s8_log is not None and b"S8-I4-WRAP wo-f14 postlude restored" in s8_log
+            print(f"SUITE I-4 wrapper_pass={int(wrapper_pass)} restored={int(restored)}", flush=True)
+            evidence = wo_ok and s8_ok and wrapper_pass and restored
+            if result.returncode == 0 and evidence:
+                log_path = root / "s8.private.log"
+                log_path.write_bytes(s8_log)
+                try:
+                    pg.out([sys.executable, "-I", str(root / "verify-phase-b.py"),
+                            "--s8-log", str(log_path)], step="strict 44-verdict receipt",
+                           timeout=max(0, deadline - time.monotonic()))
+                except SystemExit:
+                    evidence = False
+                finally:
+                    log_path.unlink()
+        status = "PASS" if result.returncode == 0 and evidence else "BLOCK"
+        print(f"SUITE {label} END rc={result.returncode} {status}", flush=True)
+        pg.need(status == "PASS", f"{label} stage or receipt")
+
+
 T27_SCRIPT = r"""
 set -euo pipefail
-output=$(psql -X -q -v ON_ERROR_STOP=1 -f wo-f14/t27_overload_census.sql 2>&1)
+rc=0
+output=$(psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f wo-f14/t27_overload_census.sql 2>&1) || rc=$?
+printf '%s\n' "$output"
+test "$rc" -eq 0 || exit "$rc"
 ids=$(grep -oE 'VERDICT\|T27[a-e]\|PASS' <<<"$output" | cut -d'|' -f2 | LC_ALL=C sort)
 test "$ids" = "$(printf '%s\n' T27a T27a T27b T27c T27d T27e)"
 ! grep -Eq '(^|: )(ERROR|FATAL|PANIC):|VERDICT\|[^|]+\|FAIL' <<<"$output"
