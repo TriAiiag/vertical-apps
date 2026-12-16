@@ -73,9 +73,13 @@ def run_suites(cid, root):
         tests = root / "candidate/supabase/tests"
         for suite in ("s7", "wo-f14"):
             archive.add(tests / suite, arcname=suite)
+    runner = diagnostic_wo_runner((tests / "wo-f14/run_all.sh").read_bytes())
     workdir = pg.docker("exec", cid, "mktemp", "-d", "/tmp/r465-suite.XXXXXXXX").decode().strip()
     pg.need(re.fullmatch(r"/tmp/r465-suite\.[A-Za-z0-9]{8}", workdir), "guest suite directory")
     pg.docker("exec", "-i", cid, "tar", "-xf", "-", "-C", workdir, data=bundle.getvalue())
+    # Instrument only the guest copy of the two pre-verdict psql invocations.
+    pg.docker("exec", "-i", cid, "/bin/sh", "-ec", 'cat > "$1/wo-f14/run_all.sh"',
+              "phase-b", workdir, data=runner)
     # Standalone B1/T27a uses the exact accepted SQL bytes before I-4.
     pg.docker("exec", "-i", cid, "/bin/sh", "-ec", 'cat > "$1/wo-f14/t27_preflight.sh"',
               "phase-b", workdir, data=T27_SCRIPT.encode())
@@ -118,6 +122,52 @@ REPORTABLE_STATES = {
     b"42883", b"42P01", b"55P03", b"57014", b"57P01", b"P0001", b"P0002",
 }
 
+
+WO_RUNNER_SHA256 = "5e36b25944540617ac956b7fc7ad8d4d19490954dc323c6d220a86db256396aa"
+WO_FIXTURES_CALL = b'psql -X -q -v ON_ERROR_STOP=1 -f fixtures.sql >> "$LOG" 2>&1'
+WO_TEST_CALL = b'    psql -X -q -v ON_ERROR_STOP=1 -f "$t" >> "$LOG" 2>&1'
+WO_DIAGNOSTIC_FUNCTION = br"""diagnostic_psql() {
+    local rc
+    if psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f "$2" >> "$LOG" 2>&1; then
+        return 0
+    else
+        rc=$?
+        printf '%s %s\n' "$1" "$rc" > wo-f14-psql.failure
+        return "$rc"
+    fi
+}
+
+"""
+
+
+def diagnostic_wo_runner(original):
+    pg.need(hashlib.sha256(original).hexdigest() == WO_RUNNER_SHA256
+            and original.count(WO_FIXTURES_CALL) == 1 and original.count(WO_TEST_CALL) == 1,
+            "WO-F14 diagnostic runner preimage")
+    return original.replace(WO_FIXTURES_CALL, WO_DIAGNOSTIC_FUNCTION
+                            + b"diagnostic_psql fixtures fixtures.sql", 1).replace(
+        WO_TEST_CALL,
+        b'    if [[ "$t" == t01_one_paise_total.sql ]]; then\n'
+        b'        diagnostic_psql T01 "$t"\n'
+        b'    else\n' + b"    " + WO_TEST_CALL + b"\n    fi", 1)
+
+
+def wo_failure_receipt(marker, log):
+    # The marker is written by the harness, separately from process output.
+    parsed = re.fullmatch(rb"(fixtures|T01) ([1-9][0-9]{0,2})\n", marker or b"")
+    if not parsed or int(parsed[2]) > 255:
+        return
+    label = parsed[1]
+    script = {b"fixtures": b"fixtures.sql", b"T01": b"t01_one_paise_total.sql"}[label]
+    header = re.compile(
+        rb"psql:" + re.escape(script)
+        + rb":([1-9][0-9]{0,6}): (?:ERROR|FATAL|PANIC):[ \t]*(?:([0-9A-Z]{5}):)?"
+    )
+    entries = [match for row in (log or b"").splitlines() if (match := header.match(row))]
+    number, state = entries[0].groups() if len(entries) == 1 else (b"-", None)
+    code = state.decode("ascii") if state in REPORTABLE_STATES else "-"
+    print(f"SUITE WO-F14 psql_scope={label.decode('ascii')} line={number.decode('ascii')} "
+          f"SQLSTATE={code} psql_rc={int(parsed[2])}", flush=True)
 
 def verdict_receipt(label, data, expected):
     """Emit only fixed labels, approved IDs/codes and bounded counts."""
@@ -192,6 +242,8 @@ def run_suite_commands(cid, workdir, root):
         else:
             wo_log = private_log("wo-f14", "run_all_*.log")
             s8_log = private_log("s7", "run_s8_*.log")
+            if result.returncode:
+                wo_failure_receipt(private_log("wo-f14", "wo-f14-psql.failure"), wo_log)
             wo_ids = (root / "candidate/supabase/tests/wo-f14/expected.ids").read_bytes().splitlines()
             s8_ids = (root / "verdicts.list").read_bytes().splitlines()
             wo_ok = verdict_receipt("WO-F14", wo_log, wo_ids)
