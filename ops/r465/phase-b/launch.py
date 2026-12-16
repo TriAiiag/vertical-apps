@@ -19,7 +19,7 @@ import time
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ARCHIVE = "4fe690667dfc9dbfe859086fb7b18f8539afadabb268bc99719b9279a11a8d49"
+ARCHIVE = "55ac27440ed0b00f70eeec8d68d8a55c76f7a8f7e7e90234a089cc44007784a4"
 RPC_IMAGE = "docker.io/postgrest/postgrest:v16.8@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337"
 RPC_CONFIG = "sha256:471ab3e35906f71ebb52d4c36a68269a16e203571b9ea87d7f2261edf605aebe"
 
@@ -178,9 +178,13 @@ def verdict_receipt(label, data, expected):
     if data is None or len(data) > MAX_SUITE_LOG:
         print(f"SUITE {label} evidence=unavailable", flush=True)
         return False
+
+    def ids(counter):
+        return ",".join(f"{key.decode('ascii')}:{count}" for key, count in sorted(counter.items())) or "-"
+
     wanted = Counter(expected)
-    passed, failed, states = Counter(), set(), set()
-    malformed = False
+    passed, failed, malformed = Counter(), Counter(), Counter()
+    states, branches = set(), set()
     errors = 0
     for line in data.splitlines():
         diagnostic = SQL_DIAGNOSTIC.match(line)
@@ -190,20 +194,54 @@ def verdict_receipt(label, data, expected):
                 states.add(diagnostic[1])
         if b"VERDICT|" not in line:
             continue
-        match = re.fullmatch(rb"VERDICT\|([A-Za-z0-9]+)\|(PASS|FAIL)\|.+",
+        match = re.fullmatch(rb"VERDICT\|([A-Za-z0-9]+)\|(PASS|FAIL)\|(.+)",
                              line[line.index(b"VERDICT|"):])
-        if not match or match[1] not in wanted or line.count(b"VERDICT|") != 1:
-            malformed = True
+        if line.count(b"VERDICT|") != 1:
+            malformed["multiple-markers"] += 1
+        elif not match:
+            malformed["syntax"] += 1
+        elif match[1] not in wanted:
+            kind = "wrong-case" if match[1][:1].upper() + match[1][1:] in wanted else "unexpected-id"
+            malformed[kind] += 1
         elif match[2] == b"PASS":
             passed[match[1]] += 1
         else:
-            failed.add(match[1])
-    fail_ids = ",".join(key.decode("ascii") for key in sorted(failed)) or "-"
+            failed[match[1]] += 1
+            if label == "WO-F14" and match[1] in (b"T28b", b"T29a", b"T29b"):
+                branches.add(f"{match[1].decode('ascii')}:{wo_failure_branch(match[3])}")
+    observed = passed + failed
+    categories = ",".join(f"{key}:{count}" for key, count in sorted(malformed.items())) or "-"
     sqlstates = ",".join(code.decode("ascii") for code in sorted(states)) or "-"
     print(f"SUITE {label} pass={sum(passed.values())}/{len(expected)} "
-          f"fail_ids={fail_ids} malformed={int(malformed)} "
+          f"fail={ids(failed)} absent={ids(wanted - observed)} excess={ids(observed - wanted)} "
+          f"malformed={categories} branches={','.join(sorted(branches)) or '-'} "
           f"sql_errors={errors} SQLSTATE={sqlstates}", flush=True)
     return passed == wanted and not (malformed or failed or errors)
+
+
+def wo_failure_branch(detail):
+    branches = (
+        (b"fixture broken:", "fixture"),
+        (b"denied but side effect:", "side-effect"),
+        (b"unexpected rejection:", "unexpected-rejection"),
+        (b"deterministic synchronization failed", "barrier"),
+        (b"helper session failed", "helper"),
+        (b"authenticated session did not complete", "auth-session"),
+        (b"guest session unexpectedly succeeded", "guest-accepted"),
+        (b"guest session did not fail closed", "guest-denial-contract"),
+        (b"unexpected SQL errors", "session-error"),
+        (b"unexpected primary diagnostic counts", "session-error"),
+        (b"linked row wrong", "linked-row"),
+        (b"linked row contact mutated", "linked-contact"),
+        (b"stock not conserved", "stock"),
+        (b"coupon uses", "coupon"),
+        (b"order set wrong", "orders"),
+        (b"verdict block crashed", "verdict-sql"),
+        (b"denial did not carry", "auth-denial-contract"),
+        (b"authenticated first-checkout did not fail closed", "auth-denial-contract"),
+        (b"authenticated first-checkout unexpectedly succeeded", "auth-accepted"),
+    )
+    return next((name for prefix, name in branches if detail.startswith(prefix)), "other")
 
 
 def run_suite_commands(cid, workdir, root):
@@ -415,6 +453,13 @@ def main():
             apply_candidate(cid, network, root, suffix)
             fixture = root / "candidate/supabase/tests/wo-f14/fixtures.sql"
             auth_bootstrap.rollback_probe(pg, cid, network, fixture.read_bytes())
+            pid_probe = root / "candidate/evidence/wo-f14/t29-pid-red-green.sql"
+            pid_result = pg.session(cid, "postgres", pid_probe.read_bytes())
+            pg.need(pid_result.returncode == 0 and not pg.states(pid_result)
+                    and pid_result.stdout.strip() ==
+                        b"T29 PID red 42883 and green int4[] predicate passed",
+                    "T29 PG17 PID operand control")
+            print("PASS: T29 PG17 mixed-array red and integer-array green", flush=True)
             run_suites(cid, root)
             run_rpc(cid, network)
             pg.need(pg.ledger(cid) == "absent", "verification ledger drift")
