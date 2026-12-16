@@ -26,6 +26,10 @@ RPC_CONFIG = "sha256:471ab3e35906f71ebb52d4c36a68269a16e203571b9ea87d7f2261edf60
 spec = importlib.util.spec_from_file_location("accepted_pg17", HERE.parent / "host.py")
 pg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pg)
+auth_spec = importlib.util.spec_from_file_location("phase_b_auth_bootstrap", HERE / "auth_bootstrap.py")
+auth_bootstrap = importlib.util.module_from_spec(auth_spec)
+auth_spec.loader.exec_module(auth_bootstrap)
+
 
 
 def extract(root):
@@ -396,6 +400,7 @@ def main():
         suffix = extract(root)
         pg.preflight()
         pg.acquire()
+        auth_bootstrap.acquire(pg)
         pg.docker("pull", "--platform", "linux/amd64", RPC_IMAGE, timeout=180,
                   step="fetch pinned public PostgREST image")
         image = json.loads(pg.docker("image", "inspect", RPC_IMAGE))[0]
@@ -406,7 +411,10 @@ def main():
 
         def run(cid, network):
             pg.need(pg.ledger(cid) == "absent", "clean start ledger")
+            auth_bootstrap.migrate(pg, cid, network)
             apply_candidate(cid, network, root, suffix)
+            fixture = root / "candidate/supabase/tests/wo-f14/fixtures.sql"
+            auth_bootstrap.rollback_probe(pg, cid, network, fixture.read_bytes())
             run_suites(cid, root)
             run_rpc(cid, network)
             pg.need(pg.ledger(cid) == "absent", "verification ledger drift")
