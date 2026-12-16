@@ -19,7 +19,7 @@ import time
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ARCHIVE = "55ac27440ed0b00f70eeec8d68d8a55c76f7a8f7e7e90234a089cc44007784a4"
+ARCHIVE = "c8ff634f3ebb436c836c00503fbe43579e70e70b3749b32be27d250635876386"
 RPC_IMAGE = "docker.io/postgrest/postgrest:v16.8@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337"
 RPC_CONFIG = "sha256:471ab3e35906f71ebb52d4c36a68269a16e203571b9ea87d7f2261edf605aebe"
 
@@ -173,6 +173,34 @@ def wo_failure_receipt(marker, log):
     print(f"SUITE WO-F14 psql_scope={label.decode('ascii')} line={number.decode('ascii')} "
           f"SQLSTATE={code} psql_rc={int(parsed[2])}", flush=True)
 
+S8_SQL_SCRIPTS = frozenset({
+    b"t30_claim_rpc_authority.sql",
+    b"t31_profiles_recreate_negatives.sql",
+    b"t32_profiles_role_update_negatives.sql",
+    b"t33_notification_failures_isolation.sql",
+    b"t34_onboarding_preserved.sql",
+    b"t35_effective_grants_census.sql",
+    b"t36_otp_role_preservation_concurrency.sql",
+    b"t37_checkout_replay_oracle.sql",
+})
+
+
+def s8_failure_receipt(marker, log, runner_rc):
+    parsed = re.fullmatch(rb"([a-z0-9_.]{1,64}) ([1-9][0-9]{0,2})\n", marker or b"")
+    if not parsed or parsed[1] not in S8_SQL_SCRIPTS or int(parsed[2]) != runner_rc:
+        return
+    script = parsed[1]
+    header = re.compile(
+        rb"^psql:" + re.escape(script)
+        + rb":([1-9][0-9]{0,6}): (?:ERROR|FATAL|PANIC):[ \t]*(?:([0-9A-Z]{5}):)?"
+    )
+    entries = [match for row in (log or b"").splitlines() if (match := header.match(row))]
+    number, state = entries[0].groups() if len(entries) == 1 else (b"-", None)
+    code = state.decode("ascii") if state in REPORTABLE_STATES else "-"
+    print(f"SUITE S8 psql_script={script.decode('ascii')} line={number.decode('ascii')} "
+          f"SQLSTATE={code} psql_rc={runner_rc}", flush=True)
+
+
 def verdict_receipt(label, data, expected):
     """Emit only fixed labels, approved IDs/codes and bounded counts."""
     if data is None or len(data) > MAX_SUITE_LOG:
@@ -286,6 +314,7 @@ def run_suite_commands(cid, workdir, root):
             s8_log = private_log("s7", "run_s8_*.log")
             if result.returncode:
                 wo_failure_receipt(private_log("wo-f14", "wo-f14-psql.failure"), wo_log)
+                s8_failure_receipt(private_log("s7", "s8-psql.failure"), s8_log, result.returncode)
             wo_ids = (root / "candidate/supabase/tests/wo-f14/expected.ids").read_bytes().splitlines()
             s8_ids = (root / "verdicts.list").read_bytes().splitlines()
             wo_ok = verdict_receipt("WO-F14", wo_log, wo_ids)
@@ -460,6 +489,13 @@ def main():
                         b"T29 PID red 42883 and green int4[] predicate passed",
                     "T29 PG17 PID operand control")
             print("PASS: T29 PG17 mixed-array red and integer-array green", flush=True)
+            claims_probe = root / "candidate/evidence/s7/t32c-red-green.sql"
+            claims_result = pg.session(cid, "postgres", claims_probe.read_bytes())
+            pg.need(claims_result.returncode == 0 and not pg.states(claims_result)
+                    and claims_result.stdout.strip() ==
+                        b"PASS: T32c customer and stale-subject denials, service update and rollback",
+                    "T32c PG17 identity and rollback control")
+            print("PASS: T32c PG17 customer and stale-subject denials, service update and rollback", flush=True)
             run_suites(cid, root)
             run_rpc(cid, network)
             pg.need(pg.ledger(cid) == "absent", "verification ledger drift")
