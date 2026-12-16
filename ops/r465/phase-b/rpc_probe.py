@@ -25,8 +25,21 @@ def main():
     else:
         raise ValueError("listener did not load public schema")
     for probe in probes:
-        with_response(probe)
+        try:
+            with_response(probe)
+        except AssertionMismatch as exc:
+            print(f"FAIL|{probe['label']}|{exc.status}|{exc.code}", flush=True)
+            return 3
         print(probe["label"], flush=True)
+    return 0
+
+
+class AssertionMismatch(ValueError):
+    def __init__(self, status, code):
+        self.status = status if isinstance(status, int) and 100 <= status <= 599 else 500
+        self.code = code if isinstance(code, str) and code in {
+            "42501", "P0001", "PGRST202", "PGRST203", "PGRST301"} else "-"
+        super().__init__("RPC response assertion mismatch")
 
 
 def with_response(probe):
@@ -40,14 +53,17 @@ def with_response(probe):
         document = json.loads(response.read(65536))
     finally:
         conn.close()
+    if not isinstance(document, dict):
+        raise AssertionMismatch(response.status, None)
     if response.status != probe["status"] or document.get("code") != probe["code"]:
-        raise ValueError("unexpected RPC status or error code")
-    if probe.get("marker") and not document.get("message", "").startswith(probe["marker"]):
-        raise ValueError("RPC did not reach the expected business guard")
+        raise AssertionMismatch(response.status, document.get("code"))
+    if probe.get("marker") and not (isinstance(document.get("message"), str)
+            and document["message"].startswith(probe["marker"])):
+        raise AssertionMismatch(response.status, document.get("code"))
 
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except (OSError, ValueError, AttributeError, http.client.HTTPException):
         sys.exit("BLOCK isolated RPC assertion")

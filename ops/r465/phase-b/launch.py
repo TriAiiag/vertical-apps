@@ -19,7 +19,7 @@ import time
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ARCHIVE = "86e7867c19d513e8f1c8a63b741d24bbaba3af5d26e7df0ef8b57752702296d0"
+ARCHIVE = "7b7bc3c0f42cda48c4e41a5f83f7affee5b69ec9c3b7f9a08b178aa7647b8063"
 RPC_IMAGE = "docker.io/postgrest/postgrest:v16.8@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337"
 RPC_CONFIG = "sha256:471ab3e35906f71ebb52d4c36a68269a16e203571b9ea87d7f2261edf605aebe"
 
@@ -71,12 +71,18 @@ def apply_candidate(cid, network, root, suffix):
     network()
 
 
-def run_suites(cid, root):
+def run_suites(cid, root, *, diagnostic=False):
     bundle = io.BytesIO()
     with tarfile.open(fileobj=bundle, mode="w") as archive:
         tests = root / "candidate/supabase/tests"
         for suite in ("s7", "wo-f14"):
-            archive.add(tests / suite, arcname=suite)
+            # Diagnostic group B excludes only the two files exercised in A.
+            def include(info):
+                if diagnostic and info.name in {"s7/t35_effective_grants_census.sql",
+                        "s7/t36_otp_role_preservation_concurrency.sql"}:
+                    return None
+                return info
+            archive.add(tests / suite, arcname=suite, filter=include)
     runner = diagnostic_wo_runner((tests / "wo-f14/run_all.sh").read_bytes())
     workdir = pg.docker("exec", cid, "mktemp", "-d", "/tmp/r465-suite.XXXXXXXX").decode().strip()
     pg.need(re.fullmatch(r"/tmp/r465-suite\.[A-Za-z0-9]{8}", workdir), "guest suite directory")
@@ -87,10 +93,12 @@ def run_suites(cid, root):
     # Standalone B1/T27a uses the exact accepted SQL bytes before I-4.
     pg.docker("exec", "-i", cid, "/bin/sh", "-ec", 'cat > "$1/wo-f14/t27_preflight.sh"',
               "phase-b", workdir, data=T27_SCRIPT.encode())
-    run_suite_commands(cid, workdir, root)
-    pg.need(pg.scalar(cid, "cod_only AND NOT allow_guest FROM public.th_checkout_pilot_policy WHERE id=1")
-            == "t", "I-4 pilot policy restored")
-    print("PASS: post-#92 T27a/ACL, 83 WO-F14 verdicts, 44 S8 verdicts and I-4 restore", flush=True)
+    try:
+        run_suite_commands(cid, workdir, root, diagnostic=diagnostic)
+    finally:
+        pg.need(pg.scalar(cid, "cod_only AND NOT allow_guest FROM public.th_checkout_pilot_policy WHERE id=1")
+                == "t", "I-4 pilot policy restored")
+    print(f"PASS: post-#92 T27a/ACL, 83 WO-F14 verdicts, {34 if diagnostic else 44} S8 verdicts and I-4 restore", flush=True)
 
 
 SUITE_ENV = """
@@ -272,7 +280,7 @@ def wo_failure_branch(detail):
     return next((name for prefix, name in branches if detail.startswith(prefix)), "other")
 
 
-def run_suite_commands(cid, workdir, root):
+def run_suite_commands(cid, workdir, root, *, diagnostic=False):
     deadline = time.monotonic() + 600
 
     def guest(script, *args):
@@ -318,12 +326,15 @@ def run_suite_commands(cid, workdir, root):
             wo_ids = (root / "candidate/supabase/tests/wo-f14/expected.ids").read_bytes().splitlines()
             s8_ids = (root / "verdicts.list").read_bytes().splitlines()
             wo_ok = verdict_receipt("WO-F14", wo_log, wo_ids)
+            if diagnostic:
+                s8_ids = [i for i in s8_ids if not i.startswith((b"T35", b"T36"))]
+                pg.need(len(s8_ids) == 34, "diagnostic B verdict registration")
             s8_ok = verdict_receipt("S8", s8_log, s8_ids)
             wrapper_pass = s8_log is not None and b"S8-I4-WRAP wo-f14 suite PASS\n" in s8_log
             restored = s8_log is not None and b"S8-I4-WRAP wo-f14 postlude restored" in s8_log
             print(f"SUITE I-4 wrapper_pass={int(wrapper_pass)} restored={int(restored)}", flush=True)
             evidence = wo_ok and s8_ok and wrapper_pass and restored
-            if result.returncode == 0 and evidence:
+            if result.returncode == 0 and evidence and not diagnostic:
                 log_path = root / "s8.private.log"
                 log_path.write_bytes(s8_log)
                 try:
@@ -336,6 +347,14 @@ def run_suite_commands(cid, workdir, root):
                     log_path.unlink()
         status = "PASS" if result.returncode == 0 and evidence else "BLOCK"
         print(f"SUITE {label} END rc={result.returncode} {status}", flush=True)
+        if diagnostic and label == "WO-F14-S8" and status != "PASS":
+            pg.need(wo_log is not None and s8_log is not None, "B missing private receipt")
+            pg.need(not any(re.search(rb"(?:^|: )(?:FATAL|PANIC):", data, re.M)
+                            for data in (wo_log, s8_log)), "B guest integrity diagnostic")
+            if not wrapper_pass:
+                print("DIAGNOSTIC T30-T34 T37 BLOCKED", flush=True)
+            # The entire guest is destroyed; no later group uses it.
+            raise DiagnosticFailure("B suite assertion")
         pg.need(status == "PASS", f"{label} stage or receipt")
 
 
@@ -384,7 +403,25 @@ def probes(secret):
                token=auth, status=403, code="42501")
 
 
-def run_rpc(cid, network):
+def supplemental_probes(secret):
+    auth = token(secret, "authenticated")
+    checkout = {"p_total_amount": 1, "p_payment_method": "R465_TEST_INVALID"}
+    guest = checkout | {"p_customer_name": "Synthetic", "p_customer_phone": "0000000000",
+                        "p_customer_address": "Synthetic"}
+    claim = {"p_idempotency_key": "r465-http-denied-claim", "p_user_uuid":
+             "10101010-1010-4010-8010-101010101010", "p_guest_phone": None,
+             "p_rail": "COD", "p_tip": 0, "p_cluster_id": None,
+             "p_discount_code": None, "p_items": [], "p_extra": None}
+    for label, rpc, body, bearer, status in (
+        ("SUP anon checkout", "process_checkout", checkout, None, 401),
+        ("SUP anon guest", "process_guest_checkout", guest, None, 401),
+        ("SUP anon claim", "th_checkout_replay_claim", claim, None, 401),
+        ("SUP authenticated claim", "th_checkout_replay_claim", claim, auth, 403),
+    ):
+        yield dict(label=label, rpc=rpc, body=body, token=bearer, status=status, code="42501")
+
+
+def run_rpc(cid, network, *, diagnostic=False):
     network()
     pg.need(pg.scalar(cid, """rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
         FROM pg_roles WHERE rolname='authenticator'""") == "t", "native PostgREST login")
@@ -433,17 +470,21 @@ def run_rpc(cid, network):
                 "--bounding-set=-all", "--inh-caps=-all", "--ambient-caps=-all", "--no-new-privs",
                 "/usr/bin/python3", "-I", "-S", "-c", client.read_text(),
                 namespace.split(":")[1]]
-        checks = list(probes(secret))
+        checks = list(probes(secret)) + list(supplemental_probes(secret))
+        pg.need(len(checks) == 13 and len({p["label"] for p in checks}) == 13, "RPC registration")
         counts = """(SELECT count(*) FROM public.orders), (SELECT count(*) FROM public.customers),
             (SELECT count(*) FROM public.checkout_replay_claims)"""
         before = pg.scalar(cid, counts)
-        receipt = pg.out(args, data=json.dumps(checks).encode(),
-                         env=pg.PROBE_ENV, timeout=110, step="PostgREST dispatch and denial")
-        pg.need(receipt.decode().splitlines() == [probe["label"] for probe in checks],
-                "PostgREST receipt")
+        result = pg.proc(args, data=json.dumps(checks).encode(), env=pg.PROBE_ENV, timeout=110)
+        labels = [probe["label"] for probe in checks]
+        ok = rpc_receipt(result, labels)
         pg.need(pg.scalar(cid, counts) == before, "PostgREST probes changed fixture row counts")
         network()
-        print("PASS: 9 isolated PostgREST dispatch and denial controls", flush=True)
+        pg.need(ok is not None, "RPC receipt integrity")
+        if ok is False and diagnostic:
+            raise DiagnosticFailure("C RPC assertion")
+        pg.need(ok, "PostgREST receipt")
+        print("PASS: 9 isolated PostgREST dispatch and denial controls; 4 supplemental ACL controls", flush=True)
     finally:
         found = pg.docker("ps", "-aq", "--filter", "label=" + label).decode().splitlines()
         for identity in found:
@@ -456,7 +497,156 @@ def run_rpc(cid, network):
                 "PostgREST cleanup receipt")
 
 
+class DiagnosticFailure(Exception):
+    """Only bounded test assertions, never baseline/isolation/cleanup failures."""
+
+
+def rpc_receipt(result, labels):
+    if result.stderr or len(result.stdout) > 16384:
+        return None
+    try:
+        lines = result.stdout.decode("ascii").splitlines()
+    except UnicodeError:
+        return None
+    if result.returncode == 0 and lines == labels:
+        for label in labels:
+            print("RPC", label, "PASS", flush=True)
+        return True
+    if result.returncode == 3 and 0 < len(lines) <= len(labels):
+        n = len(lines) - 1
+        match = re.fullmatch(r"FAIL\|([^|]+)\|([1-5][0-9]{2})\|([A-Z0-9]{5,8}|-)", lines[-1])
+        if lines[:-1] == labels[:n] and match and match[1] == labels[n] and (
+                match[3] in {"-", "42501", "P0001", "PGRST202", "PGRST203", "PGRST301"}):
+            for label in labels[:n]:
+                print("RPC", label, "PASS", flush=True)
+            print("RPC", labels[n], "FAIL", "status=" + match[2], "code=" + match[3], flush=True)
+            for label in labels[n+1:]:
+                print("RPC", label, "NOT-RUN", flush=True)
+            return False
+    return None
+
+
+def run_rc1(cid, *, diagnostic=False):
+    probe = HERE / "rc1_probe.sql"
+    result = pg.session(cid, "postgres", probe.read_bytes())
+    ok = (result.returncode == 0 and not pg.states(result) and
+          result.stdout.strip() == b"PASS: RC1 supplemental role and claim release controls")
+    print("RC1 supplemental", "PASS" if ok else "FAIL", flush=True)
+    if diagnostic and not ok:
+        raise DiagnosticFailure("RC1 role assertion")
+    pg.need(ok, "RC1 supplemental role assertion")
+
+
+def diagnostic_a(cid, root):
+    tests = root / "candidate/supabase/tests/s7"
+    for name, expected in (("t35_effective_grants_census.sql", [b"T35a", b"T35b"]),
+                           ("t36_otp_role_preservation_concurrency.sql", [f"T36{x}".encode() for x in "abcdefgh"])):
+        result = pg.session(cid, "postgres", (tests / name).read_bytes())
+        label = name[:3].upper()
+        data = result.stdout + b"\n" + result.stderr
+        pg.need(not re.search(rb"(?:^|: )(?:FATAL|PANIC):", data, re.M), "A guest integrity diagnostic")
+        ok = verdict_receipt(label, data, expected)
+        if result.returncode != 0 or not ok:
+            if label == "T35":
+                print("DIAGNOSTIC T36 BLOCKED", flush=True)
+            raise DiagnosticFailure("A SQL assertion")
+
+
+def diagnostic_t27(cid, root):
+    result = pg.session(cid, "postgres", (root / "candidate/supabase/tests/wo-f14/t27_overload_census.sql").read_bytes())
+    pg.need(result.returncode == 0 and verdict_receipt("T27-preflight", result.stdout + b"\n" + result.stderr,
+            T27_EXPECTED), "diagnostic T27 prerequisite")
+
+
+def run_diagnostic(root, suffix, started, *, work_deadline=None):
+    # No reuse, no retry. This executable option is NOT time-admitted until
+    # CI/SRE supplies timing/cost evidence and the Chair accepts the exact mode.
+    groups = ("A", "B", "C")
+    status = dict.fromkeys(groups, "NOT-RUN")
+    # Conservative local admission guard. The workflow's 20-minute ceiling
+    # also includes checkout; this guard is not proof of cleanup time.
+    deadline = work_deadline if work_deadline is not None else started + 15 * 60
+    try:
+        for group in groups:
+            if deadline - time.monotonic() < 120:
+                print("DIAGNOSTIC budget insufficient", flush=True)
+                break
+            status[group] = "BLOCKED"
+            outcome = "BLOCKED"
+            def run(cid, network):
+                nonlocal outcome
+                prepare_guest(cid, network, root, suffix)
+                diagnostic_t27(cid, root)
+                try:
+                    if group == "A":
+                        diagnostic_a(cid, root)
+                    elif group == "B":
+                        try:
+                            run_rc1(cid, diagnostic=True)
+                        except DiagnosticFailure:
+                            print("DIAGNOSTIC WO-F14 I-4 T37 BLOCKED", flush=True)
+                            raise
+                        run_suites(cid, root, diagnostic=True)
+                    else:
+                        run_rpc(cid, network, diagnostic=True)
+                except DiagnosticFailure:
+                    # Assertion-only failure, never swallow integrity errors.
+                    outcome = "FAIL"
+                else:
+                    outcome = "PASS"
+                pg.need(pg.ledger(cid) == "absent", "diagnostic ledger drift")
+                network()
+            pg.start_and_test("phase-b-" + group.lower(), disposable_check=run)
+            status[group] = outcome
+            if time.monotonic() >= deadline:
+                break
+    finally:
+        for group in groups:
+            print("DIAGNOSTIC", group, status[group], flush=True)
+    pg.need(all(s == "PASS" for s in status.values()), "diagnostic not all groups passed")
+    print("DIAGNOSTIC ONLY — not integrated release acceptance", flush=True)
+
+
+def diagnostic_budget():
+    # Bind diagnostic to the already SHA/actor/ref-gated workflow, not an
+    # ambient local invocation. The workflow hard timeout remains 20 min.
+    pg.need(os.environ.get("GITHUB_ACTIONS") == "true" and
+            os.environ.get("PHASE") == "phase-b-diagnostic", "diagnostic workflow admission HOLD")
+    values = [os.environ.get(k, "") for k in
+              ("R465_DIAG_WORK_UNTIL", "R465_DIAG_CLEANUP_UNTIL")]
+    pg.need(all(re.fullmatch(r"[0-9]{10}", v) for v in values), "diagnostic deadline format")
+    work, cleanup = map(int, values)
+    wall = time.time()
+    pg.need(0 < work - wall <= 900 and cleanup - work == 180 and cleanup - wall <= 1080,
+            "diagnostic admission deadline")
+    mono = time.monotonic()
+    work_deadline, cleanup_deadline = mono + work - wall, mono + cleanup - wall
+    return work_deadline, cleanup_deadline
+
+
+def deadline_proc(original, work_deadline, cleanup_deadline):
+    def bounded(args, data=None, env=None, timeout=120):
+        # Inspection/cleanup commands are still checked by accepted ownership
+        # and isolation guards; no new destructive command is authorized.
+        cleanup_command = (list(args[:len(pg.D)]) == pg.D and len(args) > len(pg.D)
+                           and args[len(pg.D)] in {"ps", "inspect", "logs", "rm"})
+        limit = cleanup_deadline if cleanup_command else work_deadline
+        remaining = limit - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(args, 0)
+        return original(args, data=data, env=env,
+                        timeout=min(timeout, remaining, 30 if cleanup_command else timeout))
+    return bounded
+
+
 def main():
+    pg.need(sys.argv[1:] in ([], ["--diagnostic"]), "unknown Phase B mode")
+    diagnostic = sys.argv[1:] == ["--diagnostic"]
+    started = time.monotonic()
+    work_deadline = None
+    if diagnostic:
+        work_deadline, cleanup_deadline = diagnostic_budget()
+        pg.proc = deadline_proc(pg.proc, work_deadline, cleanup_deadline)
     def stop(signum, _frame):
         raise SystemExit(f"BLOCK interrupted signal={signum}")
 
@@ -476,31 +666,38 @@ def main():
                 "PostgREST image identity")
         pg.start_and_test("inert")
 
-        def run(cid, network):
-            pg.need(pg.ledger(cid) == "absent", "clean start ledger")
-            auth_bootstrap.migrate(pg, cid, network)
-            apply_candidate(cid, network, root, suffix)
-            fixture = root / "candidate/supabase/tests/wo-f14/fixtures.sql"
-            auth_bootstrap.rollback_probe(pg, cid, network, fixture.read_bytes())
-            pid_probe = root / "candidate/evidence/wo-f14/t29-pid-red-green.sql"
-            pid_result = pg.session(cid, "postgres", pid_probe.read_bytes())
-            pg.need(pid_result.returncode == 0 and not pg.states(pid_result)
-                    and pid_result.stdout.strip() ==
-                        b"T29 PID red 42883 and green int4[] predicate passed",
-                    "T29 PG17 PID operand control")
-            print("PASS: T29 PG17 mixed-array red and integer-array green", flush=True)
-            claims_probe = root / "candidate/evidence/s7/t32c-red-green.sql"
-            claims_result = pg.session(cid, "postgres", claims_probe.read_bytes())
-            pg.need(claims_result.returncode == 0 and not pg.states(claims_result)
-                    and claims_result.stdout.strip() ==
-                        b"PASS: T32c customer and stale-subject denials, service update and rollback",
-                    "T32c PG17 identity and rollback control")
-            print("PASS: T32c PG17 customer and stale-subject denials, service update and rollback", flush=True)
-            run_suites(cid, root)
-            run_rpc(cid, network)
-            pg.need(pg.ledger(cid) == "absent", "verification ledger drift")
+        if diagnostic:
+            run_diagnostic(root, suffix, started, work_deadline=work_deadline)
+        else:
+            def run(cid, network):
+                prepare_guest(cid, network, root, suffix)
+                run_rc1(cid)
+                run_suites(cid, root)
+                run_rpc(cid, network)
+                pg.need(pg.ledger(cid) == "absent", "verification ledger drift")
+            pg.start_and_test("phase-b", disposable_check=run)
 
-        pg.start_and_test("phase-b", disposable_check=run)
+
+def prepare_guest(cid, network, root, suffix):
+    pg.need(pg.ledger(cid) == "absent", "clean start ledger")
+    auth_bootstrap.migrate(pg, cid, network)
+    apply_candidate(cid, network, root, suffix)
+    fixture = root / "candidate/supabase/tests/wo-f14/fixtures.sql"
+    auth_bootstrap.rollback_probe(pg, cid, network, fixture.read_bytes())
+    pid_probe = root / "candidate/evidence/wo-f14/t29-pid-red-green.sql"
+    pid_result = pg.session(cid, "postgres", pid_probe.read_bytes())
+    pg.need(pid_result.returncode == 0 and not pg.states(pid_result)
+            and pid_result.stdout.strip() ==
+                b"T29 PID red 42883 and green int4[] predicate passed",
+            "T29 PG17 PID operand control")
+    print("PASS: T29 PG17 mixed-array red and integer-array green", flush=True)
+    claims_probe = root / "candidate/evidence/s7/t32c-red-green.sql"
+    claims_result = pg.session(cid, "postgres", claims_probe.read_bytes())
+    pg.need(claims_result.returncode == 0 and not pg.states(claims_result)
+            and claims_result.stdout.strip() ==
+                b"PASS: T32c customer and stale-subject denials, service update and rollback",
+            "T32c PG17 identity and rollback control")
+    print("PASS: T32c PG17 customer and stale-subject denials, service update and rollback", flush=True)
 
 
 if __name__ == "__main__":
