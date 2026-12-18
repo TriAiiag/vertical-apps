@@ -134,6 +134,31 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
+      # R344: the daily repository watcher (ops/daily-repo-watch-r340) ships a
+      # dependency-free node:test suite (mocked fetch only — no network, no
+      # npm packages). This step makes GitHub PR CI the enforcement gate for
+      # that suite instead of relying on local reproduction. It needs nothing
+      # beyond the Node runtime, so it runs BEFORE `npm install`: a dependency
+      # failure can never silently skip it. No `if:` condition — unconditional.
+      - name: Watcher tests (scripts/ops, dependency-free node:test)
+        run: node --test scripts/ops/repo-watch.test.mjs
+
+      # R344: actionlint validates Actions workflow syntax/expressions beyond
+      # generic YAML parsing. Official release, version-pinned (v1.7.12) and
+      # sha256-verified against the release checksums file — no third-party
+      # action, no secrets, no extra permissions, no curl|bash. Scoped to the
+      # workflows the watcher change touches (repo-watch.yml + this file).
+      - name: Lint GitHub Actions workflows (actionlint 1.7.12, pinned)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt"
+          grep 'actionlint_1.7.12_linux_amd64.tar.gz$' actionlint_1.7.12_checksums.txt | sha256sum -c -
+          tar xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -version
+          "$RUNNER_TEMP/actionlint" .github/workflows/repo-watch.yml .github/workflows/ci.yml
+
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --include=optional
         timeout-minutes: 5
