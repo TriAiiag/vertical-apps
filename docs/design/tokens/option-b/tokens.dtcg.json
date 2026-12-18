@@ -1,0 +1,806 @@
+{
+  "$description": "Jayeone design tokens (DTCG format). Primitives are Tailwind v3 default palette values already used by the farmer apps (verified by check-tokens.mjs). Semantic tokens carry meaning; components must consume semantic tokens only. OPTION B: primary action = stone-900 label on emerald-500 (6.89:1), matching the storefront checkout button.",
+  "color": {
+    "$type": "color",
+    "white": {
+      "$value": "#ffffff"
+    },
+    "stone": {
+      "50": {
+        "$value": "#fafaf9"
+      },
+      "100": {
+        "$value": "#f5f5f4"
+      },
+      "200": {
+        "$value": "#e7e5e4"
+      },
+      "300": {
+        "$value": "#d6d3d1"
+      },
+      "400": {
+        "$value": "#a8a29e"
+      },
+      "500": {
+        "$value": "#78716c"
+      },
+      "600": {
+        "$value": "#57534e"
+      },
+      "700": {
+        "$value": "#44403c"
+      },
+      "800": {
+        "$value": "#292524"
+      },
+      "900": {
+        "$value": "#1c1917"
+      },
+      "950": {
+        "$value": "#0c0a09"
+      }
+    },
+    "emerald": {
+      "50": {
+        "$value": "#ecfdf5"
+      },
+      "100": {
+        "$value": "#d1fae5"
+      },
+      "200": {
+        "$value": "#a7f3d0"
+      },
+      "300": {
+        "$value": "#6ee7b7"
+      },
+      "400": {
+        "$value": "#34d399"
+      },
+      "500": {
+        "$value": "#10b981"
+      },
+      "600": {
+        "$value": "#059669"
+      },
+      "700": {
+        "$value": "#047857"
+      },
+      "800": {
+        "$value": "#065f46"
+      },
+      "900": {
+        "$value": "#064e3b"
+      },
+      "950": {
+        "$value": "#022c22"
+      }
+    },
+    "amber": {
+      "50": {
+        "$value": "#fffbeb"
+      },
+      "300": {
+        "$value": "#fcd34d"
+      },
+      "400": {
+        "$value": "#fbbf24"
+      },
+      "500": {
+        "$value": "#f59e0b"
+      },
+      "700": {
+        "$value": "#b45309"
+      },
+      "900": {
+        "$value": "#78350f"
+      },
+      "950": {
+        "$value": "#451a03"
+      }
+    },
+    "red": {
+      "50": {
+        "$value": "#fef2f2"
+      },
+      "300": {
+        "$value": "#fca5a5"
+      },
+      "400": {
+        "$value": "#f87171"
+      },
+      "700": {
+        "$value": "#b91c1c"
+      },
+      "800": {
+        "$value": "#991b1b"
+      },
+      "900": {
+        "$value": "#7f1d1d"
+      },
+      "950": {
+        "$value": "#450a0a"
+      }
+    },
+    "blue": {
+      "50": {
+        "$value": "#eff6ff"
+      },
+      "300": {
+        "$value": "#93c5fd"
+      },
+      "400": {
+        "$value": "#60a5fa"
+      },
+      "700": {
+        "$value": "#1d4ed8"
+      },
+      "900": {
+        "$value": "#1e3a8a"
+      },
+      "950": {
+        "$value": "#172554"
+      }
+    },
+    "violet": {
+      "700": {
+        "$value": "#6d28d9"
+      }
+    }
+  },
+  "semantic": {
+    "$description": "Default theme = 'field' (light, outdoor-legible). Overridden by data-theme='console-dark' in theme.consoleDark.",
+    "color": {
+      "$type": "color",
+      "surface": {
+        "canvas": {
+          "$value": "{color.stone.50}"
+        },
+        "raised": {
+          "$value": "{color.white}"
+        },
+        "sunken": {
+          "$value": "{color.stone.100}"
+        },
+        "inverse": {
+          "$value": "{color.stone.900}"
+        }
+      },
+      "content": {
+        "primary": {
+          "$value": "{color.stone.900}"
+        },
+        "secondary": {
+          "$value": "{color.stone.700}"
+        },
+        "muted": {
+          "$value": "{color.stone.600}"
+        },
+        "inverse": {
+          "$value": "{color.stone.50}"
+        },
+        "link": {
+          "$value": "{color.emerald.800}"
+        },
+        "brand": {
+          "$value": "{color.emerald.800}"
+        },
+        "money": {
+          "$value": "{color.stone.900}"
+        },
+        "money-positive": {
+          "$value": "{color.emerald.800}"
+        },
+        "money-negative": {
+          "$value": "{color.red.700}"
+        }
+      },
+      "line": {
+        "subtle": {
+          "$value": "{color.stone.200}",
+          "$description": "Decorative only. Never the sole boundary of an input."
+        },
+        "control": {
+          "$value": "{color.stone.500}",
+          "$description": "Inputs, checkboxes, outlined buttons. >=3:1 (WCAG 1.4.11)."
+        },
+        "focus": {
+          "$value": "{color.stone.900}"
+        }
+      },
+      "action": {
+        "primary-bg": {
+          "$value": "{color.emerald.500}"
+        },
+        "primary-bg-hover": {
+          "$value": "{color.emerald.400}"
+        },
+        "primary-bg-active": {
+          "$value": "{color.emerald.300}"
+        },
+        "primary-fg": {
+          "$value": "{color.stone.900}"
+        },
+        "secondary-bg": {
+          "$value": "{color.white}"
+        },
+        "secondary-bg-hover": {
+          "$value": "{color.emerald.50}"
+        },
+        "secondary-fg": {
+          "$value": "{color.emerald.800}"
+        },
+        "secondary-border": {
+          "$value": "{color.emerald.700}"
+        },
+        "danger-bg": {
+          "$value": "{color.red.700}"
+        },
+        "danger-bg-hover": {
+          "$value": "{color.red.800}"
+        },
+        "danger-fg": {
+          "$value": "{color.white}"
+        },
+        "caution-bg": {
+          "$value": "{color.amber.500}"
+        },
+        "caution-fg": {
+          "$value": "{color.stone.900}",
+          "$description": "Dark text on amber. White on amber fails (2.15:1)."
+        }
+      },
+      "feedback": {
+        "success-bg": {
+          "$value": "{color.emerald.50}"
+        },
+        "success-fg": {
+          "$value": "{color.emerald.900}"
+        },
+        "success-icon": {
+          "$value": "{color.emerald.700}"
+        },
+        "warning-bg": {
+          "$value": "{color.amber.50}"
+        },
+        "warning-fg": {
+          "$value": "{color.amber.900}"
+        },
+        "warning-icon": {
+          "$value": "{color.amber.700}"
+        },
+        "danger-bg": {
+          "$value": "{color.red.50}"
+        },
+        "danger-fg": {
+          "$value": "{color.red.900}"
+        },
+        "danger-icon": {
+          "$value": "{color.red.700}"
+        },
+        "info-bg": {
+          "$value": "{color.blue.50}"
+        },
+        "info-fg": {
+          "$value": "{color.blue.900}"
+        },
+        "info-icon": {
+          "$value": "{color.blue.700}"
+        }
+      },
+      "dataviz": {
+        "cat-1": {
+          "$value": "{color.emerald.700}"
+        },
+        "cat-2": {
+          "$value": "{color.blue.700}"
+        },
+        "cat-3": {
+          "$value": "{color.amber.700}"
+        },
+        "cat-4": {
+          "$value": "{color.red.700}"
+        },
+        "cat-5": {
+          "$value": "{color.violet.700}"
+        },
+        "cat-6": {
+          "$value": "{color.stone.600}"
+        }
+      },
+      "scrim": {
+        "$type": "color",
+        "$value": "rgba(28, 25, 23, 0.5)"
+      }
+    }
+  },
+  "theme": {
+    "consoleDark": {
+      "$description": "Overrides for admin/console dark mode. Only semantic.color keys listed here change.",
+      "color": {
+        "$type": "color",
+        "surface": {
+          "canvas": {
+            "$value": "{color.stone.950}"
+          },
+          "raised": {
+            "$value": "{color.stone.900}"
+          },
+          "sunken": {
+            "$value": "{color.stone.950}"
+          },
+          "inverse": {
+            "$value": "{color.stone.50}"
+          }
+        },
+        "content": {
+          "primary": {
+            "$value": "{color.stone.50}"
+          },
+          "secondary": {
+            "$value": "{color.stone.300}"
+          },
+          "muted": {
+            "$value": "{color.stone.400}"
+          },
+          "inverse": {
+            "$value": "{color.stone.900}"
+          },
+          "link": {
+            "$value": "{color.emerald.400}"
+          },
+          "brand": {
+            "$value": "{color.emerald.400}"
+          },
+          "money": {
+            "$value": "{color.stone.50}"
+          },
+          "money-positive": {
+            "$value": "{color.emerald.400}"
+          },
+          "money-negative": {
+            "$value": "{color.red.400}"
+          }
+        },
+        "line": {
+          "subtle": {
+            "$value": "{color.stone.800}"
+          },
+          "control": {
+            "$value": "{color.stone.500}"
+          },
+          "focus": {
+            "$value": "{color.stone.50}"
+          }
+        },
+        "action": {
+          "primary-bg": {
+            "$value": "{color.emerald.500}"
+          },
+          "primary-bg-hover": {
+            "$value": "{color.emerald.400}"
+          },
+          "primary-bg-active": {
+            "$value": "{color.emerald.300}"
+          },
+          "primary-fg": {
+            "$value": "{color.stone.950}"
+          },
+          "secondary-bg": {
+            "$value": "{color.stone.900}"
+          },
+          "secondary-bg-hover": {
+            "$value": "{color.stone.800}"
+          },
+          "secondary-fg": {
+            "$value": "{color.emerald.300}"
+          },
+          "secondary-border": {
+            "$value": "{color.emerald.400}"
+          },
+          "danger-bg": {
+            "$value": "{color.red.700}"
+          },
+          "danger-bg-hover": {
+            "$value": "{color.red.800}"
+          },
+          "danger-fg": {
+            "$value": "{color.white}"
+          },
+          "caution-bg": {
+            "$value": "{color.amber.400}"
+          },
+          "caution-fg": {
+            "$value": "{color.stone.950}"
+          }
+        },
+        "feedback": {
+          "success-bg": {
+            "$value": "{color.emerald.950}"
+          },
+          "success-fg": {
+            "$value": "{color.emerald.100}"
+          },
+          "success-icon": {
+            "$value": "{color.emerald.400}"
+          },
+          "warning-bg": {
+            "$value": "{color.amber.950}"
+          },
+          "warning-fg": {
+            "$value": "{color.amber.50}"
+          },
+          "warning-icon": {
+            "$value": "{color.amber.400}"
+          },
+          "danger-bg": {
+            "$value": "{color.red.950}"
+          },
+          "danger-fg": {
+            "$value": "{color.red.50}"
+          },
+          "danger-icon": {
+            "$value": "{color.red.400}"
+          },
+          "info-bg": {
+            "$value": "{color.blue.950}"
+          },
+          "info-fg": {
+            "$value": "{color.blue.50}"
+          },
+          "info-icon": {
+            "$value": "{color.blue.400}"
+          }
+        },
+        "dataviz": {
+          "cat-1": {
+            "$value": "{color.emerald.400}"
+          },
+          "cat-2": {
+            "$value": "{color.blue.400}"
+          },
+          "cat-3": {
+            "$value": "{color.amber.400}"
+          },
+          "cat-4": {
+            "$value": "{color.red.400}"
+          },
+          "cat-5": {
+            "$value": "{color.stone.300}"
+          },
+          "cat-6": {
+            "$value": "{color.emerald.200}"
+          }
+        }
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "0": {
+      "$value": "0px"
+    },
+    "0_5": {
+      "$value": "2px"
+    },
+    "1": {
+      "$value": "4px"
+    },
+    "2": {
+      "$value": "8px"
+    },
+    "3": {
+      "$value": "12px"
+    },
+    "4": {
+      "$value": "16px"
+    },
+    "5": {
+      "$value": "20px"
+    },
+    "6": {
+      "$value": "24px"
+    },
+    "8": {
+      "$value": "32px"
+    },
+    "10": {
+      "$value": "40px"
+    },
+    "12": {
+      "$value": "48px"
+    },
+    "14": {
+      "$value": "56px"
+    },
+    "16": {
+      "$value": "64px"
+    },
+    "20": {
+      "$value": "80px"
+    }
+  },
+  "target": {
+    "$type": "dimension",
+    "min": {
+      "$value": "48px",
+      "$description": "Every tappable control. Material 48dp; satisfies WCAG 2.5.8 (24px) and 2.5.5 (44px)."
+    },
+    "comfortable": {
+      "$value": "56px"
+    },
+    "critical": {
+      "$value": "64px",
+      "$description": "Money confirmation, irreversible actions."
+    },
+    "gap": {
+      "$value": "8px"
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "none": {
+      "$value": "0px"
+    },
+    "sm": {
+      "$value": "8px"
+    },
+    "md": {
+      "$value": "12px"
+    },
+    "lg": {
+      "$value": "16px"
+    },
+    "xl": {
+      "$value": "24px"
+    },
+    "full": {
+      "$value": "9999px"
+    }
+  },
+  "border-width": {
+    "$type": "dimension",
+    "hairline": {
+      "$value": "1px"
+    },
+    "thick": {
+      "$value": "2px"
+    },
+    "focus": {
+      "$value": "3px"
+    },
+    "focus-offset": {
+      "$value": "2px"
+    }
+  },
+  "icon": {
+    "$type": "dimension",
+    "xs": {
+      "$value": "16px"
+    },
+    "sm": {
+      "$value": "20px"
+    },
+    "md": {
+      "$value": "24px"
+    },
+    "lg": {
+      "$value": "32px"
+    },
+    "xl": {
+      "$value": "40px"
+    }
+  },
+  "icon-stroke": {
+    "regular": {
+      "$type": "number",
+      "$value": 2
+    },
+    "bold": {
+      "$type": "number",
+      "$value": 2.5
+    }
+  },
+  "elevation": {
+    "$type": "shadow-css",
+    "0": {
+      "$value": "none"
+    },
+    "1": {
+      "$value": "0 1px 3px rgba(0,0,0,0.10), 0 1px 2px rgba(0,0,0,0.06)"
+    },
+    "2": {
+      "$value": "0 4px 6px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.06)"
+    },
+    "3": {
+      "$value": "0 10px 15px -3px rgba(0,0,0,0.10), 0 4px 6px -4px rgba(0,0,0,0.10)"
+    },
+    "4": {
+      "$value": "0 20px 25px -5px rgba(0,0,0,0.12), 0 8px 10px -6px rgba(0,0,0,0.10)"
+    }
+  },
+  "z": {
+    "$type": "number",
+    "base": {
+      "$value": 0
+    },
+    "sticky": {
+      "$value": 20
+    },
+    "nav": {
+      "$value": 40
+    },
+    "overlay": {
+      "$value": 50
+    },
+    "modal": {
+      "$value": 60
+    },
+    "toast": {
+      "$value": 70
+    }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "sans": {
+        "$value": "system-ui, \"Noto Sans Telugu\", -apple-system, \"Segoe UI\", Roboto, sans-serif",
+        "$description": "Latin and digits from the system font; Telugu glyphs from the bundled Noto Sans Telugu, before any OS fallback. The Telugu subset has NO digits, Latin or rupee sign (measured)."
+      },
+      "display": {
+        "$value": "Outfit, system-ui, \"Noto Sans Telugu\", sans-serif",
+        "$description": "Customer web and marketing only."
+      },
+      "mono": {
+        "$value": "ui-monospace, \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace"
+      }
+    },
+    "size": {
+      "$type": "dimension",
+      "caption": {
+        "$value": "0.875rem"
+      },
+      "body": {
+        "$value": "1rem"
+      },
+      "body-lg": {
+        "$value": "1.125rem"
+      },
+      "title": {
+        "$value": "1.25rem"
+      },
+      "heading": {
+        "$value": "1.5rem"
+      },
+      "display": {
+        "$value": "2rem"
+      },
+      "money": {
+        "$value": "1.75rem"
+      },
+      "money-lg": {
+        "$value": "2.25rem"
+      },
+      "money-xl": {
+        "$value": "3rem"
+      }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400
+      },
+      "semibold": {
+        "$value": 600
+      },
+      "bold": {
+        "$value": 700
+      }
+    },
+    "line-height": {
+      "$type": "number",
+      "latin-body": {
+        "$value": 1.5
+      },
+      "latin-tight": {
+        "$value": 1.25
+      },
+      "telugu-body": {
+        "$value": 1.7
+      },
+      "telugu-tight": {
+        "$value": 1.5,
+        "$description": "Floor: Noto Sans Telugu win metrics = 1.478 (measured); below this, stacked conjuncts clip."
+      }
+    },
+    "tracking": {
+      "$type": "dimension",
+      "normal": {
+        "$value": "0em"
+      },
+      "tight-latin-only": {
+        "$value": "-0.01em"
+      }
+    }
+  },
+  "motion": {
+    "duration": {
+      "$type": "duration",
+      "instant": {
+        "$value": "0ms"
+      },
+      "fast": {
+        "$value": "100ms"
+      },
+      "base": {
+        "$value": "200ms"
+      },
+      "slow": {
+        "$value": "300ms"
+      },
+      "pulse": {
+        "$value": "1500ms"
+      }
+    },
+    "easing": {
+      "$type": "cubicBezier",
+      "standard": {
+        "$value": [
+          0.4,
+          0,
+          0.2,
+          1
+        ]
+      },
+      "decelerate": {
+        "$value": [
+          0,
+          0,
+          0.2,
+          1
+        ]
+      },
+      "accelerate": {
+        "$value": [
+          0.4,
+          0,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  "breakpoint": {
+    "$type": "dimension",
+    "$description": "Android window size classes (developer.android.com): compact <600, medium 600-839, expanded >=840 (dp = CSS px in WebView).",
+    "medium": {
+      "$value": "600px"
+    },
+    "expanded": {
+      "$value": "840px"
+    }
+  },
+  "ref": {
+    "corporate": {
+      "$description": "TriAiiag corporate website tokens (separate repo). Reference only; not consumed by apps.",
+      "$type": "color",
+      "paper": {
+        "$value": "#faf8f4"
+      },
+      "ink": {
+        "$value": "#20302a"
+      },
+      "muted": {
+        "$value": "#5c6862"
+      },
+      "primary": {
+        "$value": "#1e4b3c"
+      },
+      "secondary": {
+        "$value": "#2f6d62"
+      },
+      "clay": {
+        "$value": "#9c4a2f"
+      }
+    }
+  }
+}
