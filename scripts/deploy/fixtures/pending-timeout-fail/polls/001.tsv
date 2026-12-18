@@ -1,0 +1,13 @@
+242	push	completed	success	Accessibility Check
+243	push	completed	success	Behavioral Evals (Run Code)
+244	push	completed	success	Database Security & Types Lint
+245	push	completed	success	Jayeon OS Evals & Quality Gates
+246	push	completed	success	NPM Audit
+247	push	in_progress	-	Secrets Scan
+248	push	completed	success	Semgrep Security Scan
+249	push	completed	success	W1 Gate (typecheck + sql-static + jest-full + sql-live-bind)
+250	push	completed	success	CI
+251	schedule	completed	skipped	Cron Scheduler
+252	schedule	completed	success	Production Schema Drift Monitor & Auto-PR
+253	push	in_progress	-	Vercel Production Deploy
+254	pull_request	completed	success	Merge Integrity

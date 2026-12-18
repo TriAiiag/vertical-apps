@@ -1,0 +1,4 @@
+exit=1
+grep=conditional workflow not success
+neg=CI-GATE: PASS
+min_polls=1

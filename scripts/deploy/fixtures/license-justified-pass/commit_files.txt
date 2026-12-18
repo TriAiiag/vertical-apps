@@ -1,0 +1,1 @@
+supabase/migrations/20260818100006_consolidated_search_and_vault.sql

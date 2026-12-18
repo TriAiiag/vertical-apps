@@ -192,3 +192,21 @@ jobs:
       - name: ESLint (os-gateway)
         run: cd apps/os-gateway && npx eslint src/ --max-warnings=0
         continue-on-error: true
+
+  # r258 (PR #150): simulation suite for the production-deploy CI gate.
+  # Pure bash + fixtures — no network, no npm install. Pins the fail-closed
+  # semantics that vercel-deploy.yml depends on: mandatory-workflow presence
+  # for the exact SHA, path-filter justifications for conditional workflows,
+  # bounded registration grace, timeout, and stable-green settle polls,
+  # including a required workflow that registers LATE and one that never
+  # appears (the GPT r257 P2 negative simulations).
+  deploy-gate-sim:
+    name: Deploy CI-Gate Simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run ci-gate simulation scenarios
+        run: bash scripts/deploy/test-ci-gate.sh

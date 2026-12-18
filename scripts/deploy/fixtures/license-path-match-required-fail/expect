@@ -1,0 +1,4 @@
+exit=1
+grep=never registered
+grep=License Gate (path filter matches
+neg=CI-GATE: PASS

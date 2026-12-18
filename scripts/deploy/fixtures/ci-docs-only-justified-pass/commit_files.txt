@@ -1,0 +1,3 @@
+docs/audit/runbook.md
+README.md
+.agents/CODEBASE_INVENTORY.md

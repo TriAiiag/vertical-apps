@@ -1,0 +1,4 @@
+exit=0
+grep=CI-GATE: PASS
+neg=never registered
+neg=timed out
