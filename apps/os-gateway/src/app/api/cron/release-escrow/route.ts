@@ -23,9 +23,9 @@
 // F-1 housekeeping (issue #32 comment 5641607859): refunded orders' hold
 // rows flip to REFUNDED each pass so the escrow ledger stays truthful.
 
-import { NextRequest } from "next/server";
+import { NextResponse, NextRequest } from "next/server";
 import { requireCronSecret } from "@/lib/security/route-guards";
-import { withCronLock } from "@/lib/cron/with-cron-lock";
+import { withCronLock, flagReleaseUncertainResponse, alertReleaseUncertain } from "@/lib/cron/with-cron-lock";
 import { apiSuccess, apiError } from "@/lib/api-utils";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { NotificationSender } from "@/lib/services/notification-sender";
@@ -182,11 +182,51 @@ async function handleReleaseEscrow(req: NextRequest): Promise<Response> {
     });
   });
 
-  if (!result) {
-    return apiSuccess({ status: "LOCKED", message: "Concurrent release-escrow job is active" });
+  // WO-CRON-TRUTH-001 (#158): every lock outcome is explicit now — a bare
+  // null no longer exists (see CronLockOutcome in with-cron-lock.ts).
+  if (result.status === 'completed') {
+      return result.value;
   }
-
-  return result;
+  if (result.status === 'skipped-lock-busy') {
+      // HTTP 200 for scheduler compatibility; the body states the skip —
+      // NOT a business success (AG review G-1 on PR #159: WO §3 requires a
+      // lock-busy skip to be NON-success so external callers inspecting
+      // body.success do not record a completed run for work that never ran).
+      return NextResponse.json(
+          {
+              success: false,
+              skipped: true,
+              status: 'LOCKED',
+              message: 'Concurrent job is active — this invocation performed no business work',
+          },
+          { status: 200 }
+      );
+  }
+  if (result.status === 'acquire-failed') {
+      console.error('[ReleaseEscrow] cron lock acquisition (Redis) failed:', result.error);
+      return apiError('Cron lock acquisition failed (Redis unavailable)', 503);
+  }
+  if (result.status === 'handler-failed') {
+      const err = result.error instanceof Error ? result.error : undefined;
+      if (result.releaseError) {
+          console.error('[ReleaseEscrow] lock release ALSO failed after handler failure:', result.releaseError);
+      }
+      console.error('[ReleaseEscrow] cron handler failed:', err ?? result.error);
+      return apiError(`Cron handler failed: ${err?.message ?? String(result.error)}`, 500);
+  }
+  // completed-release-uncertain: the business work completed — return its
+  // real response, flagged. No replay: the TTL is the fallback expiry.
+  console.error(
+      '[ReleaseEscrow] handler COMPLETED but Redis lock release failed — TTL fallback will clear the lock:',
+      result.releaseError
+  );
+  flagReleaseUncertainResponse(result.value);
+  // AG review C2 on PR #159: release uncertainty on direct routes
+  // must be durably alertable — stdout alone is ephemeral and Vercel
+  // Cron drops response headers. Warning-level Sentry capture, same
+  // semantics as the monitored wrapper (withCronMonitoring).
+  await alertReleaseUncertain('cron:release-escrow', result.releaseError);
+  return result.value;
 }
 
 export async function GET(req: NextRequest) {

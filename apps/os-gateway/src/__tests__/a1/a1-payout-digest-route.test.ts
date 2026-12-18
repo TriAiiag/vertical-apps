@@ -38,8 +38,8 @@ let lockRefused = false;
 jest.mock('@/lib/cron/with-cron-lock', () => ({
     withCronLock: (key: string, ttl: number, fn: () => Promise<unknown>) => {
         mockLockCalls.push([key, ttl]);
-        if (lockRefused) return Promise.resolve(null);
-        return fn();
+        if (lockRefused) return Promise.resolve({ status: 'skipped-lock-busy' });
+        return fn().then((value) => ({ status: 'completed', value }));
     },
 }));
 
@@ -284,13 +284,19 @@ describe('GET /api/cron/payout-digest (A1 — Design A′)', () => {
         expect(cronRunUpdates.some((u: any) => u.status === 'failed')).toBe(true);
     });
 
-    it('lock not acquired → benign LOCKED skip (200), nothing claimed', async () => {
+    it('lock not acquired → benign skip (207), nothing claimed, cron_runs NOT success', async () => {
         lockRefused = true;
         const res = await GET(authedReq());
-        expect(res.status).toBe(200);
+        // WO-CRON-TRUTH-001: a lock-busy skip is no longer an ordinary
+        // 200/success — 207 + body states the skip + cron_runs 'partial'.
+        expect(res.status).toBe(207);
         const body = await res.json();
-        expect(body.status).toBe('LOCKED');
+        expect(body.status).toBe('skipped_lock_busy');
+        expect(body.skipped).toBe(true);
         expect(claimBodies.length).toBe(0);
+        const lastUpd = cronRunUpdates[cronRunUpdates.length - 1];
+        expect(lastUpd.status).toBe('partial');
+        expect(lastUpd.metadata && lastUpd.metadata.outcome).toBe('skipped_lock_busy');
     });
 
     it('rejects unauthorized callers (no bearer secret)', async () => {

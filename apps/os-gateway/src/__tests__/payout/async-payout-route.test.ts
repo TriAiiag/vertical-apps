@@ -32,7 +32,7 @@ const mockLockCalls: Array<[string, number]> = [];
 jest.mock('@/lib/cron/with-cron-lock', () => ({
     withCronLock: (key: string, ttl: number, fn: () => Promise<unknown>) => {
         mockLockCalls.push([key, ttl]);
-        return fn();
+        return fn().then((value) => ({ status: 'completed', value }));
     },
 }));
 

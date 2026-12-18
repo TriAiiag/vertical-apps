@@ -27,7 +27,8 @@ process.env.CRON_SECRET = 'test-cron-secret';
 // The cron lock is S2/S5's subject — passthrough here so S3 targets the
 // Razorpay hang in isolation.
 jest.mock('@/lib/cron/with-cron-lock', () => ({
-    withCronLock: (_key: string, _ttl: number, fn: () => Promise<unknown>) => fn(),
+    withCronLock: (_key: string, _ttl: number, fn: () => Promise<unknown>) =>
+        fn().then((value) => ({ status: 'completed', value })),
 }));
 
 import { GET as processRefunds } from '../../app/api/cron/process-refunds/route';
