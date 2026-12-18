@@ -1,59 +1,211 @@
-name: R465 isolated PG17
+name: R465 Phase C witness
 on:
   workflow_dispatch:
     inputs:
       phase:
-        description: Separately authorized stage
         type: choice
-        options: [inert, c1]
         required: true
+        options: [phase-c-witness]
       approved_workflow_sha:
-        description: Exact landed main SHA on the owner GO receipt (equality check only)
+        type: string
+        required: true
+      owner_go:
+        description: GitHub issue 145 comment URL for the exact admitted run
         type: string
         required: true
 permissions:
   contents: read
+  issues: read
+  actions: read
 concurrency:
-  group: r465-pg17-single
+  group: r465-phase-c
   cancel-in-progress: false
 jobs:
-  assess:
+  verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'TriAiiag/vertical-apps' &&
+      github.ref == 'refs/heads/codex/r465-phase-c-r3' &&
+      github.actor == 'SKJNR' && github.triggering_actor == 'SKJNR' &&
+      github.run_attempt == '1' && github.sha == inputs.approved_workflow_sha &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-phase-c-r3' &&
+      inputs.phase == 'phase-c-witness'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.phase == 'inert' && 5 || 20 }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Bind dispatch to the reviewed landing
-        shell: bash
-        env:
-          APPROVED: ${{ inputs.approved_workflow_sha }}
-          WF_SHA: ${{ github.workflow_sha }}
-          WF_REF: ${{ github.workflow_ref }}
-          PHASE: ${{ inputs.phase }}
-          HOST_KIND: ${{ runner.environment }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 ]]
-          [[ "$GITHUB_REPOSITORY" == TriAiiag/vertical-apps && "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$WF_REF" == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/main' ]]
-          [[ "$APPROVED" =~ ^[0-9a-f]{40}$ && "$APPROVED" == "$WF_SHA" && "$WF_SHA" == "$GITHUB_SHA" ]]
-          [[ "$GITHUB_ACTOR" == SKJNR && "$GITHUB_TRIGGERING_ACTOR" == SKJNR ]]
-          [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 && "$HOST_KIND" == github-hosted ]]
-          [[ "$PHASE" == inert || "$PHASE" == c1 ]]
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ github.sha }}
+          fetch-depth: 1
           persist-credentials: false
-          path: control
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: 1feaae374b82a4caff4aef65b8a04b9f0af5376d
-          persist-credentials: false
-          path: baseline
-      - name: Execute bounded stage
-        shell: bash
+          submodules: false
+          lfs: false
+      - name: Verify candidate and acquire admitted inputs
         env:
-          PHASE: ${{ inputs.phase }}
+          LANE: witness
+          OWNER_GO: ${{ inputs.owner_go }}
+          CANDIDATE_SHA: ${{ github.sha }}
+          CANDIDATE_REF: ${{ github.ref }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C baseline rev-parse HEAD)" = 1feaae374b82a4caff4aef65b8a04b9f0af5376d
-          python3 -I control/ops/r465/host.py "$PHASE"
+          # Capture token into non-exported shell variable via builtins and unset
+          # exported GH_TOKEN before any external command (git, sha256sum, mktemp, timeout).
+          _r465_tok=${GH_TOKEN-}
+          unset GH_TOKEN
+
+          [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == Linux && $RUNNER_ARCH == X64 ]]
+          . /etc/os-release
+          [[ $ID == ubuntu && $VERSION_ID == 24.04 ]]
+          [[ $CANDIDATE_SHA =~ ^[0-9a-f]{40}$ && $(git rev-parse HEAD) == "$CANDIDATE_SHA" ]]
+          [[ $OWNER_GO =~ ^https://github\.com/TriAiiag/vertical-apps/issues/145#issuecomment-[0-9]+$ ]]
+          [[ -z $(git status --porcelain --untracked-files=all) ]]
+
+          workflow=.github/workflows/r465-pg17.yml
+          [[ -f $workflow && ! -L $workflow ]]
+          [[ $(git hash-object "$workflow") == "$(git rev-parse "$CANDIDATE_SHA:$workflow")" ]]
+
+          # These entries must be assessed and pinned as part of the exact outgoing tree.
+          root="$GITHUB_WORKSPACE/ops/r465/phase-c"
+          for file in acquire-path-a.sh run-path-a-offline.sh SHA256SUMS; do
+            [[ -f "$root/$file" && ! -L "$root/$file" ]]
+          done
+          (
+            cd "$root"
+            sha256sum --check --strict --status SHA256SUMS
+          )
+
+          umask 077
+          job=$(mktemp -d "$RUNNER_TEMP/r465-phase-c.XXXXXXXX")
+          handoff=0
+          cleanup_acq() {
+            local result=$?
+            trap - EXIT
+            _r465_tok=''
+            unset _r465_tok
+            if [[ $handoff -eq 1 && $result -eq 0 ]]; then
+              exit 0
+            fi
+            if rm -rf -- "$job" && [[ ! -e $job ]]; then
+              echo 'R465_PHASE_C_CLEANUP=PASS'
+            else
+              echo 'R465_PHASE_C_CLEANUP=FAIL'
+              result=1
+            fi
+            exit "$result"
+          }
+          trap cleanup_acq EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+
+          mkdir "$job"/{stage,store,home,tmp}
+          closed=(/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8
+            HOME="$job/home" TMPDIR="$job/tmp" TMP="$job/tmp" TEMP="$job/tmp"
+            R536_WITNESS_GO="$OWNER_GO" R465_LANE="$LANE" R465_SOURCE_SHA="$CANDIDATE_SHA"
+            R465_SOURCE_REF="$CANDIDATE_REF" R465_RUN_ID="$RUN_ID")
+          cd "$job/stage"
+
+          stages='init|verify_go_url|verify_go_comment|verify_go_runs|node_fetch|node_sha256|node_extract|node_version|npm_manifest|npm_fetch|npm_cache_add|npm_cache_verify'
+          types='HTTPError|URLError|CalledProcessError|ValueError|JSONDecodeError|TimeoutError|OSError|RuntimeError|UnexpectedError'
+
+          # Acquisition may fetch only admitted input URLs. It must verify the Owner GO
+          # record before obtaining packages and must never execute downloaded packages.
+          # Token is piped via builtin printf to stdin only (never in env, script text, or argv).
+          acq_rc=0
+          printf '%s' "$_r465_tok" | /usr/bin/timeout -k 5s 7m "${closed[@]}" /bin/bash \
+            "$root/acquire-path-a.sh" "$job" >"$job/acquisition.log" 2>&1 || acq_rc=$?
+          _r465_tok=''
+          unset _r465_tok
+          if [[ $acq_rc -ne 0 ]]; then
+            /usr/bin/grep -E "^R465_W0_STAGE=($stages)$" "$job/acquisition.log" | /usr/bin/head -n 15 || true
+            fail_line=$(/usr/bin/grep -E "^R465_W0_FAIL=stage:($stages) type:($types)( code:[1-5][0-9]{2})?( ratelimit_remaining:[0-9]{1,10})?( rc:-?[0-9]{1,5})?$" "$job/acquisition.log" | /usr/bin/tail -n 1 || true)
+            if [[ -n $fail_line ]]; then
+              printf '%s\n' "$fail_line"
+            else
+              echo 'R465_W0_FAIL=stage:unknown type:TimeoutOrUnlogged'
+            fi
+            echo 'R465_PHASE_C_ACQUISITION=FAIL'
+            exit 1
+          fi
+          /usr/bin/grep -E "^R465_W0_STAGE=($stages)$" "$job/acquisition.log" | /usr/bin/head -n 15 || true
+          /usr/bin/grep -Fx 'R465_W0=PASS entries=140' "$job/acquisition.log"
+          printf 'R465_JOB_DIR=%s\n' "$job" >> "$GITHUB_ENV"
+          handoff=1
+      - name: Run offline witness in isolated namespace
+        env:
+          LANE: witness
+          OWNER_GO: ${{ inputs.owner_go }}
+          CANDIDATE_SHA: ${{ github.sha }}
+          CANDIDATE_REF: ${{ github.ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/ops/r465/phase-c"
+          job="$R465_JOB_DIR"
+          [[ -d $job ]]
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if rm -rf -- "$job" && [[ ! -e $job ]]; then
+              echo 'R465_PHASE_C_CLEANUP=PASS'
+            else
+              echo 'R465_PHASE_C_CLEANUP=FAIL'
+              result=1
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+
+          closed=(/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8
+            HOME="$job/home" TMPDIR="$job/tmp" TMP="$job/tmp" TEMP="$job/tmp"
+            R536_WITNESS_GO="$OWNER_GO" R465_LANE="$LANE" R465_SOURCE_SHA="$CANDIDATE_SHA"
+            R465_SOURCE_REF="$CANDIDATE_REF" R465_RUN_ID="$RUN_ID")
+          cd "$job/stage"
+
+          # The namespaces are created as root. The workload always runs unprivileged.
+          if ! /usr/bin/timeout -k 5s 10m sudo -n /usr/bin/unshare --net --mount --propagation private --pid --fork --kill-child --mount-proc -- \
+            /bin/bash -euo pipefail -c '
+              uid=$1 gid=$2 source_root=$3 work=$4 host_net=$5; shift 5
+              test "$(readlink /proc/self/ns/net)" != "$host_net"
+              mount --bind "$source_root" "$source_root"
+              mount -o remount,bind,ro "$source_root"
+              mount -t tmpfs -o size=1M,mode=0755,ro tmpfs /run
+              cd "$work"
+              test "$(ip -o link show | wc -l)" -eq 1
+              ip link set lo up
+              ip -4 route add prohibit default
+              ip -6 route add prohibit default
+              exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+                --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs "$@"
+            ' bash "$(id -u)" "$(id -g)" "$GITHUB_WORKSPACE" "$job/stage" \
+            "$(readlink /proc/self/ns/net)" "${closed[@]}" /bin/bash \
+            "$root/run-path-a-offline.sh" "$job" >"$job/workload.log" 2>&1; then
+            echo 'R465_PHASE_C_WORKLOAD=FAIL'
+            exit 1
+          fi
+          for gate in 'W1=PASS installed=140 excluded=22' R1a=PASS R1b=PASS R2=PASS R3=PASS \
+                      R4_EXTRA=PASS R4=PASS R5_CWD=PASS R5_ENV=PASS R6=PASS; do
+            /usr/bin/grep -Fx "R465_$gate" "$job/workload.log"
+          done
+          /usr/bin/grep -Ex 'R465_W2=PASS files=[1-9][0-9]* sha256=[0-9a-f]{64}' "$job/workload.log"
+          echo "R465_PHASE_C_WORKLOAD=PASS lane=$LANE"
+      - name: Cleanup remaining job workspace on failure or cancellation
+        if: (failure() || cancelled()) && env.R465_JOB_DIR != ''
+        run: |
+          set -euo pipefail
+          if [[ ! -e $R465_JOB_DIR ]]; then
+            exit 0
+          fi
+          if rm -rf -- "$R465_JOB_DIR" && [[ ! -e $R465_JOB_DIR ]]; then
+            echo 'R465_PHASE_C_CLEANUP=PASS'
+          else
+            echo 'R465_PHASE_C_CLEANUP=FAIL'
+            exit 1
+          fi
