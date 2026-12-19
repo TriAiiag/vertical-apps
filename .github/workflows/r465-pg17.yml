@@ -25,11 +25,11 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'TriAiiag/vertical-apps' &&
-      github.ref == 'refs/heads/codex/r465-phase-c-r4' &&
+      github.ref == 'refs/heads/codex/r465-phase-c-r5' &&
       github.actor == 'SKJNR' && github.triggering_actor == 'SKJNR' &&
       github.run_attempt == '1' && github.sha == inputs.approved_workflow_sha &&
       github.workflow_sha == github.sha &&
-      github.workflow_ref == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-phase-c-r4' &&
+      github.workflow_ref == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-phase-c-r5' &&
       inputs.phase == 'phase-c-witness'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -169,43 +169,83 @@ jobs:
             R465_SOURCE_REF="$CANDIDATE_REF" R465_RUN_ID="$RUN_ID")
           cd "$job/stage"
 
+          l1_stages='ns_enter|ns_id|bind_ro|run_tmpfs|chdir_work|lo_check|lo_up|route_v4|route_v6|setpriv_exec|wrapper_start'
           w1_stages='init|context|net_ns|inputs|focus_archive|baseline_ci|baseline_check|inventory|r1a|r2|r3|r4|r5|r6|r1b|immutable_check'
           w1_types='Refusal|CalledProcessError|ValueError|JSONDecodeError|TimeoutError|OSError|RuntimeError|UnexpectedError'
 
           # The namespaces are created as root. The workload always runs unprivileged.
-          if ! /usr/bin/timeout -k 5s 10m sudo -n /usr/bin/unshare --net --mount --propagation private --pid --fork --kill-child --mount-proc -- \
+          printf '%s\n' 'R465_L1_STAGE=ns_enter' >"$job/workload.log"
+          w_rc=0
+          /usr/bin/timeout -k 5s 10m sudo -n /usr/bin/unshare --net --mount --propagation private --pid --fork --kill-child --mount-proc -- \
             /bin/bash -euo pipefail -c '
               uid=$1 gid=$2 source_root=$3 work=$4 host_net=$5; shift 5
+              printf "%s\n" "R465_L1_STAGE=ns_id"
               test "$(readlink /proc/self/ns/net)" != "$host_net"
+              printf "%s\n" "R465_L1_STAGE=bind_ro"
               mount --bind "$source_root" "$source_root"
               mount -o remount,bind,ro "$source_root"
+              printf "%s\n" "R465_L1_STAGE=run_tmpfs"
               mount -t tmpfs -o size=1M,mode=0755,ro tmpfs /run
+              printf "%s\n" "R465_L1_STAGE=chdir_work"
               cd "$work"
+              printf "%s\n" "R465_L1_STAGE=lo_check"
               test "$(ip -o link show | wc -l)" -eq 1
+              printf "%s\n" "R465_L1_STAGE=lo_up"
               ip link set lo up
+              printf "%s\n" "R465_L1_STAGE=route_v4"
               ip -4 route add prohibit default
+              printf "%s\n" "R465_L1_STAGE=route_v6"
               ip -6 route add prohibit default
+              printf "%s\n" "R465_L1_STAGE=setpriv_exec"
               exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups \
                 --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs "$@"
             ' bash "$(id -u)" "$(id -g)" "$GITHUB_WORKSPACE" "$job/stage" \
             "$(readlink /proc/self/ns/net)" "${closed[@]}" /bin/bash \
-            "$root/run-path-a-offline.sh" "$job" >"$job/workload.log" 2>&1; then
+            "$root/run-path-a-offline.sh" "$job" >>"$job/workload.log" 2>&1 || w_rc=$?
+          if [[ $w_rc != 0 ]]; then
+            /usr/bin/grep -E "^R465_L1_STAGE=($l1_stages)$" "$job/workload.log" | /usr/bin/head -n 15 || true
             /usr/bin/grep -E "^R465_W1_STAGE=($w1_stages)$" "$job/workload.log" | /usr/bin/head -n 20 || true
             w1_fail=$(/usr/bin/grep -E "^R465_W1_FAIL=stage:($w1_stages) type:($w1_types)( rc:-?[0-9]{1,5})?$" "$job/workload.log" | /usr/bin/tail -n 1 || true)
             if [[ -n $w1_fail ]]; then
               printf '%s\n' "$w1_fail"
             else
-              echo 'R465_W1_FAIL=stage:unknown type:TimeoutOrUnlogged'
+              l1_last=$(/usr/bin/grep -E "^R465_L1_STAGE=($l1_stages)$" "$job/workload.log" | /usr/bin/tail -n 1 || true)
+              l1_last=${l1_last#R465_L1_STAGE=}
+              if [[ -n $l1_last && $w_rc =~ ^(0|-?[1-9][0-9]{0,4})$ ]] && (( w_rc >= -65535 && w_rc <= 65535 )); then
+                printf 'R465_L1_FAIL=stage:%s rc:%d\n' "$l1_last" "$w_rc"
+              else
+                echo 'R465_L1_FAIL=stage:unknown rc:unlogged'
+              fi
             fi
             echo 'R465_PHASE_C_WORKLOAD=FAIL'
             exit 1
           fi
+          /usr/bin/grep -E "^R465_L1_STAGE=($l1_stages)$" "$job/workload.log" | /usr/bin/head -n 15 || true
           /usr/bin/grep -E "^R465_W1_STAGE=($w1_stages)$" "$job/workload.log" | /usr/bin/head -n 20 || true
-          for gate in 'W1=PASS installed=140 excluded=22' R1a=PASS R1b=PASS R2=PASS R3=PASS \
-                      R4_EXTRA=PASS R4=PASS R5_CWD=PASS R5_ENV=PASS R6=PASS; do
-            /usr/bin/grep -Fx "R465_$gate" "$job/workload.log"
+          for gate_spec in \
+            'W1:R465_W1=PASS installed=140 excluded=22' \
+            'R1a:R465_R1a=PASS' \
+            'R1b:R465_R1b=PASS' \
+            'R2:R465_R2=PASS' \
+            'R3:R465_R3=PASS' \
+            'R4_EXTRA:R465_R4_EXTRA=PASS' \
+            'R4:R465_R4=PASS' \
+            'R5_CWD:R465_R5_CWD=PASS' \
+            'R5_ENV:R465_R5_ENV=PASS' \
+            'R6:R465_R6=PASS'; do
+            gate_id=${gate_spec%%:*}
+            gate_line=${gate_spec#*:}
+            if ! /usr/bin/grep -Fx "$gate_line" "$job/workload.log"; then
+              echo "R465_L1_FAIL=stage:gate_verify missing:$gate_id"
+              echo 'R465_PHASE_C_WORKLOAD=FAIL'
+              exit 1
+            fi
           done
-          /usr/bin/grep -Ex 'R465_W2=PASS files=[1-9][0-9]* sha256=[0-9a-f]{64}' "$job/workload.log"
+          if ! /usr/bin/grep -Ex 'R465_W2=PASS files=[1-9][0-9]* sha256=[0-9a-f]{64}' "$job/workload.log"; then
+            echo 'R465_L1_FAIL=stage:gate_verify missing:W2'
+            echo 'R465_PHASE_C_WORKLOAD=FAIL'
+            exit 1
+          fi
           echo "R465_PHASE_C_WORKLOAD=PASS lane=$LANE"
       - name: Cleanup remaining job workspace on failure or cancellation
         if: (failure() || cancelled()) && env.R465_JOB_DIR != ''
