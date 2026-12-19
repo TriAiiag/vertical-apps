@@ -42,6 +42,23 @@ ALLOWED_TYPES = frozenset({
 })
 
 
+ALLOWED_NPM_CODES = frozenset({
+    "ENOTCACHED",
+    "EUSAGE",
+    "EINTEGRITY",
+    "EACCES",
+    "ENOENT",
+    "EPERM",
+    "EISDIR",
+    "ENOTDIR",
+    "ENOSPC",
+    "ETIMEDOUT",
+    "EBADPLATFORM",
+    "ERESOLVE",
+    "EOVERRIDE",
+})
+
+
 def stage_mark(name):
     if name not in ALLOWED_STAGES:
         raise ValueError("invalid stage")
@@ -53,11 +70,13 @@ def format_failure(stage, exc):
     if isinstance(exc, subprocess.CalledProcessError):
         rc_val = int(exc.returncode)
         rc_part = f" rc:{rc_val}" if -65535 <= rc_val <= 65535 else ""
-        return f"R465_W1_FAIL=stage:{safe_stage} type:CalledProcessError{rc_part}"
+        npm_code = getattr(exc, "r465_npm_code", "")
+        code_part = f" code:{npm_code}" if npm_code in ALLOWED_NPM_CODES else ""
+        return f"R465_W1_FAIL=stage:{safe_stage} type:CalledProcessError{rc_part}{code_part}"
     exc_name = type(exc).__name__
     safe_type = exc_name if exc_name in ALLOWED_TYPES else "UnexpectedError"
     return f"R465_W1_FAIL=stage:{safe_stage} type:{safe_type}"
-from derive_witness import eligible
+from derive_witness import eligible, reachable_eligible
 
 UPSTASH = {"@upstash/core-analytics": "0.0.10", "@upstash/ratelimit": "2.0.8"}
 ENV = {"PATH", "LANG", "HOME", "TMPDIR", "TMP", "TEMP", "R536_WITNESS_GO",
@@ -123,10 +142,13 @@ def containment(stage):
             require(path.resolve(strict=True).is_relative_to(stage), "escaping link")
 
 
-def check(stage, store, packages, focus):
+def check(stage, store, packages, focus, root_deps=None):
     context(stage, store)
     containment(stage)
-    expected = {path for path, entry in packages.items() if eligible(entry)}
+    if root_deps is None:
+        expected = {path for path, entry in packages.items() if eligible(entry)}
+    else:
+        expected = reachable_eligible(packages, root_deps)
     require(package_dirs(stage) == expected, "installed set")
     for path in sorted(expected):
         package = json.loads((stage / path / "package.json").read_text())
@@ -183,6 +205,7 @@ def run(job, root, set_stage=None):
     npm_ci = [node, npm, "ci", "--offline", "--ignore-scripts", "--legacy-peer-deps",
               f"--userconfig={user_rc}", f"--globalconfig={global_rc}", "--cache", store, "--no-audit", "--no-fund"]
     fixtures = root / "witness"
+    root_deps = json.loads((fixtures / "package.json").read_text())["dependencies"]
     packages = json.loads((fixtures / "package-lock.json").read_text())["packages"]
     del packages[""]
 
@@ -206,11 +229,20 @@ def run(job, root, set_stage=None):
     set_stage("baseline_ci")
     baseline_res = install(stage)
     if baseline_res.returncode != 0:
-        raise subprocess.CalledProcessError(baseline_res.returncode, "npm_ci")
+        code_match = re.search(
+            rb"^npm (?:ERR!|error) code ([A-Z0-9_]{2,32})\r?$",
+            baseline_res.stdout or b"",
+            re.MULTILINE,
+        )
+        raw_code = code_match.group(1).decode("ascii") if code_match else ""
+        exc = subprocess.CalledProcessError(baseline_res.returncode, "npm_ci")
+        if raw_code in ALLOWED_NPM_CODES:
+            exc.r465_npm_code = raw_code
+        raise exc
     set_stage("baseline_check")
-    require(check(stage, store, packages, focus) == 140, "eligible package count")
+    require(check(stage, store, packages, focus, root_deps) == 137, "eligible package count")
     originals = {name: file_hash(stage / name) for name in ("package.json", "package-lock.json")}
-    print("R465_W1=PASS installed=140 excluded=22")
+    print("R465_W1=PASS installed=137 excluded=25")
     set_stage("inventory")
     count, receipt = inventory(stage)
     print(f"R465_W2=PASS files={count} sha256={receipt}")
@@ -225,23 +257,23 @@ def run(job, root, set_stage=None):
     target = clean_control("R1a")
     with (target / SEMVER / "index.js").open("ab") as file:
         file.write(b"\n// witness tamper\n")
-    reject(lambda: check(target, store, packages, focus), "focused archive byte", "R1a")
+    reject(lambda: check(target, store, packages, focus, root_deps), "focused archive byte", "R1a")
     set_stage("r2")
     target = clean_control("R2")
     shutil.rmtree(target / ATOMIC)
-    reject(lambda: check(target, store, packages, focus), "installed set", "R2")
+    reject(lambda: check(target, store, packages, focus, root_deps), "installed set", "R2")
     set_stage("r3")
     target = clean_control("R3")
     (target / "node_modules/.bin/r465-escape").symlink_to("/etc/hosts")
-    reject(lambda: check(target, store, packages, focus), "escaping link", "R3")
+    reject(lambda: check(target, store, packages, focus, root_deps), "escaping link", "R3")
     set_stage("r4")
     target = clean_control("R4")
     extra = target / "node_modules/r465-unexpected"
     extra.mkdir()
-    reject(lambda: check(target, store, packages, focus), "installed set", "R4_EXTRA")
+    reject(lambda: check(target, store, packages, focus, root_deps), "installed set", "R4_EXTRA")
     extra.rmdir()
     (target / "node_modules/.unexpected").touch()
-    reject(lambda: check(target, store, packages, focus), "unexpected node_modules member", "R4")
+    reject(lambda: check(target, store, packages, focus, root_deps), "unexpected node_modules member", "R4")
     set_stage("r5")
     reject(lambda: context(stage, store), "closed environment/cwd", "R5_CWD")
     os.chdir(stage)

@@ -25,11 +25,11 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'TriAiiag/vertical-apps' &&
-      github.ref == 'refs/heads/codex/r465-phase-c-r5' &&
+      github.ref == 'refs/heads/codex/r465-phase-c-r6' &&
       github.actor == 'SKJNR' && github.triggering_actor == 'SKJNR' &&
       github.run_attempt == '1' && github.sha == inputs.approved_workflow_sha &&
       github.workflow_sha == github.sha &&
-      github.workflow_ref == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-phase-c-r5' &&
+      github.workflow_ref == 'TriAiiag/vertical-apps/.github/workflows/r465-pg17.yml@refs/heads/codex/r465-phase-c-r6' &&
       inputs.phase == 'phase-c-witness'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -172,6 +172,7 @@ jobs:
           l1_stages='ns_enter|ns_id|bind_ro|run_tmpfs|chdir_work|lo_check|lo_up|route_v4|route_v6|setpriv_exec|wrapper_start'
           w1_stages='init|context|net_ns|inputs|focus_archive|baseline_ci|baseline_check|inventory|r1a|r2|r3|r4|r5|r6|r1b|immutable_check'
           w1_types='Refusal|CalledProcessError|ValueError|JSONDecodeError|TimeoutError|OSError|RuntimeError|UnexpectedError'
+          w1_codes='ENOTCACHED|EUSAGE|EINTEGRITY|EACCES|ENOENT|EPERM|EISDIR|ENOTDIR|ENOSPC|ETIMEDOUT|EBADPLATFORM|ERESOLVE|EOVERRIDE'
 
           # The namespaces are created as root. The workload always runs unprivileged.
           printf '%s\n' 'R465_L1_STAGE=ns_enter' >"$job/workload.log"
@@ -205,7 +206,7 @@ jobs:
           if [[ $w_rc != 0 ]]; then
             /usr/bin/grep -E "^R465_L1_STAGE=($l1_stages)$" "$job/workload.log" | /usr/bin/head -n 15 || true
             /usr/bin/grep -E "^R465_W1_STAGE=($w1_stages)$" "$job/workload.log" | /usr/bin/head -n 20 || true
-            w1_fail=$(/usr/bin/grep -E "^R465_W1_FAIL=stage:($w1_stages) type:($w1_types)( rc:-?[0-9]{1,5})?$" "$job/workload.log" | /usr/bin/tail -n 1 || true)
+            w1_fail=$(/usr/bin/grep -E "^R465_W1_FAIL=stage:($w1_stages) type:($w1_types)( rc:-?[0-9]{1,5})?( code:($w1_codes))?$" "$job/workload.log" | /usr/bin/tail -n 1 || true)
             if [[ -n $w1_fail ]]; then
               printf '%s\n' "$w1_fail"
             else
@@ -223,7 +224,7 @@ jobs:
           /usr/bin/grep -E "^R465_L1_STAGE=($l1_stages)$" "$job/workload.log" | /usr/bin/head -n 15 || true
           /usr/bin/grep -E "^R465_W1_STAGE=($w1_stages)$" "$job/workload.log" | /usr/bin/head -n 20 || true
           for gate_spec in \
-            'W1:R465_W1=PASS installed=140 excluded=22' \
+            'W1:R465_W1=PASS installed=137 excluded=25' \
             'R1a:R465_R1a=PASS' \
             'R1b:R465_R1b=PASS' \
             'R2:R465_R2=PASS' \

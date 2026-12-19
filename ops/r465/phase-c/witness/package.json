@@ -7,5 +7,9 @@
     "@jest/transform": "29.7.0",
     "jsonwebtoken": "9.0.3",
     "sharp": "0.35.5"
+  },
+  "overrides": {
+    "js-yaml": "^4.3.1",
+    "picomatch": "^4.0.4"
   }
 }
