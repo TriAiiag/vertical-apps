@@ -24,7 +24,6 @@ export function CartDrawer() {
     const isOnline = useOnlineStatus();
     const [step, setStep] = useState<CheckoutStep>("cart");
     const [orderNumber, setOrderNumber] = useState("");
-    const [receiptToken, setReceiptToken] = useState("");
     // N-2 (r225f): the server's verified total, rendered on the done step —
     // the drawer's own arithmetic is display-only until this lands.
     const [verifiedTotal, setVerifiedTotal] = useState<number | null>(null);
@@ -223,7 +222,6 @@ export function CartDrawer() {
                 setIsCheckingOut(false);
                 setVerifiedTotal(typeof result.verifiedTotal === "number" ? result.verifiedTotal : null);
                 setOrderNumber(result.orderId);
-                setReceiptToken(result.receiptToken || "");
                 setStep("done");
                 clearCart();
                 // H-1b-2: the attempt identity dies with the confirmed order;
@@ -765,8 +763,11 @@ export function CartDrawer() {
                         )}
 
                         <div className="flex flex-col gap-3 w-full max-w-xs">
+                            <p className="text-xs text-neutral-400">
+                                గెస్ట్ ఆర్డర్ రసీదు కోసం నిర్ధారణ సందేశంలోని లింక్‌ను చూడండి. / Guest receipt links are sent in the order confirmation when delivery is available.
+                            </p>
                             <Link
-                                href={receiptToken ? `/store/receipt/${orderNumber}?token=${receiptToken}` : `/store/receipt/${orderNumber}`}
+                                href={`/store/receipt/${orderNumber}`}
                                 className="w-full py-4 rounded-2xl bg-white/[0.05] border border-white/10 text-white font-black text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all flex items-center justify-center gap-2"
                             >
                                 <QrCode size={14} className="text-emerald-500" />

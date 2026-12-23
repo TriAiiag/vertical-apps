@@ -10,6 +10,7 @@ const VERSION = 'v21.0';
 export interface WhatsAppMessage {
     to: string;
     text?: string;
+    sensitive?: boolean;
     template?: {
         name: string;
         language: { code: string };
@@ -33,14 +34,17 @@ function normalizePhone(phone: string): string {
  */
 export async function sendWhatsAppMessage(payload: WhatsAppMessage): Promise<boolean> {
     if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
-        console.warn("[WhatsApp] API keys missing. Logged message instead:");
-        console.warn(`[WhatsApp] TO: ${payload.to} | MSG: ${payload.text || payload.template?.name}`);
+        if (payload.sensitive) console.warn("[WhatsApp] Confirmation skipped because delivery is unconfigured");
+        else {
+            console.warn("[WhatsApp] API keys missing. Logged message instead:");
+            console.warn(`[WhatsApp] TO: ${payload.to} | MSG: ${payload.text || payload.template?.name}`);
+        }
         return false;
     }
 
     try {
         const url = `https://graph.facebook.com/${VERSION}/${PHONE_NUMBER_ID}/messages`;
-        
+
         const body: any = {
             messaging_product: "whatsapp",
             recipient_type: "individual",
@@ -52,7 +56,7 @@ export async function sendWhatsAppMessage(payload: WhatsAppMessage): Promise<boo
             body.template = payload.template;
         } else {
             body.type = "text";
-            body.text = { body: payload.text };
+            body.text = { body: payload.text, ...(payload.sensitive ? { preview_url: false } : {}) };
         }
 
         const response = await fetch(url, {
@@ -69,6 +73,12 @@ export async function sendWhatsAppMessage(payload: WhatsAppMessage): Promise<boo
             signal: AbortSignal.timeout(15_000),
         });
 
+        // Provider errors can include recipient and message fields.
+        if (payload.sensitive) {
+            if (!response.ok) console.error("[WhatsApp] Private confirmation rejected", response.status);
+            return response.ok;
+        }
+
         const data = await response.json();
 
         if (!response.ok) {
@@ -79,7 +89,8 @@ export async function sendWhatsAppMessage(payload: WhatsAppMessage): Promise<boo
         console.warn(`[WhatsApp] Message sent successfully to ${payload.to}`);
         return true;
     } catch (error) {
-        console.error("[WhatsApp] Network Error:", error);
+        if (payload.sensitive) console.error("[WhatsApp] Private confirmation failed");
+        else console.error("[WhatsApp] Network Error:", error);
         return false;
     }
 }
@@ -113,7 +124,7 @@ export async function sendSundayBlast(phone: string, customerName: string, lastO
  */
 export async function sendFarmerFollowup(phone: string, farmerName: string, cropName: string, language: string = 'te') {
     let messageText = '';
-    
+
     if (language === 'te') {
         messageText = `${farmerName} గారూ — ${cropName} చికిత్స తర్వాత మొక్క ఎలా ఉంది?\n1️⃣ మెరుగుపడింది 2️⃣ అదే ఉంది 3️⃣ తీవ్రమైంది`;
     } else if (language === 'hi') {

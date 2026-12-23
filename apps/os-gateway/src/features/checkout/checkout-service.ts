@@ -2,7 +2,6 @@ import { PriceResolver } from "./price-resolver";
 import { PaymentProvider } from "./payment-provider";
 import { OrderPersister, CheckoutItem } from "./order-persister";
 import { ClusterService } from "./cluster-service";
-import { generateReceiptToken } from "@/lib/security/receipt-token";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 import { Money } from "@/lib/finance/money";
 import { paiseSchema, paiseFromDbSchema } from "@/lib/finance/schemas";
@@ -63,7 +62,11 @@ export class CheckoutService {
                 (err as any).isRetryable = true;
                 throw err;
             }
-            if (cached) return cached;
+            if (cached) {
+                const response = { ...cached.response };
+                delete response.receiptToken;
+                return { response, status: cached.status };
+            }
         }
 
         // ── Parallel Step 0+1+2: Run independent checks concurrently
@@ -203,12 +206,9 @@ export class CheckoutService {
                 .eq('id', orderId);
         }
 
-        const receiptToken = generateReceiptToken(orderId);
-
         const finalResponse = {
             success: true,
             orderId: orderId,
-            receiptToken: receiptToken,
             razorpayOrderId: paymentOrder.id,
             razorpayKeyId: paymentOrder.key,
             verifiedTotal: serverTotal,

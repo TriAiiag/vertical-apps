@@ -1,7 +1,7 @@
-import { notFound } from "next/navigation";
-import { getSupabaseServerClient, hasAdminSession } from "@/lib/security/route-guards";
+import { cookies } from "next/headers";
+import { getSupabaseServerClient, verifyAdminSession } from "@/lib/security/route-guards";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
-import { verifyReceiptToken } from "@/lib/security/receipt-token";
+import { isOrderId, RECEIPT_PROOF_COOKIE, verifyOrderProof } from "@/lib/security/order-proof";
 import { 
     CheckCircle2, 
     ArrowLeft, 
@@ -23,7 +23,7 @@ import { formatMeasureQuantityBilingual } from "@jayeone/shared-logic";
 export const dynamic = 'force-dynamic';
 
 function maskName(name?: string): string {
-    if (!name) return 'Valued Customer';
+    if (!name?.trim()) return 'Valued Customer';
     const parts = name.trim().split(/\s+/);
     if (parts.length === 1) {
         return parts[0][0] + '***';
@@ -31,74 +31,51 @@ function maskName(name?: string): string {
     return `${parts[0][0]}*** ${parts[parts.length - 1][0]}.`;
 }
 
-export default async function ReceiptPage({ 
-    params,
-    searchParams 
-}: { 
+function Recovery() {
+    return (
+        <main className="mx-auto max-w-xl px-6 py-12 space-y-4">
+            <h1>రసీదు అందుబాటులో లేదు. / Receipt unavailable.</h1>
+            <p>మీకు వచ్చిన ఆర్డర్ నిర్ధారణ లింక్‌ను తెరవండి. / Open the link in your order confirmation.</p>
+            <p>గెస్ట్ OTP పునరుద్ధరణ ఇంకా అందుబాటులో లేదు. / Guest OTP recovery is unavailable.</p>
+            <Link href="/login?redirectTo=/account">OTPతో ఖాతాలోకి ప్రవేశించండి / Sign in with OTP</Link>
+            <p><a href="mailto:hello@triaiiag.com">సహాయం / Contact support</a></p>
+        </main>
+    );
+}
+
+const RECEIPT_LINES = `order_items (
+    product_name, quantity, price_locked,
+    products (name, verification_images, unit, location_verified, last_decision_id, last_scan_at, market_grade)
+)`;
+
+export default async function ReceiptPage({ params }: {
     params: Promise<{ id: string }>;
-    searchParams?: Promise<{ token?: string }>;
+    searchParams?: Promise<{ token?: string | string[] }>;
 }) {
     const { id } = await params;
-    const resolvedSearchParams = searchParams ? await searchParams : {};
-    const token = resolvedSearchParams?.token;
+    if (!isOrderId(id)) return <Recovery />;
+    const cookieStore = await cookies();
+    const proof = verifyOrderProof(cookieStore.get(RECEIPT_PROOF_COOKIE)?.value, 'receipt:');
+    const staff = proof?.orderId !== id && await verifyAdminSession(cookieStore.get('jayeone_admin_session')?.value);
+    const privileged = proof?.orderId === id || staff;
 
-    // 🛡️ SECURITY GATE 1: Verify token or session BEFORE fetching PII
-    const isValidToken = verifyReceiptToken(id, token);
-    const sessionClient = await getSupabaseServerClient();
-    const { data: { user } } = await sessionClient.auth.getUser();
+    const order = await (async () => {
+        if (privileged) {
+            const { data, error } = await getSupabaseServerAdmin().from('orders')
+                .select(`id, total_amount, customers(full_name), ${RECEIPT_LINES}`)
+                .eq('id', id).maybeSingle();
+            return error ? null : data;
+        }
 
-    // If user has active session, check if admin or owner
-    let isAuthorized = isValidToken;
-    if (user) {
-        // Query profile for admin role or compare user id
-        const { data: profile } = await sessionClient
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .single();
-
-        const isAdmin = profile?.role === 'admin';
-        if (isAdmin) isAuthorized = true;
-    }
-
-    if (!isAuthorized && !user) {
-        // Return 404 Not Found to prevent order ID enumeration and PII scraping
-        notFound();
-    }
-
-    // Use sessionClient (respects RLS) when user is logged in, or Admin client if validated via HMAC token
-    const supabase = user ? sessionClient : getSupabaseServerAdmin();
-
-    const { data: order, error } = await supabase
-        .from("orders")
-        .select(`
-            *,
-            customers (full_name),
-            order_items (
-                quantity,
-                price_locked,
-                products (
-                    name,
-                    verification_images,
-                    unit,
-                    location_verified,
-                    last_decision_id,
-                    last_scan_at,
-                    market_grade
-                )
-            )
-        `)
-        .eq("id", id)
-        .single();
-
-    if (error || !order) {
-        notFound();
-    }
-
-    // 🛡️ SECURITY GATE 2: If user is authenticated (not using token), ensure they own the order
-    if (user && !isValidToken && order.customer_id && order.customer_id !== user.id) {
-        notFound();
-    }
+        const client = await getSupabaseServerClient();
+        const { data: { user } } = await client.auth.getUser();
+        if (!user) return null;
+        const { data, error } = await client.from('orders')
+            .select(`id, total_amount, customers!inner(full_name), ${RECEIPT_LINES}`)
+            .eq('id', id).eq('customers.user_id', user.id).maybeSingle();
+        return error ? null : data;
+    })().catch(() => null);
+    if (!order) return <Recovery />;
 
     return (
         <div className="min-h-screen bg-neutral-950 text-white pb-20">
@@ -146,7 +123,7 @@ export default async function ReceiptPage({
                         <div key={idx} className="bg-white/[0.03] border border-white/[0.05] rounded-[32px] overflow-hidden">
                             <div className="p-6 flex justify-between items-start border-b border-white/5">
                                 <div>
-                                    <h4 className="text-lg font-bold text-white">{item.products.name}</h4>
+                                    <h4 className="text-lg font-bold text-white">{item.products?.name || item.product_name}</h4>
                                     <p className="text-neutral-500 text-xs font-medium uppercase tracking-widest mt-1">
                                         {/* Phase 0a: price_locked is integer paise.
                                             r195 NN-24: bilingual measure words on the
@@ -155,7 +132,7 @@ export default async function ReceiptPage({
                                     </p>
                                 </div>
                                 <div className="px-2 py-1 bg-emerald-500/10 rounded-lg text-[8px] font-black text-emerald-400 uppercase tracking-widest border border-emerald-500/20">
-                                    Grade {item.products.market_grade || 'A'}
+                                    Grade {item.products?.market_grade || '—'}
                                 </div>
                             </div>
 
@@ -163,12 +140,12 @@ export default async function ReceiptPage({
                             <div className="p-6 space-y-4">
                                 <span className="text-[9px] text-neutral-500 font-black uppercase tracking-widest block">Verification Mandate (4-Frame Proof)</span>
                                 <div className="grid grid-cols-4 gap-2">
-                                    {item.products.verification_images?.slice(0, 4).map((img: string, i: number) => (
+                                    {item.products?.verification_images?.slice(0, 4).map((img: string, i: number) => (
                                         <div key={i} className="aspect-[3/4] bg-neutral-900 rounded-xl overflow-hidden border border-white/5">
                                             <img src={img} alt="Evidence" className="w-full h-full object-cover" />
                                         </div>
                                     ))}
-                                    {(!item.products.verification_images || item.products.verification_images.length === 0) && (
+                                    {(!item.products?.verification_images || item.products?.verification_images.length === 0) && (
                                         <div className="col-span-4 py-8 bg-black/20 rounded-2xl border border-white/5 flex flex-col items-center justify-center text-center">
                                             <Package size={24} className="text-neutral-700 mb-2" />
                                             <span className="text-[10px] text-neutral-600 font-bold uppercase tracking-widest">No verification images recorded</span>
@@ -185,13 +162,13 @@ export default async function ReceiptPage({
                                             document (DPDP) — and no fabricated fallback
                                             coordinates either. */}
                                         <span className="text-[10px] text-neutral-400 font-mono">
-                                            {item.products.location_verified && item.products.last_decision_id ? "Location verified ✓ — scan on file" : "Location not yet verified"}
+                                            {item.products?.location_verified && item.products?.last_decision_id ? "Location verified ✓ — scan on file" : "Location not yet verified"}
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <Clock size={12} className="text-neutral-500" />
                                         <span className="text-[10px] text-neutral-500 font-mono">
-                                            {item.products.last_scan_at ? new Date(item.products.last_scan_at).toLocaleTimeString() : "Not scanned yet"}
+                                            {item.products?.last_scan_at ? new Date(item.products?.last_scan_at).toLocaleTimeString() : "Not scanned yet"}
                                         </span>
                                     </div>
                                 </div>
