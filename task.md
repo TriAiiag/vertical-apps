@@ -1,5 +1,11 @@
 # Jayeon OS Task Tracking
 
+## Product traceability — WO-UX-001 / #201 (OPEN)
+
+- [ ] Review and accept [Product traceability register](docs/product/PRODUCT-TRACEABILITY.md): 121 preserved feature IDs, QA-001–QA-014, seven P0 contract overlays; PD-01–PD-12 and E01–E20 baseline cross-reference. Source-based partial evidence; runtime NOT-RUN.
+- [ ] Reconcile exact P0 contracts, existing test IDs and pending PR deltas; preserve existing #103 and #152 gates. No duplicate implementation.
+- [ ] Obtain applicable independent review and Owner product decisions before connected prototype implementation.
+
 ## Sprint K Remediation Tasks (COMPLETED)
 - [x] T1: Fix P0 IDOR in products/create route handler (verified session farmer_id binding)
 - [x] T2: Clean up geo-cache route syntax and import errors
