@@ -17,5 +17,11 @@
 useDefault = true
 
 [allowlist]
-description = "Firebase client config (google-services.json) is a shipped app identifier, not a secret"
+description = "Firebase client config is a shipped app identifier; WO-F14 test ledger keys are deterministic fixture ids — neither is a secret"
 paths = ['''google-services\.json$''']
+# `wof14-tNNx-...` are the WO-F14 SQL suite's deterministic fixture
+# identifiers (wof14_calls ledger keys), tripping generic-api-key. Inline
+# `-- gitleaks:allow` comments cover them at the branch head; this regex
+# also covers their first appearance in earlier branch commits (range scans
+# flag the introducing commit). Scoped to the wof14- fixture namespace.
+regexes = ['''wof14-t[0-9]+[a-z0-9-]*''']

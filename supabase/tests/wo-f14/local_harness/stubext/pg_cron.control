@@ -1,0 +1,3 @@
+comment = 'pg_cron SQL-only STUB for the WO-F14 offline test harness (no scheduler daemon; schedule()/unschedule() are no-ops recording rows in cron.job)'
+default_version = '1.0'
+relocatable = false

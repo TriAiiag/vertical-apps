@@ -108,14 +108,38 @@ export class CheckoutService {
         if (coupon && serverTotal >= (coupon.min_order_value || 0)) {
             // Phase 0b: discount arithmetic through the Money primitive.
             // Percentage discounts round to nearest paise AT THE DISCOUNT
-            // (Money.multiply) instead of carrying a float intermediate and
-            // rounding the grand total at the end — max delta 1p in
-            // half-paise edge cases, disclosed in the PR. A negative or
-            // non-finite discount_value now fails loud (Money.multiply guard)
+            // instead of carrying a float intermediate and rounding the
+            // grand total at the end — max delta 1p in half-paise edge
+            // cases, disclosed in the PR. A negative or non-finite
+            // discount_value fails loud (Money.percentageDiscount guard)
             // instead of clamping garbage; a fixed coupon with a corrupt
             // (non-paise) value fails loud at paiseFromDbSchema.
+            //
+            // F-3 (adversarial review): the percentage branch must multiply
+            // INTEGER paise by the INTEGER percentage FIRST, then divide by
+            // 100 — exactly the SQL re-derivation ROUND(subtotal * value /
+            // 100) in NUMERIC. The previous form, Money.multiply(serverTotal,
+            // value/100), multiplied by an inexact float64 percentage
+            // (0.35 is stored as 0.34999999999999997779...) and rounded DOWN
+            // at exact half-paise edges — e.g. 35% of 350p computed as 122p
+            // while the database derives 123p — so a legitimate checkout
+            // failed the PRICE_MISMATCH cross-check. Integer-first keeps
+            // every intermediate exact (the product is an integer; exact
+            // .5 quotients are dyadic in float64 and Math.round halves-up
+            // like NUMERIC ROUND for positive values).
+            //
+            // r257 (GPT r256 residual 2): FRACTIONAL percentages need full
+            // decimal exactness, not just integer-first ordering — 1.15% of
+            // 3000p is 34.5p exactly, but float64 stores 1.15 below its
+            // decimal value, so Math.round(3000 * 1.15 / 100) produced 34p
+            // while NUMERIC derives 35p and the RPC refused the checkout.
+            // Money.percentageDiscount parses the rate's shortest
+            // round-trip decimal string into BigInt numerator/denominator
+            // and divides with NUMERIC-identical half-up rounding, so the
+            // gateway and the SQL re-derivation agree on every realistic
+            // coupon rate (integer or fractional).
             let discountAmount: Paise = coupon.discount_type === 'percentage'
-                ? Money.multiply(serverTotal, (coupon.discount_value || 0) / 100)
+                ? Money.percentageDiscount(serverTotal, coupon.discount_value || 0)
                 : paiseFromDbSchema.parse(coupon.discount_value);
             // Clamp BEFORE subtract — Money.subtract throws on negative
             // results, preserving the historical Math.max(0, ...) clamp for
@@ -128,10 +152,14 @@ export class CheckoutService {
                     .from('coupon_reservations')
                     .select('*', { count: 'exact', head: true })
                     .eq('coupon_id', coupon.id)
-                    .neq('status', 'expired');
+                    .eq('status', 'reserved')
+                    // A linked order retains its capacity claim until payment,
+                    // cancellation or expiry transitions the reservation state.
+                    .or(`order_id.not.is.null,expires_at.gt.${new Date().toISOString()}`);
 
-                if (count !== null && count >= coupon.max_uses) {
-                     throw new Error("Coupon limit reached (including pending reservations)");
+                const committedUses = Number(coupon.current_uses ?? 0);
+                if (count !== null && committedUses + count >= coupon.max_uses) {
+                     throw new Error("Coupon limit reached (including committed uses and pending reservations)");
                 }
 
                 const { data: resData, error: resError } = await supabaseAdmin
@@ -141,6 +169,13 @@ export class CheckoutService {
                     .single();
 
                 if (resError || !resData) {
+                    if (resError?.message?.includes('COUPON_USAGE_LIMIT_REACHED')) {
+                        throw new Error("Coupon limit reached (another checkout reserved the final use)");
+                    }
+                    if (resError?.message?.includes('COUPON_NOT_AVAILABLE')) {
+                        throw new Error("Coupon is no longer available");
+                    }
+                    console.error('[CheckoutService] Coupon reservation failed:', resError);
                     throw new Error("Failed to reserve coupon");
                 }
                 reservationId = resData.id;
@@ -193,15 +228,9 @@ export class CheckoutService {
             // orders.idempotency_key UNIQUE + the RPC's replay branch were dead
             // because the key never reached the persister (P1 double-charge window).
             idempotencyKey: idempotencyKey ?? null,
-            couponCode: params.couponCode ?? null
+            couponCode: params.couponCode ?? null,
+            couponReservationId: reservationId
         });
-
-        if (reservationId) {
-            await getSupabaseServerAdmin()
-                .from('orders')
-                .update({ coupon_reservation_id: reservationId })
-                .eq('id', orderId);
-        }
 
         const receiptToken = generateReceiptToken(orderId);
 

@@ -1,0 +1,41 @@
+== review round 6 (GPT cross-review of a13f173: webhook id projection, S2S amount
+   verification, fail-closed barriers, CI gate, NF-5 mixed-cart) ==
+red  (pre-round-6 migration @ a13f173 — the round-5 head — suite adds T24):
+summary: 64 PASS / 1 FAIL — T24b FAIL: the guest mixed-cart hole
+       (a cart of 1 catalogue line + 1 mock line with the catalogue price
+       tampered and the total consistent with the TAMPERED price was
+       ACCEPTED by the cart-wide mock bypass — status=SUCCEEDED, order row
+       persisted; see tests_mixedcart_red.txt).
+green (fix applied: per-line trust boundary — any cart containing a
+       catalogue line validates it against canonical server prices; only a
+       pure-mock cart keeps the legacy gateway-trusted dev lane):
+summary: 65 PASS / 0 FAIL (log: run_all_r256_green.log)
+green rerun (via harness/ci_run.sh — throwaway vanilla-PG17 cluster, shim +
+       stubs + full 88-migration chain replay — the exact J5 CI path):
+summary: 65 PASS / 0 FAIL (log: run_all_r256_green_rerun.log)
+
+barrier hardening (finding 3): all 27 suite wait loops are fail-closed — a
+wait state never observed within its poll window (60s) raises instead of
+silently proceeding. The t17/t22 OLD/FIXED mechanism pairs and the T22b
+real pair were additionally REWRITTEN onto observable barriers: pids are
+published in autocommitted statements (the old in-transaction 'ready' rows
+were invisible to the counterpart by MVCC design, so those waits were pure
+timers), and interleaves are observed through pg_locks / pg_stat_activity
+system views. Verdicts now count barrier deaths (session_errors) — a dead
+session can no longer read as green. Negative proof: a deliberately broken
+barrier key fails the suite (exit 1, T23a session_errors=2).
+
+harness (finding 4): vanilla_pg_shim.sql now carries the Supabase platform
+semantics the suite depends on — anon/authenticated/service_role roles with
+service_role BYPASSRLS (without it every service-role assertion reads zero
+rows on RLS-enabled tables while the SECURITY DEFINER RPCs still mutate
+them — found by running the suite on a from-scratch cluster, where the
+roles could not be inherited from the long-lived harness), the auth schema
+(uid()/jwt() over the request.jwt.* GUCs), auth.users, and the baseline
+grants/default privileges. ci_run.sh boots a throwaway cluster, applies the
+shim + pg_net/pg_cron SQL-only stubs, replays the 88-migration chain and
+runs the suite — the exact path of the new W1 gate job J5.
+7aa3c91cd423da5211d0e7a9753c1c1db12977737b7d6771bfc858a385284b54  evidence/run_all_r256_red.log
+f3680ac06beeff54daa939f7b48a74cc7dc8384dd4f99685f4eb1ff344b27e2e  evidence/run_all_r256_green.log
+70db5aa01071edac416d1658056770be080836966ad0530c48c80b12072128d6  evidence/run_all_r256_green_rerun.log
+4797b04f3feb68c94fd4696c3630a4c0636cb3144284e12af6c3c6b93385a9ce  evidence/tests_mixedcart_red.txt

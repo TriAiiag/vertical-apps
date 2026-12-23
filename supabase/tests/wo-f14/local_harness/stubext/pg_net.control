@@ -1,0 +1,3 @@
+comment = 'pg_net SQL-only STUB for the WO-F14 offline test harness (no HTTP daemon; net.http_get() is a no-op returning a fake request id)'
+default_version = '1.0'
+relocatable = false

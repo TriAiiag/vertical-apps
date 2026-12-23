@@ -1,0 +1,3 @@
+VERDICT|T24a|PASS|honest mixed cart persisted: catalogue line CANONICAL (2500, caller intent 999 overridden), mock line caller (777), total 5777
+VERDICT|T24b|FAIL|tampered mixed cart accepted: status=SUCCEEDED detail=d05aee82-a9a7-4763-b902-dcc50b582d93
+VERDICT|T24c|PASS|pure-mock dev lane unchanged: legacy gateway-trusted total 1234 persisted

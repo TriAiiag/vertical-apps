@@ -1,0 +1,4 @@
+
+===== T23 rerun (rerun-safety) — db=wof14_green =====
+T23a|PASS|real authenticated existing-customer checkout completes under the guest customer-first lock sequence without deadlock (stock_delta=1.00)
+T23b|PASS|text-keyed product ordering deadlocks under mixed-case payloads; the shared uuid-keyed order does not (inv_dl=1 shared_dl=0)

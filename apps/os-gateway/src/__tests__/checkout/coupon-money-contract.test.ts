@@ -35,6 +35,8 @@ jest.mock("@/features/checkout/order-persister", () => ({
 }));
 
 import { CheckoutService } from "@/features/checkout/checkout-service";
+import { Money } from "@/lib/finance/money";
+import type { Paise } from "@/lib/finance/types";
 import { getSupabaseServerAdmin } from "@/lib/supabase";
 
 const PAISE_100 = 10000;
@@ -128,5 +130,110 @@ describe("Phase 0b — coupon money contract", () => {
             min_order_value: 0, max_uses: null,
         }});
         await expect(runCheckout("CORRUPT")).rejects.toThrow();
+    });
+
+    // F-3 (adversarial review): percentage discounts must round in exact
+    // decimal parity with the SQL re-derivation ROUND(subtotal * value / 100)
+    // in NUMERIC. The old form — Math.round(subtotal * (value/100)) —
+    // multiplied by an inexact float64 percentage and rounded DOWN at exact
+    // half-paise edges (35% of 350p computed 122p while the database derives
+    // 123p), so a legitimate checkout failed the DB PRICE_MISMATCH
+    // cross-check (fail-closed availability defect).
+    it("F-3: 35% of a 350p subtotal rounds to 123p (old float math said 122p)", async () => {
+        mockIn.mockResolvedValue({
+            data: [{ id: "prod-1", price_per_unit: 350, available_quantity: 50, unit: "kg" }],
+            error: null,
+        });
+        mockSingle.mockResolvedValue({ data: {
+            id: "c5", discount_type: "percentage", discount_value: 35,
+            min_order_value: 0, max_uses: null,
+        }});
+        const { response } = await runCheckout("EDGE35");
+        // 350p - 123p discount + 1000p tip
+        expect(response.verifiedTotal).toBe(350 - 123);
+        expect(mockCreateOrder).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: 350 - 123 + PAISE_TIP_10 })
+        );
+    });
+
+    it("F-3: every integer-percentage half-paise edge matches exact decimal rounding", () => {
+        // Integer-first arithmetic (the fixed gateway form) equals half-up
+        // decimal rounding on EVERY half-paise edge for all integer pcts.
+        for (let pct = 1; pct <= 90; pct++) {
+            for (let sub = 50; sub <= 20000; sub += 50) {
+                if ((sub * pct) % 100 !== 50) continue;
+                expect(Math.round((sub * pct) / 100)).toBe((sub * pct + 50) / 100);
+            }
+        }
+        // And the OLD form — Math.round(subtotal * (pct/100)) — genuinely
+        // diverged on the 35% family (0.35 is stored below its decimal
+        // value in float64): it produced exactly one paise less.
+        for (const [pct, sub] of [[35, 350], [35, 650], [35, 1350], [35, 2750]] as Array<[number, number]>) {
+            expect(Math.round(sub * (pct / 100))).toBe(Math.round((sub * pct) / 100) - 1);
+        }
+    });
+
+    // r257 (GPT r256 residual 2): FRACTIONAL percentage rates must round in
+    // exact decimal parity with the SQL re-derivation
+    // ROUND(subtotal * discount_value / 100) in NUMERIC. The interim form
+    // Math.round(serverTotal * value / 100) still multiplied integer paise by
+    // an inexact float64 rate: 1.15 is stored BELOW its decimal value, so
+    // 3000p * 1.15 = 3449.9999999999995 → 34p while PostgreSQL NUMERIC
+    // derives 3450/100 = 34.5 → ROUND = 35p, and the RPC's PRICE_MISMATCH
+    // cross-check refused a legitimate checkout (fail-closed availability
+    // defect). Money.percentageDiscount parses the rate's shortest
+    // round-trip decimal string and divides in BigInt with NUMERIC-identical
+    // half-up rounding.
+    describe("r257 — fractional percentage parity (Money.percentageDiscount)", () => {
+        it("1.15% of 3000p = 35p (float math produced 34p; NUMERIC derives 35p)", () => {
+            // Prove the defect is real on the OLD arithmetic first:
+            expect(Math.round((3000 * 1.15) / 100)).toBe(34);
+            // And that raw float64 really does dip below the decimal value:
+            expect(3000 * 1.15).toBeLessThan(3450);
+            // The primitive matches NUMERIC ROUND exactly:
+            expect(Money.percentageDiscount(3000 as Paise, 1.15)).toBe(35 as Paise);
+        });
+
+        it("half-paise fractional edges round half-up like NUMERIC ROUND", () => {
+            // 0.15% of 3000p = 4.5p exactly → 5p (half-up, not 4p)
+            expect(Money.percentageDiscount(3000 as Paise, 0.15)).toBe(5 as Paise);
+            // 12.5% of 1998p = 249.75p → 250p
+            expect(Money.percentageDiscount(1998 as Paise, 12.5)).toBe(250 as Paise);
+            // 2.5% of 3333p = 83.325p → 83p (only exact halves round up)
+            expect(Money.percentageDiscount(3333 as Paise, 2.5)).toBe(83 as Paise);
+            // 33.33% of 1000p = 333.3p → 333p
+            expect(Money.percentageDiscount(1000 as Paise, 33.33)).toBe(333 as Paise);
+            // 7.5% of 12345p = 925.875p → 926p
+            expect(Money.percentageDiscount(12345 as Paise, 7.5)).toBe(926 as Paise);
+        });
+
+        it("integer percentages keep their F-3 behaviour through the new primitive", () => {
+            expect(Money.percentageDiscount(350 as Paise, 35)).toBe(123 as Paise);
+            expect(Money.percentageDiscount(10000 as Paise, 10)).toBe(1000 as Paise);
+            expect(Money.percentageDiscount(4750 as Paise, 0)).toBe(0 as Paise);
+        });
+
+        it("misconfigured rates fail LOUD (negative / non-finite / absurd precision)", () => {
+            expect(() => Money.percentageDiscount(1000 as Paise, -1)).toThrow(RangeError);
+            expect(() => Money.percentageDiscount(1000 as Paise, NaN)).toThrow(RangeError);
+            expect(() => Money.percentageDiscount(1000 as Paise, Infinity)).toThrow(RangeError);
+        });
+    });
+
+    it("r257: 1.15% coupon on a 3000p cart charges the NUMERIC-exact 2965p", async () => {
+        mockIn.mockResolvedValue({
+            data: [{ id: "prod-1", price_per_unit: 3000, available_quantity: 50, unit: "kg" }],
+            error: null,
+        });
+        mockSingle.mockResolvedValue({ data: {
+            id: "c6", discount_type: "percentage", discount_value: 1.15,
+            min_order_value: 0, max_uses: null,
+        }});
+        const { response } = await runCheckout("FRACTION115");
+        // 3000p - 35p discount + 1000p tip
+        expect(response.verifiedTotal).toBe(3000 - 35);
+        expect(mockCreateOrder).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: 3000 - 35 + PAISE_TIP_10 })
+        );
     });
 });
