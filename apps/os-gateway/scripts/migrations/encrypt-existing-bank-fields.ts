@@ -34,6 +34,19 @@
  * malformed. Does NOT drop columns — that remains the DBA's explicit
  * follow-up migration.
  */
+// 🔐 WO-IC-001 FINAL (T4) — W5 disposable-target fence (#145/7196510756).
+// This script mutates farmer/order data with the service role. It must
+// NEVER run against a live or production database. Fail-closed: it exits
+// unless the operator explicitly sets TH_DISPOSABLE_TARGET=disposable,
+// which must only ever be done for a disposable fixture database.
+if (process.env.TH_DISPOSABLE_TARGET !== 'disposable') {
+    console.error(
+        '[fence] refuse-to-run (WO-IC-001): TH_DISPOSABLE_TARGET is not "disposable". ' +
+        'This script may only run against a disposable fixture database.'
+    );
+    process.exit(1);
+}
+
 import { createClient } from '@supabase/supabase-js';
 import { BankAccountCrypto, IfscCrypto, VoiceKeyCrypto, isEncrypted } from '../../src/lib/security/field-crypto';
 

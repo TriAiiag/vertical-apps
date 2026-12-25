@@ -3,6 +3,16 @@ import { POST as sendOtp } from "../app/api/auth/otp/send/route";
 import { POST as verifyOtp } from "../app/api/auth/otp/verify/route";
 import { getSupabaseServerAdmin, getSupabaseBrowserClient } from "../lib/supabase";
 
+process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://mocked-project.supabase.co';
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'mocked-anon-key';
+
+// The real limiter talks to Upstash (no env in CI → hangs). Mocking it is
+// the established convention in this suite family (arbiter/payout/w1).
+jest.mock("../lib/security/rate-limit", () => ({
+    checkRateLimit: jest.fn(async () => false),
+    refundRateLimit: jest.fn(),
+}));
+
 jest.mock("../lib/supabase", () => ({
     getSupabaseServerAdmin: jest.fn(),
     // 34da1b5 switched the OTP routes to the anon/browser client for the
@@ -10,6 +20,16 @@ jest.mock("../lib/supabase", () => ({
     // cover both factories or the routes throw before reaching the asserts.
     getSupabaseBrowserClient: jest.fn()
 }));
+
+// WO-IC-001 (W3): the verify route creates a STATELESS per-request GoTrue
+// client via createClient (persistSession/autoRefreshToken false) instead
+// of the shared singleton. Mock the factory so each call is observable.
+jest.mock("@supabase/supabase-js", () => ({
+    createClient: jest.fn()
+}));
+
+import { createClient } from "@supabase/supabase-js";
+const mockCreateClient = createClient as jest.MockedFunction<typeof createClient>;
 
 const mockGetSupabaseServerAdmin = getSupabaseServerAdmin as jest.MockedFunction<typeof getSupabaseServerAdmin>;
 const mockGetSupabaseBrowserClient = getSupabaseBrowserClient as jest.MockedFunction<typeof getSupabaseBrowserClient>;
@@ -20,6 +40,8 @@ function createMockRequest(body: any): NextRequest {
         headers: new Headers({ "content-type": "application/json" }),
     } as any as NextRequest;
 }
+
+const VALID_INDIAN_PHONE = "+919876543210";
 
 describe("Auth OTP API Endpoints", () => {
     let mockSupabase: any;
@@ -34,11 +56,16 @@ describe("Auth OTP API Endpoints", () => {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
             single: jest.fn(),
+            maybeSingle: jest.fn(),
             insert: jest.fn().mockResolvedValue({}),
-            upsert: jest.fn().mockResolvedValue({})
+            upsert: jest.fn().mockResolvedValue({}),
+            rpc: jest.fn()
         };
         mockGetSupabaseServerAdmin.mockReturnValue(mockSupabase);
         mockGetSupabaseBrowserClient.mockReturnValue(mockSupabase);
+        // The stateless OTP client and the admin client share the mock
+        // surface; createClient call args are asserted separately below.
+        mockCreateClient.mockReturnValue(mockSupabase as any);
     });
 
     afterEach(() => {
@@ -84,8 +111,8 @@ describe("Auth OTP API Endpoints", () => {
         });
     });
 
-    describe("POST /api/auth/otp/verify", () => {
-        it("should successfully verify OTP and return session for existing farmer", async () => {
+    describe("POST /api/auth/otp/verify (WO-IC-001 T4 containment)", () => {
+        it("T-C3: verifies OTP, returns the trusted surrogate id from the actual mapping, and performs ZERO provisioning writes", async () => {
             mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
                 data: {
                     user: { id: "user_123" },
@@ -93,60 +120,28 @@ describe("Auth OTP API Endpoints", () => {
                 },
                 error: null
             });
-            mockSupabase.single.mockResolvedValueOnce({ data: { id: "user_123" }, error: null });
+            // Surrogate mapping: farmers.user_id = user_123 → row id farmer_row_1
+            // (deliberately DIFFERENT from the auth uid: the mapping is by
+            // user_id, not by the id-as-userId quirk).
+            mockSupabase.maybeSingle.mockResolvedValueOnce({ data: { id: "farmer_row_1" }, error: null });
 
-            const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+            const req = createMockRequest({ phone: VALID_INDIAN_PHONE, token: "123456" });
             const response = await verifyOtp(req);
             const data = await response.json();
 
             expect(response.status).toBe(200);
             expect(data.success).toBe(true);
             expect(data.session.access_token).toBe("jwt_token");
-            expect(data.farmer_id).toBe("user_123");
+            expect(data.farmer_id).toBe("farmer_row_1");
 
-            // Should NOT provision a new farmer row (lookup is fine —
-            // provisioning is the upsert, and there must be exactly one
-            // upsert total: the profiles.role authority write)
-            expect(mockSupabase.upsert).toHaveBeenCalledTimes(1);
-
-            // F22 (Brief 1 Option A): login must still guarantee the guard's
-            // read — profiles.role is upserted even for existing users.
-            expect(mockSupabase.from).toHaveBeenCalledWith("profiles");
-            expect(mockSupabase.upsert).toHaveBeenCalledWith(
-                { id: "user_123", role: "farmer" },
-                { onConflict: "id" }
-            );
-        });
-
-        it("should provision a new farmer if they do not exist after verifying OTP", async () => {
-            mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
-                data: {
-                    user: { id: "new_user_123" },
-                    session: { access_token: "jwt_token", refresh_token: "ref_token", expires_at: 1000 }
-                },
-                error: null
-            });
-            // Return null for farmer lookup
-            mockSupabase.single.mockResolvedValueOnce({ data: null, error: null });
-
-            const req = createMockRequest({ phone: "+1234567890", token: "123456" });
-            const response = await verifyOtp(req);
-            const data = await response.json();
-
-            expect(response.status).toBe(200);
-            expect(data.farmer_id).toBe("new_user_123");
-
-            // Should upsert into farmers (provisioning) AND profiles (role authority)
+            // T-C3: zero profile-role writes, zero farmer provisioning.
+            expect(mockSupabase.upsert).not.toHaveBeenCalled();
             expect(mockSupabase.from).toHaveBeenCalledWith("farmers");
-            expect(mockSupabase.from).toHaveBeenCalledWith("profiles");
-            expect(mockSupabase.upsert).toHaveBeenCalledTimes(2);
-            expect(mockSupabase.upsert).toHaveBeenCalledWith(
-                { id: "new_user_123", role: "farmer" },
-                { onConflict: "id" }
-            );
+            expect(mockSupabase.from).not.toHaveBeenCalledWith("profiles");
+            expect(mockSupabase.eq).toHaveBeenCalledWith("user_id", "user_123");
         });
 
-        it("should set profiles.role=customer (not provision a farmer) when role=customer", async () => {
+        it("T-C3: caller-supplied role in the body is ignored (no self-service role escalation)", async () => {
             mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
                 data: {
                     user: { id: "cust_123" },
@@ -154,38 +149,97 @@ describe("Auth OTP API Endpoints", () => {
                 },
                 error: null
             });
-            mockSupabase.single.mockResolvedValueOnce({ data: { id: "cust_123" }, error: null });
+            mockSupabase.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
 
-            const req = createMockRequest({ phone: "+1234567890", token: "654321", role: "customer" });
+            const req = createMockRequest({ phone: VALID_INDIAN_PHONE, token: "654321", role: "farmer" });
             const response = await verifyOtp(req);
             const data = await response.json();
 
             expect(response.status).toBe(200);
-            expect(data.farmer_id).toBe("cust_123");
-            // No farmers provisioning: the single upsert is profiles.role
-            expect(mockSupabase.upsert).toHaveBeenCalledTimes(1);
-            expect(mockSupabase.upsert).toHaveBeenCalledWith(
-                { id: "cust_123", role: "customer" },
-                { onConflict: "id" }
-            );
+            // No mapping → no fabricated surrogate id.
+            expect(data.farmer_id).toBeNull();
+            // The attacker-supplied role never reached any write path.
+            expect(mockSupabase.upsert).not.toHaveBeenCalled();
+            expect(mockSupabase.from).not.toHaveBeenCalledWith("profiles");
         });
 
-        it("dev bypass should still guarantee profiles.role for the bypass identity", async () => {
+        it("T-C3: the GoTrue client is stateless and per-request (persistSession/autoRefreshToken false)", async () => {
+            mockSupabase.auth.verifyOtp.mockResolvedValue({
+                data: {
+                    user: { id: "user_a" },
+                    session: { access_token: "t", refresh_token: "r", expires_at: 1 }
+                },
+                error: null
+            });
+            mockSupabase.maybeSingle.mockResolvedValue({ data: null, error: null });
+
+            await verifyOtp(createMockRequest({ phone: VALID_INDIAN_PHONE, token: "111111" }));
+            await verifyOtp(createMockRequest({ phone: VALID_INDIAN_PHONE, token: "222222" }));
+
+            // A fresh client per request (two requests → at least two factory
+            // calls), always with session persistence disabled.
+            expect(mockCreateClient.mock.calls.length).toBeGreaterThanOrEqual(2);
+            for (const call of mockCreateClient.mock.calls) {
+                expect((call[2] as any)?.auth?.persistSession).toBe(false);
+                expect((call[2] as any)?.auth?.autoRefreshToken).toBe(false);
+            }
+        });
+
+        it("W3: rejects a non-Indian / invalid phone format fail-closed (400) before any OTP call", async () => {
+            const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+            const response = await verifyOtp(req);
+
+            expect(response.status).toBe(400);
+            expect(mockSupabase.auth.verifyOtp).not.toHaveBeenCalled();
+        });
+
+        it("W3: accepts legacy Indian formats by canonicalizing them before the OTP call", async () => {
+            mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
+                data: { user: { id: "u" }, session: { access_token: "t", refresh_token: "r", expires_at: 1 } },
+                error: null
+            });
+            mockSupabase.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+
+            const req = createMockRequest({ phone: "098765-43210", token: "123456" });
+            const response = await verifyOtp(req);
+
+            expect(response.status).toBe(200);
+            expect(mockSupabase.auth.verifyOtp).toHaveBeenCalledWith({
+                phone: "+919876543210",
+                token: "123456",
+                type: "sms"
+            });
+        });
+
+        it("T-C3: a surrogate mapping lookup failure is a named 500, never treated as absence", async () => {
+            mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
+                data: { user: { id: "user_123" }, session: { access_token: "t", refresh_token: "r", expires_at: 1 } },
+                error: null
+            });
+            mockSupabase.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: "connection reset" } });
+
+            const req = createMockRequest({ phone: VALID_INDIAN_PHONE, token: "123456" });
+            const response = await verifyOtp(req);
+
+            expect(response.status).toBe(500);
+        });
+
+        it("dev bypass issues the synthetic session with ZERO database writes (no role provisioning)", async () => {
             const prevEnv = process.env.NODE_ENV;
             const prevFlag = process.env.ENABLE_DEV_BYPASS;
             process.env.NODE_ENV = "development";
             process.env.ENABLE_DEV_BYPASS = "true";
             try {
-                const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+                mockSupabase.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+                const req = createMockRequest({ phone: VALID_INDIAN_PHONE, token: "123456" });
                 const response = await verifyOtp(req);
                 const data = await response.json();
 
                 expect(response.status).toBe(200);
                 expect(data.session.access_token).toBe("BYPASS_TOKEN_123");
-                expect(mockSupabase.upsert).toHaveBeenCalledWith(
-                    { id: "00000000-0000-0000-0000-000000000000", role: "farmer", display_name: "Dev Bypass" },
-                    { onConflict: "id" }
-                );
+                // No role/identity writes of any kind on the bypass path.
+                expect(mockSupabase.upsert).not.toHaveBeenCalled();
+                expect(mockSupabase.from).not.toHaveBeenCalledWith("profiles");
             } finally {
                 process.env.NODE_ENV = prevEnv;
                 if (prevFlag === undefined) delete process.env.ENABLE_DEV_BYPASS;
@@ -198,20 +252,18 @@ describe("Auth OTP API Endpoints", () => {
             const prevFlag = process.env.ENABLE_DEV_BYPASS;
             process.env.NODE_ENV = "development";
             delete process.env.ENABLE_DEV_BYPASS;
-            // Real-verify path must run and fail closed: un-mocked verifyOtp
-            // resolves undefined and would 500, so pin the error contract.
+            // Real-verify path must run and fail closed.
             mockSupabase.auth.verifyOtp.mockResolvedValueOnce({
                 data: { user: null, session: null },
                 error: { message: "Invalid OTP." }
             });
             try {
-                const req = createMockRequest({ phone: "+1234567890", token: "123456" });
+                const req = createMockRequest({ phone: VALID_INDIAN_PHONE, token: "123456" });
                 const response = await verifyOtp(req);
 
                 expect(response.status).toBe(401);
-                // Proves the REAL Supabase path executed (not another 401 source).
                 expect(mockSupabase.auth.verifyOtp).toHaveBeenCalledWith({
-                    phone: "+1234567890",
+                    phone: VALID_INDIAN_PHONE,
                     token: "123456",
                     type: "sms"
                 });
@@ -229,7 +281,7 @@ describe("Auth OTP API Endpoints", () => {
                 error: { message: "Token has expired or is invalid" }
             });
 
-            const req = createMockRequest({ phone: "+1234567890", token: "000000" });
+            const req = createMockRequest({ phone: VALID_INDIAN_PHONE, token: "000000" });
             const response = await verifyOtp(req);
             const data = await response.json();
 
