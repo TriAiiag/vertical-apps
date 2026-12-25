@@ -186,3 +186,23 @@
   - [x] Move 4 (B-3 Eval Harness Fix): Repaired jayeon_evals_behavioral.py to use --rootdir _REPO_ROOT and portable cache, eliminating Windows collection errors; all 11 behavioral tests execute honestly with real PASSED counts.
   - [x] Move 5 (Oracle Sweep): 106/106 evals PASS, SCA 0 findings, 6/6 TypeScript compile units clean.
   - [x] Move 6 (Live DB Runbook): Formulated paste-ready SQL script for Owner execution in Supabase SQL editor.
+
+## R346 Batch A — Truth Pass (Track/Trace/TrustPanel/Confidence) [IN PROGRESS]
+- [ ] R346-preflight: worktree at fe9940a9, branch fix/r346-truth-pass-batch-a (DONE 2026-11-12: verified main==fe9940a9 via ls-remote; branch absent; isolated worktree created)
+- [ ] R346-baseline: evals 106/106 PASS, SCA 0 findings, tsc 6/6 exit 0, jest 634 passed/1 skipped (DONE, outputs in #103 receipt)
+- [x] R346-red: red-first suite added, demonstrated RED on untouched baseline (gateway 5 suites: 38 failed/4 passed + module-not-found; SPA 3 suites: 12 failed/4 passed; outputs in #103 receipt)
+- [x] R346-A: confidence relabel DONE (products route aiConfidence/status strings; TrustBadge AI-confidence label + null-gating; track || 95 removed; trace route aiConfidence; grade from trust envelope only)
+- [x] R346-B: track page purge DONE (OrderProofPanel + OrderTimeline extracted; all B1-B7 tokens gone; created_at labeled "Order placed"; grep proof 0 hits)
+- [x] R346-C: trace honesty DONE (single scan event; hero/ledger claims replaced; hasCoordinates; null identities; grade from source record only)
+- [x] R346-D: TrustPanel grounding DONE (neutral order-status panel; no grade; "Order Placed"; ratings + disclaimer preserved; App wiring source-pinned)
+- [x] R346-gates: gateway jest 71 suites/688+1skip PASS; SPA jest 22 PASS; tsc 6/6 exit 0; lint changed files 0 (full-suite gateway lint = pre-existing #63 debt, untouched files); evals 106/106; SCA 0; SPA build 0; gateway build BLOCKED pre-existing (react-is peer missing from lockfile — proven on baseline by stash build, registered in NEW_FINDINGS.md)
+- [ ] R346-ship: receipt to #103, branch pushed, one DRAFT PR (DONE 2026-11-12: PR #166 opened DRAFT at 913cc1f; checkbox left unchecked deliberately — the #103 receipt and stable head SHA are the record, no post-PR commits to move the review target)
+
+## R346.1 — Chair revision of PR #166 (six bounded fixes) [IN PROGRESS]
+- [x] R346.1-1 a11y: both order-proof-panel alt texts de-"photo"ed ("Farmer's field scan" / "Product from the farmer's scan"); static a11y ratchet re-run GREEN (478 files, 0 findings, no baseline/suppression changes)
+- [x] R346.1-2 Field Intelligence Q&A surface removed from track page (form, handler, mediator import, scanner/result block); truthful Telugu-first temporarily-unavailable state rendered; mediator.ts untouched (P1 H → Batch B); no hidden live path
+- [x] R346.1-3 test non-vacuity: fabricated tokens now asserted against combined page+panel; handler-reachability regression added (RED on 913cc1f, GREEN after fix); mediator-unchanged scope guard pinned
+- [x] R346.1-4 "Jayeone Farm" timeline copy → "local participating farmers"; token added to fabricated list
+- [x] R346.1-5 Telugu-first + English secondary for AI Scan labels (TrustBadge STATUS_LABELS + నమ్మకం confidence suffix; order-proof-panel heading "AI స్కాన్ రికార్డు (AI Scan Record)"); wording AI-drafted, owner/native review still required
+- [x] R346.1-6 A–D corrections and real order-status machinery preserved (67/67 gateway r346 incl. controls; 22/22 SPA)
+- [ ] R346.1-ship: receipt to #103, incremental commit pushed, PR body updated (DRAFT held)
